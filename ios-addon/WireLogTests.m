@@ -200,7 +200,9 @@ static void TestRedactionSerialAndAddressText(void) {
 }
 
 // A long text without a break (hex, Base64, one letter, credential words) must not hold the writer queue, and a name at its end is
-// still found. The time limit is far above what a slow machine needs here and far below what the old pattern took.
+// still found. The time limit is far above what a slow machine needs here and far below what a pattern that tries every length
+// takes. It counts this thread's processor time, so a busy machine does not use it up.
+static double Spent(void) { return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) / 1e9; }
 static NSString *Run(NSString *unit, NSUInteger length) { return [@"" stringByPaddingToLength:length withString:unit startingAtIndex:0]; }
 static void TestRedactionLongRuns(void) {
     NSMutableData *bytes = [NSMutableData dataWithLength:196608];
@@ -210,9 +212,9 @@ static void TestRedactionLongRuns(void) {
     for (NSNumber *n in @[@8192, @262144]) {
         NSUInteger length = n.unsignedIntegerValue;
         for (NSString *t in @[Run(@"a", length), [hex substringToIndex:length], [base64 substringToIndex:length], [urlSafe substringToIndex:length], Run(@"token", length), Run(@"session key ", length), Run(@"private-key.", length), Run(@"serial number ", length), Run(@"api key ", length), Run(@"token.a", length)]) {
-            NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
+            double t0 = Spent();
             NSString *out = TIOWireLogJSON(t);
-            NSTimeInterval took = NSProcessInfo.processInfo.systemUptime - t0;
+            double took = Spent() - t0;
             if (took > 10 || ![out isEqualToString:t]) { fprintf(stderr, "%lu characters of %s…: %.1f s\n", (unsigned long)length, [t substringToIndex:10].UTF8String, took); assert(0); }
         }
         // A value, a token or a name of that length is hidden itself (a name stays), and what stands behind it is still found.
@@ -223,26 +225,26 @@ static void TestRedactionLongRuns(void) {
         }
         // Names that are each the value of the one before: hidden, and as quick.
         for (NSString *t in @[Run(@"secret: ", length), Run(@"token=", length)]) {
-            NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
+            double t0 = Spent();
             NSString *out = TIOWireLogJSON(t);
-            NSTimeInterval took = NSProcessInfo.processInfo.systemUptime - t0;
+            double took = Spent() - t0;
             if (took > 10 || [out isEqualToString:t]) { fprintf(stderr, "%lu characters of %s…: %.1f s\n", (unsigned long)length, [t substringToIndex:6].UTF8String, took); assert(0); }
         }
         for (NSString *run in @[Run(@"a", length - 32), [hex substringToIndex:length - 32], Run(@"token", length - 32)])
             assert([TIOWireLogJSON([run stringByAppendingString:@"token=secret99"]) isEqualToString:[run stringByAppendingString:@"token=<redacted len=8>"]]);
         // Spaces where the value should be, and user folders, whose mask is longer than they are.
         for (NSString *t in @[[@"token=" stringByAppendingString:Run(@" ", length - 32)], [@"token" stringByAppendingString:Run(@"\n", length - 32)], [@"token=Optional(" stringByAppendingString:Run(@" ", length - 48)], Run(@"user_1 ", length - 32)]) {
-            NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
+            double t0 = Spent();
             NSString *out = TIOWireLogJSON([t stringByAppendingString:@", password=secret99"]);
-            NSTimeInterval took = NSProcessInfo.processInfo.systemUptime - t0;
+            double took = Spent() - t0;
             if (took > 10 || [out containsString:@"secret99"]) { fprintf(stderr, "%lu characters of %s…: %.1f s, or not hidden behind them\n", (unsigned long)length, [t substringToIndex:6].UTF8String, took); assert(0); }
         }
     }
     // Longer than the patterns take, as it came or after the mask of the user folders: its length only.
     for (NSString *t in @[[NSString stringWithFormat:@"token=quince1234 %@ password=secret99", Run(@"a", 300000)], [Run(@"user_1 ", 262100) stringByAppendingString:@" password=secret99"]]) {
-        NSTimeInterval t0 = NSProcessInfo.processInfo.systemUptime;
+        double t0 = Spent();
         NSString *out = TIOWireLogJSON(t);
-        NSTimeInterval took = NSProcessInfo.processInfo.systemUptime - t0;
+        double took = Spent() - t0;
         if (took > 10 || ![out isEqualToString:[NSString stringWithFormat:@"<redacted len=%lu>", (unsigned long)t.length]]) { fprintf(stderr, "%lu characters of %s…: %.1f s, or not its length\n", (unsigned long)t.length, [t substringToIndex:6].UTF8String, took); assert(0); }
     }
 }

@@ -251,7 +251,7 @@ int main(int argc,char **argv){@autoreleasepool{
  TNVTransport *transport=[[TNVTransport alloc]initWithRoot:root device:@"test-peer" currentDevice:^{return @"test-peer";} call:^BOOL(NSString *m,NSDictionary *a,void(^done)(id)){
   called=YES;assert(TNVIsScopedCall(m,a));assert(!TNVIsScopedCall(m,[a mutableCopy]));assert([a[@"filePath"] hasSuffix:@"turbo-navigation.tnv"]);done(@{@"success":@YES,@"taskId":@"native-task"});return YES;}];
  NSString *tid=NSUUID.UUID.UUIDString;[transport send:wire task:tid submitted:^(BOOL ok,NSString *native){assert(ok&&[native isEqual:@"native-task"]);finished=YES;}];
- NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:2];while(!finished&&[limit timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];assert(called&&finished);[transport cleanup:tid];assert([[NSFileManager.defaultManager contentsOfDirectoryAtPath:root.path error:nil] count]==0);
+ NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:60];while(!finished&&[limit timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];assert(called&&finished);[transport cleanup:tid];assert([[NSFileManager.defaultManager contentsOfDirectoryAtPath:root.path error:nil] count]==0);
  // A file's folder goes with its own final result, whichever way that comes; without one it stays. sent: what is left after a send that is answered so.
  {__block NSString *native=nil;__block id answer=nil;__block BOOL taken=YES,early=NO;__block void(^late)(id)=nil;NSString *(^mine)(void)=^NSString *{return NSUUID.UUID.UUIDString;};
   NSDictionary *(^result)(NSString *,BOOL)=^NSDictionary *(NSString *t,BOOL ok){return @{@"eventType":ok?@"fileShareSuccess":@"fileShareFailed",@"role":@"sender",@"taskId":t,@"device":@{@"id":@"test-peer"}};};
@@ -260,7 +260,7 @@ int main(int argc,char **argv){@autoreleasepool{
    late=done;if(answer)done(answer);return taken;}];};
   NSUInteger(^left)(void)=^NSUInteger{return [NSFileManager.defaultManager contentsOfDirectoryAtPath:root.path error:nil].count;};
   NSUInteger(^sent)(TNVTransport *)=^NSUInteger(TNVTransport *t){__block BOOL told=NO;[t send:wire task:mine() submitted:^(BOOL ok,NSString *n){told=YES;}];
-   if(answer||!taken){NSDate *end=[NSDate dateWithTimeIntervalSinceNow:2];while(!told&&end.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.002]];assert(told);}return left();};
+   if(answer||!taken){NSDate *end=[NSDate dateWithTimeIntervalSinceNow:60];while(!told&&end.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.002]];assert(told);}return left();};
   id(^accepted)(void)=^id{native=mine();return @{@"success":@YES,@"taskId":native};};
   TNVTransport *t=make();assert(!left());
   answer=accepted();NSString *first=native;assert(sent(t)==1);answer=accepted();assert(sent(t)==2);

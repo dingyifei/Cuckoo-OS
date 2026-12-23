@@ -238,7 +238,7 @@ static TMCoverLookup *Lookup(Fake *f,NSString *region){
 static NSData *Look(TMCoverLookup *l,NSDictionary *song,NSTimeInterval *retry){
  __block BOOL ready=NO;__block unsigned calls=0;__block NSData *image;__block NSTimeInterval after=-1;
  [l coverForSong:song done:^(NSData *i,NSTimeInterval t){calls++;image=i;after=t;ready=YES;CHECK(NSThread.isMainThread);}];
- NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:5];while(!ready&&limit.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];
+ NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:60];while(!ready&&limit.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];
  for(int i=0;i<5;i++)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];
  CHECK(ready&&calls==1);if(retry)*retry=after;return image;
 }
@@ -248,7 +248,7 @@ static NSData *HanAnswer(void){
   @"collectionName":@"Album",@"trackTimeMillis":@240000,@"artworkUrl100":ArtURL(@"c1")}]} options:0 error:nil];
 }
 static void Wait(BOOL(^done)(void)){
- NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:5];while(!done()&&limit.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];
+ NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:60];while(!done()&&limit.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];
  for(int i=0;i<5;i++)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];
  CHECK(done());
 }

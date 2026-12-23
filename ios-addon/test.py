@@ -535,8 +535,10 @@ test('tmg6-navigation',['NativeNavigation.m','nav_runtime.c','tests/TMG6Navigati
 test('tmg6-route',['NavigationGuidance.m','RoadMap.m','nav_runtime.c','tests/TMG6RouteTests.m'])
 test('guidance',['NavigationGuidance.m','tests/NavigationGuidanceTests.m'])
 test('labels',['RoadMap.m','near_roads.c','NavigationGuidance.m','RoadTiles.m','nav_runtime.c','tests/RoadMapLabelTests.m'],[],['-DTIO_MAPKIT_ENABLED=1'])
+# Code that waits with dispatch_after, on the test's own clock (tests/LaterClock.h).
+LATER_CLOCK=['-I',P/'tests','-Ddispatch_after=TIOLaterAfter','-Ddispatch_time=TIOLaterTime']
 # A trip belongs to the navigation service: it outlives the page and Turbo, ends only by End, another caller, arrival or lost location (each with its reason), offers the same frames, and nothing runs when idle.
-test('navigation-service',['tests/NavigationServiceTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','near_roads.c','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
+test('navigation-service',['tests/NavigationServiceTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','near_roads.c','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation',*LATER_CLOCK])
 # The glasses reconnect by themselves within bounds, a failed file blocks a new session for 90 s at most, and the trip summary other screens show.
 test('navigation-reconnect',['tests/NavigationReconnectTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','near_roads.c','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
 # The Navigation page's Position choice: Live until the user picks Simulate, kept by the service across pages.
@@ -567,7 +569,7 @@ if selected('board-record'):
     (out/'board-records').mkdir(exist_ok=True)
     board_records=[run('board-record-'+f.stem,['python3','-I',FW/'tools/board_record.py','record',f,'-o',out/'board-records'/(f.stem+'.bin')]) for f in sorted((P/'tests/fixtures/board').glob('*.json'))]
 test('board-record',['tests/BoardRecordTests.m','BoardRecord.c'],[out/'board-records'],['-Wall','-Wextra'],after=board_records)
-test('board-draft',['tests/BoardDraftTests.m','BoardDraft.m','BoardRecord.c'],extra=['-Wall','-Wextra'])   # one draft for each pair of glasses: its file, a damaged one, a failed write, and what each reading of the glasses does to it
+test('board-draft',['tests/BoardDraftTests.m','BoardDraft.m','BoardRecord.c'],extra=['-Wall','-Wextra',*LATER_CLOCK])   # one draft for each pair of glasses: its file, a damaged one, a failed write, and what each reading of the glasses does to it
 test('board-link',['tests/BoardLinkTests.m','BoardLink.m','BoardDraft.m','BoardRecord.c'],extra=['-Wall','-Wextra'])   # the layout messages against the glasses' own store (board/tb_cfg.h) and boot guard (board/tb_guard.h), on two files each in memory: every packet and answer lost, refused, late or changed, the app closed, the store failing, another phone, the layout set aside, the board off, a new start in the middle, the power cut at each write; what the phone says at the end is what the glasses hold
 test('board-widgets',['tests/BoardWidgetsTests.m','BoardWidgets.m','A2UIProtocol.m','DashboardCard.m','card.c'],extra=['-Wall','-Wextra','-Wno-unused-parameter'])   # RayNeo's widget list, read only: every form of the answer, our own question and its number, the answers to RayNeo's
 test('board-ability',['tests/BoardAbilityTests.m','BoardLink.m','BoardDraft.m','BoardRecord.c','BoardWidgets.m','A2UIProtocol.m','DashboardCard.m','card.c','AppPresence.m','ProtocolContext.m','GlassesKnown.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-Wno-nullability-completeness'],runs=[[],['late']])   # which glasses take a layout, and BoardSend.m itself (the test takes it in as text): no byte to others, during an update or in the background; a lost link, other glasses, an old status
@@ -587,7 +589,7 @@ test('board-edit',['tests/BoardEditTests.m','tests/board_list_drawn.c','BoardEdi
 test('board-words',['tests/BoardWordsTests.m','BoardWords.m','BoardEdit.m','BoardRecord.c','BoardLens.c','../firmware/src/common-v1/tio_text.c','TIOKitModel.m','BoardFontLicenses.c'],[FW/'src/font-v1/LICENSES'])
 # The Dashboard pages with the real UIKit over the real draft store: rows and words in both languages, every edit, moving and deleting pages, questions about a draft that was replaced since, the picture, the largest text. The language stays in the process, because the test changes it and the preference suite is shared.
 catalyst_test('board-page',['tests/BoardPageTests.m','BoardLensView.m','BoardWords.m','BoardEdit.m','BoardLink.m','BoardDraft.m','BoardRecord.c','BoardLens.c','../firmware/src/common-v1/tio_text.c','AppPresence.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],extra=['-Wno-nullability-completeness','-DTIO_TEST_UI_LANGUAGE_ZH=1','-framework','NaturalLanguage'])
-test('tile-layout',['tests/TileLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c'],extra=['-DTIO_TILE_GLASSES=1'])
+test('tile-layout',['tests/TileLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c'],extra=['-DTIO_TILE_GLASSES=1',*LATER_CLOCK])
 if selected('tile-layout'):
     run('tile-roundtrip',['python3','-I',P/'tests/tile_roundtrip.py',out/'tile-roundtrip'])
 # All four phone models against the matching in-memory glasses.

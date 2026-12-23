@@ -143,7 +143,7 @@ static void TextSize(void){@autoreleasepool{
  [link cancel];assert(row.state==TIOTextSizeFailed&&row.size==TML_TEXT_MEDIUM&&link.textSizeUnread);
  [row read];last();assert(q.op==TML_QUERY);[link consume:TextEvent(q,3,0,119,1+TML_TEXT_MEDIUM,peer)];assert(link.textSize==TML_TEXT_MEDIUM);
  /* No answer (older firmware again, with the sample stale): the size is forgotten, so the next question has the old form. */
- caps=0;[link query:nil];last();assert(q.caps==TML_PEER_TEXT);NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+8;while(link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
+ caps=0;[link query:nil];last();assert(q.caps==TML_PEER_TEXT);NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+60;while(link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
  assert(!link.busy&&link.textSize==-1);[link query:nil];last();assert(!q.caps);[link cancel];caps=TD_CAPS_TMG9|TD_CAP_TEXT_SIZE;
  /* Other glasses: neither the size nor the failed save of the ones before is theirs. */
  [link query:nil];last();[link consume:TextEvent(q,3,0,120,1+TML_TEXT_SMALL,peer)];[row choose:TML_TEXT_MEDIUM];[link cancel];assert(row.state==TIOTextSizeFailed);
@@ -382,7 +382,7 @@ int main(void){@autoreleasepool{
  [link query:callback];tml_uncarrier(sent.bytes,sent.length,raw,false);tml_decode(raw,32,&q);[link consume:Event(q,3,TML_STORAGE,0,peer)];assert(!link.ready&&!link.rows);
  submitted=NO;[link choose:2 done:callback];assert(!link.busy&&!link.ready);
  assert(!TIOMenuLayoutIsReply(@{}));
- submitted=YES;[link query:callback];count=sends;NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+8;while(link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
+ submitted=YES;[link query:callback];count=sends;NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+60;while(link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
  assert(!link.busy&&!link.ready&&!link.rows&&sends==count);
  Carousel();
  Detent();

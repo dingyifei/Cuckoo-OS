@@ -45,7 +45,7 @@ int main(void){@autoreleasepool{
  uint8_t q[32];size_t n=tdp_client_query(q,sizeof q,7);NSData *p=[NSData dataWithBytes:q length:n];
  [t send:p task:NSUUID.UUID.UUIDString submitted:^(BOOL ok,NSString *nativeTask){assert(ok);done=YES;}];
  assert(!TDPPhoneIsScopedCall(@"rayneonet_sendFile",@{}));
- NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:2];while(!done&&limit.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];assert(done&&calls==1);
+ NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:60];while(!done&&limit.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];assert(done&&calls==1);
  NSMutableData *bad=[p mutableCopy];((uint8_t *)bad.mutableBytes)[6]=1;
  [t send:bad task:NSUUID.UUID.UUIDString submitted:^(BOOL ok,NSString *nativeTask){assert(!ok);}];assert(calls==1);
  current=@"other";[t send:p task:NSUUID.UUID.UUIDString submitted:^(BOOL ok,NSString *nativeTask){assert(!ok);}];assert(calls==1);

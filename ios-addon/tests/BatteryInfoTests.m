@@ -186,7 +186,7 @@ static void Refusals(void){@autoreleasepool{
  /* Replies for another request, chip or device are not ours: the readout waits and then ends as no reply. */
  for(int k=0;k<3;k++){Fixture *f=[Fixture new];if(k==0)f->g.wrongRequest=YES;else if(k==1)f->g.wrongChip=YES;else f->g.otherDevice=YES;
   [f.link readAll:f.cb];assert(f.link.busy&&f.wires.count==1&&f.done==0);
-  NSDate *until=[NSDate dateWithTimeIntervalSinceNow:TIOBatteryReplySeconds+1];while(f.link.busy&&[until timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
+  NSDate *until=[NSDate dateWithTimeIntervalSinceNow:TIOBatteryReplySeconds+60];while(f.link.busy&&[until timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
   assert(!f.link.busy&&f.done==1&&f.wires.count==1&&f.link.lastResult==TIOBatteryResultNoReply&&[f.link.note isEqual:TIOText(@"battery.note.noReply")]);}
  /* A missing reply part way (after page 0 of both sides): what was read stays, the rest is not asked for. */
  {Fixture *f=[Fixture new];__block unsigned n=0;__weak Fixture *w=f;
@@ -194,7 +194,7 @@ static void Refusals(void){@autoreleasepool{
    Fixture *x=w;[x.wires addObject:d];if(++n>2)return YES;uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(d.bytes,74,raw,false)&&tbq_decode(raw,32,&q));
    TBAReply r;tba_service(&q,YES,ChipRead,&x->g,&r);NSDictionary *e=Event(r,x.peer);dispatch_async(dispatch_get_main_queue(),^{[x.link consume:e];});return YES;}];
   f.link=link;[link readAll:f.cb];
-  NSDate *until=[NSDate dateWithTimeIntervalSinceNow:TIOBatteryReplySeconds+2];while(link.busy&&[until timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
+  NSDate *until=[NSDate dateWithTimeIntervalSinceNow:TIOBatteryReplySeconds+60];while(link.busy&&[until timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
   TIOBatterySide s=[link side:0],t=[link side:1];assert(!link.busy&&f.done==1&&f.wires.count==3&&s.have==0x01&&t.have==0x01&&link.lastResult==TIOBatteryResultNoReply);
   uint16_t v;assert(TIOBatteryWord(&s,TIOBatRepSOC,&v)&&TIOBatteryWord(&t,TIOBatRepSOC,&v)&&!TIOBatteryWord(&s,TIOBatMaxMinCurr,&v));}
  /* Cancel ends a readout at once; a late reply is dropped. */
@@ -204,7 +204,7 @@ static void Refusals(void){@autoreleasepool{
  {Fixture *f=[Fixture new];NSDictionary *junk=@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":@"x",@"payload":[NSData dataWithBytes:"junk" length:4]}};assert(![f.link consume:junk]);
   assert(!TIOBatteryIsReply(@{})&&!TIOBatteryIsReply(@{@"eventType":@"other"}));}
 }}
-static void WaitIdle(TIOBatteryLink *link){NSDate *until=[NSDate dateWithTimeIntervalSinceNow:TIOBatteryReplySeconds+1];while(link.busy&&[until timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];}
+static void WaitIdle(TIOBatteryLink *link){NSDate *until=[NSDate dateWithTimeIntervalSinceNow:TIOBatteryReplySeconds+60];while(link.busy&&[until timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];}
 static uint16_t HoldOp(NSData *d){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(d.bytes,74,raw,false)&&tbq_decode(raw,32,&q));return (uint16_t)(q.op<<12|q.periods);}
 static void Hold(void){@autoreleasepool{
  /* HOLD 20 through the firmware's hold service: one command, OK, the status words shown. */

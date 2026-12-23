@@ -87,7 +87,7 @@ int main(int argc,char **argv){@autoreleasepool{
     f=[two nearby:Frame(At(10,9),-1,0)];assert([f[@"nearState"] intValue]==NR_ON_ROAD&&!f[@"nearMetres"]&&[f[@"tnrSpeed"] intValue]==0); // and forgotten once no direction holds
     // Streets with no map yet: the tiles of the area are asked for, at most four, never without the yes, and into their own folder.
     Tile=nil;NearMap *net=Map();f=[net nearby:Frame(At(0,5),90,1.4)];Spin(.3);assert([f[@"nearState"] intValue]==NR_NO_ROADS&&!f[@"tnrScene"]&&!Asked.count&&!Folders.count);
-    net.allowNetwork=YES;[net nearby:Frame(At(0,5),90,1.4)];Spin(.5);NSUInteger tiles=Asked.count-1;assert([Asked[0].path isEqual:@"/planet"]&&tiles>=1&&tiles<=4&&Folders.count==1&&[Folders[0].lastPathComponent isEqual:@"RoadArea"]);
+    net.allowNetwork=YES;[net nearby:Frame(At(0,5),90,1.4)];for(int i=0;i<600&&Asked.count<2;i++)Spin(.1);Spin(.3);NSUInteger tiles=Asked.count-1;assert([Asked[0].path isEqual:@"/planet"]&&tiles>=1&&tiles<=4&&Folders.count==1&&[Folders[0].lastPathComponent isEqual:@"RoadArea"]);
     for(NSURL *u in Asked)assert([u.host isEqual:@"tiles.openfreemap.org"]&&![u.absoluteString containsString:@"37.7"]);
     net.area=NO;[net prefetchRoute:@[At(0,0),At(500,0)]];assert(Folders.count==2&&[Folders[1].lastPathComponent isEqual:@"RoadTiles"]); // a trip's streets go where they always went
     // The area's map goes after 24 hours: each time streets are looked up, and all of it when it is taken back.

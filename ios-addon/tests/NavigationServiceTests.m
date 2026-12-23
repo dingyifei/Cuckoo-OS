@@ -1,4 +1,5 @@
 #import "NavigationService.h"
+#import "LaterClock.h"
 #import "NavigationGuidance.h"
 #import "NativeNavigation.h"
 #import "TIOLanguage.h"
@@ -351,8 +352,8 @@ int main(void){@autoreleasepool{
     w.now+=5000;[s tick];
     assert(s.arrived&&s.navigating&&w.offers.count==offers+1&&[w.offers.lastObject[@"icon"] isEqual:@(TIOGuideIconArrive)]&&[w.offers.lastObject[@"meters"] isEqual:@0]);
     NSString *arrived=[NSString stringWithFormat:FormatText(@"nav.note.arrived"),@"Coit Tower"];assert([s.note isEqual:arrived]);
-    Spin(2.5);assert(s.navigating&&w.stops==1);
-    Spin(1.0);assert(!s.navigating&&w.stops==2&&[s.note isEqual:arrived]&&!s.ticking&&!w.locator.updating&&!w.idle);
+    Pass(2.9);assert(s.navigating&&w.stops==1);
+    Pass(0.2);assert(!s.navigating&&w.stops==2&&[s.note isEqual:arrived]&&!s.ticking&&!w.locator.updating&&!w.idle);
     // The trip before is now the previous file, unchanged; this one ends with arrived.
     assert([TraceLines(@"mapkit-navigation-trace-previous.jsonl") isEqual:trace]&&[s.endReason isEqual:@"arrived"]);
     trace=TraceLines(@"mapkit-navigation-trace.jsonl");

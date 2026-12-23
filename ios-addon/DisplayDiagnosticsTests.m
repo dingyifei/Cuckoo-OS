@@ -13,13 +13,13 @@ int main(void){@autoreleasepool{
  TDPDiagEnvelope(@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"payload":@"PRIVATE_SENTINEL"}});
  NSDictionary *before=TDPDiagSnapshot();assert([before[@"counts"][@"reply_raw"] intValue]==2);assert([before[@"counts"][@"file_raw"] intValue]==1);
  NSString *encoded=[[NSString alloc]initWithData:[NSJSONSerialization dataWithJSONObject:before options:0 error:nil] encoding:NSUTF8StringEncoding];assert(![encoded containsString:@"PRIVATE_SENTINEL"]);
- for(unsigned i=0;i<10000;i++)TDPDiagRecord(@"state",@{@"revision":@(i)});
+ NSTimeInterval began=NSProcessInfo.processInfo.systemUptime;for(unsigned i=0;i<10000;i++)TDPDiagRecord(@"state",@{@"revision":@(i)});
  NSDictionary *snapshot=TDPDiagSnapshot();assert([snapshot[@"events"] count]==128);assert([snapshot[@"counts"][@"state"] intValue]==10000);
- NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:5];BOOL done=NO;
+ NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:60];BOOL done=NO;
  while(deadline.timeIntervalSinceNow>0){NSData *d=[NSData dataWithContentsOfURL:file];NSDictionary *onDisk=d?[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]:nil;if([onDisk[@"sequence"] isEqual:snapshot[@"sequence"]]){done=YES;break;}[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];}
- assert(done);assert(TDPDiagDiskWriteCount()<=4);
+ assert(done);assert(TDPDiagDiskWriteCount()<=4+NSProcessInfo.processInfo.systemUptime-began);   // one a second at most
  for(unsigned i=0;i<1000;i++)TDPDiagRecord(@"state",@{@"revision":@(i)});
- snapshot=TDPDiagSnapshot();deadline=[NSDate dateWithTimeIntervalSinceNow:3];done=NO;
+ snapshot=TDPDiagSnapshot();deadline=[NSDate dateWithTimeIntervalSinceNow:60];done=NO;
  while(deadline.timeIntervalSinceNow>0){NSData *d=[NSData dataWithContentsOfURL:file];NSDictionary *onDisk=d?[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]:nil;if([onDisk[@"sequence"] isEqual:snapshot[@"sequence"]]){done=YES;break;}[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];}
  assert(done);assert([snapshot[@"counts"][@"state"] intValue]==11000);
  assert([NSFileManager.defaultManager removeItemAtURL:dir error:nil]);

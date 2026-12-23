@@ -3,6 +3,7 @@
 #import <Foundation/Foundation.h>
 #import <CommonCrypto/CommonDigest.h>
 #import "BoardDraft.h"
+#import "LaterClock.h"
 #include "board/tb_cfg.h"
 #include <sys/stat.h>
 #include <unistd.h>
@@ -29,7 +30,6 @@ static NSURL *File(NSString *pair){return [Folder URLByAppendingPathComponent:[N
 static NSMutableDictionary *Plist(NSString *pair){return [[NSDictionary dictionaryWithContentsOfURL:File(pair)] mutableCopy];}
 static void Put(NSString *pair,NSDictionary *v){CHECK([[NSPropertyListSerialization dataWithPropertyList:v format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil] writeToURL:File(pair) atomically:YES]);}
 static void Writable(BOOL yes){CHECK(!chmod(Folder.path.fileSystemRepresentation,yes?0700:0500));}
-static void Wait(double s){[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:s]];}
 
 /* Layout number k: the built-in one with k more pages' worth of difference. */
 static TIOBoardLayout L(int k){TIOBoardLayout l;tio_board_default(&l);l.clock[0]=(uint8_t)(1+k%7);if(k)l.beyond_l[0]=TB_BEYOND_LIST,l.beyond_l[1]=0;return l;}
@@ -44,7 +44,7 @@ static void Pairs(void){
  CHECK(Is(d,Default())&&!d.differs&&!d.builtIn&&!d.base&&!d.pending&&!d.foreign&&!d.writeFailed);
  CHECK(!Files().count,"nothing is written before there is something to keep");
  [d usePair:nil];CHECK(Is(d,Default()));
- Set(d,L(1));CHECK(d.differs&&!Files().count);Wait(.2);CHECK(!Files().count,"written too early");Wait(.6);CHECK([Files() isEqual:@[@"local.plist"]]);
+ Set(d,L(1));CHECK(d.differs&&!Files().count);Pass(.49);CHECK(!Files().count,"written too early");Pass(.02);CHECK([Files() isEqual:@[@"local.plist"]]);
  /* the first pair takes the draft made without one; the next pair doesn't */
  [d usePair:PairA];CHECK(Is(d,L(1))&&[Files() isEqual:@[[Name(PairA) stringByAppendingString:@".plist"]]],"local draft not taken over");CHECK(!d.opened,"still the same draft");
  Set(d,L(2));[d usePair:PairB];CHECK(Is(d,Default())&&!d.differs);CHECK(d.opened==1);[d usePair:PairB];[d usePair:nil];CHECK(d.opened==1);

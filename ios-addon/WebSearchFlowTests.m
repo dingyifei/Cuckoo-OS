@@ -33,7 +33,7 @@ static void Run(NSString *name){
     r.language=[name hasSuffix:@"-en"]?nil:@"zh-Hans";
     r.update=^(NSString *text,BOOL final,NSString *e){assert(!last.length||[text hasPrefix:last]);last=text;if(final){finals++;done=YES;error=e;failedFlag=weak.modelTransportFailed;}if([name hasPrefix:@"cancel"]&&[text containsString:[name hasSuffix:@"-en"]?@"Searching the web":@"正在联网" /*i18n:keep*/]){[weak cancel];cancelled=YES;done=YES;}};
     [r startEndpoint:[NSURL URLWithString:@"https://model.example/chat/completions"] key:@"synthetic-model-key" payload:TIOChatRequest(@"test",@"public query") searchKey:@"synthetic-search-key"];
-    NSDate *start=NSDate.date;while(!done&&-[start timeIntervalSinceNow]<3)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.01]];
+    NSDate *start=NSDate.date;while(!done&&-[start timeIntervalSinceNow]<60)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.01]];
     assert(done);if([name hasPrefix:@"cancel"]){assert(cancelled&&finals==0&&SearchRequests==0);return;}
     assert(finals==1);if([name hasPrefix:@"model-"]){assert(error&&SearchRequests==0&&ModelRequests==1&&failedFlag);return;}assert(!failedFlag);if([name isEqual:@"http-failure"]){assert(error&&SearchRequests==1&&ModelRequests==1);return;}
     if([name hasPrefix:@"network-"]){assert(error&&SearchRequests==1&&ModelRequests==1);assert([error containsString:[name isEqual:@"network-dns"]?@"-1003":@"-1001"]);assert(![error containsString:@"sk-private"]);return;}

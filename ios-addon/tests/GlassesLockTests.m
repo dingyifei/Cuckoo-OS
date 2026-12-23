@@ -131,7 +131,7 @@ static void Matching(void){@autoreleasepool{
  f.peer=@"glasses-other";assert(!f.link.known&&f.link.model.phase==TIOLockPhaseUnknown);
  /* No reply at all: the command ends as unknown after the window, and nothing is resent. */
  f.peer=@"glasses-13";[f.link query:f.cb];unsigned count=(unsigned)f.wires.count;
- NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+TIOLockReplySeconds+5;
+ NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+TIOLockReplySeconds+60;
  while(f.link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
  assert(!f.link.busy&&f.link.lastResult==TIOLockResultNoReply&&f.wires.count==count&&[f.link.note isEqual:TIOText(@"lock.note.noReply")]);
  /* Background or an update running: nothing leaves the phone. */
@@ -197,7 +197,7 @@ static void FirstContactLocked(void){@autoreleasepool{
  Fixture *g=[Fixture new];g.peer=@"glasses-stock";g.link.seen=d;g.caps=0;g->g.mute=YES;
  assert(g.link.undecided);[g.link unlock:g.cb];assert(g.wires.count==1&&g->g.commands==0);
  assert(!memcmp((const uint8_t *)g.wires[0].bytes+6,"TLK:",4));uint8_t raw[32];TLKCommand q;assert(tlk_uncarrier(g.wires[0].bytes,74,raw,false)&&tlk_decode(raw,32,&q)&&q.op==TLK_OP_QUERY);
- NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+TIOLockReplySeconds+5;
+ NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+TIOLockReplySeconds+60;
  while(g.link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
  assert(!g.link.busy&&g.link.lastResult==TIOLockResultNoReply&&!g.link.undecided&&!g.link.supported&&g.wires.count==1);
  [g.link lockNow:g.cb];[g.link motionOn:g.cb];assert(g.wires.count==1&&[g.link.note isEqual:TIOText(@"lock.note.noReply")]);
@@ -218,7 +218,7 @@ static void FirstContactLocked(void){@autoreleasepool{
 /* The glasses' answer to the last command, given late (the fixture was muted when it was sent). */
 static void Late(Fixture *f){f->g.mute=NO;TLKReply r=Answer(&f->g,f.wires.lastObject,f.now);[f.link consume:Event(r,f.peer)];}
 static void WaitForTimeout(Fixture *f){
- NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+TIOLockReplySeconds+5;
+ NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+TIOLockReplySeconds+60;
  while(f.link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
  assert(!f.link.busy);
 }

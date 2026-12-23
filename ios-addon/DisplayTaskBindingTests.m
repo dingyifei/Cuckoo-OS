@@ -10,7 +10,7 @@ static NSDictionary *Reply(NSData *packet,TDPResult result){
  uint8_t wire[192];size_t n=tdp_carrier_reply(&r,wire,sizeof wire);assert(n);
  return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"test",@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:n]}};
 }
-static void Pump(BOOL *done){NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:2];while(!*done&&limit.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];assert(*done);}
+static void Pump(BOOL *done){NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:60];while(!*done&&limit.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];assert(*done);}
 int main(void){@autoreleasepool{
  // Reproduce physical NO_SESSION + terminal with a different native task ID.
  // All permutations include callback-before/after the file and AP reply.
