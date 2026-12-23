@@ -509,6 +509,22 @@
       "status": "run",
       "group": "menu-picture"
     },
+    "tests/board_lens_test.c": {
+      "status": "run",
+      "group": "board-lens"
+    },
+    "tests/BoardEditTests.m": {
+      "status": "run",
+      "group": "board-edit"
+    },
+    "tests/BoardPageTests.m": {
+      "status": "run",
+      "group": "board-page"
+    },
+    "tests/BoardWordsTests.m": {
+      "status": "run",
+      "group": "board-words"
+    },
     "tests/TileLayoutTests.m": {
       "status": "run",
       "group": "tile-layout"

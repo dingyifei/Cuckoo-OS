@@ -67,13 +67,13 @@ KIT_SCREENS=('kit-home','kit-settings','kit-choice','kit-form')
 HUB_PAGES={
  'hub':[],
  'hub-running':[],   # Home during a trip and a focus timer (PreviewFixtures.m TIOPreviewStartTrip)
- 'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','dashboardEditor','developerApps','reminders','textSize']),
+ 'glasses':[('Firmware','固件',['experimentalOTA']),('On the glasses','眼镜上',['menuLayout','board','developerApps','reminders','textSize']),
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','hermes','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
-             ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language']),('','',['about','developer'])],
+             ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language']),('','',['about','fontLicenses','developer'])],
  'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump']),('Status','状态',['status','languageStatus','diagnosticsRuntime','glassesShell','tools','prompt','cameraCounters','notifCounts']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
-              ('Labs','实验室',['batteryLab','headingProbe','testBench','displayPhone','imageRXLab','clenchLab','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
+              ('Labs','实验室',['batteryLab','headingProbe','testBench','displayPhone','imageRXLab','clenchLab','dashboardEditor','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 # settings-unset: Settings with Custom model chosen and no endpoint (preview/Main.m), so Answer with says nothing answers.
 HUB_PAGES['settings-unset']=HUB_PAGES['settings']
 # settings-nokey: Custom model chosen with an endpoint and a model but no key, which TIORequest refuses the same way.
@@ -940,6 +940,8 @@ CONFIRM_SCREENS={'confirm-capture':{'en':('Save Lifelog text?','Make sure everyo
                 # The out-of-date flash copy's one button (the sheet is long: check_confirm does not ask for a short one).
                 'flashcopy-again':{'en':('Delete the copy and start again?','make no voice recording until the copy has ended','Delete copy and start again','Cancel'),
                                    'zh-Hans':('删除副本并重新开始？','复制结束前请勿录音','删除副本并重新开始','取消')},
+                'board-reset':{'en':('Reset to the built-in layout?','Your layout is removed from the glasses and from this phone.','Reset layout','Cancel'),
+                               'zh-Hans':('恢复内置布局？','你的布局将从眼镜和手机上删除。','恢复内置布局','取消')},
                 'tiles-restore':{'en':('Restore the built-in order?','The glasses get the built-in tile order with every tile shown.','Restore','Cancel'),
                                  'zh-Hans':('恢复内置顺序？','眼镜将恢复内置的入口顺序，并显示全部入口。','恢复','取消')}}
 INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','Hermes','Web search','About me','Read answers aloud','Pause music','Save Lifelog text','Conversation memory'],'Done'),
@@ -949,6 +951,7 @@ INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','H
               'info-clenchLab':{'en':('Clench Lab',['Lab sessions'],'Done'),'zh-Hans':('咬合实验',['实验记录'],'完成')},
               'info-knowledge':{'en':('Knowledge & agents',['Connect your knowledge'],'Done'),'zh-Hans':('知识库与 Agent',['连接你的知识'],'完成')},
               'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Fast turns','Tile order and visibility','Picture'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','快速转动','入口顺序与显示','示意图'],'完成')},
+              'info-board':{'en':('Dashboard',['Pages','The ends','Sending','The picture'],'Done'),'zh-Hans':('仪表盘',['页面','两端','发送','预览图'],'完成')},
               'info-flashDump':{'en':('Flash copy',['What it is','Order and time','What it changes','What it leaves out','During a copy','When it does not run','Checking the backup','Privacy','If the glasses drop'],'Done'),
                                 'zh-Hans':('闪存副本',['这是什么','顺序和时间','会改变什么','不包含什么','复制期间','何时不会运行','检查备份','隐私','眼镜断开时'],'完成')},
               'info-diagnosticsRuntime':{'en':('Glasses runtime',['Recovery backup','What is checked','After an update','Spare Bluetooth file','Backup complete'],'Done'),
@@ -977,16 +980,17 @@ def check_confirm_answer(screen,report,lang,stem):
     assert not any(f['id'].startswith('confirm-') for f in report['kit']),'no confirm left on screen'+tag
     rows=[r for s in report['sections'] for r in s['rows'] if r.get('id')=='hub-'+key];assert len(rows)==1,'the row'+tag
     assert rows[0]['switchOn'] is on and rows[0]['axValue'] in ((('开' if zh else 'On'),'1') if on else (('关' if zh else 'Off'),'0')),'the answer'+(' ran' if on else ' left the switch off')+tag+': '+str(rows[0]['switchOn'])
-# Glasses › Dashboard keeps Close and its two buttons with room for its name: the bar draws the whole title, and its footer
+# Dashboard and Dashboard cards keep Close and their two buttons with room for the name: the bar draws the whole title, and a footer
 # names no feature code.
-BAR_TITLE_SCREENS={'push-dashboardEditor':('Dashboard','仪表盘',['hub-close','hub-dashboard-add','hub-dashboard-source'])}
+BAR_TITLE_SCREENS={'push-dashboardEditor':('Dashboard cards','仪表盘卡片',['hub-close','hub-dashboard-add','hub-dashboard-source']),
+                   'push-board':('Dashboard','仪表盘',['hub-close','info-button','board-edit'])}
 def check_bar_title(screen,report,lang,stem,size):
     tag=' in '+str(stem);en,zh,bar=BAR_TITLE_SCREENS[screen];title=report.get('barTitle') or {}
     assert [f['id'] for f in report['kit'] if f.get('bar')]==bar and all(f['label'].strip() for f in report['kit'] if f.get('bar')),'Close, then the labelled buttons'+tag
     # At the usual text size (the bar's title does not grow with the text size the accessibility pass sets).
     if size==STANDARD_SIZE:assert title.get('title')==(zh if lang=='zh-Hans' else en) and title.get('shown') and title.get('whole'),'the bar shows the whole title'+tag+': '+str(title)
     # A user page names no feature code (they belong on Developer pages): the footer says what it means instead.
-    footers=[s.get('footer') or '' for s in report['sections']];assert any(footers) and not any(re.search(r'\bT[A-Z]{2}[0-9]\b',f) for f in footers),'no feature code in a footer'+tag+': '+str(footers)
+    footers=[s.get('footer') or '' for s in report['sections']];assert (any(footers) or screen=='push-board') and not any(re.search(r'\bT[A-Z]{2}[0-9]\b',f) for f in footers),'no feature code in a footer'+tag+': '+str(footers)
 def check_info(screen,report,lang,stem):
     tag=' in '+str(stem);title,headings,done=INFO_SCREENS[screen][lang]
     assert report['controllerClass']=='TIOInfoSheet' and report['screen']==title,'the (i) is open'+tag+': '+report['controllerClass']
@@ -1241,6 +1245,75 @@ def check_hermes(screen,report,lang,stem):
         assert rows['hermes-command']['title']=='send_mail' and rows['hermes-detail']['title'] and [rows['hermes-'+k]['axLabel'] for k in ('allow','deny','stop')]==[w['allow'],w['deny'],w['stop']],'what Hermes wants, and the answers'+tag
     text=' '.join(s['title']+' '+s['footer'] for s in report['sections'])+' '.join(str(r.get(k) or '') for r in rows.values() for k in ('title','axLabel','axValue'))
     assert not re.search(r'\b(hub|kit|hermes)\.(?!example)[a-zA-Z]',text) and (han(text) if lang=='zh-Hans' else not han(text)),'page language'+tag+': '+text
+# Glasses › Dashboard (BoardUI.m) over glasses made up on the phone (BoardFixtures.inc): its first page in each state, screen -> (the line at
+# the bottom, the button, whether it can be pressed). push-board is the real page opened from its row, without glasses.
+BOARD_FIRST={'board':(('The glasses use the built-in layout','眼镜正在使用内置布局'),('Send to glasses','发送到眼镜'),False),
+             'board-changed':(('Changed on this phone, not sent yet','已在手机上更改，尚未发送'),('Send to glasses','发送到眼镜'),True),
+             'board-sending':(('Sending… 2 of 4','正在发送… 2/4'),('Cancel','取消'),True),
+             'board-failed':(('Not saved. Unfold and unlock the glasses','未保存。请展开并解锁眼镜'),('Send again','再次发送'),True),
+             'board-firmware':(('Needs newer firmware','需要更新的固件'),('Update firmware','更新固件'),True),
+             'push-board':(('Glasses not connected','眼镜未连接'),('Send to glasses','发送到眼镜'),False),
+             'board-aside':(('The glasses kept restarting, so they went back to the built-in layout','眼镜反复重启，因此改用了内置布局'),('Send to glasses','发送到眼镜'),True),
+             'board-off':(('The glasses kept restarting, so they switched this dashboard off','眼镜反复重启，因此关闭了此仪表盘'),('Reset layout','恢复内置布局'),True),
+             'board-kept':(('Saved on the glasses','已保存到眼镜'),('Send to glasses','发送到眼镜'),False),
+             'board-edit':(('The glasses use the built-in layout','眼镜正在使用内置布局'),('Send to glasses','发送到眼镜'),False)}
+BOARD_PAGES=['page-left-2','page-left-1','page-main','page-right-1','page-right-2','page-right-3','add']
+# The footer of the pages, and what the Reset row says when it can't be pressed.
+BOARD_NOTES={'board-changed':("Events won't show",'日程不会显示'),'board-kept':("This layout has parts this app can't change",'此布局含有本应用无法更改的部分')}
+BOARD_RESET={'board':('Nothing to reset','无需恢复'),'board-edit':('Nothing to reset','无需恢复'),'board-changed':('Nothing to reset','无需恢复'),'board-sending':('Nothing to reset','无需恢复'),
+             'board-failed':('Nothing to reset','无需恢复'),'board-firmware':('Needs newer firmware','需要更新的固件'),'push-board':('Not connected','未连接')}
+# The pages under it: screen -> (class, title, the headers of the groups).
+BOARD_UNDER={'board-main':('TIOBoardMainEditor',('Main','主页面'),['',('Clock','时钟'),('Shown when there is something','有内容时显示')]),
+             'board-page':('TIOBoardSideEditor',('Left 1','左 1'),['','',('Blocks','内容'),'']),
+             'board-page-list':('TIOBoardSideEditor',('Right 1','右 1'),['','',('Blocks','内容'),'']),
+             'board-block':('TIOBoardChooser',('Choose a block','选择内容'),['',('Apps','应用'),('Actions','操作'),('Information','信息')]),
+             'board-ends':('TIOKitChoiceController',('Left end','左端'),['']),
+             'board-conflict':('UIAlertController',('The glasses have another layout','眼镜上是另一份布局'),None)}
+BOARD_UNDER['board-main-busy']=BOARD_UNDER['board-main']
+BOARD_CELLS={'board-page':[(r,c) for r in range(2) for c in range(4)],'board-page-list':[(0,0),(0,1)]}
+BOARD_SCROLLED=('board-changed','board-kept','board-main','board-page-list')   # shown at their end, where the picture may have left the screen
+BOARD_SHA={}   # the picture's bytes for a screen and a language: the same whatever the appearance and the text size
+LOCALIZED_TITLE+=tuple(BOARD_FIRST)+tuple(BOARD_UNDER)+('push-fontLicenses',)
+def check_board(screen,report,lang,stem,size):
+    tag=' in '+str(stem);zh=int(lang=='zh-Hans');large=size==AX_SIZE;sections=report['sections'];rows={r['id'][6:]:r for s in sections for r in s['rows']}
+    facts={f['id']:f for f in report['kit'] if not f.get('hidden')};lens=report['lens'];ids=[[r['id'][6:] for r in s['rows']] for s in sections]
+    text=' '.join([report['screen'],lens.get('summary','')]+[s['title']+' '+s['footer'] for s in sections]+[str(r.get(k) or '') for r in rows.values() for k in ('title','status','voLabel','voValue')]+[str(f.get('label') or '') for f in facts.values()])
+    assert (han(text) if zh else not han(text)),'page language'+tag
+    assert not re.search(r'\b(board|kit|hub)\.[a-zA-Z]',text) and not re.search(r'\b(record|token|CRC|TB[SR]|TMG[0-9]*)\b',text),'a key or a word of the protocol'+tag
+    assert all(r.get('voLabel') or r['title'] for k,r in rows.items() if k not in ('preview','bar','grid')),'every row speaks'+tag   # these three have elements of their own
+    if lens or screen not in BOARD_SCROLLED+('board-block','board-ends','board-conflict'):
+        assert lens['element'] and lens['summary'],'the picture is one element that says what it shows'+tag
+        if screen!='push-board':assert BOARD_SHA.setdefault((screen,lang),lens['sha256'])==lens['sha256'],'the picture depends on the appearance or the text size'+tag
+    if screen in BOARD_FIRST:
+        line,button,on=BOARD_FIRST[screen];last=['undo','reset'] if screen in ('board-changed','board-sending','board-failed','board-firmware') else ['reset']
+        assert report['controllerClass']=='TIOBoardHome' and report['screen']==('Dashboard','仪表盘')[zh],'the Dashboard page'+tag
+        assert ids==[['preview']]+([['bar']] if large else [])+[BOARD_PAGES,(['click'] if screen=='board-kept' else [])+['leftEnd','rightEnd','hold'],last],'rows'+tag+': '+str(ids)
+        assert [s['title'] for s in sections]==['']+(['']if large else [])+[('Pages','页面')[zh],('Controls','操作')[zh],''],'headers'+tag
+        note=sections[-3]['footer'];assert note.startswith(BOARD_NOTES[screen][zh]) if screen in BOARD_NOTES else not note,'the note under the pages'+tag+': '+note
+        no=BOARD_RESET.get(screen);assert rows['reset']['voDimmed']==(no is not None) and rows['reset']['voValue']==(no[zh] if no else ''),'Reset, or why not'+tag+': '+rows['reset']['voValue']
+        assert (lens['page']==0 if screen not in BOARD_SCROLLED else True) and rows['leftEnd']['voValue']==('Dimmer','调暗')[zh] and rows['page-left-1']['voValue']==('Tools','工具')[zh],'values'+tag
+        fixed=screen=='board-kept';assert rows['page-main']['voDimmed']==fixed and rows['page-main']['voValue']==((("Can't be changed here",'无法在此更改') if fixed else ('Pixel','像素'))[zh]),'Main'+tag
+        status,send=facts.get('board-status'),facts.get('board-send')
+        if large and screen in BOARD_SCROLLED:assert not status and not send,'the bar goes with the rows'+tag
+        else:assert status and send and status['element'] and status['label'].startswith(line[zh]) and send['label']==send['text']==button[zh] and bool(send['enabled'])==on,'the line and the button'+tag+': '+str(status)+str(send)
+        assert not send or send['frame'][3]>=50 and status['frame'][1]+status['frame'][3]<=send['frame'][1],'the button under the line'+tag
+        if not large:assert send['frame'][1]+send['frame'][3]<=report['windowSize'][1]-30,'both stay on the screen'+tag+': '+str(send['frame'])
+        editing=screen=='board-edit';assert bool(report['editing'])==editing and [k for k in BOARD_PAGES if rows[k]['movable']]==([] if screen=='board-sending' else [k for k in BOARD_PAGES if k not in ('page-main','add')]),'pages that move'+tag
+        bar=[f for f in report['kit'] if f.get('bar')];assert [f['id'] for f in bar]==['hub-close','info-button','board-edit'] and bar[2]['label']==((('Done','完成') if editing else ('Edit','编辑'))[zh]) and bar[2]['enabled']==(screen!='board-sending'),'Close, (i) and Edit'+tag+': '+str(bar)
+        return
+    cls,title,headers=BOARD_UNDER[screen];assert report['controllerClass']==cls and report['screen']==title[zh],'the page'+tag+': '+report['controllerClass']+' '+report['screen']
+    if headers is not None:assert [s['title'] for s in sections]==[h and h[zh] for h in headers],'headers'+tag
+    if screen in ('board-main','board-main-busy'):
+        assert ids[1]==['clock','style','size','position','24h'] and ids[2]==['item-%d'%(1<<i) for i in (0,1,2,3,4,5,8,9,10)]+['countdown'],'rows'+tag+': '+str(ids)
+        example=facts.get('board-example');assert large or screen in BOARD_SCROLLED or example['segments']==[('Idle','空闲')[zh],('Busy','忙碌')[zh],('On route','导航中')[zh]] and example['selected']==int(screen=='board-main-busy'),'the example'+tag
+    if screen in BOARD_CELLS:
+        cells=['cell-%d-%d'%c for c in BOARD_CELLS[screen]];assert ids==[['preview'],['gridSize','name'],cells if large else ['grid'],['delete']],'rows'+tag+': '+str(ids)
+        if not large:
+            on_page=[facts.get('board-'+c) for c in cells];assert all(f and f['element'] and f['button'] and min(f['frame'][2:])>=44 and f['label'].startswith(('Row 1' if c[5]=='0' else 'Row 2','第 1 行' if c[5]=='0' else '第 2 行')[zh]) for c,f in zip(cells,on_page)),'cells to tap'+tag+': '+str(on_page)
+    if screen=='board-block':
+        assert ids[0]==['block-empty'] and [len(g) for g in ids[1:]]==[13,2,8],'what can be chosen'+tag
+        assert [k for k,r in rows.items() if r['accessory']==3]==['block-9-4'] and [k for k,r in rows.items() if not r['enabled']]==['block-5-0','block-6-0'],'the current one, and those without room'+tag
+    if screen=='board-ends':assert len(sections[0]['rows'])==11 and [i for i,r in enumerate(sections[0]['rows']) if r['axSelected']==1]==[2] and sections[0]['footer'],'the ends'+tag
 def check(root,screens):
     receipts=[]
     for screen in screens:
@@ -1281,6 +1354,7 @@ def check(root,screens):
             if screen in TILE_SCREENS:check_tiles(screen,report,lang,stem)
             if screen in MUSIC_SCREENS:check_music(screen,report,lang,stem)
             if screen=='push-developerApps':check_apps(screen,report,lang,stem)
+            if screen in BOARD_FIRST or screen in BOARD_UNDER:check_board(screen,report,lang,stem,size)
             if screen in CONFIRM_SCREENS:check_confirm(screen,report,lang,stem,size)
             if screen in INFO_SCREENS:check_info(screen,report,lang,stem)
             if screen in CONFIRM_ANSWERS:check_confirm_answer(screen,report,lang,stem)

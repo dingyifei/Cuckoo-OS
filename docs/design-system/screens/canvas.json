@@ -265,6 +265,14 @@
    "h": 2530,
    "title": "Glasses · Tuner (proposed)",
    "page": "glasses"
+  },
+  "PhoneDashboard.dc.html": {
+   "x": 0,
+   "y": 4660,
+   "w": 1320,
+   "h": 970,
+   "title": "Phone · Dashboard",
+   "page": "phone"
   }
  },
  "order": [
@@ -276,6 +284,7 @@
   "Tiles.dc.html",
   "Knob.dc.html",
   "Assistant.dc.html",
+  "PhoneDashboard.dc.html",
   "LensNav.dc.html",
   "LensMusic.dc.html",
   "LensMenu.dc.html",
@@ -366,6 +375,14 @@
    "x": 3200,
    "y": 3570,
    "text": "Shipped in C11. Assistant and speech settings, as the reference for ordinary settings rows: values trail, toggles use the accent, and section tiles keep their colors in both themes.",
+   "w": 340,
+   "fill": "green",
+   "page": "phone"
+  },
+  "n-dashboard": {
+   "x": 1360,
+   "y": 4660,
+   "text": "Dashboard (Glasses › Dashboard). The picture on top shows one page and swipes to the next; the dots say which. Under it the pages from left to right, then Controls (the two ends and the long press), Undo changes and Reset layout. The line and the one button stay at the bottom, parted from the list by a hairline; at the largest text sizes they are a row under the picture. A page opens its grid, its name and its blocks as cells to tap. Nothing goes to the glasses before Send to glasses. In the app the glasses' own code draws the picture; on this board it is text in a stand-in font.",
    "w": 340,
    "fill": "green",
    "page": "phone"

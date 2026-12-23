@@ -19,6 +19,8 @@
 #import "camera-v1/CameraUI.h"
 #import "TIOKit.h"
 #import "NotifReportUI.h"
+#import "BoardUI.h"
+#import <CommonCrypto/CommonDigest.h>
 #include <stdio.h>
 // Design-system gallery (docs/design-system): every token as TIODesign renders
 // it, following the system appearance. DESIGN_SELFTEST compares the compiled
@@ -205,7 +207,7 @@ static NSDictionary *KitRowFacts(UITableViewCell *cell) {
     // the Battery page's helper rows and Health table, whose cells are one element (the other battery pages' plain rows
     // add only their spoken words). notif-counts-: the value rows and Copy counts; a latest line is a plain row.
     NSString *identifier=cell.accessibilityIdentifier;
-    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-",@"flash-dump-",@"notif-counts-",@"hermes-"]);
+    BOOL helper=HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"knob-",@"layout-",@"knowledge-",@"battery-",@"flash-dump-",@"notif-counts-",@"hermes-",@"board-"]);
     if (!HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"music-",@"battery-health-"]) && !(helper && cell.accessibilityElements.count)) return @{};
     id element=cell.accessibilityElements.firstObject?:cell;
     UIAccessibilityTraits traits=[element accessibilityTraits];
@@ -246,7 +248,7 @@ static NSArray *KitFacts(UIViewController *controller) {
         // focus- and apps-: the focus timer's duration, clock and End and reset; My apps' tabs and headline. battery-: the
         // Battery page's gauges, status pill and empty state, recorded when they are one element. confirm-: a confirm
         // sheet's words and buttons; info-: an (i) sheet's headings and paragraphs.
-        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"captions-",@"focus-",@"apps-",@"confirm-",@"info-",@"music-control-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"battery-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
+        if (!(HasAnyPrefix(identifier,@[@"kit-",@"camera-",@"rec-",@"captions-",@"focus-",@"apps-",@"confirm-",@"info-",@"music-control-",@"board-"])||(HasAnyPrefix(identifier,@[@"hub-",@"lock-",@"battery-"])&&view.isAccessibilityElement)||layoutLine) || [view isKindOfClass:UITableViewCell.class]) return;
         CGRect frame=[view convertRect:view.bounds toView:nil];
         NSMutableDictionary *fact=[@{@"id":identifier,@"label":view.accessibilityLabel?:@"",@"value":view.accessibilityValue?:@"",
             @"button":@((view.accessibilityTraits&UIAccessibilityTraitButton)!=0),@"element":@(view.isAccessibilityElement),@"hidden":@(EffectivelyHidden(view)),
@@ -270,7 +272,7 @@ static NSArray *KitFacts(UIViewController *controller) {
     });
     // The bar's buttons in their order, the outer one first (rightBarButtonItems).
     for (UIBarButtonItem *item in controller.navigationItem.rightBarButtonItems)
-        if (HasAnyPrefix(item.accessibilityIdentifier,@[@"kit-",@"hub-",@"info-"])) [facts addObject:@{@"id":item.accessibilityIdentifier,@"label":item.title?:item.accessibilityLabel?:@"",@"enabled":@(item.enabled),@"bar":@YES}];
+        if (HasAnyPrefix(item.accessibilityIdentifier,@[@"kit-",@"hub-",@"info-",@"board-"])) [facts addObject:@{@"id":item.accessibilityIdentifier,@"label":item.title?:item.accessibilityLabel?:@"",@"enabled":@(item.enabled),@"bar":@YES}];
     return facts;
 }
 
@@ -347,12 +349,22 @@ static NSDictionary *ReportFor(UIViewController *controller) {
         }
     });
     if(layout.count&&table){NSMutableDictionary *facts=[layout mutableCopy];facts[@"footer"]=[table.dataSource respondsToSelector:@selector(tableView:titleForFooterInSection:)]?[table.dataSource tableView:table titleForFooterInSection:1]?:@"":@"";layout=facts;}
+    // The picture of a dashboard page: what VoiceOver reads for it, and its bytes, which depend on neither the appearance nor the text size.
+    __block NSDictionary *lens=@{};
+    Visit(controller.view,^(UIView *view){
+        if (lens.count||![view.accessibilityIdentifier isEqual:@"board-lens"]) return;
+        CGImageRef image=NULL;for (CALayer *layer in view.layer.sublayers) if (layer.contents) {image=(__bridge CGImageRef)layer.contents;break;}
+        NSData *bytes=image?CFBridgingRelease(CGDataProviderCopyData(CGImageGetDataProvider(image))):NSData.data;
+        unsigned char hash[CC_SHA256_DIGEST_LENGTH];CC_SHA256(bytes.bytes,(CC_LONG)bytes.length,hash);
+        NSMutableString *sum=[NSMutableString string];for (int i=0;i<CC_SHA256_DIGEST_LENGTH;i++) [sum appendFormat:@"%02x",hash[i]];
+        lens=@{@"summary":view.accessibilityValue?:@"",@"sha256":sum,@"page":[view valueForKey:@"pos"],@"element":@(view.isAccessibilityElement)};
+    });
     NSString *screen=controller.navigationItem.title?:controller.title?:@"";
     NSString *style=controller.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark?@"dark":controller.traitCollection.userInterfaceStyle==UIUserInterfaceStyleLight?@"light":@"unspecified";
     CGSize window=controller.view.window.bounds.size;
     return @{@"screen":screen,@"controllerClass":NSStringFromClass(controller.class),@"navigation":TIOPreviewNavigationFacts(controller),@"barTitle":BarTitleFacts(controller),
              @"windowSize":@[@(window.width),@(window.height)],
-             @"interfaceStyle":style,@"contentSizeCategory":controller.traitCollection.preferredContentSizeCategory?:@"",@"subtitle":subtitle,@"layout":layout,
+             @"interfaceStyle":style,@"contentSizeCategory":controller.traitCollection.preferredContentSizeCategory?:@"",@"subtitle":subtitle,@"layout":layout,@"lens":lens,
              @"otaCard":otaCard,@"otaSummary":otaSummary,@"otaReason":otaReason,
              @"preferredLanguage":NSLocale.preferredLanguages.firstObject?:@"",@"deviceIO":@NO,@"hardwareValidated":@NO,
              @"sections":sections,@"buttons":buttons,@"steps":steps,@"editing":@(table.editing),@"selectionWhileEditing":@(table.allowsSelectionDuringEditing),
@@ -682,6 +694,10 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             // knob-tmg8 (see TIOMenuLayoutPreviewController).
             UIViewController *page=TIOMenuLayoutPreviewController([screen isEqual:@"layout"]?@"tmg8":[screen isEqual:@"layout-tmg7"]?@"tmg7":screen);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
+        } else if ([screen isEqual:@"board"] || [screen hasPrefix:@"board-"]) {
+            // Glasses › Dashboard over glasses made up on the phone (BoardFixtures.inc says which screen shows what); push-board is the real
+            // page without glasses.
+            navigation=TIOCreateTurboHub(TIOBoardPreviewController(screen));presented=navigation;
         } else if ([screen hasPrefix:@"battery-"]) {
             // The real Battery page with canned glasses: battery-ok (both sides, TMG19), battery-tmg18 (4 pages, no hold),
             // battery-limit (TMG20 glasses holding both sides at the 80 % charge limit),

@@ -43,8 +43,8 @@ static void Pairs(void){
  [d usePair:nil];CHECK(Is(d,Default()));
  Set(d,L(1));CHECK(d.differs&&!Files().count);Wait(.2);CHECK(!Files().count,"written too early");Wait(.6);CHECK([Files() isEqual:@[@"local.plist"]]);
  /* the first pair takes the draft made without one; the next pair doesn't */
- [d usePair:PairA];CHECK(Is(d,L(1))&&[Files() isEqual:@[[Name(PairA) stringByAppendingString:@".plist"]]],"local draft not taken over");
- Set(d,L(2));[d usePair:PairB];CHECK(Is(d,Default())&&!d.differs);
+ [d usePair:PairA];CHECK(Is(d,L(1))&&[Files() isEqual:@[[Name(PairA) stringByAppendingString:@".plist"]]],"local draft not taken over");CHECK(!d.opened,"still the same draft");
+ Set(d,L(2));[d usePair:PairB];CHECK(Is(d,Default())&&!d.differs);CHECK(d.opened==1);[d usePair:PairB];[d usePair:nil];CHECK(d.opened==1);
  CHECK([Plist(PairA)[@"draft"] isEqual:Bytes(L(2),0)],"the open draft is written before the swap");
  Set(d,L(3));CHECK([d flush]);
  [d usePair:PairA];CHECK(Is(d,L(2)));[d usePair:PairB];CHECK(Is(d,L(3)));

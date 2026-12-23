@@ -218,7 +218,7 @@ updates data only, without changing geometry. A layout change needs a new save.
 On a 409 conflict, read the latest draft first; do not force-overwrite it.
 
 After the user confirms, `client.publish(id, revision, hash, idempotency_key)` returns a job.
-The dashboard editor is off in the current phone build (`cards` in `ios-addon/FeatureList.h`). In a build that has it, on the phone in Cuckoo › Glasses › Dashboard › "Data source" (the server rack icon, top right), bind the phone
+The dashboard editor is off in the current phone build (`cards` in `ios-addon/FeatureList.h`). In a build that has it, on the phone in Cuckoo › Settings › Developer › Dashboard cards › "Data source" (the server rack icon, top right), bind the phone
 token for the same device, refresh the jobs, view the snapshot and confirm the
 send. Check `client.job(job_id)`: `awaiting_phone_approval → sending →
 device_accepted/failed/outcome_unknown`. A receipt does not mean the pixels

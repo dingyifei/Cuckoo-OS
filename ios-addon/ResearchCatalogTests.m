@@ -46,18 +46,18 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(void) {
 #if TIO_IMAGE_RX_LAB
     [labs addObjectsFromArray:@[@"imageRXLab",@"clenchLab"]];
 #endif
-    [labs addObjectsFromArray:@[@"dashboardCard",@"a2ui",@"subtitleHUD"]];
+    [labs addObjectsFromArray:@[@"dashboardEditor",@"dashboardCard",@"a2ui",@"subtitleHUD"]];
     return @{
         @"": @[@[@(TIOHubGroupTiles), tiles]],
         @"glasses": @[@[@(TIOHubGroupFirmware), @[@"experimentalOTA"]],
-                      @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"dashboardEditor",@"developerApps",@"reminders",@"textSize"]],
+                      @[@(TIOHubGroupOnGlasses), @[@"menuLayout",@"board",@"developerApps",@"reminders",@"textSize"]],
                       @[@(TIOHubGroupProtect), @[@"glassesLock",@"chargeLimit"]],
                       @[@(TIOHubGroupDetails), @[@"glassesBattery"]]],
         @"settings": @[@[@(TIOHubGroupAssistant), @[@"mode",@"api",@"hermes",@"search",@"knowledge",@"aboutMe"]],
                        @[@(TIOHubGroupVoice), @[@"tts",@"pauseMusic",@"ttsSpeed",@"exit"]],
                        @[@(TIOHubGroupPrivacy), @[@"capture",@"history",@"archive"]],
                        @[@(TIOHubGroupApp), @[@"language"]],
-                       @[@(TIOHubGroupAbout), @[@"about",@"developer"]]],
+                       @[@(TIOHubGroupAbout), @[@"about",@"fontLicenses",@"developer"]]],
         @"developer": @[@[@(TIOHubGroupLogs), logs],
                         @[@(TIOHubGroupStatus), @[@"status",@"languageStatus",@"diagnosticsRuntime",@"glassesShell",@"tools",@"prompt",@"cameraCounters",@"notifCounts"]],
                         @[@(TIOHubGroupTests), @[@"testReplies",@"ttsTest",@"todoTest"]],
@@ -160,11 +160,12 @@ static NSSet<NSString *> *OldKeys(void) {
 // There is no Spotify sign-in. Flash copy is the read-only flash dump.
 // Notification counts is the page of the notification ledger (NotifLedger.h). Hermes is the user's own agent (HermesUI.h).
 // Glasses shell is the read-only command page (GlassesShell.h). Heading test shows stock's heading channel (HeadingProbe.h).
+// Dashboard arranges the home page of the glasses (BoardUI.h); the editor of cards for RayNeo's dashboard is in Developer.
 static void CheckAccounting(NSString *profile) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
-    NSSet *added = [NSSet setWithArray:@[@"about",@"developer",@"featureCodes",@"cameraCounters",@"testReplies",
-                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts",@"reminders",@"textSize",@"hermes",@"glassesShell",@"headingProbe"]];
+    NSSet *added = [NSSet setWithArray:@[@"about",@"fontLicenses",@"developer",@"featureCodes",@"cameraCounters",@"testReplies",
+                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts",@"reminders",@"textSize",@"hermes",@"glassesShell",@"headingProbe",@"board"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys() mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -202,9 +203,9 @@ NSString *TIOHostProfile(void) {return nil;}   // FeatureList.m asks for the run
 // switch of its own has a row; the others are named below.
 static void CheckFeatures(void) {
     NSDictionary<NSString *, NSArray *> *rowsOf = @{
-        @"base":@[@"experimentalOTA",@"language",@"about",@"developer",@"wireLog",@"status",@"firmwareExport",@"featureCodes"],@"status":@[@"diagnosticsRuntime"],
+        @"base":@[@"experimentalOTA",@"language",@"about",@"fontLicenses",@"developer",@"wireLog",@"status",@"firmwareExport",@"featureCodes"],@"status":@[@"diagnosticsRuntime"],
         @"navigation":@[@"navigation"],@"camera":@[@"camera",@"cameraCounters"],@"focus":@[@"focus"],@"music":@[@"music",@"testBench"],@"localTranslation":@[@"localTranslation"],@"recordings":@[@"recordings"],
-        @"menu":@[@"menuLayout",@"textSize"],@"cards":@[@"dashboardEditor",@"dashboardCard",@"a2ui"],@"apps":@[@"developerApps"],@"glassesLanguage":@[@"languageStatus"],
+        @"menu":@[@"menuLayout",@"textSize"],@"board":@[@"board"],@"cards":@[@"dashboardEditor",@"dashboardCard",@"a2ui"],@"apps":@[@"developerApps"],@"glassesLanguage":@[@"languageStatus"],
         @"lock":@[@"glassesLock"],@"chargeLimit":@[@"chargeLimit"],@"battery":@[@"glassesBattery",@"batteryLab"],
         @"voice":@[@"mode",@"api",@"hermes",@"aboutMe",@"tts",@"ttsSpeed",@"exit",@"capture",@"history",@"archive",@"tools",@"prompt",@"testReplies",@"ttsTest"],
         @"webSearch":@[@"search"],@"knowledge":@[@"knowledge"],@"assistantAudio":@[@"pauseMusic"],@"appleAI":@[@"appleAI"],@"todoCreate":@[@"todoTest"],
@@ -222,7 +223,7 @@ static void CheckFeatures(void) {
     for (NSDictionary *row in all) {NSString *key = row[@"key"];assert(TIOHubKeyUsesGlasses(key) == (![phoneOnly containsObject:nameOf[key]] && ![key isEqualToString:@"cameraCounters"]));}
     assert(!TIOHubKeyUsesGlasses(@"unknown"));
     // Without a row of their own: parts of other pages, and what only starts or reads.
-    NSSet *without = [NSSet setWithArray:@[@"runtimeTools",@"pages",@"stayUnlocked",@"noNetwork",@"todoList",@"alwaysOn",@"board"]];
+    NSSet *without = [NSSet setWithArray:@[@"runtimeTools",@"pages",@"stayUnlocked",@"noNetwork",@"todoList",@"alwaysOn"]];
     for (TIOFeature f = 0; f < TIOFeatureCount; f++) assert((rowsOf[TIOFeatureName(f)] == nil) == [without containsObject:TIOFeatureName(f)]);
     // One feature on at a time: exactly its rows, and everything on is the base list.
     for (TIOFeature f = 0; f < TIOFeatureCount; f++) {
@@ -348,7 +349,7 @@ static void CheckValues(BOOL chinese) {
     Expect(@"recordings", @{}, nil);
     Expect(@"recordings", @{@"recordingFiles":@-1}, nil);
     // Values another module words are passed through as they are.
-    NSMutableArray<NSString *> *worded = [@[@"glassesLock",@"textSize",@"chargeLimit",@"reminders",@"experimentalOTA",@"firmwareExport",@"appleAI"] mutableCopy];
+    NSMutableArray<NSString *> *worded = [@[@"glassesLock",@"board",@"textSize",@"chargeLimit",@"reminders",@"experimentalOTA",@"firmwareExport",@"appleAI"] mutableCopy];
 #if TIO_WIRE_LOG
     [worded addObject:@"wireLog"];
 #else
@@ -361,7 +362,7 @@ static void CheckValues(BOOL chinese) {
     }
     // Switches, commands and pages carry no value; neither do the tiles that have no cheap state (Camera and Live captions stop
     // when their page leaves the screen), nor Music and Recordings without their own facts.
-    for (NSString *key in @[@"tts",@"pauseMusic",@"capture",@"testReplies",@"archive",@"about",@"developer",@"featureCodes",@"tools",@"prompt",
+    for (NSString *key in @[@"tts",@"pauseMusic",@"capture",@"testReplies",@"archive",@"about",@"fontLicenses",@"developer",@"featureCodes",@"tools",@"prompt",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
                             @"glassesBattery",@"batteryLab",@"glassesLog",@"flashDump",@"glassesShell",@"headingProbe",@"testBench",@"cameraCounters",@"notifCounts"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);

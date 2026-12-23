@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1320px; height: 970px; box-sizing: border-box; padding: 40px; display: flex; gap: 32px; background: #e9e9ee; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', system-ui, sans-serif;">
+  <sc-for list="{{phones}}" as="p" hint-placeholder-count="3">
+  <div style="display: flex; flex-direction: column; gap: 12px; width: 390px;">
+    <div style="font-size: 13px; font-weight: 600; color: #3a3a3c; letter-spacing: .02em;">{{p.caption}}</div>
+    <div style="width: 390px; height: 844px; border-radius: 48px; overflow: hidden; position: relative; background: {{p.bg}}; color: {{p.label}}; box-shadow: 0 0 0 1px {{p.sep}};">
+      <div style="height: 54px;"></div>
+      <div style="display: flex; align-items: center; padding: 0 16px; height: 44px; position: relative;">
+        <span style="position: absolute; left: 0; right: 0; text-align: center; font-size: 17px; font-weight: 600;">{{p.barTitle}}</span>
+        <button aria-label="Back" style="width: 44px; height: 44px; border: 0; border-radius: 999px; background: {{p.raised}}; font-size: 0; position: relative;"><svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2 2 10l8 8" fill="none" stroke="{{p.label}}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <span style="flex: 1;"></span>
+        <sc-for list="{{p.bar}}" as="b" hint-placeholder-count="3">
+        <button aria-label="{{b.name}}" style="min-width: 44px; height: 44px; margin-left: 8px; padding: 0 12px; border: 0; border-radius: 999px; background: {{p.raised}}; color: {{p.label}}; font-size: 17px; position: relative;">{{b.sign}}</button>
+        </sc-for>
+      </div>
+      <div style="padding: 2px 20px 12px; height: 41px; font-size: 34px; line-height: 41px; font-weight: 700; letter-spacing: .4px;">{{p.largeTitle}}</div>
+      <div style="margin: 0 16px; padding: 12px; border-radius: 26px; background: {{p.raised}}; display: flex; flex-direction: column; gap: 8px;">
+        <div role="img" aria-label="{{p.summary}}" style="height: 136px; border-radius: 12px; background: #000000; overflow: hidden;">
+          <svg width="100%" height="136" viewBox="0 0 540 220" preserveAspectRatio="xMidYMid meet" aria-hidden="true" font-family="ui-monospace, Menlo, monospace">
+            <sc-for list="{{p.lens}}" as="t" hint-placeholder-count="6">
+            <text x="{{t.x}}" y="{{t.y}}" font-size="{{t.s}}" text-anchor="{{t.a}}" fill="{{t.c}}">{{t.t}}</text>
+            </sc-for>
+          </svg>
+        </div>
+        <div style="font-size: 12px; color: {{p.sec}};">{{p.lensCaption}}</div>
+        <div aria-hidden="true" style="display: flex; justify-content: center; gap: 10px;">
+          <sc-for list="{{p.dots}}" as="d" hint-placeholder-count="6">
+          <span style="width: 8px; height: 8px; border-radius: 50%; background: {{d.c}};"></span>
+          </sc-for>
+        </div>
+      </div>
+      <sc-for list="{{p.groups}}" as="g" hint-placeholder-count="2">
+      <div>
+        <div style="padding: 20px 36px 7px; font-size: 13px; line-height: 18px; color: {{p.sec}};">{{g.header}}</div>
+        <div style="margin: 0 16px; border-radius: 26px; background: {{p.raised}}; overflow: hidden;">
+          <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; justify-content: {{r.place}}; gap: 12px; min-height: 52px; padding: 0 16px; box-shadow: inset 0 -1px 0 {{p.sep}};">
+            <span style="display: flex; flex-direction: column; font-size: 17px; color: {{r.c}};">{{r.title}}<span style="font-size: 15px; color: {{p.sec}};">{{r.detail}}</span></span>
+            <span style="margin-left: {{r.push}}; font-size: 17px; color: {{p.sec}};">{{r.value}}</span>
+          </div>
+          </sc-for>
+          <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: {{g.pad}};">
+            <sc-for list="{{g.cells}}" as="c" hint-placeholder-count="0">
+            <button aria-label="{{c.name}}" style="height: 56px; border: 0; border-radius: 8px; background: {{p.sunken}}; color: {{p.label}}; font-size: 13px;">{{c.t}}</button>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+      </sc-for>
+      <div style="display: {{p.foot}}; position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 42px; background: {{p.bg}}; box-shadow: inset 0 1px 0 {{p.sep}}; flex-direction: column; gap: 8px;">
+        <div role="status" style="display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 13px; line-height: 16px;"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="none" stroke="{{p.sec}}" stroke-width="1.2" stroke-dasharray="2 1.5"/></svg>Changed on this phone, not sent yet</div>
+        <button style="height: 50px; border-radius: 999px; border: 0; background: {{p.fill}}; color: {{p.on}}; font-size: 17px; font-weight: 600;">Send to glasses</button>
+      </div>
+    </div>
+  </div>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":970}}'>
+const THEMES = {
+  light: { bg: '#f2f2f7', raised: '#ffffff', sunken: '#e5e5ea', label: '#000000', sec: '#6c6c70', ter: '#c6c6c8', sep: '#c6c6c8', accent: '#4d6c00', fill: '#4d6c00', on: '#ffffff', danger: '#d70015' },
+  dark: { bg: '#17131b', raised: '#221d25', sunken: '#2c2630', label: '#f0ede5', sec: '#a39fa8', ter: '#4a4350', sep: '#3a3340', accent: '#dbf67a', fill: '#dbf67a', on: '#17131b', danger: '#ff6961' }
+};
+// The app draws the picture with the glasses' own code (ios-addon/BoardLens.c). Here it is text in a stand-in font.
+const text = (x, y, s, t, c, a) => ({ x, y, s, t, c: c || '#00b000', a: a || 'start' });
+const MAIN = [text(38, 38, 18, 'Fri 4 Dec', '#007700'), text(270, 36, 14, '· · — · · ·', '#007700', 'middle'), text(500, 38, 18, '80%', '#007700', 'end'),
+  text(38, 82, 18, '· Prepare slides for Monday\'s review'), text(38, 118, 18, '15:00 Design review'), text(270, 200, 58, '13:47', '#00ff00', 'middle')];
+const TILES = ['Recorder', 'Captions', 'Assist', 'Prompter', 'Focus', 'Navigate', 'Music', 'Camera'];
+const LEFT = [text(38, 38, 18, 'Tools', '#007700'), text(500, 38, 18, '13:47', '#007700', 'end')].concat(TILES.map((t, i) => text(92 + 119 * (i % 4), i < 4 ? 108 : 178, 18, t, '#00b000', 'middle')));
+class Component extends DCLogic {
+  renderVals() {
+    const row = (t, title, detail, value, o) => Object.assign({ title, detail, value, c: t.label, place: 'flex-start', push: 'auto' }, o);
+    const home = (theme, caption) => {
+      const t = THEMES[theme];
+      return Object.assign({}, t, {
+        caption, barTitle: '', largeTitle: 'Dashboard', foot: 'flex',
+        bar: [{ name: 'Edit', sign: 'Edit' }, { name: 'About this screen', sign: 'i' }, { name: 'Close', sign: '×' }],
+        lens: MAIN, lensCaption: 'Main · example data', summary: 'Glasses preview: Main, Pixel clock, Bottom, Date, Next event, Top to-do, Battery',
+        dots: [0, 1, 2, 3, 4, 5].map(i => ({ c: i === 2 ? t.accent : t.ter })),
+        groups: [{ header: 'Pages', pad: '0', cells: [], rows: [
+          row(t, 'Left 2', '2 × 2, 4 blocks', 'Quick ›'), row(t, 'Left 1', '2 × 4, 8 blocks', 'Tools ›'), row(t, 'Main', '', 'Pixel ›'),
+          row(t, 'Right 1', '1 × 2, 2 blocks', 'Today ›'), row(t, 'Right 2', '4 × 2, 8 blocks', '›'), row(t, 'Right 3', '4 × 4, 15 blocks', 'Apps ›')] }]
+      });
+    };
+    const page = (theme, caption) => {
+      const t = THEMES[theme];
+      return Object.assign({}, t, {
+        caption, barTitle: 'Left 1', largeTitle: '', foot: 'none', bar: [{ name: 'Close', sign: '×' }],
+        lens: LEFT, lensCaption: 'Left 1 · example data', summary: 'Glasses preview: Left 1, Tools, 2 rows, 4 columns, ' + TILES.join(', '), dots: [],
+        groups: [
+          { header: '', pad: '0', cells: [], rows: [row(t, 'Grid', '', '2 × 4 ›'), row(t, 'Name', '', 'Tools ›')] },
+          { header: 'Blocks', pad: '12px', rows: [], cells: TILES.map((n, i) => ({ t: n, name: 'Row ' + (i < 4 ? 1 : 2) + ', column ' + (i % 4 + 1) + ', ' + n })) },
+          { header: '', pad: '0', cells: [], rows: [row(t, 'Delete this page', '', '', { c: t.danger, place: 'center', push: '0' })] }]
+      });
+    };
+    return { phones: [home('light', 'Dashboard · light'), home('dark', 'Dashboard · dark'), page('light', 'A page · light')] };
+  }
+}
+</script>
+</body>
+</html>
