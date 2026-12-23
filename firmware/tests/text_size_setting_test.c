@@ -8,9 +8,9 @@
 #include <stdio.h>
 #include <string.h>
 enum { OTHER=TML_TEXT_DEFAULT==TML_TEXT_SMALL?TML_TEXT_MEDIUM:TML_TEXT_SMALL };
-typedef struct {uint8_t p[2][32];int n[2];unsigned writes;bool fail;} Disk;
-static int read_bank(void *ctx,unsigned bank,uint8_t *p,size_t cap){Disk *d=ctx;assert(bank<2&&d->n[bank]<=(int)cap);memcpy(p,d->p[bank],(size_t)d->n[bank]);return d->n[bank];}
-static bool write_bank(void *ctx,unsigned bank,const uint8_t *p,size_t n){Disk *d=ctx;assert(bank<2&&n==20);if(d->fail)return false;memcpy(d->p[bank],p,n);d->n[bank]=(int)n;d->writes++;return true;}
+typedef struct {uint8_t p[2][32];int n[2];unsigned writes;bool fail,broken[2],breaks;} Disk;   /* broken: a read error on that bank; breaks: every read after the next write fails */
+static int read_bank(void *ctx,unsigned bank,uint8_t *p,size_t cap){Disk *d=ctx;assert(bank<2&&d->n[bank]<=(int)cap);if(d->broken[bank])return -1;memcpy(p,d->p[bank],(size_t)d->n[bank]);return d->n[bank];}
+static bool write_bank(void *ctx,unsigned bank,const uint8_t *p,size_t n){Disk *d=ctx;assert(bank<2&&n==20);if(d->fail)return false;memcpy(d->p[bank],p,n);d->n[bank]=(int)n;d->writes++;if(d->breaks)d->broken[0]=d->broken[1]=true;return true;}
 static void crc(uint8_t *p,unsigned at){uint32_t c=tml_crc(p,at);for(unsigned i=0;i<4;i++)p[at+i]=(uint8_t)(c>>(8*i));}
 static unsigned exchange(TMLState *s,const TMLIO *io,TMLCommand q,uint32_t now,uint32_t nonce){uint8_t raw[32];TMLCommand d;tml_encode(raw,&q);return tml_decode(raw,32,&d)?tml_accept(s,&d,now,nonce,true,io):99u;}
 /* A query and a SET as the phone sends them. */
@@ -60,6 +60,25 @@ static void storage(void){
  disk.fail=true;assert(set(&st,&io,1,TML_PEER_TEXT,0,TML_TEXT_DEFAULT+1)==TML_STORAGE&&tml_text(&st.stored)==OTHER);disk.fail=false;
  TMLStored s=tml_load(&io);assert(tml_store(&io,&s,3,0)&&tml_text(&s)==OTHER&&s.rows==3&&!tml_store_text(&io,&s,3,0,TML_TEXT_SIZES+1));
 }
+/* A file that can't be read changes none of the settings in use: they stay as last read, the answer is a storage error and nothing is
+ * written until a query has read the record again. Cases 1 to 3: a query while bank 0, bank 1 or both fail. Case 4: a write that goes
+ * through, after which nothing can be read back. */
+static void read_error(void){
+ const TMLCommand ask={.op=TML_QUERY,.request=1,.client=7};
+ const TMLCommand change={.op=TML_SET,.request=2,.client=7,.rows=1,.caps=TML_PEER_TEXT,.detent=600,.fast=TML_FAST_STRONG+1,.text=OTHER+1};
+ for(unsigned fault=1;fault<=4;fault++){
+  Disk disk={0};TMLIO io={&disk,read_bank,write_bank};TMLState st={0};TMLCommand q=change;
+  assert(set(&st,&io,2,TML_PEER_TEXT,500,0)==TML_OK&&exchange(&st,&io,ask,5000,900)==TML_OK);
+  q.token=900;q.generation=st.stored.generation;assert(exchange(&st,&io,q,5001,0)==TML_OK&&disk.writes==2&&exchange(&st,&io,ask,5002,901)==TML_OK);
+  const TMLStored live=st.stored;
+  if(fault<4){disk.broken[0]=fault&1;disk.broken[1]=fault>>1;assert(exchange(&st,&io,ask,5003,902)==TML_STORAGE&&disk.writes==2);}
+  else{disk.breaks=true;q.token=901;q.generation=live.generation;q.rows=3;q.detent=300;assert(exchange(&st,&io,q,5003,0)==TML_STORAGE&&disk.writes==3);}
+  assert(!st.token&&!st.stored.readable&&st.stored.rows==1&&tml_detent(&st.stored)==600&&tml_fast(&st.stored)==TML_FAST_STRONG&&tml_text(&st.stored)==OTHER&&st.stored.generation==live.generation&&st.stored.bank==live.bank);
+  const unsigned writes=disk.writes;assert(!tml_store(&io,&st.stored,2,0)&&disk.writes==writes);
+  disk.broken[0]=disk.broken[1]=disk.breaks=false;
+  assert(exchange(&st,&io,ask,5004,903)==TML_OK&&st.stored.readable&&st.stored.rows==(fault<4?1u:3u)&&tml_detent(&st.stored)==(fault<4?600u:300u)&&tml_text(&st.stored)==OTHER);
+ }
+}
 /* The two settings share the record's byte and the messages: a change of one keeps the other, whichever peer byte brings it. */
 static void beside_the_knob(void){
  Disk disk={0};TMLIO io={&disk,read_bank,write_bank};TMLState st={0};TMLStored boot;
@@ -82,4 +101,4 @@ static void reply(void){
  }
  st.stored.text=0;TMLCommand q={.op=TML_QUERY,.request=5,.client=7,.caps=TML_PEER_TEXT};tml_reply(raw,&st,&q,TML_OK);assert(raw[27]==((TML_TEXT_DEFAULT+1)<<4|(TML_FAST_DEFAULT+1)));
 }
-int main(void){wire();storage();beside_the_knob();reply();printf("PASS text size setting (default %d): the size rides only with its own peer byte, survives a restart in byte 7, is kept by older commands and by a change of the fast-turn level, which it keeps, and older phones see byte 27 = 0\n",TML_TEXT_DEFAULT);return 0;}
+int main(void){wire();storage();read_error();beside_the_knob();reply();printf("PASS text size setting (default %d): the size rides only with its own peer byte, survives a restart in byte 7, is kept by older commands and by a change of the fast-turn level, which it keeps, older phones see byte 27 = 0, and a read error leaves the settings in use as they are\n",TML_TEXT_DEFAULT);return 0;}
