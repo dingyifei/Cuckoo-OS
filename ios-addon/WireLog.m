@@ -1446,6 +1446,9 @@ static NSString *ISOString(NSTimeInterval t) {
     return [wISO stringFromDate:[NSDate dateWithTimeIntervalSince1970:t]];
 }
 
+static void Fail(NSString *reason);
+// A write that fails (the phone's storage is full) ends the recording with the reason: what is in the buffer is lost, and the
+// recorder must not go on as if it had been written.
 static void FlushBuffer(void) {
     if (wFd < 0 || !wBuf.length) return;
     const uint8_t *p = wBuf.bytes; NSUInteger left = wBuf.length;
@@ -1456,6 +1459,7 @@ static void FlushBuffer(void) {
     }
     wSize += wBuf.length - left;
     [wBuf setLength:0];
+    if (left) Fail(@"cannot write the log file");
 }
 
 static void EnforceCap(void) {

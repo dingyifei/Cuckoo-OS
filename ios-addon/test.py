@@ -1102,6 +1102,7 @@ test('glasses-shell',['tests/GlassesShellTests.m','GlassesShell.m','shell_codec.
 test('wire-log',['WireLogTests.m', 'WireLog.m', 'lock_codec.c', 'heading_codec.c'],argv=[],extra=['-fmodules'])
 test('wire-log-hook',['tests/WireLogHookTests.m','WireLog.m','lock_codec.c','heading_codec.c'],extra=['-fmodules','-DTIO_WIRE_LOG=1'],runs=[['both'],['plain'],['queue'],['none']])   # The handler hook whole, in part and not at all: the automatic start still records, the REC pill and the Wire log page say incomplete unless both setters are replaced, and which handlers go unwrapped
 catalyst_test('wire-log-flash-copy',['tests/WireLogFlashCopyTests.m','WireLogUI.m','OwnWindow.m','EntryButton.m','WireLog.m','lock_codec.c','heading_codec.c','TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'])   # No recording starts while a flash copy runs
+catalyst_test('wire-log-pill',['tests/WireLogPillTests.m','WireLogUI.m','WireLog.m','lock_codec.c','heading_codec.c','TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'])   # The REC mark comes up on the app's new window scene when iOS dropped the old one
 test('image-upload',['ImageUploadTests.m', 'ImageUpload.m'],argv=[],extra=['-fmodules', '-DTIO_IMAGE_RX_LAB=1', '-DTIO_IMAGE_RX_WIDE=1', '-framework', 'ImageIO', '-framework', 'CoreGraphics'])
 
 # More phone groups.

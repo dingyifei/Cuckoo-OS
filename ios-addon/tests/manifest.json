@@ -192,6 +192,10 @@
       "status": "run",
       "group": "wire-log-flash-copy"
     },
+    "tests/WireLogPillTests.m": {
+      "status": "run",
+      "group": "wire-log-pill"
+    },
     "camera-v1/CameraCaptureTests.m": {
       "status": "run",
       "group": "camera-capture"
