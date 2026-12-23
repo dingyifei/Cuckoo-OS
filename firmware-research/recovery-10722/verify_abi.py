@@ -1,10 +1,16 @@
-"""Offline read-only checks. No extraction, patch generation or linking."""
+"""Checks the stock 1.0.7.22 addresses of abi.json, which the backup refresh depends on, against the stock AP. Offline and
+read-only: no extraction, patch generation or linking.
+
+  python3 -I -B verify_abi.py <the stock ZIP, or its nuttx_ap.bin>
+
+It runs in a release tree and in an emulator tree; the tree's label and its emuOnly field must name the same one of the two."""
 from pathlib import Path
 from hashlib import sha256
 import json
 import re
 import struct
 import sys
+import zipfile
 
 HERE = Path(__file__).resolve().parent
 FW = HERE.parents[1]/'firmware'
@@ -18,15 +24,24 @@ def emulator_label(label):
     """Only an emulator label (EMU-ONLY-<NAME>, as build.py EMU_LABEL) is the emulation profile; never a TMG or candidate name."""
     return re.fullmatch(r'EMU-ONLY-[A-Z0-9]+',label) is not None and 'TMG' not in label
 
-# Labels this ledger must refuse. A later edit that widens emulator_label fails here (run by recovery-emu/test.sh).
+# Labels that are never the emulation profile. A later edit that widens emulator_label fails here.
 REFUSED_LABELS = ('TMG27', 'StrixOS-1.0.7.22-TurboIO-TMG27-1', 'StrixOS-1.0.7.22-TurboIO-TMG27-CANDIDATE-1',
                   'TMG27-CANDIDATE', 'CANDIDATE', 'EMU-ONLY-TMG27', 'EMU-ONLY-P725-CANDIDATE', 'EMU-ONLY-', '')
 
+def profile(emu_only, label):
+    """'emulator' or 'release': what both the emuOnly field and the label say."""
+    require(bool(label) and emu_only is emulator_label(label), 'emuOnly and the label name different profiles')
+    return 'emulator' if emu_only else 'release'
+
+def read_ap(path):
+    if not zipfile.is_zipfile(path):
+        return path.read_bytes()
+    with zipfile.ZipFile(path) as z:
+        return z.read('nuttx_ap.bin')
+
 def check(ap, ledger):
     spec = json.loads((FW/'build-inputs.json').read_text())
-    require(spec['emuOnly'] and spec['stockBase']=='1.0.7.22' and
-            emulator_label((FW/'RELEASE').read_text().strip()),
-            'not the emulation profile')
+    require(spec['stockBase']=='1.0.7.22', 'the tree is not on stock 1.0.7.22')
     require(sha256(ap).hexdigest()==spec['stockAP']==ledger['stockAP'], 'wrong stock AP')
     def window(row):
         address=int(row['address'],16)
@@ -95,12 +110,19 @@ def check(ap, ledger):
     require(bl_target(0x10862024)==0x10868fc0 and ap[0x10862028-BASE:0x1086202a-BASE]==b'\x05\x46','confirm state in r5')
 
 if __name__=='__main__':
-    data=Path(sys.argv[1]).read_bytes()
+    data=read_ap(Path(sys.argv[1]))
     abi=json.loads((HERE/'abi.json').read_text())
     for label in REFUSED_LABELS:
         require(not emulator_label(label), 'label accepted as the emulation profile: '+repr(label))
     require(emulator_label('EMU-ONLY-P725'), 'emulator label refused')
     print('PASS label: EMU-ONLY-P725 accepted;', len(REFUSED_LABELS), 'TMG, candidate and malformed labels refused')
+    for emu_only, label in ((True, 'TMG27'), (False, 'EMU-ONLY-P725'), (False, '')):
+        try:
+            profile(emu_only, label)
+        except ValueError:
+            continue
+        raise ValueError('a mixed profile is accepted: %s, %r' % (emu_only, label))
+    print('PASS profile:', profile(json.loads((FW/'build-inputs.json').read_text())['emuOnly'], (FW/'RELEASE').read_text().strip()))
     check(data,abi)
     for group in ['functions','calls','witnesses']:
         print('PASS',group,len(abi[group]))

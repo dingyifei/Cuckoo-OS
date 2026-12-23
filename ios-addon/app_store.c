@@ -30,7 +30,8 @@ int tap_store_scan(TAPStore *s){
  memset(s->slots,0,sizeof(s->slots));
  for(unsigned slot=0;slot<4;slot++){
   TAPSlot best={0};bool corrupt=false;
-  for(unsigned b=0;b<2;b++){size_t n=0;int status=s->io.read(s->io.ctx,slot*2+b,s->scratch,sizeof(s->scratch),&n);if(status<0)return TAP_STORE_IO;if(!status)continue;TAPSlot candidate;
+  for(unsigned b=0;b<2;b++){size_t n=0;int status=s->io.read(s->io.ctx,slot*2+b,s->scratch,sizeof(s->scratch),&n);if(status<0)return TAP_STORE_IO;if(!status||!n)continue; // no file, or an empty one: a first write cut before its first byte
+   TAPSlot candidate;
    if(!bank(s,slot,n,&candidate)){corrupt=true;continue;}candidate.bank=(uint8_t)b;
    if(best.present&&best.generation==candidate.generation)return TAP_STORE_CORRUPT;
    if(!best.present||candidate.generation>best.generation)best=candidate;

@@ -325,7 +325,7 @@ int main(void){
  f.idle=false;assert(!fm_view_update(&view,0,0,0,5000)&&!fm_view_close(&view));f.idle=true;
  assert(fm_view_close(&view)&&f.destroyed==1);
  for(unsigned fail=1;fail<=36;fail++){f=(Fake){.idle=true,.fail=fail};assert(!fm_view_open(&view,&api,&f,attach,&f));assert(!view.root);assert(f.destroyed==(fail==1?0:1));}
- puts("PASS focus_grid: LensMenu bands, caret and single focused name, mapped rows/pages/labels, 16/120/160ms timer wrap, interrupted motion, bounds and allocation failures; TMG8 carousel geometry with and without a route, slide, wrap, canvas bounds, status line, Reduce Motion; TMG8 live tile state dots; TMG8 navigation title in band T of every layout");
+ puts("PASS focus_grid (the older 13-tile menu and carousel, not the 1.0.7.22 list): LensMenu bands, caret and single focused name, mapped rows/pages/labels, 16/120/160ms timer wrap, interrupted motion, bounds and allocation failures; TMG8 carousel geometry with and without a route, slide, wrap, canvas bounds, status line, Reduce Motion; TMG8 live tile state dots; TMG8 navigation title in band T of every layout");
 }
 #else
 /* ---- 1.0.7.22: the grid over stock's own list ------------------------------------------------

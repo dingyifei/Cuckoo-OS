@@ -159,6 +159,7 @@ static void m8_page_knob(void *page,int32_t delta,bool press){knob_page=page;if(
 static bool guard_on=true;static bool tb_guard_on(void){return guard_on;}
 static unsigned board_notes;static const char *board_note;
 static unsigned tb_note_app(const char *name){board_notes++;board_note=name;return 0;}
+static unsigned list_launches,launch_opens,launch_stock;static void tb_list_launch(void){list_launches++;launch_opens=opens;launch_stock=stock_launches;}   /* what had opened when the board was told */
 /* m8_hook_tile: stock's per-tile builder and the two LVGL calls that follow it, recorded.
  * Stock's builder makes tile i's object and picture and stores them in the menu's tile vector: here the stub stores stock_obj[i] and
  * stock_img[i] (NULL for a part it does not make). The tests empty tile i before each call, so a read of the tile before stock's
@@ -232,9 +233,9 @@ int main(void){
    for(unsigned p=0;p<size*size;p++)if(shrunk[p]>127)lit++;assert(lit>40);}
   put(words,TIO_STOCK_MENU_TILE_BEGIN,NULL);put(words,TIO_STOCK_MENU_TILE_END,NULL);memcpy(vec(),&kept,sizeof kept);free(list.begin);}
  /* Launch by id: a stock record goes to stock's launch with its own id; a module record opens that module, after the knob cancel, and
-  * fm_sync runs after the page opened (the grid hides in the same event). The board notes the launch (its guard on). */
- for(unsigned i=0;i<16;i++){unsigned sl=stock_launches,o=opens,s=syncs,c=canceled,b=board_notes;opened=UINT32_MAX;
-  assert(m8_hook_launch_id(record_text[i]));assert(board_notes==b+1);
+  * fm_sync runs after the page opened (the grid hides in the same event). The board notes the launch and is told before anything opens (its guard on). */
+ for(unsigned i=0;i<16;i++){unsigned sl=stock_launches,o=opens,s=syncs,c=canceled,b=board_notes,l=list_launches;opened=UINT32_MAX;
+  assert(m8_hook_launch_id(record_text[i]));assert(board_notes==b+1&&list_launches==l+1&&launch_opens==o&&launch_stock==sl);
   if(i<9)assert(stock_launches==sl+1&&stock_launched==record_text[i]&&opens==o&&syncs==s&&canceled==c&&board_note==record_text[i]);
   else assert(stock_launches==sl&&opens==o+1&&opened==ids[i-9]&&syncs==s+1&&synced_after==opens&&canceled==c+1&&!strncmp(board_note,"Turbo",5));}
  assert(storage.page==(M8Page *)(void *)words&&storage.last_session==100&&reports==1&&last_trace==90);   /* the Display page opened once, session 100 */
@@ -242,9 +243,9 @@ int main(void){
   * board guard off: no module launch beyond the guard's rule. */
  {char copy[16];strcpy(copy,record_text[14]);unsigned sl=stock_launches,o=opens;
   assert(m8_hook_launch_id(copy)&&m8_hook_launch_id(record_text[14]+1)&&m8_hook_launch_id(off_boundary)&&m8_hook_launch_id(NULL));assert(stock_launches==sl+4&&opens==o&&stock_launched==NULL);}
- unarmed=true;{unsigned sl=stock_launches,o=opens,b=board_notes;assert(m8_hook_launch_id(record_text[12]));assert(stock_launches==sl+1&&opens==o&&board_notes==b);}unarmed=false;
+ unarmed=true;{unsigned sl=stock_launches,o=opens,b=board_notes,l=list_launches;assert(m8_hook_launch_id(record_text[12]));assert(stock_launches==sl+1&&opens==o&&board_notes==b&&list_launches==l);}unarmed=false;
  menu=NULL;{unsigned sl=stock_launches,o=opens;assert(m8_hook_launch_id(record_text[12]));assert(stock_launches==sl+1&&opens==o);}menu=words;
- guard_on=false;{unsigned o=opens,b=board_notes;assert(m8_hook_launch_id(record_text[12])&&opens==o+1&&board_notes==b);}guard_on=true;
+ guard_on=false;{unsigned o=opens,b=board_notes,l=list_launches;assert(m8_hook_launch_id(record_text[12])&&opens==o+1&&board_notes==b&&list_launches==l);}guard_on=true;
  /* The Display page needs a fresh session id: a wrapped one opens nothing (trace 38). */
  storage.page=NULL;storage.last_session=UINT32_MAX;{unsigned o=opens;assert(m8_hook_launch_id(record_text[9+2]));assert(opens==o&&last_trace==38&&!storage.page);}storage.last_session=0;
  /* m8_page_up: any module page, service or tail page is up. */

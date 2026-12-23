@@ -43,6 +43,8 @@ TMLStored tml_load(const TMLIO *io){
  for(unsigned i=0;i<2;i++){int n=io->read(io->ctx,i,b,sizeof b);if(n<0){s.readable=false;continue;}if(!record(b,n))continue;uint32_t g=u32(b+8);if(g>s.generation){s.rows=b[5];s.detent=b[6]?b[6]*TML_DETENT_STEP:TML_DETENT_DEFAULT;s.fast=b[7]&((1u<<TML_TEXT_SHIFT)-1u);s.text=b[7]>>TML_TEXT_SHIFT;s.generation=g;s.bank=i;}}
  return s;
 }
+/* Reads the record again. A failed read (tml_load then has the older record, or the defaults) changes none of the settings in use. */
+static bool reread(const TMLIO *io,TMLStored *s){TMLStored latest=tml_load(io);if(latest.readable)*s=latest;else s->readable=false;return latest.readable;}
 /* Persists a layout, D, the fast-turn setting and/or the text size. detent 0 keeps the current D, fast 0 the current setting, text 0 the current
  * size; a record is skipped only when none of the four would change. */
 static bool store(const TMLIO *io,TMLStored *s,unsigned rows,unsigned detent,unsigned fast,unsigned text){
@@ -53,8 +55,8 @@ static bool store(const TMLIO *io,TMLStored *s,unsigned rows,unsigned detent,uns
  uint8_t b[20]={0};memcpy(b,"TMC2",4);b[4]=1;b[5]=(uint8_t)rows;b[6]=want==TML_DETENT_DEFAULT?0:(uint8_t)(want/TML_DETENT_STEP);w32(b+8,s->generation+1);
  b[7]=(uint8_t)((level==TML_FAST_DEFAULT?0:level+1u)|(size==TML_TEXT_DEFAULT?0:(size+1u)<<TML_TEXT_SHIFT));w32(b+16,tml_crc(b,16));
  unsigned target=s->bank^1;uint32_t generation=s->generation+1;
- bool ok=io->write(io->ctx,target,b,sizeof b);*s=tml_load(io);
- return ok&&s->readable&&s->generation==generation&&s->rows==rows&&tml_detent(s)==want&&tml_fast(s)==level&&tml_text(s)==size&&s->bank==target;
+ bool ok=io->write(io->ctx,target,b,sizeof b);const bool back=reread(io,s);
+ return ok&&back&&s->generation==generation&&s->rows==rows&&tml_detent(s)==want&&tml_fast(s)==level&&tml_text(s)==size&&s->bank==target;
 }
 bool tml_store(const TMLIO *io,TMLStored *s,unsigned rows,unsigned detent){return store(io,s,rows,detent,0,0);}
 bool tml_store_knob(const TMLIO *io,TMLStored *s,unsigned rows,unsigned detent,unsigned fast){return store(io,s,rows,detent,fast,0);}
@@ -62,7 +64,7 @@ bool tml_store_text(const TMLIO *io,TMLStored *s,unsigned rows,unsigned detent,u
 unsigned tml_accept(TMLState *s,const TMLCommand *q,uint32_t now,uint32_t nonce,bool allowed,const TMLIO *io){
  if(!allowed){s->token=0;return TML_BLOCKED;}
  if(!peer_ok(q)){s->token=0;return TML_BLOCKED;} /* defence in depth for every op: tml_decode already refuses it (a query with a peer byte or D; a carousel without the peer byte; D without TMG9 or out of range) */
- if(q->op==TML_QUERY){s->stored=tml_load(io);s->token=0;if(!s->stored.readable)return TML_STORAGE;if(!nonce)return TML_UNAVAILABLE;s->token=nonce;s->client=q->client;s->issued=now;return TML_OK;}
+ if(q->op==TML_QUERY){s->token=0;if(!reread(io,&s->stored))return TML_STORAGE;if(!nonce)return TML_UNAVAILABLE;s->token=nonce;s->client=q->client;s->issued=now;return TML_OK;}
  if(!s->token||q->token!=s->token||q->client!=s->client||q->generation!=s->stored.generation||(uint32_t)(now-s->issued)>120000)return TML_SESSION;
  s->token=0;return store(io,&s->stored,q->rows,q->detent,q->fast,q->text)?TML_OK:TML_STORAGE;
 }

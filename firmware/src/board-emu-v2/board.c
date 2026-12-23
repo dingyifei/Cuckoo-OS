@@ -1551,6 +1551,15 @@ void m8_hook_vm_set_state(void *vm,unsigned state){
   }
   nav_set_state(vm,state);
 }
+/* The app list opens an app or a page. A TurboIO page opened from the board can close without a hold (the phone stops it)
+ * and leave its flag; it ends here, so that the page opened now closes into the list. */
+void tb_list_launch(void){
+  void *vm=tio_view_manager();
+  TBTail *t=vm?tb_tail(ptr(vm,TB_STOCK_MANAGER_BOARD)):NULL;
+  if(!t||t->from_board!=TB_FROM_BOARD_OPEN)return;
+  TLOG("[TurboBoard] list launch from_board cleared");
+  t->from_board=TB_FROM_BOARD_NONE;
+}
 /* Back to the board: after a TurboIO page handler, or the navigation page's own branch, consumed a 1 s
  * hold while the app list state holds and the board opened that page: clear the flag, store 1 in the view manager's return
  * word and set state 0, as stock does for a hold in the app list. The board's show hook then rebuilds the board on its page. */

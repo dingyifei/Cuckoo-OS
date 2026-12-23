@@ -8,6 +8,8 @@ widget against its band, the reserved rows, the 16 px text floor and the no-fill
 TMG8 adds the carousel, the live tile state, the navigation title, the lyric fit and the dashboard card to the layout gate, and a menu matrix (every layout x route x phone link x language). The same run measures every render's 1 degree peak and lit share (the brightness gate, tests/lens_brightness.h), fails above
 0.45 (band-B primary 0.65, unfocused icons 0.20) and writes brightness.json (--brightness PATH, default OUT/brightness.json); then
 tests/tmg8_brightness_test.py cross-checks the metric and a sample of the renders against an independent implementation.
+The menu here is the 13-tile grid and carousel that focus_menu.c builds without the 1.0.7.22 base flag. The image has the other branch,
+stock's own list: test.py's p722-grid-10722 checks it on mock widgets, and no picture of it is drawn or measured here.
 No device I/O."""
 import argparse, base64, io, json, os, subprocess, sys, zipfile
 from pathlib import Path
@@ -70,6 +72,11 @@ def main():
         paths.append(wires / (name + '.tap'))
     if 'PASS tmg7 app runtime' not in run([exe, legacy_tap] + paths, a.out / 'tmg7-app.log'):
         sys.exit('tmg7-app did not report PASS')
+    # My Apps' two-bank store, with the driver of the dashboard-service tests: a write cut at every byte, also the first one into an unused slot.
+    exe = a.out / 'app-store'
+    run(cc + ['-I', src / 'app-runtime-v1', DS / 'tests/native/test_store.c', src / 'app-runtime-v1/app.c', src / 'app-runtime-v1/app_store.c', '-o', exe], a.out / 'app-store-build.log')
+    if 'every truncated write' not in run([exe, legacy_tap], a.out / 'app-store.log'):
+        sys.exit('app-store did not report its pass')
     nav = src / 'navigation-runtime-v1'
     # Navigation core and the LensNav view facade (mock widgets, ASan/UBSan); tio_lang is stubbed by the tests.
     for name, files in (('nav', ['nav_test.c', 'nav_runtime.c', 'nav_visual.c']),
@@ -114,6 +121,6 @@ def main():
         sys.exit('menu matrix renders missing: ' + ', '.join(missing))
     if 'PASS tmg8 brightness checks' not in run(['python3', '-I', FW / 'tests/tmg8_brightness_test.py', '--out', a.out / 'brightness', '--planes', planes, '--json', bright], a.out / 'tmg8-brightness.log'):
         sys.exit('tmg8 brightness checks did not report PASS')
-    print('PASS tmg7 host (tokens at ppd 22..27, hint, caret, navigation core and view, menu grid, mini-app runtime, layout EN/ZH, TMG8 menu matrix, TMG8 brightness gate)')
+    print('PASS tmg7 host (tokens at ppd 22..27, hint, caret, navigation core and view, mini-app runtime, layout EN/ZH, TMG8 brightness gate; menu grid and matrix of the older 13-tile menu, not the 1.0.7.22 list)')
 
 main()

@@ -1,6 +1,6 @@
 # Stock 1.0.7.22 addresses behind TMG27's backup refresh
 
-The addresses in the stock AP of Strix OS 1.0.7.22 that the backup refresh (`firmware/src/recovery-v1/`) calls or depends on, and how they were read. No stock bytes are copied here. `python3 -I -B verify_abi.py <stock 1.0.7.22 nuttx_ap.bin>` checks them. It runs only in a tree with an `EMU-ONLY-<NAME>` label; in a release tree it stops with `not the emulation profile`.
+The addresses in the stock AP of Strix OS 1.0.7.22 that the backup refresh (`firmware/src/recovery-v1/`) calls or depends on, and how they were read. No stock bytes are copied here. `python3 -I -B verify_abi.py <the stock 1.0.7.22 ZIP or its nuttx_ap.bin>` checks them, in a release tree and in an emulator tree. The gate's `fw-layout` stage runs it.
 
 abi.json records SHA-256 digests of the first 24 bytes at each function (some short functions include following bytes), four bytes at each BL, 20 bytes on each side, and the separate witnesses. These are address checks against one whole stock AP, **not** replacement edits, newOnly rows, or a claim of cross-version uniqueness. Existing link.ld names are compared where present.
 

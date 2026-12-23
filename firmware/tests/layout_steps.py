@@ -66,6 +66,9 @@ STEPS = [
     ('check_kept', 'tmg4-kept', py(TOOLS / 'check_kept.py', FW / 'baseline/kept', FW)),
     ('check_cjk', 'tmg4-cjk', py(TOOLS / 'check_cjk.py', FW)),
     ('remote_app_name', None, py(T / 'remote_app_name_test.py', '--stock', STOCK)),
+    # The dashboard: its rule tests one by one (test.py's tmg23-board-v2 runs the module as a whole), and the apps it opens by name.
+    ('board_rules', None, py(T / 'board_v2_rules_host_test.py', '--out', OUT)),
+    ('board_launch_names', None, py(T / 'board_v2_launch_names_test.py', '--stock', STOCK)),
     ('grid_label_stock', None, py(T / 'grid_label_stock_test.py', '--stock', STOCK)),
     # The tile model as this tree compiles it: the module tiles on 1.0.7.22, the tuner included (version 4).
     ('tile_model_tuner', 'tuner-tile-model', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src', ['-DTD_STOCK_10722=1', '-DTIO_TUNER=1'])),
@@ -86,6 +89,10 @@ STEPS = [
     # The same with a release label, as build.py compiles it: the version command names it, and stock's version stays the four-part base.
     ('shell_native_label', None, ctest([T / 'shell_native_test.c', *(FW / 'src/shell-v1' / ('shell_%s.c' % n) for n in ('core', 'codec'))], FW / 'src', [BASE, '-DTIO_RELEASE_LABEL="1.0.7.22.1"'])),
     ('shell_core', None, ctest([T / 'shell_core_test.c', FW / 'src/shell-v1/shell_codec.c', FW / 'src/recovery-v1/storage.c'], FW / 'src', [BASE])),   # brstate's paths against storage.c's rs_path
+    # The backup refresh, which replaces the recovery backup after a confirmed update: its core, a model of the flow and the
+    # store, its cost, the hooks, the target adapters and its log lines on the host; and the stock addresses it depends on.
+    ('recovery_refresh', None, {'kind': 'cmd', 'argv': ['bash', T / 'recovery-emu/test.sh', '--host', OUT]}),
+    ('recovery_abi', None, py(FW.parent / 'firmware-research/recovery-10722/verify_abi.py', STOCK)),
     # The recorder list guard against stand-ins, and one broken copy of it per rule, each of which must fail.
     ('rec_guard', None, py(T / 'rec_guard_host_test.py', '--out', OUT)),
 ]

@@ -1,5 +1,5 @@
 /* EMU-ONLY board: the pure clock rules of src/board-emu-v2/tb_clock.h and the clock tables of
- * src/font-v1/font_tables.inc. Host only: no device, no stock bytes, not in any gate.
+ * src/font-v1/font_tables.inc. Host only: no device, no stock bytes, run by board_v2_rules_host_test.py.
  *
  *   1. Sizing: every style (and style 0 with every Main style) in a single cell of each of the seven grids, against a table
  *      worked out by hand from the design's rule and sizes with the widest time kept inside the cell; the refusals and fallbacks; the design's worked examples (printed: four of them

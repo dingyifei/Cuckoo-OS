@@ -33,6 +33,21 @@ int main(int argc,char **argv){
  *d=*saved;d->bytes[0][TAP_STORE_HEADER]^=0x80;writes=d->writes;assert(tap_store_scan(s)==TAP_STORE_CORRUPT);assert(tap_store_install(s,"new","新应用",1,wire,n,-1,&slot)==TAP_STORE_CORRUPT&&d->writes==writes);
  *d=*saved;memcpy(d->bytes[1],d->bytes[0],d->lengths[0]);d->lengths[1]=d->lengths[0];d->exists[1]=true;assert(tap_store_scan(s)==TAP_STORE_CORRUPT); // ambiguous generation
  *d=*saved;d->lengths[0]=TAP_STORE_BYTES+1;assert(tap_store_scan(s)==TAP_STORE_IO);
+ // The first write into a slot that was never used. The file is created before its first byte, so a cut there leaves it empty: no app, and
+ // every slot goes on working. A cut after some bytes leaves a damaged file and no second one.
+ for(unsigned first=0;first<4;first++)for(size_t cut=0;cut<TAP_STORE_HEADER+n;cut+=cut<2?1:97){
+  memset(d,0,sizeof(*d));d->room=true;d->cut=-1;
+  for(unsigned i=0;i<first;i++){char id[10];snprintf(id,sizeof id,"demo%u",i);assert(tap_store_install(s,id,"应用",1,wire,n,-1,&slot)==0&&slot==i);}
+  d->cut=(long)cut;assert(tap_store_install(s,"cut","中断",1,wire,n,-1,&slot)==TAP_STORE_UNKNOWN&&d->exists[first*2]&&d->lengths[first*2]==cut);d->cut=-1;
+  TAPStore *reboot=store(d);
+  if(cut)assert(tap_store_scan(reboot)==TAP_STORE_CORRUPT);
+  else{
+   assert(tap_store_scan(reboot)==0&&!reboot->slots[first].present);
+   for(unsigned i=0;i<first;i++)assert(tap_store_load(reboot,i,returned,sizeof(returned),&got)==0&&got==n);
+   assert(tap_store_install(reboot,"cut","中断",1,wire,n,-1,&slot)==0&&slot==first&&tap_store_load(reboot,first,returned,sizeof(returned),&got)==0&&got==n&&!memcmp(wire,returned,n));
+  }
+  free(reboot);
+ }
  // Repeated updates and page ownership are separate: no running slot can change.
  *d=*saved;for(unsigned i=2;i<500;i++)assert(tap_store_install(s,"demo","稳定性",(uint16_t)i,wire,n,-1,&slot)==0);
  free(s);free(saved);free(d);puts("store: every truncated write, four slots, readback, corruption and active-owner gates passed");return 0;

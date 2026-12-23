@@ -28,7 +28,7 @@ TNWidgets tn_lvgl_widgets(void){return (TNWidgets){.idle=idle};}
 void *tio_lv_obj_create_ex(void *p,uint32_t f){assert(!f);return make(p);}
 void *native_label_create(void *p){labels++;return make(p);}
 void *stream_canvas_create(void *p){canvases++;return make(p);}
-void *menu_font(int s,int weight){assert(s>=14&&s<=32&&!weight);return font_fail?NULL:(void *)(uintptr_t)s;}
+void *tft_page_font(int s){assert(s>=14&&s<=32);return font_fail?NULL:(void *)(uintptr_t)s;}
 void *stream_add_event(void *p,void (*cb)(void *),uint32_t type,void *user){assert(type==0x24);if(event_fail)return NULL;Node *n=p;n->deleted=cb;n->user=user;return n;}
 void *stream_event_user(void *e){return ((Node *)e)->user;}
 void dc_remove_style(void *o){assert(o);}

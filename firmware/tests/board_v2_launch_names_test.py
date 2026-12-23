@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""EMU-ONLY board: the seven package names the board opens by name
-(src/board-emu-v2/tb_select.h, tb_open_package) are the stock launcher table's names, read from the stock AP itself, and
-the one entry the board leaves out is the focus mode entry (row 7), which switches Do Not Disturb on and is not an app.
+"""The seven package names the board opens by name (src/board-emu-v2/tb_select.h, tb_open_package) are names in stock's
+own app table, read from the stock AP itself, and the board leaves out exactly two rows of it: the focus mode entry
+(row 7), which switches Do Not Disturb on and is not an app, and Translation (row 8), which the board has no tile for.
 
-The table is found the way tests/remote_app_name_test.py finds it (its launch-by-index sequence, a halfword scan that must
-find exactly one hit; its 8 entries of 16 bytes; word 0 of each a .data address mapped by rebase_apply.data_offset). This
-file holds no stock address and prints names only as SHA-256 and length. Host only: no device, nothing written.
+The table is found the way tests/remote_app_name_test.py finds it, with that file's own functions: stock's id-to-index
+loop and the entry lookup that calls it, each of which must occur exactly once in the image (1.0.7.22: 9 entries of 20
+bytes). This file holds no stock address and prints names only as SHA-256 and length. Host only: no device, nothing
+written.
 
-  python3 -I firmware/tests/board_v2_launch_names_test.py --stock <1.0.6.11 members ZIP> [--select <tb_select.h>]
+  python3 -I firmware/tests/board_v2_launch_names_test.py --stock <the tree's stock ZIP> [--select <tb_select.h>]
 """
 from pathlib import Path
-import argparse, hashlib, importlib.util, re, zipfile
+import argparse, hashlib, importlib.util, re, struct
 
 FW = Path(__file__).resolve().parents[1]
-FOCUS_ENTRY = 7
-ENTRIES = 8
+LEFT_OUT = [7, 8]   # the rows the board does not open: focus mode, Translation
 
 
 def load(path, name):
@@ -24,25 +24,14 @@ def load(path, name):
     return module
 
 
-def stock_names(ap):
-    import struct
+def stock_names(path):
+    """(names of stock's app table in its order, the other ids stock's entry lookup knows)."""
+    chain = load(FW/'tests/remote_app_name_test.py', 'board_launch_names_chain')
     rebase = load(FW/'tools/rebase_apply.py', 'board_launch_names_rebase')
+    ap = chain.read_ap(path)
     h = struct.unpack_from('<%dH' % (len(ap) // 2), ap)
-    hits = [i for i in range(len(h) - 6) if h[i] == 0x2807 and h[i + 2] & 0xff00 == 0xd800 and h[i + 3] & 0xff00 == 0x4b00
-            and h[i + 4] == 0x0100 and h[i + 5] == 0x5818]
-    assert len(hits) == 1, 'launch-by-index: %d candidate sequences, want exactly 1' % len(hits)
-    ldr = h[hits[0] + 3]
-    at = rebase.FLASH + 2 * (hits[0] + 3)
-    table = struct.unpack_from('<I', ap, ((at + 4) & ~3) + 4 * (ldr & 0xff) - rebase.FLASH)[0]
-    names = []
-    for i in range(ENTRIES):
-        word = struct.unpack_from('<I', ap, rebase.data_offset(ap, table + 16 * i))[0]
-        off = rebase.data_offset(ap, word)
-        end = ap.index(b'\0', off)
-        s = ap[off:end]
-        assert ap[off - 1] == 0 and 0 < len(s) < 64 and all(0x20 < c < 0x7f for c in s), 'entry %d word 0 is not a string' % i
-        names.append(s)
-    return names
+    _table, _function, names, extra, _how = chain.CHAINS[chain.tree_base()](ap, rebase, h)
+    return names, extra
 
 
 def board_names(path):
@@ -64,28 +53,26 @@ def main():
     a.add_argument('--stock', type=Path, required=True)
     a.add_argument('--select', type=Path, default=FW/'src/board-emu-v2/tb_select.h')
     args = a.parse_args()
-    with zipfile.ZipFile(args.stock) as z:
-        ap = z.read('nuttx_ap.bin')
-    stock = stock_names(ap)
+    stock, extra = stock_names(args.stock)
     board = board_names(args.select)
     # The test strip's Missing tile (compiled only with TB_TEST_STRIP) opens a name that must be in no
     # stock table; it is checked apart from the seven real entries.
     tests = [(app, n) for app, n in board if app.startswith('TB_APP_TEST_')]
     board = [(app, n) for app, n in board if not app.startswith('TB_APP_TEST_')]
     assert [app for app, _ in tests] == ['TB_APP_TEST_MISSING'], 'test entries in tb_open_package: %s' % [a for a, _ in tests]
-    assert all(n not in stock for _, n in tests), 'the Missing test name is a stock launcher table name'
-    assert len(stock) == ENTRIES and len(set(stock)) == ENTRIES, 'stock table names are not 8 distinct strings'
+    assert all(n not in stock + extra for _, n in tests), 'the Missing test name is a name stock knows'
+    assert len(set(stock)) == len(stock), 'the stock table names an app twice'
     assert len(board) == 7, 'tb_open_package names %d apps, want 7' % len(board)
     assert len({n for _, n in board}) == 7 and len({app for app, _ in board}) == 7, 'tb_open_package repeats an app or a name'
     for app, name in board:
-        assert name in stock, '%s opens sha256=%s,len=%d, which is not a stock launcher table name' % (
+        assert name in stock, '%s opens sha256=%s,len=%d, which is not a name in stock\'s app table' % (
             app, hashlib.sha256(name).hexdigest(), len(name))
-        assert stock.index(name) != FOCUS_ENTRY, '%s opens the focus mode entry (row %d)' % (app, FOCUS_ENTRY)
     missing = [i for i, n in enumerate(stock) if n not in {m for _, m in board}]
-    assert missing == [FOCUS_ENTRY], 'the board leaves out stock rows %s, want only row %d' % (missing, FOCUS_ENTRY)
-    print('PASS board launch names: the 7 names of tb_open_package are stock launcher table rows %s; row %d (sha256=%s,len=%d) '
-          'is not opened; the test strip\'s Missing name is in no stock row' % (sorted(stock.index(n) for _, n in board), FOCUS_ENTRY,
-                             hashlib.sha256(stock[FOCUS_ENTRY]).hexdigest(), len(stock[FOCUS_ENTRY])))
+    assert missing == LEFT_OUT, 'the board leaves out stock rows %s, want %s' % (missing, LEFT_OUT)
+    print('PASS board launch names: the 7 names of tb_open_package are rows %s of stock\'s app table (%d entries); rows %s are not '
+          'opened (%s); the test strip\'s Missing name is none stock knows' % (
+              sorted(stock.index(n) for _, n in board), len(stock), LEFT_OUT,
+              '; '.join('sha256=%s,len=%d' % (hashlib.sha256(stock[i]).hexdigest(), len(stock[i])) for i in LEFT_OUT)))
 
 
 if __name__ == '__main__':

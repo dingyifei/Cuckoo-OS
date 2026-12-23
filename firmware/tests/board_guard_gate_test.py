@@ -160,7 +160,8 @@ arms = len(re.findall(r'\btail_arm\(bv\)', board))
 if not ctor or arms != 1 or 'tail_arm(bv)' not in ctor or ctor.find('tb_guard_allow()') < 0 or ctor.find('tb_guard_allow()') > ctor.find('tail_arm(bv)'):
     fails.append('tail_arm must be called once, in m8_hook_board_ctor, after tb_guard_allow()')
 hooks = {'m8_hook_board_show': 'tb_tail(bv)', 'm8_hook_board_apply': 'tb_tail(bv)', 'm8_hook_vm_set_state': 'tb_tail(',
-         'page_key': 'tb_tail(bv)', 'tb_page_hold': 'tb_tail(', 'tb_vm_event': 'TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN'}
+         'page_key': 'tb_tail(bv)', 'tb_page_hold': 'tb_tail(', 'tb_list_launch': 'tb_tail(',
+         'tb_vm_event': 'TB_KEYS_IN_VM_CHAIN||TB_CLICK_IN_VM_CHAIN'}
 for h, want in hooks.items():
     b = body_of(h) if h != 'page_key' else (re.search(r'^static bool page_key\([^)]*\)\{\n(.*?)^\}', board, re.M | re.S) or [None, None])[1]
     if b is None or want not in b: fails.append('%s: does not reach board state only through %s' % (h, want))
@@ -186,7 +187,7 @@ for rel, names in (('global-remote-v1/remote_native.c', ('tb_cfg_message', 'boar
 
 for rel, line, fn, kind in rows:
     print('  %s:%s %s: %s' % (rel, line or '-', fn, kind))
-print('  BoardView hooks: tail_arm once, after tb_guard_allow; show, apply, setState, the key path, tb_page_hold through tb_tail; '
+print('  BoardView hooks: tail_arm once, after tb_guard_allow; show, apply, setState, the key path, tb_page_hold, tb_list_launch through tb_tail; '
       'tb_vm_event only with its switches; port_allocate_board fills only')
 if fails:
     for f in fails: print('FAIL ' + f)
