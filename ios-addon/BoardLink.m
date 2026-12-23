@@ -25,7 +25,9 @@ static NSData *Reply(NSDictionary *e){
 BOOL TIOBoardIsReply(NSDictionary *event){return Reply(event)!=nil;}
 static BOOL Same(NSData *a,NSData *b){return tio_board_same(a.bytes,a.length,b.bytes,b.length);}
 
-static const double TokenLife=110,AnswerTime=3,SaveTime=5,StoreWait=10;   /* seconds; the glasses keep a token for 120 */
+enum{TokenLife=110};   /* seconds, like the next line */
+static const double AnswerTime=3,SaveTime=5,StoreWait=10;
+_Static_assert(TokenLife*1000u<TB_CFG_TOKEN_MS,"the phone gives a token up before the glasses do");
 
 @implementation TIOBoardLink{
  NSString *(^_peer)(void);BOOL(^_allowed)(void),(^_can)(void),(^_send)(NSData *);double(^_clock)(void);TIOBoardDraft *_drafts;
