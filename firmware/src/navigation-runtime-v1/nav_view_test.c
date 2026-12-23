@@ -49,6 +49,9 @@ int main(void){
  assert(m.box[Turn0][0]>=m.box[Dist][0]+m.box[Dist][2]&&m.box[Turn0][0]+m.box[Turn0][2]<=m.box[Map][0]); /* instruction follows the distance */
  assert(m.box[Turn0][1]+(int)m.fonts[Turn0]==m.box[Dist][1]+(int)TIO_FONT_PRIMARY);                      /* shared baseline */
  assert(shown_of(&m,Pass0,2)==0&&!m.shown[Scale]);
+ /* The 16 px step of the turn and of the trip line has the letters of the 20 px one, so it stands at its place: a longer text does not jump. */
+ assert(m.fonts[Turn1]==TIO_FONT_BODY&&m.fonts[Turn2]==TIO_FONT_MIN&&m.box[Turn2][1]==m.box[Turn1][1]);
+ assert(m.fonts[Trip0]==TIO_FONT_BODY&&m.fonts[Trip1]==TIO_FONT_MIN&&m.box[Trip1][1]==m.box[Trip0][1]);
  const uint8_t *first=m.pixels[0];uint32_t original=tn_crc(first,TN_ICON_W*TN_ICON_H);
  assert(original!=tn_crc((const uint8_t[TN_ICON_W*TN_ICON_H]){0},TN_ICON_W*TN_ICON_H));
  m.busy=true;s.icon=TN_LEFT;s.distance_m=60;assert(!tn_view_update(&v,&s,false));assert(m.buffers==2&&tn_crc(first,TN_ICON_W*TN_ICON_H)==original);

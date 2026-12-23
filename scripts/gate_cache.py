@@ -13,7 +13,8 @@ ran the half's stages and the tree is still clean at the same commit.
 What the key covers (every input of the half; a change anywhere means the half runs):
   firmware: every tracked file outside ios-addon/, and in ios-addon/ the files the firmware checks read (test.py, its
             step times and manifest, AppUI.m, releases.json, the firmware pins, and the phone's copies of diagnostics,
-            backup_word and the header they include, which tmg4-host compiles); the other $TURBO_INPUTS files and folders the
+            backup_word and the header they include, which tmg4-host compiles, and of the mini-app view, which
+            fw-layout's sdk_native compiles); the other $TURBO_INPUTS files and folders the
             firmware checks read (FIRMWARE_EXTERNAL, with the source fonts); the optional lens_metrics.py
             next to the checkout.
   phone:    every tracked file; the stock 1.0.37 app's Info.plist, pinned binaries and FFmpegKit; the stock ZIP of
@@ -34,7 +35,8 @@ FIRMWARE_EXTERNAL = ('tmg12-emu/stock', 'stock-fw-1.0.7.22/Strix-OS-1.0.7.22-ori
 FIRMWARE_PHONE_FILES = ('ios-addon/test.py', 'ios-addon/tests/step-seconds.json', 'ios-addon/tests/manifest.json',
                         'ios-addon/AppUI.m', 'ios-addon/releases.json', 'ios-addon/FirmwarePins.h',
                         'ios-addon/diagnostics.c', 'ios-addon/diagnostics.h', 'ios-addon/backup_word.c', 'ios-addon/backup_word.h',
-                        'ios-addon/knob_calibration.h')   # diagnostics.h includes it
+                        'ios-addon/knob_calibration.h',   # diagnostics.h includes it
+                        'ios-addon/app.c', 'ios-addon/app.h', 'ios-addon/app_view.c', 'ios-addon/app_view.h')   # fw-layout's sdk_native builds them
 
 
 def git(*args):

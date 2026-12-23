@@ -24,6 +24,7 @@ T = FW / 'tests'
 TOOLS = FW / 'tools'
 STOCK = object()   # placeholder: the stock ZIP of the tree's base
 OUT = object()     # placeholder: this step's own output directory
+SDK = FW.parent / 'dashboard-service'
 BASE = object()    # placeholder (ctest defines): the tree's base flags, tests/host_layout.py flags()
 
 def py(script, *argv):
@@ -77,7 +78,7 @@ STEPS = [
     ('battery_native', 'tmg18-battery-native', ctest([T / 'battery_native_test.c', *(FW / 'src/battery-v1' / f for f in ('battery_codec.c', 'battery_service.c', 'battery_hold.c', 'battery_limit.c'))], FW / 'src', [BASE])),
     ('font_install', 'tmg21-font-install', ctest([T / 'font_install_test.c', FW / 'src/font-v1/font_test.c'], FW / 'src', [BASE])),
     ('page_fonts', None, py(T / 'page_fonts_test.py', '--out', OUT)),   # every label of our pages in a pixel font, but for the sizes we have none for
-    ('lock_pin_font', 'tmg27-lock-pin-font', ctest([T / 'lock_pin_font_test.c', *(FW / 'src/lock-v1' / f for f in ('lock_view.c', 'lock_core.c')), FW / 'src/common-v1/tio_text.c', FW / 'src/font-v1/font_test.c'], FW / 'src', [BASE])),
+    ('lock_pin_font', 'tmg27-lock-pin-font', ctest([T / 'lock_pin_font_test.c', *(FW / 'src/lock-v1' / f for f in ('lock_view.c', 'lock_core.c', 'lock_service.c', 'lock_store.c', 'lock_codec.c')), FW / 'src/navigation-runtime-v1/nav_lvgl.c', FW / 'src/common-v1/tio_text.c', FW / 'src/font-v1/font_test.c'], FW / 'src', [BASE])),
     ('notif_card', 'tmg23-notif-card', ctest([T / 'notif_card_test.c', FW / 'src/notif-v1/notif_card.c', FW / 'src/font-v1/font_test.c'], FW / 'src', [BASE])),
     ('notif_lock_slot', 'tmg23-notif-lock-slot', ctest([T / 'notif_lock_slot_test.c', FW / 'src/notif-v1/notif_card.c', FW / 'src/font-v1/font_test.c', *(FW / 'src/lock-v1' / f for f in ('lock_view.c', 'lock_core.c', 'lock_service.c', 'lock_store.c', 'lock_codec.c')), FW / 'src/common-v1/tio_text.c'], FW / 'src', [BASE])),
     ('notif_geom', 'tmg23-notif-geom', ctest([T / 'notif_geom_test.c', FW / 'src/notif-v1/notif_geom.c'], FW / 'src', [BASE])),
@@ -95,6 +96,11 @@ STEPS = [
     ('recovery_abi', None, py(FW.parent / 'firmware-research/recovery-10722/verify_abi.py', STOCK)),
     # The recorder list guard against stand-ins, and one broken copy of it per rule, each of which must fail.
     ('rec_guard', None, py(T / 'rec_guard_host_test.py', '--out', OUT)),
+    # The mini-app runtime under the developer SDK's own native drivers (dashboard-service/tests/native), by the two tests of the SDK's
+    # workflow that build them, so a changed signature of the runtime fails here and not first on a push. No network, no uv: pytest,
+    # jsonschema and node of the host.
+    ('sdk_native', None, {'kind': 'cmd', 'argv': ['python3', '-I', '-B', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-c', SDK / 'pyproject.toml', '-o', 'pythonpath=.',
+                                                  '--basetemp', OUT, SDK / 'tests/test_native_app.py', SDK / 'tests/test_app_examples.py']}),
 ]
 NAMES = [name for name, _twin, _step in STEPS]
 TWINS = {twin: (name, step) for name, twin, step in STEPS if twin}

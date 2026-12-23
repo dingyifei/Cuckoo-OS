@@ -1,5 +1,6 @@
 /* Which font every label of our own pages is drawn in: the real pages (menu, navigation, Pomodoro, tuner, camera, PIN screen, My Apps, a mini-app,
- * the dashboard card), the real widgets (nav_lvgl.c, app_lvgl.c, dashboard-v1/native.c) and the real fonts (font_test.c) on stubbed stock.
+ * the dashboard card, a card of the phone's editor), the real widgets (nav_lvgl.c, app_lvgl.c, dashboard-v1/native.c,
+ * dashboard-editor-v1/editor_native.c) and the real fonts (font_test.c) on stubbed stock.
  * Each page is drawn in its states, in English and Chinese, at both text sizes, with short and long texts. Of every label that shows:
  *   - its font is one of our pixel fonts, or the page and the size are in `smooth` below;
  *   - a pixel font holds every character of the text, so no row mixes two fonts, and the text fits the label's box;
@@ -14,6 +15,7 @@
 #include "app-runtime-v1/app_shelf.h"
 #include "app-runtime-v1/app_lvgl.h"
 #include "dashboard-v1/card.h"
+#include "dashboard-editor-v1/editor.h"
 #include "navigation-runtime-v1/nav_lvgl.h"
 #include "menu8-renderer.h"
 #include "image-upload-test/render_idle.h"
@@ -29,7 +31,7 @@
 #endif
 /* The labels that may be smooth: we have no pixel letters of these sizes. */
 static const struct {const char *page;int size;const char *what;} smooth[]={
- {"navigation",32,"distance"},{"pomodoro",48,"time"},{"tuner",48,"note"},{"camera",26,"zoom"},{"lock",32,"message"},{"card",32,"percentages"},{"mini-app",28,"a text of 28 px"},
+ {"navigation",32,"distance"},{"pomodoro",48,"time"},{"tuner",48,"note"},{"camera",26,"zoom"},{"lock",32,"message"},{"card",32,"percentages"},{"mini-app",28,"a text of 28 px"},{"editor-card",28,"a text of 28 px"},
 };
 static unsigned lang;unsigned tio_lang(void){return lang;}
 
@@ -205,6 +207,8 @@ static void navigation(void){
  /* A name that would be cut off in pixel letters and one that our tables don't hold: that row alone is in stock's font. */
  s=scene(turns[lang][0],"Martin Luther King Jr Boulevard North");assert(tn_view_update(v,&s,false)&&tn_view_clock(v,946684800,946684800+60,false));drawn_with("navigation-wide-road",1);
  s=scene(turns[lang][0],"忠孝東路");assert(tn_view_update(v,&s,false));drawn_with("navigation-traditional",1);
+ /* A turn that the estimate gives 16 px (nav_view.c est_px) but that is 160 px wide there, in 152: the same row in stock's font, not cut off. */
+ s=scene("Slight right in 20 m",road);assert(tn_view_update(v,&s,false));drawn_with("navigation-wide-turn",1);
  s=scene(turns[lang][0],road);assert(tn_view_update(v,&s,false));drawn("navigation-again");
  assert(tn_view_close(v));
  /* Without a route: the street met beside the number, or under it when it is too wide, the phone's line, and one line for the whole width. */
@@ -214,6 +218,8 @@ static void navigation(void){
   if(!i)assert(tn_view_open(v,&w,&screen,&s)&&tn_view_clock(v,0,0,false));else assert(tn_view_update(v,&s,false));char name[32];snprintf(name,sizeof name,"navigation-near-%u",i);drawn(name);}
  static const char *const whole[2][3]={{"No street near","No map here yet","Walk a few steps for the direction"},{"附近没有街道","此处还没有地图","走几步即可判断方向"}};
  for(unsigned i=0;i<3;i++){s=scene(whole[lang][i],line);s.nearby=1;s.distance_m=0;s.remaining_m=0;s.remaining_s=0;assert(tn_view_update(v,&s,false));char name[32];snprintf(name,sizeof name,"navigation-whole-%u",i);drawn(name);}
+ /* The phone's line in 47 letters: 376 px in 324. */
+ s=scene(streets[lang][0],"then Little Lilli Hill Illinois Trail \xc2\xb7 12000 m");s.nearby=1;s.distance_m=120;s.remaining_m=0;s.remaining_s=0x1011;assert(tn_view_update(v,&s,false));drawn_with("navigation-near-wide-line",1);
  assert(tn_view_close(v));end();
 }
 static void pomodoro(void){
@@ -253,18 +259,44 @@ static void apps(void){
  for(unsigned i=0;i<12;i++){uint8_t *q=wire+n;const unsigned f=sizes[i/2],b=i%2,x=b?280:20,y=6+i/2*28,wd=230,h=f+4,len=(unsigned)strlen(texts[lang]);
   q[0]=(uint8_t)(1+b);q[1]=(uint8_t)f;q[2]=b?2:0;q[4]=(uint8_t)x;q[5]=(uint8_t)(x>>8);q[6]=(uint8_t)y;q[8]=(uint8_t)wd;q[10]=(uint8_t)h;q[14]=(uint8_t)len;memcpy(q+16,texts[lang],len);n+=16+len;}
  for(unsigned i=0;i<4;i++)wire[8+i]=(uint8_t)(n>>(8*i));
- begin("mini-app");assert(tap_parse(wire,n,&d)&&tap_lvgl_bind(&l,&r.view,&w));assert(tap_view_open(&r.view,&w,&screen,&d,0));drawn("mini-app");end();assert(tap_view_close(&r.view));
+ begin("mini-app");assert(tap_parse(wire,n,&d)&&tap_lvgl_bind(&l,&r.view,&w));assert(tap_view_open(&r.view,&w,&screen,&d,0));drawn("mini-app");assert(tap_view_close(&r.view));
+ /* Two texts of 16 px, one with characters that our tables lack and one of 15 letters, 120 px, in a box of 100: each is wholly in stock's font. */
+ static const char *const odd[2]={"實時字幕","Next train 14:0"};n=16;wire[14]=2;
+ for(unsigned i=0;i<2;i++){uint8_t *q=wire+n;const unsigned len=(unsigned)strlen(odd[i]);memset(q,0,16);q[0]=1;q[1]=16;q[4]=20;q[6]=(uint8_t)(6+40*i);q[8]=100;q[10]=20;q[14]=(uint8_t)len;memcpy(q+16,odd[i],len);n+=16+len;}
+ wire[6]=2;for(unsigned i=0;i<4;i++)wire[8+i]=(uint8_t)(n>>(8*i));
+ made=0;assert(tap_parse(wire,n,&d)&&tap_lvgl_bind(&l,&r.view,&w)&&tap_view_open(&r.view,&w,&screen,&d,0));drawn_with("mini-app-odd",2);end();assert(tap_view_close(&r.view));
 }
 int m8_hook_dc_text(void *);
 int stock_dc_text(void *p){(void)p;return -1;}
-int dc_resolve(void *a,void *b,void *c,const char *key,char *out,size_t n){(void)a;(void)b;(void)c;(void)key;static const char v[]="TDC1;100;100;100;99999;99999;99999;99999;0;0;0";assert(n>=sizeof v);memcpy(out,v,sizeof v);return 0;}
+static char card_text[TCE_MAX_TEXT+6];   /* the text of the card that is drawn */
+int dc_resolve(void *a,void *b,void *c,const char *key,char *out,size_t n){(void)a;(void)b;(void)c;assert(!strcmp(key,"text")&&n>strlen(card_text));strcpy(out,card_text);return 0;}
 void dc_hints(void *a,void *b){(void)a;(void)b;}
 void dc_weight(void *a,void *b){(void)a;(void)b;}
-bool tce_owns(void *p){(void)p;return false;}
-int tce_native(void *p){(void)p;return -1;}
+void ce_cache_drop(const void *i){(void)i;}
+void ce_header_drop(const void *i){(void)i;}
+void ce_text_align(void *o,int a,uint32_t part){assert(o&&a>=1&&a<=3&&!part);}
+void *tio_lv_image_create_ex(void *p,uint32_t f){(void)f;return mk(p);}
+void tio_lv_image_set_src(void *o,const void *s){assert(o&&s);}
+static _Alignas(16) uint8_t surface[0x1700],component[256];   /* a text component of stock's cards; editor_native.c passes surface+0x1658 on */
 static void card(void){
- static _Alignas(16) uint8_t surface[256],component[256];strcpy((char *)&surface[4],DC_SURFACE);strcpy((char *)&component[4],DC_COMPONENT);
+ strcpy((char *)&surface[4],DC_SURFACE);strcpy((char *)&component[4],DC_COMPONENT);strcpy(card_text,"TDC1;100;100;100;99999;99999;99999;99999;0;0;0");
  begin("card");void *ctx[4]={surface,component,NULL,&screen};assert(!m8_hook_dc_text(ctx));drawn("card");end();
+}
+/* A card of the phone's editor (TCE1) with these texts under each other, each in a box of 230 px. */
+typedef struct {uint8_t size;const char *text;} Line;
+static void editor_draw(const Line *line,unsigned count){
+ static const char code[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";uint8_t b[512]={'T','C','E','1',(uint8_t)count};size_t n=8;unsigned y=6;
+ for(unsigned i=0;i<count;i++){const size_t len=strlen(line[i].text);const uint8_t h=(uint8_t)(line[i].size+4);const uint8_t head[10]={TCE_TEXT,10,(uint8_t)y,230,h,line[i].size,(uint8_t)(i%3),0,(uint8_t)len,0};
+  assert(n+10+len<=sizeof b-3);memcpy(b+n,head,10);memcpy(b+n+10,line[i].text,len);n+=10+len;y+=h+2;}
+ b[6]=(uint8_t)n;b[7]=(uint8_t)(n>>8);strcpy(card_text,"TCE1:");char *out=card_text+5;
+ for(size_t i=0;i<n;i+=3){const uint32_t v=(uint32_t)b[i]<<16|(uint32_t)b[i+1]<<8|b[i+2];for(unsigned k=0;k<4;k++)*out++=i+k>n?'=':code[v>>(18-6*k)&63];}
+ *out=0;strcpy((char *)&surface[4],"turbo_ui_card_1");strcpy((char *)&component[4],"root");made=0;
+ void *ctx[4]={surface,component,NULL,&screen};assert(!m8_hook_dc_text(ctx));void *root;memcpy(&root,component+0xa8,sizeof root);assert(root==&objects[0]&&made==count+1);
+}
+static void editor_card(void){
+ begin("editor-card");const char *s=lang?"下一班 14:05":"Next train 14:05";
+ const Line plain[]={{16,s},{18,s},{20,s},{24,s},{28,s}},odd[]={{16,"實時字幕"},{16,"Next train 14:05, platform 12"},{18,"實時字幕"},{24,"Next train 14:05, two"}};   /* 29 letters are 232 px at 16 px, 21 are 252 at 24 px */
+ editor_draw(plain,5);drawn("editor-card");editor_draw(odd,4);drawn_with("editor-card-odd",4);end();
 }
 
 int main(void){
@@ -273,12 +305,12 @@ int main(void){
  tft_preload_shim();
  for(unsigned size=0;size<2;size++)for(lang=0;lang<2;lang++){
   assert(tft_text_size(size?TFT_TEXT_SMALL:TFT_TEXT_MEDIUM));
-  menu();navigation();pomodoro();tuner();camera();lock();apps();card();
+  menu();navigation();pomodoro();tuner();camera();lock();apps();card();editor_card();
  }
  all_seen("menu",4);         /* the names of the third row, which has icons only, and the carousel's status line, which this base has not */
- all_seen("navigation",6);   /* with a route the two lines for the whole width; without one the passing street and the smallest steps of the turn and the line */
- all_seen("pomodoro",0);all_seen("tuner",0);all_seen("camera",0);all_seen("lock",0);all_seen("my-apps",0);all_seen("mini-app",0);all_seen("card",0);
+ all_seen("navigation",5);   /* with a route the two lines for the whole width; without one the passing street and the smallest step of the turn, whose text goes under the number */
+ all_seen("pomodoro",0);all_seen("tuner",0);all_seen("camera",0);all_seen("lock",0);all_seen("my-apps",0);all_seen("mini-app",0);all_seen("card",0);all_seen("editor-card",0);
  if(failures){printf("page fonts: %u failures\n",failures);return 1;}
- printf("PASS page fonts: %u rows on 9 pages in English and Chinese, at both text sizes: pixel letters but for the %u sizes we have none for, no row mixes two fonts, none is cut off\n",rows,(unsigned)(sizeof smooth/sizeof *smooth));
+ printf("PASS page fonts: %u rows on 10 pages in English and Chinese, at both text sizes: pixel letters but for the %u sizes we have none for, no row mixes two fonts, none is cut off\n",rows,(unsigned)(sizeof smooth/sizeof *smooth));
  return 0;
 }

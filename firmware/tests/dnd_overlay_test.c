@@ -14,7 +14,7 @@
  *  - the refresh: the stock refresh first, always, with the same view (NULL included); on a view whose lottie data is
  *    stock's (or NULL) nothing else; on our view each existing label gets the 24 px default-chain font exactly when its
  *    whole text is in our tables (ASCII and our own CJK sentences yes; one code point the tables lack, such as U+64FE,
- *    U+0105, U+201E, kana or Hangul, no; malformed, empty or over-long text no), and stock's font stays otherwise; every
+ *    U+1EBF, U+2039, kana or Hangul, no; malformed, empty or over-long text no), and stock's font stays otherwise; every
  *    label is centred on band B's centre row (CENTER, 0, +32); the lottie, when it exists, is put at TOP_MID 0, 54; NULL
  *    labels and a NULL lottie are skipped; two runs make the same calls with the same values;
  *  - the only font asked for is tft_page_font(24) (one app_font_get of the 24 px default chain) and the only font set is its result (the pixel pair's head), never the

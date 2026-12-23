@@ -6,17 +6,18 @@
 typedef struct {unsigned count,attempt,fail;bool idle;} Mock;
 static bool idle(void *p){return ((Mock *)p)->idle;}
 static void *make(void *p,void *parent){(void)parent;Mock *m=p;if(++m->attempt==m->fail)return NULL;return (void *)(uintptr_t)(++m->count+10);}
-static void *text(void *p,void *parent,const char *s,unsigned font){assert(strlen(s)<=96&&font>=14);return make(p,parent);}
 static void *rect(void *p,void *parent,uint32_t c,bool o){(void)c;(void)o;return make(p,parent);}
 static void *image(void *p,void *parent,const uint8_t *pixels,unsigned w,unsigned h){assert(pixels&&w*h<=16384&&((uintptr_t)pixels%64)==0);return make(p,parent);}
 static void place(void *p,void *o,unsigned x,unsigned y,unsigned w,unsigned h){(void)p;assert(o&&w&&h&&x+w<=540&&y+h<=180);}
 static void visible(void *p,void *o,bool b){(void)p;(void)b;assert(o);}
 static void destroy(void *p,void *o){assert(o);((Mock *)p)->count=0;}
-// The firmware copy of app_view (FocusCaret) has a tint callback; the phone's older copy (ios-addon) does not.
+// The firmware copy of app_view (FocusCaret) has a tint callback and gives text the width of its box; the phone's older copy (ios-addon) has neither.
 #ifdef TAP_CARET_W
+static void *text(void *p,void *parent,const char *s,unsigned font,unsigned width){assert(strlen(s)<=96&&font>=16&&width&&width<=540);return make(p,parent);}
 static void tint(void *p,void *o,uint32_t c){(void)p;(void)c;assert(o);}
 #define TINT ,tint
 #else
+static void *text(void *p,void *parent,const char *s,unsigned font){assert(strlen(s)<=96&&font>=14);return make(p,parent);}
 #define TINT
 #endif
 // tap_view_focus reports whether the page has a kind 2 button to put the caret under; a page without one is valid.

@@ -12,16 +12,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef struct {int kind,x,y,w,h;unsigned font;uint32_t color;bool shown,outline,deleted;char text[100];unsigned recolors,peak;} W;
+typedef struct {int kind,x,y,w,h;unsigned font,width;uint32_t color;bool shown,outline,deleted;char text[100];unsigned recolors,peak;} W;
 enum {WRoot=1,WText,WRect,WImage};
 typedef struct {W w[80];unsigned n,outlines,images,rects;bool busy;} H;
 static bool idle(void *c){return !((H *)c)->busy;}
 static W *mk(H *h,int kind){assert(h->n<80);W *w=&h->w[h->n++];memset(w,0,sizeof *w);w->kind=kind;w->shown=true;return w;}
 static void *root(void *c,void *parent){(void)parent;return mk(c,WRoot);}
-static void *text(void *c,void *parent,const char *s,unsigned size,unsigned width){(void)parent;assert(width);W *w=mk(c,WText);w->font=size;w->color=TIO_LENS_FULL;assert(strlen(s)<sizeof w->text);strcpy(w->text,s);return w;}
+static void *text(void *c,void *parent,const char *s,unsigned size,unsigned width){(void)parent;W *w=mk(c,WText);w->font=size;w->width=width;w->color=TIO_LENS_FULL;assert(strlen(s)<sizeof w->text);strcpy(w->text,s);return w;}
 static void *rect(void *c,void *parent,uint32_t color,bool outline){(void)parent;H *h=c;W *w=mk(h,WRect);w->color=color;w->outline=outline;h->rects++;if(outline)h->outlines++;return w;}
 static void *image(void *c,void *parent,const uint8_t *px,unsigned w,unsigned h){(void)parent;assert(px&&!((uintptr_t)px&63)&&w&&h&&w<=128&&h<=128&&!(w&7));W *o=mk(c,WImage);((H *)c)->images++;o->w=(int)w;o->h=(int)h;o->color=px[1*w+w/2];for(unsigned k=0;k<w*h;k++)if(px[k]>o->peak)o->peak=px[k];return o;}
-static void place(void *c,void *o,unsigned x,unsigned y,unsigned w,unsigned h){(void)c;W *v=o;assert(x+w<=540&&y+h<=180);v->x=(int)x;v->y=(int)y;v->w=(int)w;v->h=(int)h;}
+static void place(void *c,void *o,unsigned x,unsigned y,unsigned w,unsigned h){(void)c;W *v=o;assert(x+w<=540&&y+h<=180);if(v->kind==WText)assert(w==v->width);v->x=(int)x;v->y=(int)y;v->w=(int)w;v->h=(int)h;}
 static void visible(void *c,void *o,bool s){(void)c;((W *)o)->shown=s;}
 static void destroy(void *c,void *o){H *h=c;(void)o;for(unsigned i=0;i<h->n;i++){h->w[i].shown=false;h->w[i].deleted=true;}}
 static void tint(void *c,void *o,uint32_t color){(void)c;W *w=o;assert(w->kind==WText);w->color=color;w->recolors++;}
