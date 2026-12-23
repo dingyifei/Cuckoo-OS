@@ -107,7 +107,8 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync as runFixtureCommand} from 'node:child_process';
 const packageTestDirectory=path.dirname(fileURLToPath(import.meta.url));
 function permissionFixture(){
- const root=fs.mkdtempSync(path.join(packageTestDirectory,'build','wp1-permission-'));
+ const build=path.join(packageTestDirectory,'build');fs.mkdirSync(build,{recursive:true});   // a fresh checkout has no build folder yet
+ const root=fs.mkdtempSync(path.join(build,'wp1-permission-'));
  const app=path.join(root,'Runner.app');fs.mkdirSync(app,{recursive:true});
  const info=path.join(app,'Info.plist');
  const base={CFBundleIdentifier:'fixture',NSCameraUsageDescription:'Old base camera.',NSPhotoLibraryAddUsageDescription:'Old base photo add.',NSPhotoLibraryUsageDescription:'Host base photo-library access.',NSMicrophoneUsageDescription:'Host microphone remains unchanged.'};
