@@ -1,6 +1,7 @@
 #import "WireLog.h"
 #import "MethodHookStages.h"
 #import "lock_codec.h"
+#include "board/tb_cfg.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <objc/runtime.h>
 #include <assert.h>
@@ -1359,6 +1360,49 @@ static void TestLauncherFrames(void) {
     for (NSString *t in @[@"quince", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding]), HexOf([@"48213" dataUsingEncoding:NSUTF8StringEncoding]), @"71756e6365", @"98badcfe", HexOf([@"71756e6365" dataUsingEncoding:NSUTF8StringEncoding])])
         if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
     if (failures) { fprintf(stderr, "launcher frames: %d faults\n", failures); abort(); }
+}
+// The messages about the dashboard's layout: in full, both ways, short and long, when their own reader takes them in the direction of the
+// tag. One digit changed, the other direction's tag, bytes before or behind it, or any text under the tag: the envelope, with
+// the tag at most.
+static void TestBoardFrames(void) {
+    NSData *(^wire)(TBCfgPacket, BOOL) = ^NSData *(TBCfgPacket q, BOOL reply) {
+        uint8_t raw[TB_CFG_RAW_MAX], out[TB_CFG_WIRE_MAX]; size_t n = tb_cfg_wrap(out, sizeof out, raw, tb_cfg_packet(raw, sizeof raw, &q, reply), reply);
+        assert(n); return [NSData dataWithBytes:out length:n];
+    };
+    uint8_t piece[TB_CFG_DATA_MAX]; for (unsigned i = 0; i < sizeof piece; i++) piece[i] = (uint8_t)(i * 7 + 1);
+    NSArray<NSArray *> *full = @[   // the frame, and whether the glasses send it
+        @[wire((TBCfgPacket){.op = TB_OP_QUERY, .seq = 0x51525354, .c = 0x61626364}, NO), @NO], @[wire((TBCfgPacket){.op = TB_OP_QUERY, .sid = 0x71727374, .seq = 0x51525354, .a = 3, .b = 454, .c = 0x00020400}, YES), @YES],
+        @[wire((TBCfgPacket){.op = TB_OP_CHUNK, .sid = 0x71727374, .seq = 9, .a = 208, .data = piece, .length = 38}, NO), @NO],
+        @[wire((TBCfgPacket){.op = TB_OP_CHUNK, .sid = 0x71727374, .seq = 9, .data = piece, .length = sizeof piece}, NO), @NO], @[wire((TBCfgPacket){.op = TB_OP_GET, .sid = 0x71727374, .seq = 9, .b = 454, .data = piece, .length = sizeof piece}, YES), @YES],
+        @[wire((TBCfgPacket){.op = TB_OP_COMMIT, .result = TB_R_RECORD, .sid = 0x71727374, .seq = 9, .a = 12, .b = 77}, YES), @YES]];
+    assert([full[0][0] length] == 74 && [full[3][0] length] == 491 && [full[4][0] length] == 491);
+    NSMutableArray<NSArray *> *opened = [NSMutableArray new];   // the frame, whether the glasses send it, and its tag
+    for (NSArray *x in full) {
+        NSData *d = x[0]; NSUInteger tag = d.length < 134 ? 6 : 7; NSString *name = [x[1] boolValue] ? @"TBR:" : @"TBS:", *other = [x[1] boolValue] ? @"TBS:" : @"TBR:";
+        for (NSNumber *at in @[@(tag + 4 + 8), @(tag + 4 + 25), @(d.length - 1)]) { NSMutableData *m = [d mutableCopy]; uint8_t *c = (uint8_t *)m.mutableBytes + at.unsignedIntegerValue; *c = *c == '0' ? '1' : '0'; [opened addObject:@[m, x[1], name]]; }
+        NSMutableData *turned = [d mutableCopy]; [turned replaceBytesInRange:NSMakeRange(tag, 4) withBytes:other.UTF8String]; [opened addObject:@[turned, x[1], other]];
+        NSString *hex = [[NSString alloc] initWithData:[d subdataWithRange:NSMakeRange(tag + 4, d.length - tag - 4)] encoding:NSUTF8StringEncoding];
+        [opened addObject:@[Frame(127, [name stringByAppendingString:hex.uppercaseString], nil), x[1], name]];
+        [opened addObject:@[Frame(127, [NSString stringWithFormat:@"%@%@71756e6365", name, hex], nil), x[1], name]];
+        [opened addObject:@[Frame(127, [name stringByAppendingString:hex], [@"quince" dataUsingEncoding:NSUTF8StringEncoding]), x[1], NSNull.null]];   // bytes beside it: not even the tag is looked at
+    }
+    [opened addObject:@[Frame(127, [@"TBS:" stringByPaddingToLength:68 withString:@"71756e6365" startingAtIndex:0], nil), @NO, @"TBS:"]]; [opened addObject:@[Frame(127, @"TBR:quince", nil), @YES, @"TBR:"]];
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    for (NSArray *x in [full arrayByAddingObjectsFromArray:opened]) {
+        if ([x[1] boolValue]) TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @15, @"payload": x[0]}}));
+        else (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", Send(x[0]), ^(__unused id v) {});
+    }
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); assert(r.count == full.count + opened.count);
+    int failures = 0;
+    for (NSUInteger i = 0; i < r.count; i++) {
+        NSArray *x = i < full.count ? full[i] : opened[i - full.count]; NSDictionary *p = [x[1] boolValue] ? r[i][@"value"][@"message"][@"payload"] : r[i][@"arguments"][@"payload"];
+        if (i < full.count) { if (!IsFull(p, x[0])) { fprintf(stderr, "layout message %lu not in full\n", (unsigned long)i); failures++; } continue; }
+        if (p[@"$hex"] || p[@"sha256"] || ![p[@"type"] isEqual:@127] || ![(p[@"record"] ?: NSNull.null) isEqual:x[2]] || ![p[@"len"] isEqual:@([x[0] length])] || ![p[@"message"] hasPrefix:@"<redacted len="]) { fprintf(stderr, "layout message %lu: not the envelope and the tag\n", (unsigned long)i); failures++; }
+    }
+    NSString *file = FileText();
+    for (NSString *t in @[@"quince", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding]), @"71756e6365", HexOf([@"71756e6365" dataUsingEncoding:NSUTF8StringEncoding])]) if ([file containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    if (failures) { fprintf(stderr, "layout messages: %d faults\n", failures); abort(); }
 }
 // The glasses shell (GlassesShell.h, Tier A): its requests (74-byte "TSQ:" records) and its replies (turbo_shell_v1) are on no list
 // here, so neither is kept in full. A made-up word stands in a path piece of a request and in the output of a reply; it must not be in
@@ -2795,7 +2839,7 @@ int main(void) {
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();
         TestSizeOnly();
-        TestTextNames(); TestTextTraffic(); TestUpdateStopWords(); TestHeadingFrames(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestShellCanary(); TestUnreadableFrames(); TestLinkMessages(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
+        TestTextNames(); TestTextTraffic(); TestUpdateStopWords(); TestHeadingFrames(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestBoardFrames(); TestShellCanary(); TestUnreadableFrames(); TestLinkMessages(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
         TestNaming();
         TestWriteFails();
         TestBacklogBound();
