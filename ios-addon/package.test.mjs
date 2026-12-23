@@ -469,12 +469,14 @@ test('full host: Load installs the gate hook on the full host',()=>{
 test('no starter, hook or private start value runs without its name',()=>{
  const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
  const addon=src('Addon.m'),load=addon.slice(addon.indexOf('static void Load(void)'));
- const guarded={'TIOLanguageFlagStart()':'glassesLanguage','TIOMediaStart()':'music','TIOGlassesLockStart()':'stayUnlocked','TIOChargeLimitStart()':'chargeLimit','TIOBatteryLevelsStart()':'battery',
+ const guarded={'TIOLanguageFlagStart()':'glassesLanguage','TIOMediaSetPlayer(^{(void)TMPlayer.shared;})':'music','TIOMediaStart()':'music','TIOGlassesLockStart()':'stayUnlocked','TIOChargeLimitStart()':'chargeLimit','TIOBatteryLevelsStart()':'battery',
   '[Hermes() restore]':'voice','TIOClenchLabInstallRecovery()':'clench','TCCameraReportLoaded()':'camera'};
  for(const [call,name] of Object.entries(guarded)){
   assert.equal(addon.replace(/static void \w+\(void\)\s*\{/g,'').split(call).length,2,'once: '+call);
   assert.ok(load.includes(`\n            if(TIOFeatureOn(TIOFeature_${name}))${call};`),call);
  }
+ // The feed makes the music player with the first song, so it has to know how before it starts.
+ assert.ok(load.indexOf('TIOMediaSetPlayer(')<load.indexOf('TIOMediaStart()'));
  // The Hermes page reads its connection file too, so this call stands twice; a launch reads it after the stored tasks are back.
  assert.ok(load.includes('if(TIOFeatureOn(TIOFeature_voice))[Hermes() restore];\n            // After them: a file with another address ends them.\n            if(TIOFeatureOn(TIOFeature_voice))HermesImport();'));
  // The questions that wait for Hermes go out again when the app comes to the front, behind the same name.

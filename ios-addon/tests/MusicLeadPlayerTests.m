@@ -205,6 +205,21 @@ int main(void){@autoreleasepool{
  stream(NO,0,120000);CHECK(Only(at,0,3)&&Sent()==122500&&[Packet[@"duration"] isEqual:@(TM_LEAD_POSITION_MAX_MS)]);
  Publish(@"Known",1000,180000,YES);CHECK([Packet[@"duration"] isEqual:@180000]);
 
+ // The back key holds over a new start of the app: iOS ends the app in the background and starts it again, and the glasses give the song that
+ // plays once more. Music opened on the glasses, "Show on glasses" turned on and a page that closed by itself end it, also for the next start.
+ __block TMPlayer *run=player;
+ unsigned (^restarted)(void)=^unsigned{
+  [NSNotificationCenter.defaultCenter removeObserver:run];Active=NO;Now=nil;run=[TMPlayer new];[(NSTimer *)[run valueForKey:@"timer"] invalidate];
+  Asked from=Count();Publish(@"Still playing",30000,180000,YES);return Opens+Reopens-from.opens-from.reopens;};
+ void(^lens)(unsigned,unsigned)=^(unsigned event,unsigned result){
+  if(event==TM_VIEW_CLOSED)Active=NO;((TMMusicBridge *)[run valueForKey:@"bridge"]).command(@{@"event":@(event),@"result":@(result),@"request":@9});};
+ CHECK(restarted()==1);
+ lens(TM_VIEW_CLOSED,TM_OK);CHECK(restarted()==0);CHECK(restarted()==0);
+ lens(TM_RESUME,TM_OK);CHECK(Active);CHECK(restarted()==1);
+ lens(TM_VIEW_CLOSED,TM_OK);run.glasses=YES;CHECK(restarted()==1);
+ lens(TM_VIEW_CLOSED,TM_OK);lens(TM_VIEW_CLOSED,TM_BUSY);CHECK(restarted()==1);
+ [NSNotificationCenter.defaultCenter removeObserver:run];
+
  [defaults removePersistentDomainForName:domain];
  if(Failed){fprintf(stderr,"music-lead-player: %u of %u checks failed\n",Failed,Checks);return 1;}
  printf("music-lead-player: PASS (%u checks)\n",Checks);
