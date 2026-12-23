@@ -1,4 +1,5 @@
 #include "../src/focus-v1/tile_state.h"
+#include "../src/media-v1/media_song.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -55,6 +56,9 @@ int main(void){
   l.music_playing=true;l.phone=false;expect(TIO_TILE_MUSIC,&l,0,"Phone not connected",false,true);
   l.phone=true;l.music_title="";expect(TIO_TILE_MUSIC,&l,0,"Playing",true,false);expect(TIO_TILE_MUSIC,&l,1,"\xe6\xad\xa3\xe5\x9c\xa8\xe6\x92\xad\xe6\x94\xbe",true,false);
   l.music_title=NULL;expect(TIO_TILE_MUSIC,&l,0,"Playing",true,false);}
+ /* The title as media_song gives it (media_song.h): a line break in it is a space, so the line has the whole title. */
+ {TMPSnapshot s={.track_generation=1,.title="Episode 12\nThe long way home",.title_len=28,.play=TMN_PLAY_PLAYING,.have_state=true};TSGSong g={0};tsg_step(&g,&s,false,1000);assert(g.on);
+  TSLive l={.phone=true,.music_playing=true,.music_title=g.title};expect(TIO_TILE_MUSIC,&l,0,"Playing \xc2\xb7 Episode 12 The long way home",true,false);}
  /* Long titles: one line inside 460 px at 16 px, cut at a character with an ellipsis; a 96 byte field with no terminator is never read past. */
  {char buf[96];memset(buf,'a',sizeof buf);TSLive l={.phone=true,.music_playing=true,.music_title=buf};
   TSState s=st(TIO_TILE_MUSIC,&l,0);assert(s.active&&utf8(s.line)&&!strchr(s.line,'\n')&&tm_width(s.line,strlen(s.line),TIO_FONT_MIN)<=TIO_CORE_W);
