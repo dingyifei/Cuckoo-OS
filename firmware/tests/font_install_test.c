@@ -19,6 +19,7 @@
  * font, a stock fallback and NULL are left alone. The board's clock font (tft_clock_font_new) is one heap lv_font_t: the clk72 template
  * (line height 72, base 12, digits and colon only) with the built-in font's descriptor callback, the module's bitmap callback and no fallback;
  * NULL with a failed allocation or a built-in font without callbacks, and the font nodes are untouched.
+ * The enlarged letters of a large label (tft_big_font) are one constant font a size, not in the LVGL heap; a label of 26, 28, 32 or 48 px gets it by its text.
  * Stock's Simplified Chinese error and Do Not Disturb pages (tft_zh_font) get the node's font too, and stock's punctuation wrapper where a size is
  * stock's. In Traditional Chinese they keep the wrapper at both sizes.
  * Built with the tree's base flags. */
@@ -64,6 +65,12 @@ static const TFTFont *font_of(int n)
   return f;
 }
 static void set_font(int n, const TFTFont *f) { memcpy(node[n].bytes + TIO_STOCK_FONT_NODE_FONT, &f, sizeof f); }
+/* Stock's fonts of 26, 28, 32 and 48 px: nodes that our fonts never go into, asked for by a page. */
+enum { BIGS = 4 };
+static const int big_px[BIGS] = {26, 28, 32, 48};
+static Node big_node[BIGS];
+static TFTFont big_stock[BIGS];
+static int no_big;   /* no page has asked stock for a font of these sizes */
 static int index_of(int size)
 {
   for (int n = 0; n < NODES; n++) if (px[n] == size) return n;
@@ -76,6 +83,7 @@ void *font_find_node(int route, int size, int style, void **first)
   assert(route == TFT_ABI_FONT_ROUTE_EN && style == TIO_STOCK_FONT_STYLE_REGULAR);
   find_calls++;
   if (first) *first = NULL;
+  for (int i = 0; i < BIGS; i++) if (size == big_px[i]) return no_big ? NULL : &big_node[i];
   int n = index_of(size);
   return size == missing_size || (n == N16 && !has16) ? NULL : &node[n];
 }
@@ -89,6 +97,7 @@ const TFTFont *app_font_get(int size, int pixel, int kind, int style)
     board_args[3] = style;
     return board_result;
   }
+  for (int i = 0; i < BIGS; i++) if (size == big_px[i] && !kind) return &big_stock[i];
   int n = index_of(size);
   assert(pixel == 0 && style == 0);
   if (kind == TFT_ABI_FONT_KIND_PUNCT) {   /* the wrapper request: once per size, before our fonts go in */
@@ -132,6 +141,16 @@ static void reset(void)
     roboto[n].line_height = px[n] + 3 + n;
     roboto[n].base_line = 4 + n / 2;
   }
+  for (int i = 0; i < BIGS; i++) {
+    const TFTFont *f = &big_stock[i];
+    memset(&big_stock[i], 0, sizeof big_stock[i]);
+    big_stock[i].line_height = (big_px[i] * 927 + 999) / 1000 + (big_px[i] * 244 + 999) / 1000;   /* Roboto's line */
+    big_stock[i].base_line = (big_px[i] * 244 + 999) / 1000;
+    big_stock[i].fallback = &cn[N24];
+    memset(&big_node[i], 0x51 + i, sizeof big_node[i]);
+    memcpy(big_node[i].bytes + TIO_STOCK_FONT_NODE_FONT, &f, sizeof f);
+  }
+  no_big = 0;
   has16 = 0;
   reset_calls = find_calls = alloc_calls = frees = fail_alloc = no_room = missing_size = no_wrapper_size = wrapper_calls = board_calls = 0;
   asked16 = board_request = 0;
@@ -326,6 +345,67 @@ static void text_size(void)
   }
 }
 
+/* A large label's font: ours in the place of stock's, by the text. */
+static void big_fonts(void)
+{
+  static const struct { int scale, letter; const char *text; } big[BIGS] = {
+    {2, 12, "100.0x"}, {2, 12, "下一班 14:05"}, {2, 16, "还可以试 3 次"}, {4, 24, "25:00"}};
+  reset();
+  /* The fonts are not in yet: stock's, whatever the text, and nothing is made. */
+  for (int i = 0; i < BIGS; i++) assert(tft_big_font(&big_stock[i], big[i].text, 0) == &big_stock[i]);
+  assert(!alloc_calls);
+  tft_preload_shim();
+  medium();
+  const int allocs = alloc_calls;
+  Node kept[BIGS];
+  memcpy(kept, big_node, sizeof kept);
+  void (*const x2)(void) = ((const TFTFont *)tft_page_font(24))->get_glyph_bitmap;
+  const TFTFont *ours[BIGS];
+  for (int i = 0; i < BIGS; i++) {
+    const TFTFont *theirs = &big_stock[i], *f = ours[i] = tft_big_font(theirs, big[i].text, 0);   /* the label's next text after the start */
+    assert(f != theirs && ((const unsigned char *)f < heap || (const unsigned char *)f >= heap + sizeof heap));
+    assert(f->line_height == theirs->line_height && f->base_line == theirs->base_line && !f->user_data && !f->release_glyph);
+    assert((f->get_glyph_bitmap == x2) == (big[i].scale == 2) && f->get_glyph_bitmap != tio_lv_font_builtin.get_glyph_bitmap);
+    assert(f->get_glyph_dsc && f->get_glyph_dsc != glyph_dsc_cb && ((TFTGlyphBitmap)f->get_glyph_bitmap)(heap, 'A', NULL) == NULL);
+    assert(f->dsc == (big_px[i] == 32 ? ((const TFTFont *)tft_page_font(20))->dsc : ((const TFTFont *)tft_page_font(24))->dsc));
+    /* 26 and 28 px text finds the Chinese and the Extended letters of 24 px text, 48 px text has none; no chain reaches stock's fonts. */
+    const TFTFont *own = tft_page_font(24);
+    for (const TFTFont *g = f->fallback; g; g = g->fallback) assert((own = own->fallback)->dsc == g->dsc && g->get_glyph_dsc == f->get_glyph_dsc && g->get_glyph_bitmap == x2);
+    assert(own->fallback == (big_px[i] < 32 ? &roboto[N24] : ((const TFTFont *)tft_page_font(24))->fallback));
+    assert((tft_big_font(f, "右转", 0) == f) == (big_px[i] != 48));
+    for (int k = 0; k < 2; k++) {
+      const TFTFont *now = k ? f : theirs;
+      assert(tft_big_font(now, big[i].text, 0) == f && tft_big_font(now, "12:0", 4 * big[i].letter) == f);
+      assert(tft_big_font(now, "12:0", 4 * big[i].letter - 1) == theirs);                              /* too wide for its box */
+      assert(tft_big_font(now, "12 東", 0) == theirs && tft_big_font(now, "bad \xff", 0) == theirs);   /* a character our tables lack: the whole row */
+      assert(tft_big_font(now, "", 0) == now && tft_big_font(now, NULL, 0) == now);
+      assert(tft_row_font(now, "12:0", 0) == now && tft_row_font(now, "12 東", 0) == now);   /* a label that does not ask for these letters */
+    }
+    assert(tft_page_font(big_px[i]) == theirs && tft_stock_font(big_px[i]) == theirs);
+  }
+  /* The text size of RayNeo's pages doesn't touch them. */
+  for (int k = 0; k < 2; k++) {
+    assert(tft_text_size(k ? TFT_TEXT_MEDIUM : TFT_TEXT_SMALL));
+    for (int i = 0; i < BIGS; i++) assert(tft_big_font(&big_stock[i], big[i].text, 0) == ours[i]);
+  }
+  assert(alloc_calls == allocs + 1 && memcmp(kept, big_node, sizeof kept) == 0);   /* the one is Small's room for 16 px */
+  /* Any other label: the same answer as for a row. */
+  const TFTFont *const own20 = tft_page_font(20);
+  TFTFont other = roboto[N20];
+  assert(tft_big_font(&roboto[N20], "Market St", 0) == own20 && tft_big_font(own20, "東路", 0) == &roboto[N20]);
+  assert(tft_big_font(&other, "Market St", 0) == &other && tft_big_font(NULL, "Market St", 0) == NULL);
+  /* No page has asked stock for such a font: stock is not asked here either. */
+  no_big = 1;
+  assert(tft_big_font(&other, "Market St", 0) == &other);
+  /* 24 px stayed stock's, or the start found no heap: so do these. */
+  for (int k = 0; k < 2; k++) {
+    reset();
+    if (k) fail_alloc = 1; else no_wrapper_size = 24;
+    tft_preload_shim();
+    for (int i = 0; i < BIGS; i++) assert(tft_big_font(&big_stock[i], big[i].text, 0) == &big_stock[i]);
+  }
+}
+
 int main(void)
 {
   reset();
@@ -360,6 +440,7 @@ int main(void)
   for (int n = 0; n < NODES; n++) assert(is_stock(n));
 
   text_size();
+  big_fonts();
 
   /* The bitmap callback: no draw buffer, no stock call and NULL; a buffer, at 20 px the stock callback with the same
      arguments, at 24 px the glyph itself: blocks of four lit bytes and no stock call. */
@@ -459,7 +540,8 @@ int main(void)
   printf("PASS font install: the preloader's reset first, once; the punctuation wrapper requested per size while the node holds stock; the start puts "
          "Medium in at 18, 20 and 24 px from one heap block each, only the font word written, and asks stock for no other font; a missing node, an empty "
          "node, no wrapper or a failed allocation leaves that size stock; Small and Medium swap one pointer per node, 20 changes allocate nothing and "
-         "change no font, 16 px is made only for Small and only with room, and our own pages keep their fonts; no bitmap without a draw buffer; the "
+         "change no font, 16 px is made only for Small and only with room, and our own pages keep their fonts; no bitmap without a draw buffer; "
+         "a large label that asks gets its letters enlarged, else stock's font; the "
          "board label's request passes its arguments through and gives a stock font that falls back into the pair the fallback stock gives it; the "
          "clock font is a new heap copy of the clk72 table, NULL when the allocation fails\n");
   return 0;

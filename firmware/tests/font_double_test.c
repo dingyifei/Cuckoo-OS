@@ -13,7 +13,9 @@
  *      alone (the end of a wide row, the bytes around the pixels) must be left alone by the other.
  *   3. No draw buffer, or one without pixels: NULL for every code point and no byte written, on the 24 px pair; NULL and
  *      no stock call on the 20 px pair and the card's 16 px font.
- *   4. The 20 px pair and the card's font keep stock's own callbacks (with the module's check for a missing buffer). */
+ *   4. The 20 px pair and the card's font keep stock's own callbacks (with the module's check for a missing buffer).
+ *   5. The enlarged letters of large labels (tft_big_font): 26 and 28 px text is drawn as 24 px text is; 32 px text is turbo-px16 and 48 px text the
+ *      12 px Latin table with each pixel a 2 x 2 or 4 x 4 block, for every code point. */
 #include "font-v1/font_test.h"
 #include "font-v1/font_abi.h"
 #include "stored24.inc"
@@ -84,12 +86,15 @@ const TFTFont tio_lv_font_builtin = {(void (*)(void))model_glyph_dsc, (void (*)(
 
 /* ---- the font manager, as tests/font_install_test.c models it ---- */
 typedef struct { _Alignas(8) uint8_t bytes[TIO_STOCK_FONT_NODE_FONT + sizeof(void *)]; } Node;
-static Node node20, node24;
+static Node node20, node24, node_big[4];
+static const int px_big[4] = {26, 28, 32, 48};
+static TFTFont stock_big[4];
 static TFTFont roboto20, roboto24, wrap20, wrap24;
 void font_preload_reset(void) {}
 void *font_find_node(int route, int size, int style, void **first)
 {
   (void)route; (void)style; (void)first;
+  for (int i = 0; i < 4; i++) if (size == px_big[i]) return &node_big[i];
   return size == TIO_STOCK_FONT_SIZE_TEXT ? &node20 : size == TIO_STOCK_FONT_SIZE_TITLE ? &node24 : NULL;
 }
 static const TFTFont *font_of(const Node *n)
@@ -186,6 +191,44 @@ static unsigned no_buffer(const TFTFont *font, int doubled)
   return asked;
 }
 
+/* 5: every glyph of an enlarged font against the stock drawing of its table's own glyph, each pixel n x n. */
+static unsigned enlarged(const TFTFont *font, unsigned n)
+{
+  static uint8_t small[64u * 64u];
+  TFTFont table;
+  unsigned drawn = 0;
+  memcpy(&table, font, sizeof table);
+  for (uint32_t letter = 0; letter <= LAST; letter++) {
+    Out a, b;
+    int ra;
+    describe(font, &a, letter, 0, &ra);
+    memset(&b, 0xa5, sizeof b);
+    const int rb = model_glyph_dsc(&table, &b.g, letter, 0);
+    assert(ra == rb);
+    if (!ra) continue;
+    assert(a.g.adv_w == b.g.adv_w * n && a.g.box_w == b.g.box_w * n && a.g.box_h == b.g.box_h * n);
+    assert(a.g.ofs_x == b.g.ofs_x * (int)n && a.g.ofs_y == b.g.ofs_y * (int)n);
+    a.g.resolved_font = font;
+    b.g.resolved_font = &table;
+    const unsigned w = a.g.box_w, h = a.g.box_h, stride = w + 5u;
+    const size_t all = 2u * GUARD + (size_t)stride * h;
+    assert(all <= sizeof ours && sizeof small >= (size_t)b.g.box_w * b.g.box_h);
+    memset(ours, 0x5a, all);
+    TFTDrawBuf da = {0}, db = {0};
+    da.stride = (uint16_t)stride; da.data = ours + GUARD;
+    db.stride = b.g.box_w; db.data = small;
+    const void *pa = ((TFTGlyphBitmap)font->get_glyph_bitmap)(&a.g, letter, &da), *pb = model_bitmap(&b.g, letter, &db);
+    assert((pa != NULL) == (pb != NULL) && (!pa || pa == &da));
+    for (size_t i = 0; i < all; i++) {
+      const size_t at = i - GUARD, y = at / stride, x = at % stride;
+      const int in = pa && i >= GUARD && y < h && x < w;
+      if (ours[i] != (in ? small[y / n * b.g.box_w + x / n] : 0x5a)) { printf("FAIL %u times U+%04X byte %zu\n", n, letter, i); exit(1); }
+    }
+    drawn += pa != NULL;
+  }
+  return drawn;
+}
+
 int main(void)
 {
   set_font(&node20, &roboto20);
@@ -247,6 +290,23 @@ int main(void)
     assert(((TFTGlyphBitmap)direct[i]->get_glyph_bitmap)(&g, i == 3 ? 0x142u : 'A', &b) == &b && bitmap_calls == calls + 1);
   }
   assert(lat->get_glyph_dsc == cjk->get_glyph_dsc && lat->get_glyph_dsc == ext->get_glyph_dsc && lat->get_glyph_dsc != tio_lv_font_builtin.get_glyph_dsc);
+
+  /* 5 */
+  const TFTFont *big[4];
+  for (int i = 0; i < 4; i++) {
+    set_font(&node_big[i], &stock_big[i]);
+    stock_big[i].line_height = px_big[i];
+    big[i] = tft_big_font(&stock_big[i], "10:0", 0);
+    assert(big[i] != &stock_big[i]);
+  }
+  for (int i = 0; i < 2; i++)
+    assert(big[i]->dsc == lat->dsc && big[i]->get_glyph_dsc == lat->get_glyph_dsc && big[i]->get_glyph_bitmap == lat->get_glyph_bitmap && big[i]->fallback->dsc == cjk->dsc && big[i]->fallback->fallback->dsc == ext->dsc);
+  assert(big[2]->dsc == card->dsc && big[3]->dsc == lat->dsc);
+  const unsigned large = enlarged(big[2], 2), hero = enlarged(big[3], 4);
+  assert(large > 4000 && hero > 150);
+  (void)no_buffer(big[2], 1);
+  (void)no_buffer(big[3], 1);
+  printf("32 px: %u glyphs of turbo-px16 doubled; 48 px: %u glyphs of the 12 px table four times\n", large, hero);
 
   printf("PASS 24 px drawing: %u glyphs drawn from the 12 px tables equal stock's drawing of the stored 24 px tables, byte "
          "for byte in %u draw buffers (row as wide as the box, and wider); the descriptors are equal for every code point "

@@ -43,8 +43,8 @@
 
 /* Stubbed stock, as tests/tuner_font_test.c: one default-chain node per size holding a stock font, the punctuation wrappers,
  * the LVGL heap. app_font_get answers with the node's font, as stock's does. */
-enum { SIZES = 5 };
-static const int px[SIZES] = {16, 18, 20, 24, 32};
+enum { SIZES = 8 };
+static const int px[SIZES] = {16, 18, 20, 24, 26, 28, 32, 48};
 static uint8_t node[SIZES][TIO_STOCK_FONT_NODE_FONT + sizeof(void *)];
 static TFTFont stock[SIZES], wrap[SIZES];
 static int at(int size)

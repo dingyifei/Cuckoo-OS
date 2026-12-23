@@ -13,8 +13,8 @@
 #include <stdlib.h>
 #include <string.h>
 /* Stock's font manager: one node per size, its font, and the punctuation wrapper. */
-enum {SIZES=5};
-static const int px[SIZES]={16,18,20,24,48};
+enum {SIZES=8};
+static const int px[SIZES]={16,18,20,24,26,28,32,48};
 static uint8_t node[SIZES][TIO_STOCK_FONT_NODE_FONT+sizeof(void *)];
 static TFTFont stock[SIZES],wrap[SIZES];
 static int at(int size){for(int i=0;i<SIZES;i++)if(px[i]==size)return i;assert(!"a size stock does not have");return 0;}

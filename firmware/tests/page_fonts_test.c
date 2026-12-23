@@ -29,10 +29,27 @@
 #ifndef PAGE_SHOT
 #define PAGE_SHOT(name) ((void)(name))
 #endif
-/* The labels that may be smooth: we have no pixel letters of these sizes. */
-static const struct {const char *page;int size;const char *what;} smooth[]={
- {"navigation",32,"distance"},{"pomodoro",48,"time"},{"tuner",48,"note"},{"camera",26,"zoom"},{"lock",32,"message"},{"card",32,"percentages"},{"mini-app",28,"a text of 28 px"},{"editor-card",28,"a text of 28 px"},
+/* The labels of 26, 28, 32 and 48 px, each with the width of the longest text that it showed in our enlarged letters (tft_big_font), in English and in
+ * Chinese; {0,0}: the label does not ask for them and stays smooth. */
+static const struct {const char *page;int size;int width[2];} large[]={
+ /* the distance */
+ {"navigation",32,{0,0}},
+ /* the messages of the PIN page */
+ {"lock",32,{0,0}},
+ /* the percentages of the Mac card */
+ {"card",32,{0,0}},
+ /* the time */
+ {"pomodoro",48,{0,0}},
+ /* the note */
+ {"tuner",48,{0,0}},
+ /* the zoom */
+ {"camera",26,{0,0}},
+ /* a text of 28 px */
+ {"mini-app",28,{0,0}},
+ /* a text of 28 px */
+ {"editor-card",28,{0,0}},
 };
+static int widest[sizeof large/sizeof *large][2];
 static unsigned lang;unsigned tio_lang(void){return lang;}
 
 /* ---- stock's font manager: one node per size, its font with Roboto's line, and the punctuation wrapper ---- */
@@ -65,11 +82,24 @@ static const uint32_t *glyph_of(const TFTFont *f,uint32_t c,const TFTDsc **in){
 }
 static unsigned next_char(const char **s){const uint8_t *p=(const uint8_t *)*s;unsigned n=p[0]<0x80?1:p[0]<0xe0?2:p[0]<0xf0?3:4,c=n==1?p[0]:p[0]&(0x7fu>>n);
  for(unsigned i=1;i<n;i++)c=c<<6|(p[i]&63u);*s+=n;return c;}
+/* How many times its table's glyphs one of our fonts draws them: the fonts of 20 and 24 px text have the first two of the three bitmap callbacks. */
+static int scale_of(const TFTFont *f){
+ return f->get_glyph_bitmap==((const TFTFont *)tft_page_font(20))->get_glyph_bitmap?1:f->get_glyph_bitmap==((const TFTFont *)tft_page_font(24))->get_glyph_bitmap?2:4;
+}
 /* The width of the widest row in our tables, -1 when a character is in none. */
 static int pixel_width(const TFTFont *f,const char *s){
- int row=0,most=0,twice=f->line_height==24?2:1;const TFTDsc *d;
+ int row=0,most=0,twice=scale_of(f);const TFTDsc *d;
  while(*s){unsigned c=next_char(&s);if(c=='\n'){row=0;continue;}const uint32_t *g=glyph_of(f,c,&d);if(!g)return -1;row+=(int)(g[0]>>24)*twice;if(row>most)most=row;}
  return most;
+}
+/* The size of the text that one of our enlarged fonts stands for, 0 for any other font. */
+static int large_size(const TFTFont *f){for(int i=at(26);i<SIZES;i++)if(f!=&stock[i]&&f==tft_big_font(&stock[i],"0",0))return px[i];return 0;}
+/* The first and the last pixel row of the text's ink, from the top of its label. */
+static void pixel_ink(const TFTFont *f,const char *s,int *top,int *bottom){
+ const int n=scale_of(f);int base=f->line_height-f->base_line;const TFTDsc *d;*top=10000;*bottom=-10000;
+ while(*s){const unsigned c=next_char(&s);if(c=='\n'){base+=f->line_height;continue;}
+  const uint32_t *g=glyph_of(f,c,&d);if(!g||!(g[1]&255)||!(g[1]>>8&255))continue;
+  const int under=base-(int8_t)(g[1]>>24)*n,over=under-(int)(g[1]>>8&255)*n;if(over<*top)*top=over;if(under-1>*bottom)*bottom=under-1;}
 }
 
 /* ---- widgets ---- */
@@ -125,14 +155,17 @@ static void drawn_with(const char *state,unsigned smooth_rows){
  for(unsigned i=0;i<made;i++){Obj *o=&objects[i];if(!o->label||!shown(o)||!o->text[0])continue;
   page_seen->seen[i]=true;rows++;assert(o->font);
   const int size=smooth_size(o->font);char why[96];
-  if(size){bool ok=false;for(unsigned k=0;k<sizeof smooth/sizeof *smooth;k++)ok|=smooth[k].size==size&&!strcmp(smooth[k].page,page);
+  if(size){bool ok=false;for(unsigned k=0;k<sizeof large/sizeof *large;k++)ok|=large[k].size==size&&!large[k].width[0]&&!strcmp(large[k].page,page);
    if(!ok&&++found>smooth_rows){snprintf(why,sizeof why,"stock's smooth font of %d px",size);fail(o,why);}
    continue;}
   const int width=pixel_width(o->font,o->text);
   if(width<0)fail(o,"a character that our tables lack, so the row mixes two fonts");
   else if(width>o->w+(o->font->line_height==24?4:0)){   /* 24 px letters end in 2 blank px, and navigation takes 2 px of the last one (nav_view.c pick) */
    snprintf(why,sizeof why,"%d px wide, cut off by its box",width);fail(o,why);}
-  if(o->font->line_height>o->h)fail(o,"higher than its box");}
+  const int big=large_size(o->font);bool listed=!big;
+  for(unsigned k=0;k<sizeof large/sizeof *large;k++)if(big&&large[k].size==big&&large[k].width[0]&&!strcmp(large[k].page,page)){listed=true;if(width>widest[k][lang])widest[k][lang]=width;}
+  if(!listed)fail(o,"enlarged letters, but the list has no width for the label");
+  int top,bottom;pixel_ink(o->font,o->text,&top,&bottom);if(top<0||bottom>=o->h)fail(o,"higher than its box");}
  if(smooth_rows&&found<smooth_rows){failures++;printf("FAIL %s, %s: %u rows in stock's font, expected %u\n",page,state,found,smooth_rows);}
  PAGE_SHOT(state);
 }
@@ -299,10 +332,25 @@ static void editor_card(void){
  editor_draw(plain,5);drawn("editor-card");editor_draw(odd,4);drawn_with("editor-card-odd",4);end();
 }
 
+/* Pages that open before the start has put our fonts in, as the PIN page can: stock's letters, and ours with the next text. */
+static __attribute__((unused)) void is_large(const void *o,int size,bool ours){const TFTFont *f=((const Obj *)o)->font;assert(((const Obj *)o)->text[0]&&(ours?large_size(f)==size:f==&stock[at(size)]));}
+static void late(void){
+ lang=1;made=0;const TNWidgets w=tn_lvgl_widgets();(void)w;
+ /* navigation */
+ /* the PIN page */
+ /* Pomodoro */
+ /* the tuner */
+ tft_preload_shim();
+ /* navigation: its next text */
+ /* the PIN page: its next text */
+ /* Pomodoro: its next text */
+ /* the tuner: its next text */
+}
+
 int main(void){
  for(int i=0;i<SIZES;i++){const TFTFont *f=&stock[i];memcpy(node[i]+TIO_STOCK_FONT_NODE_FONT,&f,sizeof f);
   stock[i].line_height=(px[i]*927+999)/1000+(px[i]*244+999)/1000;stock[i].base_line=(px[i]*244+999)/1000;}
- tft_preload_shim();
+ late();
  for(unsigned size=0;size<2;size++)for(lang=0;lang<2;lang++){
   assert(tft_text_size(size?TFT_TEXT_SMALL:TFT_TEXT_MEDIUM));
   menu();navigation();pomodoro();tuner();camera();lock();apps();card();editor_card();
@@ -310,7 +358,10 @@ int main(void){
  all_seen("menu",4);         /* the names of the third row, which has icons only, and the carousel's status line, which this base has not */
  all_seen("navigation",5);   /* with a route the two lines for the whole width; without one the passing street and the smallest step of the turn, whose text goes under the number */
  all_seen("pomodoro",0);all_seen("tuner",0);all_seen("camera",0);all_seen("lock",0);all_seen("my-apps",0);all_seen("mini-app",0);all_seen("card",0);all_seen("editor-card",0);
+ for(unsigned k=0;k<sizeof large/sizeof *large;k++)for(unsigned l=0;l<2;l++)if(widest[k][l]!=large[k].width[l]){
+  failures++;printf("FAIL %s: the longest %s text of %d px is %d px wide, expected %d\n",large[k].page,l?"Chinese":"English",large[k].size,widest[k][l],large[k].width[l]);}
  if(failures){printf("page fonts: %u failures\n",failures);return 1;}
- printf("PASS page fonts: %u rows on 10 pages in English and Chinese, at both text sizes: pixel letters but for the %u sizes we have none for, no row mixes two fonts, none is cut off\n",rows,(unsigned)(sizeof smooth/sizeof *smooth));
+ unsigned still=0;for(unsigned k=0;k<sizeof large/sizeof *large;k++)still+=!large[k].width[0];
+ printf("PASS page fonts: %u rows on 10 pages in English and Chinese, at both text sizes: pixel letters but for %u large labels, no row mixes two fonts, none is cut off\n",rows,still);
  return 0;
 }

@@ -33,6 +33,13 @@ const TFTFont *tft_stock_font(int size);
    So a label made before the start put the fonts in gets them with its next text. Nothing is allocated or written, and stock is asked
    for no font. LVGL thread only. */
 const TFTFont *tft_row_font(const TFTFont *now, const char *utf8, unsigned width);
+/* The font for a row of text in a large label of our own pages, whose font now is stock's font of 26, 28, 32 or 48 px or what an earlier call
+   gave: our letters enlarged when they hold every character and the widest row fits width px (0: any width), else stock's font of the size, so
+   no row mixes two fonts. 32 px text is turbo-px16 doubled, 48 px the 12 px table four times (Latin only), 26 and 28 px the letters of 24 px
+   text. Each has the line height and the base line of stock's font of the size. A label opts in by asking here with every text; tft_page_font and
+   tft_row_font leave these sizes to stock. Any other font is tft_row_font's. Before the start has put the fonts in it is stock's font, so such a
+   label changes with its next text. Nothing is allocated or written, and stock is asked for no font. LVGL thread only. */
+const TFTFont *tft_big_font(const TFTFont *now, const char *utf8, unsigned width);
 /* turbo-px16 (tft_uni16, line height 18, base line 3) for our own pages, whatever the text size: the 16 px font the start
    made in the 20 px node's block (install), which Medium puts at that node too. Its fallback is the node's stock
    font (Roboto 20), so callers check their text with tft_text_covered first, which sees turbo-px16 alone. NULL while the 20 px node

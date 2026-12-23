@@ -45,6 +45,9 @@
    tft_page_font, whose fonts are the same at both text sizes: turbo-px16 for 16, 18 and 20 px text, the pair for 24 px text.
    A row of theirs with a character those lack is drawn wholly in stock's font of the size (tft_row_font).
 
+   Our own pages can draw a large text in the same letters enlarged (tft_big_font): turbo-px16 doubled for 32 px, the 12 px
+   tables four times for 48 px and doubled for 26 and 28 px. A page asks for it label by label; the others keep stock's font.
+
    A third 12 px table, ext12, stands between the CJK table and the stock font wherever the pair does: at 20 and
    24 px (doubled there), and at 16 and 18 px, where Small puts the same 12 px tables. It holds Latin Extended-A and -B,
    Greek and Cyrillic from the same font file; IPA stays stock's. "The pair" in this file means all three fonts. */
@@ -86,26 +89,26 @@ static unsigned tft_glyph_id(const TFTDsc *d, uint32_t c)
   return 0;
 }
 
-/* The 24 px pair's descriptor callback: the built-in font's answer for the 12 px glyph, every measure times two. The
+/* The descriptor of an enlarged glyph: the built-in font's answer for the table's own glyph, every measure times n. The
    tables have no kerning and whole-pixel advances, so this is what stock answered from the stored 24 px tables. LVGL makes
    the draw buffer from this box. */
-static int tft_glyph_dsc_x2(const TFTFont *font, TFTGlyph *out, uint32_t letter, uint32_t letter_next)
+static inline int tft_scaled_dsc(const TFTFont *font, TFTGlyph *out, uint32_t letter, uint32_t letter_next, int n)
 {
   if (!((TFTGlyphDescribe)tio_lv_font_builtin.get_glyph_dsc)(font, out, letter, letter_next)) return 0;
-  out->adv_w = (uint16_t)(out->adv_w * 2);
-  out->box_w = (uint16_t)(out->box_w * 2);
-  out->box_h = (uint16_t)(out->box_h * 2);
-  out->ofs_x = (int16_t)(out->ofs_x * 2);
-  out->ofs_y = (int16_t)(out->ofs_y * 2);
+  out->adv_w = (uint16_t)(out->adv_w * n);
+  out->box_w = (uint16_t)(out->box_w * n);
+  out->box_h = (uint16_t)(out->box_h * n);
+  out->ofs_x = (int16_t)(out->ofs_x * n);
+  out->ofs_y = (int16_t)(out->ofs_y * n);
   return 1;
 }
 
-/* The 24 px pair's bitmap callback: the 12 px glyph, each pixel a 2 x 2 block of 0 or 255, straight from the table in
+/* The bitmap of an enlarged glyph: the table's glyph, each pixel an n x n block of 0 or 255, straight from the table in
    flash into the draw buffer. Rows are the buffer's stride apart, and bytes after a row's last pixel are left alone, as
    stock's fmt_txt callback does. No scratch memory and no allocation. With no draw buffer (stock's glyph warm-ups, see
    tft_glyph_bitmap), or one without pixels, it draws nothing and returns NULL; so it does for a code point the table
    lacks and for a glyph without ink (the space; a tab counts as one, as in stock). */
-static const void *tft_glyph_bitmap_x2(const void *glyph, uint32_t letter, void *draw_buf)
+static inline const void *tft_scaled_bitmap(const void *glyph, uint32_t letter, void *draw_buf, unsigned n)
 {
   TFTDrawBuf *buf = draw_buf;
   if (!buf || !buf->data) return NULL;
@@ -117,20 +120,35 @@ static const void *tft_glyph_bitmap_x2(const void *glyph, uint32_t letter, void 
   const uint8_t *bits = d->glyph_bitmap + (record[0] & 0xfffffu);
   uint8_t *row = buf->data;
   unsigned stride = buf->stride, bit = 0;
-  for (unsigned y = 0; y < h; y++, row += 2u * stride)
+  for (unsigned y = 0; y < h; y++, row += n * stride)
     for (unsigned x = 0; x < w; x++, bit++) {
       uint8_t v = bits[bit >> 3] & (0x80u >> (bit & 7u)) ? 0xffu : 0u;
-      uint8_t *top = row + 2u * x, *bottom = top + stride;
-      top[0] = top[1] = bottom[0] = bottom[1] = v;
+      uint8_t *line = row + n * x;
+      for (unsigned j = 0; j < n; j++, line += stride)
+        for (unsigned i = 0; i < n; i++) line[i] = v;
     }
   return draw_buf;
 }
+
+/* The callbacks of the doubled fonts (the 24 px pair, and 26, 28 and 32 px) and of the 48 px one, whose glyphs are four times the table's. */
+static int tft_glyph_dsc_x2(const TFTFont *font, TFTGlyph *out, uint32_t letter, uint32_t letter_next) { return tft_scaled_dsc(font, out, letter, letter_next, 2); }
+static int tft_glyph_dsc_x4(const TFTFont *font, TFTGlyph *out, uint32_t letter, uint32_t letter_next) { return tft_scaled_dsc(font, out, letter, letter_next, 4); }
+static const void *tft_glyph_bitmap_x2(const void *glyph, uint32_t letter, void *draw_buf) { return tft_scaled_bitmap(glyph, letter, draw_buf, 2); }
+static const void *tft_glyph_bitmap_x4(const void *glyph, uint32_t letter, void *draw_buf) { return tft_scaled_bitmap(glyph, letter, draw_buf, 4); }
 
 /* One of the module's fonts: only they carry one of its two bitmap callbacks. */
 static int tft_is_ours(const TFTFont *f)
 {
   return f && (f->get_glyph_bitmap == (void (*)(void))tft_glyph_bitmap ||
                f->get_glyph_bitmap == (void (*)(void))tft_glyph_bitmap_x2);
+}
+
+/* How many times its table's glyphs one of the module's fonts draws them; 0 for any other font. The 48 px one (tft_big_font) has the third callback
+   and stands in no chain of stock's, so tft_is_ours, which is about those chains, does not know it. */
+static int tft_scale(const TFTFont *f)
+{
+  if (tft_is_ours(f)) return f->get_glyph_bitmap == (void (*)(void))tft_glyph_bitmap ? 1 : 2;
+  return f && f->get_glyph_bitmap == (void (*)(void))tft_glyph_bitmap_x4 ? 4 : 0;
 }
 
 /* What stock holds where a stock font took one of the pair's fonts from the node: where it took the node font (the Latin
@@ -385,10 +403,10 @@ int tft_card16_covers(uint32_t c)
 static int tft_chain_advance(const TFTFont *font, uint32_t c)
 {
   const TFTFont *f = font;
-  for (unsigned i = 0; i < TFT_CHAIN_MAX && tft_is_ours(f); i++, f = f->fallback) {
+  for (unsigned i = 0; i < TFT_CHAIN_MAX && tft_scale(f); i++, f = f->fallback) {
     const TFTDsc *d = f->dsc;
     unsigned id = d ? tft_glyph_id(d, c) : 0u;
-    if (id) return (int)(d->glyph_dsc[2u * id] >> 24) * (f->get_glyph_bitmap == (void (*)(void))tft_glyph_bitmap_x2 ? 2 : 1);
+    if (id) return (int)(d->glyph_dsc[2u * id] >> 24) * tft_scale(f);
   }
   return -1;
 }
@@ -410,7 +428,7 @@ static unsigned tft_utf8(const uint8_t *s, uint32_t *c)
 /* The width in px of the text's widest row in the module's tables, -1 where tft_text_covered says no. */
 static int tft_text_width(const TFTFont *font, const char *utf8)
 {
-  if (!tft_is_ours(font) || !utf8 || !utf8[0]) return -1;
+  if (!tft_scale(font) || !utf8 || !utf8[0]) return -1;
   const uint8_t *s = (const uint8_t *)utf8;
   int row = 0, widest = 0;
   for (unsigned at = 0; s[at];) {
@@ -440,6 +458,33 @@ const TFTFont *tft_row_font(const TFTFont *now, const char *utf8, unsigned width
     return w >= 0 && (!width || (unsigned)w <= width) ? page : stock;
   }
   return now;
+}
+
+/* The enlarged letters by the size of the text they stand for, each with the line height and the base line of stock's font of the size (Roboto
+   Condensed). They are constant and in flash: no node, no other font and no code of stock's gets one but through a label of ours, and nothing writes
+   them. 26 and 28 px text gets the letters of 24 px text, Chinese and Extended ones too, turbo-px16 doubled stands for 32 px, and the 48 px font has
+   the Latin table only. None falls back into stock's fonts: a text that they don't hold is not drawn in them (tft_big_font). */
+#define TFT_BIG(scale, line, base, table, next) \
+  {(void (*)(void))tft_glyph_dsc_x##scale, (void (*)(void))tft_glyph_bitmap_x##scale, NULL, line, base, 0, -(scale), scale, table, next, NULL}
+static const TFTFont tft_big_ext = TFT_BIG(2, 24, 4, &tft_ext12_dsc, NULL);
+static const TFTFont tft_big_cjk = TFT_BIG(2, 24, 4, &tft_cjk12_dsc, &tft_big_ext);
+static const TFTFont tft_bigs[] = {
+  TFT_BIG(2, 32, 7, &tft_lat12_dsc, &tft_big_cjk), TFT_BIG(2, 33, 7, &tft_lat12_dsc, &tft_big_cjk),
+  TFT_BIG(2, 38, 8, &tft_uni16_dsc, NULL), TFT_BIG(4, 57, 12, &tft_lat12_dsc, NULL),
+};
+static const uint8_t tft_big_sizes[] = {26, 28, 32, 48};
+_Static_assert(sizeof tft_bigs / sizeof *tft_bigs == sizeof tft_big_sizes, "one font for each enlarged size");
+const TFTFont *tft_big_font(const TFTFont *now, const char *utf8, unsigned width)
+{
+  if (!now || !utf8 || !utf8[0]) return now;
+  for (unsigned i = 0; i < sizeof tft_big_sizes; i++) {
+    const TFTFont **slot = tft_slot(tft_big_sizes[i]), *stock = slot ? *slot : NULL, *big = &tft_bigs[i];
+    if (!stock || (now != stock && now != big)) continue;
+    if (!tft_page_block(TIO_STOCK_FONT_SIZE_TITLE)) return stock;   /* the fonts are not in yet, or 24 px stayed stock's: these letters go with those of 24 px text */
+    int w = tft_text_width(big, utf8);
+    return w >= 0 && (!width || (unsigned)w <= width) ? big : stock;
+  }
+  return tft_row_font(now, utf8, width);
 }
 
 void tft_preload_shim(void)
