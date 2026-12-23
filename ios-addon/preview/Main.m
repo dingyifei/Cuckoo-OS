@@ -154,7 +154,9 @@ static NSDictionary *BarTitleFacts(UIViewController *controller) {
     UINavigationBar *bar=controller.navigationController.navigationBar;NSString *title=controller.navigationItem.title?:controller.title;
     if (!bar || !title.length) return @{};
     __block UILabel *found=nil;
-    Visit(bar,^(UIView *view){if (!found && [view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqual:title] && !EffectivelyHidden(view) && view.bounds.size.width>0) found=(UILabel *)view;});
+    void (^look)(UIView *)=^(UIView *view){if (!found && [view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqual:title] && !EffectivelyHidden(view) && view.bounds.size.width>0) found=(UILabel *)view;};
+    Visit(bar,look);
+    if (!found) Visit(bar.window,look);   // a large title with a look of the page's own is not among the bar's views
     if (!found) return @{@"title":title,@"shown":@NO};
     CGRect frame=[found convertRect:found.bounds toView:nil];CGFloat least=found.adjustsFontSizeToFitWidth?found.minimumScaleFactor:1;   // it may shrink that far
     return @{@"title":title,@"shown":@YES,@"whole":@(frame.size.width+.5>=found.intrinsicContentSize.width*least),@"frame":@[@(frame.origin.x),@(frame.origin.y),@(frame.size.width),@(frame.size.height)]};
