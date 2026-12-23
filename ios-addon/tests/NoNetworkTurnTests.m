@@ -96,7 +96,7 @@ static void NlpAt(id listener,id value,BOOL tool) {
     TIONoNetworkSubmit(TIONoNetworkNlpEvent,listener,tool,^{if(tool){[Events addObject:@"tool"];return;}if(!TIONoNetworkNlp(listener,value))[Events addObject:[@"N:" stringByAppendingString:[value answer]?:@""]];});
 }
 static void CompleteAt(id listener){TIONoNetworkSubmit(TIONoNetworkCompleteEvent,listener,NO,^{Completions++;if(!TIONoNetworkComplete(listener))[Events addObject:@"C"];});}
-static void Audio(void){TIONoNetworkSubmit(TIONoNetworkAudioEvent,Voice,NO,^{TIONoNetworkAudioStart();[Events addObject:@"audio"];});}
+static void Audio(void){TIONoNetworkSubmit(TIONoNetworkAudioEvent,Voice,NO,^{TIONoNetworkAudioStart();[ControllerSeen removeAllObjects];[Events addObject:@"audio"];});}
 static void Error(void){[(NNVoice *)Voice onError:17 message:@"SENSITIVE_ERROR_938"];}
 static void EmitKind(NSString *kind){if([kind isEqual:@"N"]){NlpAt(Voice,Reply(State.sid,YES,NO),NO);}else if([kind isEqual:@"E"])Error();else CompleteAt(Voice);}
 
@@ -126,6 +126,9 @@ int main(void){@autoreleasepool{
     CHECK(TIONoNetworkNlp(Voice,Reply(@"one",NO,NO)));CHECK(TIONoNetworkNlp(Voice,Reply(@"one",YES,NO)));CHECK(TIONoNetworkNlp(Voice,Reply(@"",NO,NO)));CHECK(!TIONoNetworkNlp([NNVoice new],Reply(@"one",NO,NO)));CHECK(!TIONoNetworkNlp(Voice,Reply(@"other",NO,NO)));
     Error();CompleteAt(Voice);Advance(0);CHECK(Events.count==0);State.responseDone=YES;CHECK(TIONoNetworkComplete(Voice));Advance(2.9);Error();CompleteAt(Voice);Advance(0);CHECK(Events.count==0);Advance(0.2);CHECK(!TIONoNetworkComplete(Voice));CHECK(!TIONoNetworkNlp(Voice,Reply(@"one",YES,NO)));Error();CHECK([Events containsObject:@"E:17"]);
     ErrorWasMain=YES;dispatch_semaphore_t sem=dispatch_semaphore_create(0);dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT,0),^{Error();dispatch_semaphore_signal(sem);});CHECK(dispatch_semaphore_wait(sem,dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC))==0);CHECK(!ErrorWasMain);
+
+    CASE("same words again");Setup(3,YES,NNVoice.class,NO);
+    for(NSUInteger round=1;round<3;round++){Arm(@"HELLO THERE",@"s");Arm(@"HELLO THERE",@"s");Advance(.7);CHECK(Takes==round);State.responseDone=YES;Advance(4);Arm(@"HELLO THERE",@"s");Advance(1);CHECK(Takes==round);Audio();Advance(0);}
 
     CASE("early eligible and command cancel");for(NSNumber *cmd in @[@NO,@YES]){Setup(3,YES,NNVoice.class,NO);Arm(@"HELLO THERE",@"s");Advance(.3);NlpAt(Voice,Reply(@"s",!cmd.boolValue?NO:YES,cmd.boolValue),NO);Advance(1);CHECK(Takes==0);CHECK([Events containsObject:@"N:n"]);}
 

@@ -317,7 +317,9 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
 - (void)acceptAsr:(NSString *)text finished:(BOOL)final session:(NSString *)sid listener:(id)listener {
     if(![Prefs integerForKey:@"mode"]||!text.length)return;
     if(!final){if(_ownsTurn&&_started){[self cancel];}_asr=text;return;}
-    NSString *identity=[NSString stringWithFormat:@"%@|%@",sid,text];if([_seenFinals containsObject:identity])return;
+    NSString *identity=[NSString stringWithFormat:@"%@|%@",sid,text];
+    // Reported again. A part of the words may have come in between, so the question is the whole text once more.
+    if([_seenFinals containsObject:identity]){if([_sid isEqual:sid])_asr=text;return;}
     if(_seenFinals.count>=256)[_seenFinals removeAllObjects];[_seenFinals addObject:identity];
     [self cancel];[_taskGate beginTurn];_listener=listener;_asr=text;_sid=sid;
     // Do not seize an unknown response shape. Wait for an eligible official template.
@@ -444,16 +446,17 @@ static void AsrHook(id self,SEL cmd,id text,BOOL final,id sid) {
     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);
 }
 #endif
+// A new recording is a new sentence, also when its words and its session are those of the one before.
 #if TIO_APPLE_AI
 static void AudioStartHook(id self,SEL cmd) {
     TIOAssistantAudioWake();
-    void (^work)(void)=^{TIONoNetworkAudioStart();TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
+    void (^work)(void)=^{TIONoNetworkAudioStart();TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
     TIONoNetworkSubmit(TIONoNetworkAudioEvent,self,NO,work);
 }
 #else
 static void AudioStartHook(id self,SEL cmd) {
     TIOAssistantAudioWake();
-    void (^work)(void)=^{TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
+    void (^work)(void)=^{TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);
 }
 #endif

@@ -153,6 +153,22 @@ static void AsBefore(void) {
     }
 }
 
+// The same words twice under one session id, which RayNeo keeps over several rounds.
+static void Twice(void) {
+    NSString *q=@"And the next one?";
+    Fresh(2);Say(q);
+    for(NSUInteger round=1;;round++){
+        Wait(^BOOL{return Asked.count==round;});SAME([Said(Asked.lastObject).lastObject objectForKey:@"content"],q);
+        [Asked.lastObject head:200 type:@"text/event-stream"];[Asked.lastObject say:Piece(@"Here it is.",YES)];Over();assert([Out.lastObject isEqual:@"done"]);
+        if(round==3)break;
+        // A new recording, once with a part of the words first and once without.
+        AudioStartHook(Listener,@selector(onAudioRecordStart));if(round==1)Hear(@"And the",NO);Hear(q,YES);Cloud(nil);
+    }
+    // A final text that is reported again within one recording is one question, with all its words.
+    Fresh(2);Turn++;AudioStartHook(Listener,@selector(onAudioRecordStart));Hear(q,YES);Hear(@"And the",NO);Hear(q,YES);Cloud(nil);Hear(q,YES);Cloud(nil);
+    Wait(^BOOL{return Asked.count==1;});SAME([Said(Asked[0]).lastObject objectForKey:@"content"],q);Settle();assert(Asked.count==1);[Controller cancel];
+}
+
 // ---- Read aloud ----
 static void Aloud(NSInteger mode) {Fresh(mode);[Prefs setBool:YES forKey:@"ttsEnabled"];VoiceTTS=[TIOVoiceTTS new];}
 // Our own answer breaks off after its first sentence. The speech is told that this was the end: only then does it give the
@@ -362,7 +378,7 @@ int main(void) {@autoreleasepool {
     OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
     Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
     Posted=[NSMutableArray new];HermesPost=^(NSString *task,NSDictionary *notice){[Posted addObject:@[task,notice]];};
-    AsBefore();BreaksOff();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
+    AsBefore();Twice();BreaksOff();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
     puts("hermes-assistant: the four older choices as before, Hermes' answers, lines and stops, and nothing of them to the Custom model");
 }return 0;}
