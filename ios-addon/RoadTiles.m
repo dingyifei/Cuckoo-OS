@@ -113,7 +113,10 @@ static NSString *Key(NSArray *t){return [NSString stringWithFormat:@"%@-%@-%@",t
 - (BOOL)saved:(NSArray *)t{return [NSFileManager.defaultManager fileExistsAtPath:[self fileFor:t].path];}
 - (void)want:(NSArray *)tiles urgent:(BOOL)urgent{
  NSMutableArray *add=[NSMutableArray new];for(NSArray *t in tiles){if(t.count!=3||[self saved:t])continue;BOOL queued=[_queued containsObject:Key(t)];if(urgent||!queued){if(queued)[_queue removeObject:t];[_queued addObject:Key(t)];[add addObject:t];}}
- if(urgent){[_queue insertObjects:add atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0,add.count)]];for(NSArray *t in add)[_failedAt removeObjectForKey:Key(t)];}else [_queue addObjectsFromArray:add];
+ if(urgent){[_queue insertObjects:add atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(0,add.count)]];
+  // A tile that failed loses the rest of its wait here, except in its first five seconds: the tiles around the wearer are asked for every two seconds.
+  NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;for(NSArray *t in add){NSNumber *failed=_failedAt[Key(t)];if(failed&&now-failed.doubleValue>=5)[_failedAt removeObjectForKey:Key(t)];}
+ }else [_queue addObjectsFromArray:add];
  [self pump];
 }
 - (void)pump{
@@ -125,13 +128,14 @@ static NSString *Key(NSArray *t){return [NSString stringWithFormat:@"%@-%@-%@",t
    dispatch_async(dispatch_get_main_queue(),^{if(epoch!=self->_epoch)return;self->_templateBusy=NO;if(ok){self->_template=t;[t writeToURL:[self->_dir URLByAppendingPathComponent:@"template.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];[self pump];}else [self retryLater];});});
   return;}
  NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;BOOL waiting=NO;
- for(NSArray *t in [_queue copy]){if(_busy.count>=4||_downloads>=5000)break;NSString *k=Key(t);if([_busy containsObject:k])continue;
+ // At most 5000 tiles for one trip. A try that failed is none of them: hours without signal must not stop the map for good.
+ for(NSArray *t in [_queue copy]){if(_busy.count>=4||_downloads+_busy.count>=5000)break;NSString *k=Key(t);if([_busy containsObject:k])continue;
   NSNumber *failed=_failedAt[k];if(failed&&now-failed.doubleValue<_retryAfter){waiting=YES;continue;}
-  [_busy addObject:k];_downloads++;NSString *u=[[[_template stringByReplacingOccurrencesOfString:@"{z}" withString:[t[0] stringValue]] stringByReplacingOccurrencesOfString:@"{x}" withString:[t[1] stringValue]] stringByReplacingOccurrencesOfString:@"{y}" withString:[t[2] stringValue]];
+  [_busy addObject:k];NSString *u=[[[_template stringByReplacingOccurrencesOfString:@"{z}" withString:[t[0] stringValue]] stringByReplacingOccurrencesOfString:@"{x}" withString:[t[1] stringValue]] stringByReplacingOccurrencesOfString:@"{y}" withString:[t[2] stringValue]];
   _fetch([NSURL URLWithString:u],^(NSData *d){NSData *packed=d.length&&d.length<=4*1024*1024?[d compressedDataUsingAlgorithm:NSDataCompressionAlgorithmLZFSE error:nil]:nil;
    BOOL ok=packed&&[packed writeToURL:[self fileFor:t] options:NSDataWritingAtomic error:nil];
    dispatch_async(dispatch_get_main_queue(),^{if(epoch!=self->_epoch){if(ok)[NSFileManager.defaultManager removeItemAtURL:[self fileFor:t] error:nil];return;}
-    [self->_busy removeObject:k];if(ok){[self->_queue removeObject:t];[self->_queued removeObject:k];[self->_failedAt removeObjectForKey:k];self->_saved++;self->_bytes+=d.length;if(self.landed)self.landed();}else self->_failedAt[k]=@(NSProcessInfo.processInfo.systemUptime);
+    [self->_busy removeObject:k];if(ok){[self->_queue removeObject:t];[self->_queued removeObject:k];[self->_failedAt removeObjectForKey:k];self->_saved++;self->_downloads++;self->_bytes+=d.length;if(self.landed)self.landed();}else self->_failedAt[k]=@(NSProcessInfo.processInfo.systemUptime);
     [self pump];});});
  }
  if(waiting&&!_busy.count)[self retryLater];

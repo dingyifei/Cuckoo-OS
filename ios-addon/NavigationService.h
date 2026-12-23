@@ -117,7 +117,7 @@ NSString *TIONavTurnText(NSInteger icon);
 - (void)pageClosed;
 - (void)checkPage;   // the page is held weakly: one that went away without -pageClosed is closed now (its -dealloc calls this; so does every tick)
 - (NSArray<NSString *> *)takePendingAlert;  // a title and message the trip logic left for the page, handed out once
-// Planning before a start.
+// Planning before a start. During a trip the destination and the route stay: -setDestination: and -planFrom: then do nothing.
 - (void)setDestination:(MKMapItem *)item name:(NSString *)name;
 - (void)setDestination:(MKMapItem *)item nameKey:(NSString *)key;   // one without a name (a dropped pin): our words for it, in the UI language on the page and in theirs on the glasses
 - (void)setSimulationStart:(CLLocationCoordinate2D)start;

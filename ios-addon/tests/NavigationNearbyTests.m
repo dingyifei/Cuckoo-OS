@@ -292,6 +292,9 @@ int main(void){@autoreleasepool{
     w=Fresh(YES,NO,&s);Plan(s,w,ModeWalk);[s startSimulated:YES mode:ModeWalk];Wait(s,w);assert(w.starts.count==1);tile=AreaTile();stops=w.stops;NSUInteger offers=w.offers.count;
     [s setAreaAllowed:NO];Wait(s,w);assert(s.navigating&&!s.areaAllowed&&!Saved(tile)&&w.stops==stops&&w.starts.count==1&&w.offers.count>offers&&[Last(w)[@"phase"] isEqual:@"navigating"]);[s endTrip];
 
+    // Precise Location off: the button says so, with its switch off too, before any question. Before iOS has asked for location at all it starts as always.
+    for(int i=0;i<2;i++){w=Fresh(!i,NO,&s);w.locator.rough=YES;[s showNearby];assert(!s.nearby&&!Asked.count&&Unlocated(w)&&[[s takePendingAlert] isEqual:(@[TIOText(@"nav.alert.precise.title"),TIOText(@"nav.alert.precise.message")])]);}
+    w=Fresh(YES,NO,&s);w.locator.rough=YES;w.locator.status=kCLAuthorizationStatusNotDetermined;[s showNearby];assert(s.nearby&&w.locator.requests&&![s takePendingAlert]);[s endNearby];
     // The button's yes came after more than a minute: switched on, and it starts as always. After a No only a new press asks.
     w=Fresh(NO,NO,&s);[s showNearby];Close(NO);w.now+=5;Front();assert(Asked.count==1&&!s.nearby);[s showNearby];assert(Asked.count==2);w.now+=62;Close(YES);assert(s.areaAllowed&&s.nearby);
     Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==1&&![w.starts[0][@"nearbyAnswer"] boolValue]);[s endNearby];
@@ -319,6 +322,10 @@ int main(void){@autoreleasepool{
     // A route planned while the map runs: its streets are saved when the map ends, in the trip's folder, and the trip finds them.
     w=Fresh(YES,YES,&s);[s attachPage:page];[s pageWillAppear:page];[s showNearby];Plan(s,w,ModeWalk);assert(!Stores.count);[s endNearby];
     assert(Stores.count==1&&[Stores[0].lastPathComponent isEqual:@"RoadTiles"]&&[s.roadCoverage[@"tiles"][@"wanted"] intValue]);[s pageClosed];
+    // The end of a trip deletes its streets. The same plan started once more saves them again; with nearby roads off none are asked for.
+    for(int i=0;i<2;i++){w=Fresh(NO,YES,&s);[s attachPage:page];[s pageWillAppear:page];Plan(s,w,ModeWalk);TIONavigationService *trip=s;int(^streets)(void)=^int{return [trip.roadCoverage[@"tiles"][@"wanted"] intValue];};int along=streets();assert(along);
+        [s startSimulated:!i mode:ModeWalk];assert(streets()==along);[s endTrip];assert(s.guide&&!streets());if(i)[s setRoadsAllowed:NO];
+        [s startSimulated:!i mode:ModeWalk];assert(s.navigating&&streets()==(i?0:along)&&Stores.count==1&&[Stores[0].lastPathComponent isEqual:@"RoadTiles"]);[s endTrip];[s pageClosed];}
     // The line of the street after the next: a long name is shortened, and the metres stay.
     w=Fresh(YES,NO,&s);[s showNearby];Streets(s,@[Street(@"Main",-690,0,690,0),Street(@"Kowloon Park Drive West",82,-300,82,300),Street(@"Saint Bartholomew Monastery Avenue North",170,-300,170,300)]);for(int i=0;i<3;i++)See(s,w,Walk(0,5,5,90,1.4,0));
     NSString *far=Last(w)[@"road"],*met=Last(w)[@"turn"];assert([far containsString:@"Saint Bartholomew"]&&[far containsString:@"…"]&&[far hasSuffix:TIONavMeters(170)]&&[met hasPrefix:@"Kowloon"]&&![met containsString:@"…"]);[s endNearby];

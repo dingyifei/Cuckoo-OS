@@ -76,6 +76,12 @@ TIOGuideSnapResult TIOGuideSnap(TIOGuideRoute *r,double lat,double lon,NSInteger
     if(hint>=0&&hint<=last){TIOGuideSnapResult near=SnapRange(r,lat,lon,[r startOf:hint],[r endOf:MIN(hint+1,last)]);if(near.offRoute<=TIOGuideOffRouteMeters)return near;}
     return SnapRange(r,lat,lon,0,r.points.count-1);
 }
+TIOGuideSnapResult TIOGuideSnapMoving(TIOGuideRoute *r,double lat,double lon,NSInteger hint,double course,double speed){
+    TIOGuideSnapResult s=TIOGuideSnap(r,lat,lon,hint);
+    if(hint<0||s.step!=hint+1||!isfinite(course)||course<0||!isfinite(speed)||speed<=1||fabs(Delta(s.bearing,course))<=120)return s;
+    TIOGuideSnapResult here=SnapRange(r,lat,lon,[r startOf:hint],[r endOf:hint]);
+    return here.offRoute<=TIOGuideOffRouteMeters?here:s;
+}
 TIOGuideProgressResult TIOGuideProgress(TIOGuideRoute *r,TIOGuideSnapResult s){
     double remaining=MAX(0,r.totalMeters-s.along),maneuver=MAX(0,r.cum[[r endOf:s.step]]-s.along);
     return (TIOGuideProgressResult){maneuver,remaining,r.totalMeters>0?r.expectedSeconds*remaining/r.totalMeters:0};

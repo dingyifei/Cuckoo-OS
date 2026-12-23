@@ -29,6 +29,10 @@ typedef struct {unsigned strikes,count;double lastAt;} TIOGuideRerouteState;
 double TIOGuideDistance(double lat1,double lon1,double lat2,double lon2);
 // Searches hintStep and the next step; the full route only when that window is off-route.
 TIOGuideSnapResult TIOGuideSnap(TIOGuideRoute *route,double lat,double lon,NSInteger hintStep);
+// The same for a position in motion. After a U-turn the way back lies beside the way there, and the position's own error can put it on the wrong
+// one. Moving against the line of the next step, it stays on hintStep as long as that is no more than TIOGuideOffRouteMeters away. course in degrees,
+// speed in m/s; without a valid course, or at 1 m/s and less, it is TIOGuideSnap.
+TIOGuideSnapResult TIOGuideSnapMoving(TIOGuideRoute *route,double lat,double lon,NSInteger hintStep,double course,double speed);
 TIOGuideProgressResult TIOGuideProgress(TIOGuideRoute *route,TIOGuideSnapResult snap);
 // Snapped point through the end of the next step, capped at max; always >=2 points.
 NSArray<NSArray<NSNumber *> *> *TIOGuideUpcoming(TIOGuideRoute *route,TIOGuideSnapResult snap,NSUInteger max);

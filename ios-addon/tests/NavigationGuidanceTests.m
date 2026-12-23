@@ -34,6 +34,17 @@ int main(void){@autoreleasepool{
     s=TIOGuideSnap(route,[P(10,190)[0] doubleValue],[P(10,190)[1] doubleValue],1);assert(s.step==1&&Near(s.offRoute,10,0.5));
     s=TIOGuideSnap(route,[P(300,0)[0] doubleValue],[P(300,0)[1] doubleValue],1);assert(s.offRoute>100);
 
+    // Up a street, a U-turn, and back 12 m beside it. A position 7 m to the wrong side is nearer to the way back, but moves up the street.
+    TIOGuideRoute *back=[TIOGuideRoute routeWithSteps:@[Step(@[P(0,0),P(0,600)],@"Make a U-turn"),Step(@[P(0,600),P(12,600),P(12,300)],@"The destination is on your right")] expectedSeconds:700];
+    #define SNAP(route,x,y,hint,course,speed) TIOGuideSnapMoving(route,[P(x,y)[0] doubleValue],[P(x,y)[1] doubleValue],hint,course,speed)
+    for(int y=20;y<=590;y+=10){s=SNAP(back,7,y,0,0,1.4);assert(s.step==0&&Near(s.offRoute,7,0.5)&&Near(s.along,y,0.5)&&TIOGuideIcon(back,s.step)==TIOGuideIconUTurn&&!TIOGuideArrived(back,s,[P(7,y)[0] doubleValue],[P(7,y)[1] doubleValue]));}
+    s=SNAP(back,12,500,0,180,1.4);assert(s.step==1&&Near(s.along,712,0.5)); // on the way back
+    s=SNAP(back,7,300,1,0,1.4);assert(s.step==1); // the U-turn is done: no way back to the step before it
+    s=SNAP(back,45,500,0,0,1.4);assert(s.step==1&&Near(s.offRoute,33,0.5)); // too far from the way there
+    const double still[][2]={{0,1},{0,0},{0,-1},{-1,1.4},{NAN,1.4},{0,NAN}};for(int i=0;i<6;i++){s=SNAP(back,7,500,0,still[i][0],still[i][1]);assert(s.step==1);} // no direction to go by: the nearest line
+    // Walking back from a right-angle turn is no movement against the next step: the nearest line, as without a course.
+    TIOGuideRoute *corner=Turn(90,@"Turn right onto Mission Street");s=SNAP(corner,4,97,0,180,1.4);assert(s.step==1&&Near(s.offRoute,3,0.5));s=SNAP(corner,1,60,0,180,1.4);assert(s.step==0&&Near(s.along,60,0.5));
+
     s=TIOGuideSnap(route,[P(0,100)[0] doubleValue],[P(0,100)[1] doubleValue],0);
     NSArray *ahead=TIOGuideUpcoming(route,s,512);assert(ahead.count==4);
     assert(TIOGuideDistance([ahead[0][0] doubleValue],[ahead[0][1] doubleValue],[P(0,100)[0] doubleValue],[P(0,100)[1] doubleValue])<0.5);
@@ -98,5 +109,5 @@ int main(void){@autoreleasepool{
     pose=TIOGuideSimulate(route,250/1.4,1.4);assert(!pose.done&&Near(pose.heading,90,1)&&TIOGuideDistance(pose.lat,pose.lon,[P(50,200)[0] doubleValue],[P(50,200)[1] doubleValue])<0.5);
     pose=TIOGuideSimulate(route,1000,1.4);assert(pose.done&&TIOGuideDistance(pose.lat,pose.lon,[route.points.lastObject[0] doubleValue],[route.points.lastObject[1] doubleValue])<0.01);
     pose=TIOGuideSimulate(route,NAN,1.4);assert(!pose.done&&TIOGuideDistance(pose.lat,pose.lon,Lat0,Lon0)<0.5);
-    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, progress/ETA, >=2 upcoming points, icon bands, the side and the exit from Apple's words, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing (slower after ten, never over) and the fix's own error, arrival, standing still, simulation");
+    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, the way back beside the way there after a U-turn, progress/ETA, >=2 upcoming points, icon bands, the side and the exit from Apple's words, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing (slower after ten, never over) and the fix's own error, arrival, standing still, simulation");
 }return 0;}

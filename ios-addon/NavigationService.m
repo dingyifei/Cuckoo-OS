@@ -309,7 +309,7 @@ static const NSTimeInterval kEndNoGPS=45,kEndRestDrive=120,kEndRest=90;
     NSArray *at=self.display[@"tnrLocation"],*end=self.guide.points.lastObject;if(self.rerouting||now-self.lastFixAt<need||at.count!=2||!end)return NO;
     double lat=[at[0] doubleValue],lon=[at[1] doubleValue],endLat=[end[0] doubleValue],endLon=[end[1] doubleValue],near=NearEnd(self.mode);
     CLLocationCoordinate2D newest=self.fix.coordinate;if(TIOGuideDistance(newest.latitude,newest.longitude,endLat,endLon)>2*near+self.fix.horizontalAccuracy)return NO;
-    double left=TIOGuideProgress(self.guide,TIOGuideSnap(self.guide,lat,lon,self.snapStep)).remainingMeters;
+    double left=TIOGuideProgress(self.guide,TIOGuideSnapMoving(self.guide,lat,lon,self.snapStep,[self.display[@"navHeading"] doubleValue],[self.display[@"navSpeed"] doubleValue])).remainingMeters;
     return self.noRoute?left<=2*near&&TIOGuideDistance(lat,lon,endLat,endLon)<=near:left<=near;
 }
 static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s, and on foot or standing (where iOS may pause between fixes)
@@ -333,15 +333,17 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 }
 
 #pragma mark Destination
-- (void)setDestination:(MKMapItem *)item name:(NSString *)name{self.destination=item;self.destinationName=name;self.destinationKey=nil;}
-- (void)setDestination:(MKMapItem *)item nameKey:(NSString *)key{[self setDestination:item name:TIOText(key)];self.destinationKey=key;}
+// A running trip keeps its destination: a search on the page can answer after the start.
+- (void)setDestination:(MKMapItem *)item name:(NSString *)name{if(self.navigating)return;self.destination=item;self.destinationName=name;self.destinationKey=nil;}
+- (void)setDestination:(MKMapItem *)item nameKey:(NSString *)key{if(self.navigating)return;[self setDestination:item name:TIOText(key)];self.destinationKey=key;}
 // The line under "Arrive" in a frame for the glasses: the name of the place, or our words for one without a name.
 - (void)nameEndIn:(NSMutableDictionary *)f{NSString *key=self.destinationKey;f[@"roadKey"]=key;f[@"road"]=key?TIOGlassesText(key):self.destinationName?:@"";}
 - (void)setSimulationStart:(CLLocationCoordinate2D)start{self.simStart=start;self.hasSimStart=YES;}
 - (void)clearSimulationStart{self.hasSimStart=NO;}
 
 #pragma mark Routing
-- (void)planFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode{[self calculateFrom:from mode:mode reroute:NO];}
+// Not during a trip: planning drops the route until the answer comes, and with no route found the trip would be left without one.
+- (void)planFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode{if(self.navigating)return;[self calculateFrom:from mode:mode reroute:NO];}
 - (void)calculateFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode reroute:(BOOL)reroute{
     if(!self.destination)return;NSUInteger g=++self.generation;self.planning=!reroute;if(!reroute){self.route=nil;self.guide=nil;}
     MKDirectionsRequest *r=[MKDirectionsRequest new];r.source=[[MKMapItem alloc]initWithPlacemark:[[MKPlacemark alloc]initWithCoordinate:from]];r.destination=self.destination;
@@ -365,15 +367,23 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 }
 
 #pragma mark Navigation
+// With Precise Location off iOS gives positions kilometres wide. None of them is good enough for a frame, so the glasses would wait for one for ever.
+- (BOOL)refusesRoughLocation{
+    CLAuthorizationStatus s=self.locator.authorizationStatus;
+    if(s==kCLAuthorizationStatusNotDetermined||self.locator.accuracyAuthorization!=CLAccuracyAuthorizationReducedAccuracy)return NO;
+    [self leaveAlert:TIOText(@"nav.alert.precise.title") message:TIOText(@"nav.alert.precise.message")];return YES;
+}
 - (void)startSimulated:(BOOL)sim mode:(NSInteger)mode{
     if(self.navigating||!self.guide||self.planning)return;
-    if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}}
+    if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}
+        if([self refusesRoughLocation])return;}
     [self.seams.requests done:@"route"];
     BOOL up=self.nearby&&[self leaveNearby];
     self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.noRoute=NO;self.rest=(TIOGuideRest){0,0,-1};self.lastFixAt=self.anyFixAt=self.seams.clock();self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
     self.glassesEverStarted=NO;self.glassesAccepted=NO;self.autoStart=NO;self.glassesGone=NO;self.retryAt=0;self.retries=0;self.musicAskedAt=0;self.nearTook=NO;
     self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
+    if(self.roadMap.enabled)[self.roadMap prefetchRoute:self.guide.points]; // the end of an earlier trip on this plan deleted its streets; saved ones are not asked for again
     if(up){self.glassesStarted=self.glassesTried=self.glassesEverStarted=self.nearTook=YES;self.nearCount=0;} // the page is up: the trip goes on in its session, a second START would be refused
     self.locator.desiredAccuracy=kCLLocationAccuracyBestForNavigation;self.locator.distanceFilter=kCLDistanceFilterNone;
     self.locator.activityType=self.mode==ModeDrive?CLActivityTypeAutomotiveNavigation:self.mode==ModeCycle?CLActivityTypeOtherNavigation:CLActivityTypeFitness;
@@ -520,7 +530,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 }
 - (void)updateAt:(double)lat lon:(double)lon course:(double)course speed:(double)speed now:(NSTimeInterval)now{
     if(!self.navigating||self.arrived||!self.guide)return;self.lastOffer=now;
-    TIOGuideSnapResult s=TIOGuideSnap(self.guide,lat,lon,self.snapStep);
+    TIOGuideSnapResult s=TIOGuideSnapMoving(self.guide,lat,lon,self.snapStep,course,speed);
     // A poor fix may lie this far off by itself: no new route for that (a street between tall buildings).
     double off=self.simulated?0:s.offRoute-TIOGuideFixSlack(self.fix.horizontalAccuracy);
     if(self.noRoute&&off<=TIOGuideOffRouteMeters){self.noRoute=NO;if([self.note isEqual:TIOText(@"nav.note.rerouteFail")]||[self.note isEqual:TIOText(@"nav.note.timeout")])self.note=nil;} // back on the old route
@@ -646,6 +656,7 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
     if(self.nearby||self.navigating)return;[self.seams.requests done:nil]; // what the button starts answers no question of the glasses
     CLAuthorizationStatus s=self.locator.authorizationStatus;
     if(s==kCLAuthorizationStatusDenied||s==kCLAuthorizationStatusRestricted){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}
+    if([self refusesRoughLocation])return;
     self.nearAsked=0;if(self.areaAllowed)[self beginNearby];else [self askForArea:YES];
 }
 // Asked each time the map without a route is turned on, by the switch or by the button (show: a yes starts the map too, however long it took), one
@@ -899,6 +910,6 @@ static NSString *NearMeters(double m){return TIONavMetersIn(m<100?5*lround(m/5):
 __attribute__((constructor)) static void FollowGlasses(void){
     [NSNotificationCenter.defaultCenter addObserverForName:TIONavigationAskedName object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[TIONavigationService.shared glassesAsked];}];
     [NSNotificationCenter.defaultCenter addObserverForName:TIONavigationAskDroppedName object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[TIOMapRequests.shared noteIn:AppState() why:n.object];}]; // no service for these: nothing is to be done
-    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[TIORoadMap expireArea];}]; // the area's map goes after 24 hours, also when it isn't used again
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[TIORoadMap expireSavedRoads];}]; // saved streets go after 24 hours, also when they aren't used again
 }
 #endif

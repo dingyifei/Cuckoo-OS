@@ -46,10 +46,11 @@ static unsigned Drawn(NSDictionary *f,unsigned style,int axis,double c){
     return n;
 }
 static NSArray *Caches(id self,SEL _cmd,NSSearchPathDirectory d,NSSearchPathDomainMask m){return @[[NSURL fileURLWithPath:Root isDirectory:YES]];}
-static NSURL *Put(NSString *name,double hours){
-    NSFileManager *fm=NSFileManager.defaultManager;NSURL *dir=[[NSURL fileURLWithPath:Root] URLByAppendingPathComponent:@"TurboIOPrivateAddon/RoadArea" isDirectory:YES],*u=[dir URLByAppendingPathComponent:name];
+static NSURL *PutIn(NSString *folder,NSString *name,double hours){
+    NSFileManager *fm=NSFileManager.defaultManager;NSURL *dir=[[NSURL fileURLWithPath:Root] URLByAppendingPathComponent:[@"TurboIOPrivateAddon" stringByAppendingPathComponent:folder] isDirectory:YES],*u=[dir URLByAppendingPathComponent:name];
     assert([fm createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil]&&[@"x" writeToURL:u atomically:YES encoding:NSUTF8StringEncoding error:nil]&&[fm setAttributes:@{NSFileModificationDate:[NSDate dateWithTimeIntervalSinceNow:-hours*3600]} ofItemAtPath:u.path error:nil]);return u;
 }
+static NSURL *Put(NSString *name,double hours){return PutIn(@"RoadArea",name,hours);}
 static BOOL There(NSURL *u){return [NSFileManager.defaultManager fileExistsAtPath:u.path];}
 static void Spin(NSTimeInterval seconds){NSDate *until=[NSDate dateWithTimeIntervalSinceNow:seconds];while(until.timeIntervalSinceNow>0)CFRunLoopRunInMode(kCFRunLoopDefaultMode,until.timeIntervalSinceNow,false);}
 int main(int argc,char **argv){@autoreleasepool{
@@ -91,7 +92,12 @@ int main(int argc,char **argv){@autoreleasepool{
     net.area=NO;[net prefetchRoute:@[At(0,0),At(500,0)]];assert(Folders.count==2&&[Folders[1].lastPathComponent isEqual:@"RoadTiles"]); // a trip's streets go where they always went
     // The area's map goes after 24 hours: each time streets are looked up, and all of it when it is taken back.
     NSURL *fresh=Put(@"a.tile",23.9),*old=Put(@"b.tile",24.1);NearMap *late=Map();late.allowNetwork=YES;[late nearby:Frame(At(0,5),90,1.4)];assert(There(fresh)&&!There(old));
-    old=Put(@"b.tile",24.1);[TIORoadMap expireArea];assert(There(fresh)&&!There(old));[late forgetArea];assert(!There(fresh));
+    old=Put(@"b.tile",24.1);[TIORoadMap expireSavedRoads];assert(There(fresh)&&!There(old));
+    // A trip's streets that an earlier run of the app left (it died during the trip) go the same way: after 24 hours, and at once when the trip's streets
+    // are forgotten, though this run has saved none. Each folder is forgotten alone, and the address of the map server stays.
+    NSURL *trip=PutIn(@"RoadTiles",@"a.tile",1),*older=PutIn(@"RoadTiles",@"b.tile",24.1),*address=PutIn(@"RoadTiles",@"template.txt",1);[TIORoadMap expireSavedRoads];assert(There(trip)&&!There(older));
+    NSUInteger stores=Folders.count;[Map() forgetSavedRoads];assert(!There(trip)&&There(address)&&There(fresh)&&Folders.count==stores);
+    trip=PutIn(@"RoadTiles",@"a.tile",1);[late forgetArea];assert(!There(fresh)&&There(trip));
     // A real place: Nathan Road in Hong Kong, walking south (the picture of the design).
     City=[@(argv[1]) stringByAppendingPathComponent:@"hongkong.json"];NSDictionary *j=[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:City] options:0 error:nil];double lon0=[j[@"meta"][@"origin"][0] doubleValue],lat0=[j[@"meta"][@"origin"][1] doubleValue];
     NearMap *hk=Map();f=[hk nearby:Frame(@[@(lat0-176/111319.49),@(lon0+4/(111319.49*cos(lat0*M_PI/180)))],173,1.3)];
@@ -99,5 +105,5 @@ int main(int argc,char **argv){@autoreleasepool{
     assert(fabs([f[@"nearMetres"] doubleValue]-80)<6&&fabs([f[@"nearThenMetres"] doubleValue]-140)<6&&Drawn(f,0,-1,0)&&Drawn(f,2,-1,0));
     NSArray *want=zh?@[@"Nathan Road",@"Cameron Road",@"Humphreys Avenue"]:@[@"Nathan Rd",@"Cameron Rd",@"Humphreys Ave"]; // the extract has the Chinese name in front
     assert([f[@"nearStreet"] hasSuffix:want[0]]&&[f[@"nearCross"] hasSuffix:want[1]]&&[f[@"nearThen"] hasSuffix:want[2]]);
-    [NSFileManager.defaultManager removeItemAtPath:Root error:nil];puts("PASS the map without a route: streets, names, choice of lines, width, new maps, street ends, the area's own tiles for 24 hours");
+    [NSFileManager.defaultManager removeItemAtPath:Root error:nil];puts("PASS the map without a route: streets, names, choice of lines, width, new maps, street ends, the area's own tiles for 24 hours, what an earlier run left of a trip");
 }return 0;}

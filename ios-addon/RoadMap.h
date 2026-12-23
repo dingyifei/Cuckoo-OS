@@ -8,7 +8,7 @@
 - (NSDictionary *)coverageStatus; // regions, features, requests, requestInFlight
 #if TIO_MAPKIT_ENABLED
 - (void)prefetchRoute:(NSArray *)coords; // save the route corridor's tiles now, for dead zones later
-- (void)forgetSavedRoads;                  // delete this trip's saved tiles
+- (void)forgetSavedRoads;                  // delete this trip's saved tiles, and what an earlier run of the app left of one
 // The map without a route. `area` YES: streets come from the saved map of the area, its own folder, kept 24 hours from its download, and not from a
 // trip's. The caller sets it, with enabled and allowNetwork, before the first -nearby:, and takes it back before a trip starts.
 @property(nonatomic) BOOL area;
@@ -18,6 +18,6 @@
 // "" when there is none. And with the map: tnrScene, tnrScene2, tnrPose, tnrPoseAt and tnrSpeed, without a route and with few streets, when there are any.
 - (NSDictionary *)nearby:(NSDictionary *)frame;
 - (void)forgetArea;                        // delete the saved map of the area
-+ (void)expireArea;                        // delete what is older than 24 hours of it
++ (void)expireSavedRoads;                  // delete what is older than 24 hours of it, and of a trip's tiles that an earlier run of the app left
 #endif
 @end
