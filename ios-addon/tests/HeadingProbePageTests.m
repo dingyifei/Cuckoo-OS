@@ -88,7 +88,7 @@ int main(void){@autoreleasepool{
  Tap(@"start");CHECK(Sent.count==1&&Last().type==THD_START&&Watcher&&Find(@"stop")&&!Find(@"start")&&Says(@"status",@"headingProbe.state.waiting")&&Held(YES));Awake=NO;Spin(0.3);CHECK(Held(YES));   // RayNeo's app may clear the flag
  Answer(100);Watcher(90,3);Spin(0.3);
  CHECK([Shown(@"dials") containsString:@"100°"]&&[Shown(@"dials") containsString:@"90°"]&&[Shown(@"difference") containsString:@"+10°"]&&Says(@"valid",@"headingProbe.yes")&&Says(@"mode",@"headingProbe.mode.gyro")&&[Shown(@"confidence") containsString:@"0.50"]&&Says(@"status",@"headingProbe.state.running"));
- Tap(@"mark");CHECK(Find(@"mark-0")&&[Shown(@"mark-0") containsString:@"+10°"]);Tap(@"copy");CHECK(Says(@"copy",@"headingProbe.copied")&&[Copied containsString:@"+10°"]&&![Copied containsString:Device]);
+ Answer(100);Watcher(90,3);Tap(@"mark");CHECK(Find(@"mark-0")&&[Shown(@"mark-0") containsString:@"+10°"]);Tap(@"copy");CHECK(Says(@"copy",@"headingProbe.copied")&&[Copied containsString:@"+10°"]&&![Copied containsString:Device]);
  Trip=YES;Spin(0.3);CHECK(Held(NO)&&Sent.count==2&&Last().type==THD_STOP&&!Watcher&&Says(@"status",@"headingProbe.problem.trip"));Trip=NO;
  // No answer: the line under the status changes a row's height, so the table reloads once for it; the looks before and after don't.
  Tap(@"start");static unsigned reloads;Method m=class_getInstanceMethod(UITableView.class,@selector(reloadData));IMP was=method_getImplementation(m);method_setImplementation(m,imp_implementationWithBlock(^(UITableView *v){reloads++;((void(*)(id,SEL))was)(v,@selector(reloadData));}));
@@ -113,7 +113,8 @@ int main(void){@autoreleasepool{
  for(int i=0;i<3;i++){Invalid(THD_REASON_CALIBRATION,8,-35,12);Details(13+i,5+i,1,0);Spin(0.3);}CHECK(!reloads&&[Shown(@"status") containsString:Of(15,30)]);method_setImplementation(m,plain);
  Details(35,20,1,THD_TRY_REFUSED);Spin(0.3);NSString *why=TIOText(@"headingProbe.cause.4");CHECK([Shown(@"status") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.wait.refused"),why])]&&[Shown(@"try") containsString:([NSString stringWithFormat:TIOText(@"headingProbe.try.refused"),why])]);
  Details(35,20,2,THD_TRY_ACCEPTED);Spin(0.3);CHECK([Shown(@"sideways") containsString:Of(35,40)]&&[Shown(@"upDown") containsString:Of(20,25)]&&Says(@"try",@"headingProbe.try.accepted")&&!Says(@"try",@"headingProbe.try.none"));Details(70,45,0,THD_TRY_ACCEPTED);Spin(0.3);CHECK([Shown(@"sideways") containsString:@"70°"]&&![Shown(@"sideways") containsString:@"60°"]);
- CHECK([Shown(@"difference") containsString:@"–"]);Tap(@"mark");CHECK(Find(@"mark-0")&&[Shown(@"mark-0") containsString:TIOText(@"headingProbe.reason.4")]);Tap(@"copy");CHECK([Copied containsString:TIOText(@"headingProbe.reason.4")]&&![Copied containsString:Device]&&[Copied containsString:TIOText(@"headingProbe.text.held.unknown")]);
+ // A mark takes only a reading of the last seconds, and on a busy machine the waits above take longer than that: a new one right before it.
+ CHECK([Shown(@"difference") containsString:@"–"]);Watcher(90,3);Invalid(THD_REASON_CALIBRATION,8,-35,12);Tap(@"mark");CHECK(Find(@"mark-0")&&[Shown(@"mark-0") containsString:TIOText(@"headingProbe.reason.4")]);Tap(@"copy");CHECK([Copied containsString:TIOText(@"headingProbe.reason.4")]&&![Copied containsString:Device]&&[Copied containsString:TIOText(@"headingProbe.text.held.unknown")]);
  Tap(@"stop");CHECK(Held(NO)&&Sent.count==4&&Last().type==THD_STOP);[Sent removeLastObject];[Sent removeLastObject];
  // The background, and an interruption that is none.
  Tap(@"start");[NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillResignActiveNotification object:nil];CHECK(Sent.count==3&&Held(YES));
@@ -138,7 +139,7 @@ int main(void){@autoreleasepool{
  __block BOOL off=YES;dispatch_semaphore_t done=dispatch_semaphore_create(0);[NSThread detachNewThreadWithBlock:^{off=TIOHeadingProbeSend(start,Device);dispatch_semaphore_signal(done);}];dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);CHECK(!off);
  // The marks go when a new run starts. A page that is just being opened, its table counted and not read, has a group less; and a row that is
  // still drawn on a page that has not heard of it does nothing.
- Open();Tap(@"start");Answer(100);Watcher(90,3);Spin(0.3);Tap(@"mark");Tap(@"stop");CHECK(Find(@"copy"));UITableViewController *old=Page,*next=(UITableViewController *)TIOHeadingProbeController();
+ Open();Tap(@"start");Answer(100);Watcher(90,3);Tap(@"mark");Tap(@"stop");CHECK(Find(@"copy"));UITableViewController *old=Page,*next=(UITableViewController *)TIOHeadingProbeController();
  [next loadViewIfNeeded];next.view.frame=CGRectMake(0,0,390,800);CHECK(next.tableView.numberOfSections==5);NSIndexPath *copy=Find(@"copy"),*gone=Find(@"stop")?:Find(@"start");CHECK(gone);[NSNotificationCenter.defaultCenter removeObserver:old];
  Page=next;Tap(@"start");CHECK(next.tableView.numberOfSections==4);Page=old;CHECK(Find(@"copy"));Copied=nil;[old tableView:old.tableView didSelectRowAtIndexPath:copy];CHECK(!Copied&&!Find(@"copy"));
  Page=next;Tap(@"stop");CHECK(Last().type==THD_STOP);
