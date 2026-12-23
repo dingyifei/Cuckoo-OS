@@ -1577,6 +1577,19 @@ test('the wizard asks for the installer reading on step 3 alone',()=>{
  assert.match(t,/else if \(sender\.tag==5 \|\| sender\.tag==6\) \{[^\n]*\n\s*if \(!FixtureMode\) \{ if \(sender\.tag==5\) TIOInstallerCheckRead\(\); else TIOInstallerCheckStop\(\); \}/);
  assert.match(t,/else if \(\[s\[@"installText"\] length\]\) \{detail=s\[@"installText"\];/);assert.match(body('- (NSString *)layoutSignature {','\n}\n'),/self\.snapshot\[@"installText"\]/);
 });
+// A version that was read but that the chosen package doesn't take (the snapshot's versionText) stands in the version row on steps 1 and 3, in
+// full, after the text for glasses that run it already and before "read it"; the row's height follows it, and Fix stays.
+test('the version row says in full which version was read when the chosen package does not take it',()=>{
+ const t=fs.readFileSync(new URL('./ExperimentalOTAUI.m',import.meta.url),'utf8'),body=(from,to)=>{const i=t.indexOf(from),n=t.indexOf(to,i);assert.ok(i>0&&n>i,from);return t.slice(i,n);};
+ assert.match(body('- (NSString *)versionStatus {','\n}\n'),/return TIOFormat\(@"ota\.version\.already",[^\n]*\n    if \(\[s\[@"versionText"\] length\]\) return s\[@"versionText"\];\n[^\n]*return TIOText\(@"ota\.version\.stale"\);/);
+ for(const id of ['ota-check-version','ota-install-version']){
+  const end=t.indexOf(`cell.accessibilityIdentifier=@"${id}";`),row=t.slice(t.lastIndexOf('title=TIOText(@"ota.check.version");',end),end);assert.ok(end>0&&row.length<900,id);
+  assert.match(row,/\n\s*detail=\[self versionStatus\];\n\s*whole=\[s\[@"alreadyRuns"\] length\] \|\| \[s\[@"versionText"\] length\];\n/,id);
+  assert.match(row,/\n\s*if \(!\[s\[@"alreadyRuns"\] length\] && state!=TIOOTACheckOK && !self\.actionBusy\) cell\.accessoryView=\[self fixButton:TIOText\(@"ota\.fix"\) identifier:@"ota-fix-version" tag:3\];\n/,id);
+ }
+ assert.match(t,/\n    if \(whole \|\| [^\n]*\) cell\.detailTextLabel\.text=detail;/);
+ assert.match(body('- (NSString *)layoutSignature {','\n}\n'),/self\.snapshot\[@"versionText"\]/);
+});
 // Unexpected files in RayNeo's download folder show when the page opens and right after the download, not first when Authorize refuses.
 // The page only reports them: the two refusals (TIOOTACheckStops) stand where they stood. Each look goes into the wire log.
 test('the firmware page looks at the download folder when it opens and after the download',()=>{
