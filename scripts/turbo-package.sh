@@ -26,6 +26,8 @@ apple_args=()
 # (firmware/toolchain/build.sh --ref), which must be clean, and makes the pins from that ZIP. It goes on only when the last full
 # gate run passed at the candidate or release level on that commit, that firmware and this release, and signs only while the commit is
 # still the same.
+# The phone code: a run that writes a package signs only a clean commit, whatever its firmware. With released firmware that commit is the
+# one of the tag app/cN, or the last full gate run passed on it as above. The run prints which of the two it was.
 # --wire-log (required): the addon is built with the passive channel recorder (TIO_WIRE_LOG=1).
 # --build-only: build and check the addon as a package run would, then stop before
 # anything touches the signing identity or writes a package.
@@ -179,28 +181,46 @@ print(max(json.load(open(sys.argv[1]))["releases"],key=lambda n:int(n[1:])))' "$
 [[ $release == "$newest" ]] || { echo "PACKAGE FAIL: this tree packages $newest; check out app/$release to package $release" >&2; exit 2; }
 # What is packaged here is what the gate tested: its last full run passed with every check on this very commit, so on this phone code and
 # this script too, and its own build of the tree is the same ZIP, byte for byte.
-gate_passed() {
+gate_passed_on() {
   python3 -I -c 'import json,sys
 try: r=json.load(open(sys.argv[1]))
 except (OSError,ValueError): sys.exit("there is no report of a full gate run")
 if (r.get("status"),r.get("level")) not in (("PASS","candidate"),("PASS","release")): sys.exit("the last full gate run is %s at the %s level"%(r.get("status"),r.get("level")))
 if not r.get("commit"): sys.exit("the last full gate run names no commit: the checkout had changes, or changed during the run")
-if r["commit"]!=sys.argv[2]: sys.exit("the last full gate run tested commit %s, not %s"%(r["commit"],sys.argv[2]))' "$ED/build/gate/report.json" "$commit" || return 1
+if r["commit"]!=sys.argv[2]: sys.exit("the last full gate run tested commit %s, not %s"%(r["commit"],sys.argv[2]))' "$ED/build/gate/report.json" "$1"
+}
+gate_passed() {
+  gate_passed_on "$commit" || return 1
   cmp "$BUILT/fw/$1" "$ED/build/gate/fw-build/$1" >&2 || { echo 'the firmware of this commit is not the one that the last full gate run tested' >&2; return 1; }
 }
 # Where the TMG ZIP comes from follows from the label of the release alone (phone_pins.py --source): "released" or "tree". No
 # answer, or any other, stops the run.
 firmware=''
-commit=''
+commit=''         # the commit that a candidate's firmware is built from
+phone_commit=''   # the commit of the phone code, and why it may be packaged
+phone_rule=''
+by_gate='the last full gate run passed on it'
 fw_source=$(python3 -I "$PINS" --source "$release") || { echo "PACKAGE FAIL: no firmware for release $release" >&2; exit 1; }
 case $fw_source in
   released)
     [[ -z $pins_dir ]] || { echo "PACKAGE FAIL: the firmware of release $release is released: leave out --pins-dir" >&2; exit 2; }
+    # The tag of the firmware says nothing about the phone code that goes with it.
+    if [[ $build_only == 0 ]]; then
+      phone_commit=$(clean_commit) || { echo "PACKAGE FAIL: release $release is packaged only from a clean commit" >&2; exit 1; }
+      if [[ $(git -C "$REPO" rev-parse --verify --quiet "refs/tags/app/$release^{commit}") == "$phone_commit" ]]; then
+        phone_rule="it is the tag app/$release, so the gate was not asked"
+      else
+        gate_passed_on "$phone_commit" || { echo "PACKAGE FAIL: release $release is packaged only from the tag app/$release, or after scripts/turbo-gate.sh --candidate on this commit, as the last gate run" >&2; exit 1; }
+        phone_rule=$by_gate
+      fi
+    fi
     firmware=$(python3 -I "$PINS" --resolve "$release" --inputs "$TURBO_INPUTS") || { echo "PACKAGE FAIL: no checked ZIP for release $release" >&2; exit 1; }
     ;;
   tree)
     if [[ -z $pins_dir ]]; then
       commit=$(clean_commit) || { echo "PACKAGE FAIL: the firmware of release $release is not released: it is built only from a clean commit" >&2; exit 1; }
+      phone_commit=$commit
+      phone_rule=$by_gate
       mkdir -p "$ED/build"
       BUILT=$(mktemp -d "$ED/build/candidate.XXXXXX")
       run_logged firmware-build bash "$REPO/firmware/toolchain/build.sh" "$BUILT/fw" --ref "$commit"
@@ -298,15 +318,16 @@ full_host_guard() {
   done
   grep -aFq 'ota guard=FULL-HOST-GATE-01; flag-independent; business 9 transfer frames refused without one confirmation; reads and the exact size query pass' "$1" || { echo 'missing full host gate marker' >&2; return 1; }
 }
+phone_note() { printf 'phone code: commit %s: %s\n' "$phone_commit" "$phone_rule"; }
 # What a candidate run says at its end, whatever else it prints.
 candidate_note() {
   [[ -z $commit ]] || printf 'CANDIDATE %s built from commit %s, not released\n' "$(cat "$REPO/firmware/RELEASE")" "$commit"
 }
-# The commit that was built is still checked out and clean.
-commit_unchanged() { [[ $(clean_commit) == "$commit" ]] || { echo "the checkout is no longer the clean commit $commit that the firmware was built from" >&2; return 1; }; }
+# The commit that this run started from is still checked out and clean.
+commit_unchanged() { [[ $(clean_commit) == "$phone_commit" ]] || { echo "the checkout is no longer the clean commit $phone_commit that this run started from" >&2; return 1; }; }
 if [[ $build_only == 1 ]]; then
   run_logged full-host-guard full_host_guard "$ADDON"
-  if [[ -n $commit ]]; then run_logged commit-unchanged commit_unchanged; fi
+  if [[ -n $phone_commit ]]; then run_logged commit-unchanged commit_unchanged; fi
   status=PASS
   active=complete
   # The checked copy goes with the logs, so name the build it was copied from.
@@ -345,15 +366,16 @@ full_profile=ios1037
 run_logged full-host-guard full_host_guard "$ADDON"
 # The tag rule for every ZIP that releases.json lists, and the committed pins against those ZIPs.
 run_logged phone-pins python3 -I "$PINS" --check "$ED" --inputs "$TURBO_INPUTS"
-if [[ -n $commit ]]; then run_logged commit-unchanged commit_unchanged; fi
+run_logged commit-unchanged commit_unchanged
+phone_note >"$LOG_DIR/phone-commit.txt"
 # Route patch (pinned output) and the two ZIPs; no device-model list.
 run_logged addon-unchanged addon_unchanged
 run_logged package node "$ED/package.mjs" --host "$full_profile" --app "$TURBO_APP1037" --addon "$ADDON" \
   --profile "$TURBO_PROFILE" --identity "$TURBO_SIGN_ID" --device "$TURBO_DEVICE" \
-  --out "$OUT" --bundle com.rayneo.venus.pub --firmware "$firmware" --stock-firmware "$stock_firmware" --release "$release" ${pins_args[@]+"${pins_args[@]}"} ${apple_args[@]+"${apple_args[@]}"}
+  --out "$OUT" --bundle com.rayneo.venus.pub --firmware "$firmware" --stock-firmware "$stock_firmware" --release "$release" --phone-commit "$phone_commit" ${pins_args[@]+"${pins_args[@]}"} ${apple_args[@]+"${apple_args[@]}"}
 run_logged codesign codesign --verify --deep --strict "$OUT/Payload/Runner.app"
 run_logged unzip unzip -tq "$OUT/TurboIO-local-only.ipa"
-run_logged report python3 - "$OUT" "$release" "${pins_dir:-$ED}" "$full_profile" "$commit" <<'PY'
+run_logged report python3 - "$OUT" "$release" "${pins_dir:-$ED}" "$full_profile" "$commit" "$phone_commit" <<'PY'
 import hashlib,json,pathlib,plistlib,sys,zipfile
 out=pathlib.Path(sys.argv[1])
 profile=sys.argv[4]
@@ -362,6 +384,7 @@ with (out/'report.json').open() as stream: report=json.load(stream)
 assert report['status']=='SIGNED_NOT_DEVICE_ACCEPTED', 'unexpected package status'
 assert report['release']==sys.argv[2], 'unexpected release'
 assert (report['candidate'],report.get('firmwareCommit',''))==(sys.argv[5]!='',sys.argv[5]), 'the report does not say whether the firmware is a candidate, or names another commit'
+assert report.get('phoneCommit')==sys.argv[6], 'the report does not name the commit of the phone code'
 assert report['hostProfile']==profile and report['flashAuthorized'] is False, 'unexpected host profile or flash authorization'
 assert report['routePatched'] is True and report['firmwareBundled'] is True, 'full host build lacks its route patch or ZIP'
 app=out/'Payload/Runner.app'
@@ -432,4 +455,5 @@ status=PASS
 active=complete
 printf '%s\n' "$FINAL"
 printf 'ipaSHA256 %s\n' "$ipa_sha"
+phone_note
 candidate_note

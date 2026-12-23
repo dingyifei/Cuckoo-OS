@@ -169,7 +169,7 @@ You need your own decrypted copy of the RayNeo AI version named under [Current r
 
 1. Run the check for each commit: `bash scripts/turbo-gate.sh`. It skips the firmware or phone checks when a recorded pass had the same inputs.
 2. Before packaging, run every check with no cache: `bash scripts/turbo-gate.sh --candidate`. For a release, `--release` adds the release-only firmware checks and a pass over every preview screen.
-3. Build and sign the phone build, with its number in place of `cN`: `bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>`
+3. Build and sign the phone build, with its number in place of `cN`: `bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>`. It signs only a clean commit: one that step 2 passed on, as the last run of the check, or the checkout of the release's tag `app/cN`.
 4. Install the IPA over the existing app yourself. Then flash with [OTA.md](ios-addon/OTA.md).
 
 <a id="让-claude-code--codex-帮你接入"></a>

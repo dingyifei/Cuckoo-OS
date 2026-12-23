@@ -169,7 +169,7 @@ RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两
 
 1. 每次提交运行检查：`bash scripts/turbo-gate.sh`。如果某一半（固件或手机）的输入与一次已记录的通过完全相同，就跳过那一半。
 2. 打包前运行全部检查，不用缓存：`bash scripts/turbo-gate.sh --candidate`。发布时用 `--release`，它还会运行只在发布时做的固件检查，并逐个检查预览页面。
-3. 构建并签名手机构建，把 `cN` 换成它的编号：`bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>`
+3. 构建并签名手机构建，把 `cN` 换成它的编号：`bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>`。脚本只给干净的提交签名：要么第 2 步的检查在这个提交上通过，并且是最近一次检查；要么检出的就是该版本的标签 `app/cN`。
 4. 自己把 IPA 覆盖安装到现有 App 上，然后按 [OTA.md](ios-addon/OTA.md) 刷写。
 
 <a id="让-claude-code--codex-帮你接入"></a>

@@ -1197,7 +1197,8 @@ test('the only release needs no name; with several, each build names its own, on
   fs.rmSync(path.join(own,'firmware-pins-c41.json'));made();
   assert.throws(()=>m.releasePins('c42','pins'),/^Error: absolute_paths_required$/);fs.rmSync(path.join(dir,'firmware-pins-c42.json'));assert.throws(()=>m.releasePins('c42'),/^Error: unknown_release$/);
   // They are a candidate's: the commit goes with them, whole, and with nothing else.
-  const commit='c'.repeat(40);m.validateOptions({...base,release:'c42','pins-dir':own,'firmware-commit':commit});
+  const commit='c'.repeat(40);m.validateOptions({...base,release:'c42','pins-dir':own,'firmware-commit':commit,'phone-commit':commit});
+  for(const bad of ['','HEAD',commit.slice(1)])assert.throws(()=>m.validateOptions({...base,release:'c42','pins-dir':own,'firmware-commit':commit,'phone-commit':bad}),/^Error: phone_commit_must_be_a_full_hash$/);
   for(const bad of [{release:'c42','pins-dir':own},{'firmware-commit':commit},{release:'c42','pins-dir':own,'firmware-commit':'HEAD'},{release:'c42','pins-dir':own,'firmware-commit':''}])assert.throws(()=>m.validateOptions({...base,...bad}),/^Error: candidate_needs_pins_and_commit$/);
   assert.throws(()=>m.validateOptions({...base,release:'c42'}),/^Error: unknown_release$/);assert.throws(()=>m.validateOptions({...base,'pins-dir':own}),/^Error: unknown_release$/);
   // An addon that also carries the other release's marker is refused.
@@ -1289,7 +1290,7 @@ fs.writeFileSync(out+'/signing-entitlements.plist','x');
 execFileSync('python3',['-I','-c','import pathlib,sys,zipfile\\nout=pathlib.Path(sys.argv[1])\\nwith zipfile.ZipFile(sys.argv[2],"w") as z:\\n    z.comment=("|"+sys.argv[3]).encode()\\n    for p in sorted(out.joinpath("Payload").rglob("*")): z.write(p,p.relative_to(out))',out,ipa,process.env.STAND_IN_IPA]);
 const packages=process.argv.includes('--pins-dir')?JSON.parse(fs.readFileSync(arg('--pins-dir')+'/firmware-pins-'+arg('--release')+'.json')).packages:${JSON.stringify(packages)};
 const commit=process.argv.includes('--firmware-commit')&&fail!=='commit'?arg('--firmware-commit'):undefined;
-fs.writeFileSync(out+'/report.json',JSON.stringify({status:'SIGNED_NOT_DEVICE_ACCEPTED',release:arg('--release'),candidate:commit!==undefined,firmwareCommit:commit,hostProfile:arg('--host'),flashAuthorized:false,firmwareBundled:true,firmwareSHA256:packages[0].zipSHA256,packages,routePatched:true,postSigningRouteVerified:true,ipaSHA256:fail==='report'?'0':createHash('sha256').update(fs.readFileSync(ipa)).digest('hex')}));
+fs.writeFileSync(out+'/report.json',JSON.stringify({status:'SIGNED_NOT_DEVICE_ACCEPTED',release:arg('--release'),candidate:commit!==undefined,firmwareCommit:commit,phoneCommit:fail==='phone-commit'?undefined:arg('--phone-commit'),hostProfile:arg('--host'),flashAuthorized:false,firmwareBundled:true,firmwareSHA256:packages[0].zipSHA256,packages,routePatched:true,postSigningRouteVerified:true,ipaSHA256:fail==='report'?'0':createHash('sha256').update(fs.readFileSync(ipa)).digest('hex')}));
 `);
  put('bin/nm',`#!/bin/bash\nprintf '0 T %s\\n' ${[...packaging.DOWNLOAD_ONLY_GUARD_SYMBOLS,...packaging.FULL_HOST_GUARD_SYMBOLS,'_TIOWireLogStart'].join(' ')}\n`,0o755);
  put('bin/codesign',`#!/bin/bash\necho "$1" >>'${calls}'\n[[ "$STAND_IN_FAIL $1" != 'codesign --verify' ]]\n`,0o755);
@@ -1302,7 +1303,7 @@ export PATH=\${PATH#*:}
 python3 "$@" || exit 1
 [[ $STAND_IN_FAIL != overlap ]] || { echo other >"$4/logs/report.log"; echo other >"$4/logs/harness-report.json"; }
 `,0o755);
- for(const tool of ['xcodebuild','xcrun'])put('bin/'+tool,'#!/bin/bash\n',0o755);
+ for(const tool of ['xcodebuild','xcrun'])put('bin/'+tool,`#!/bin/bash\n[[ $STAND_IN_FAIL != edited ]] || touch '${at('repo/edited')}'\n`,0o755);
  put('inputs/profile','');fs.mkdirSync(at('inputs/Runner.app'));fs.mkdirSync(tmp);
  put('inputs/package.env',`TURBO_PROFILE='${inputs}/profile'\nTURBO_SIGN_ID=none\nTURBO_DEVICE=none\nTURBO_APP1037='${inputs}/Runner.app'\n`);
  const start=names(inputs),fixed=path.join(inputs,'package');
@@ -1311,10 +1312,14 @@ python3 "$@" || exit 1
   assert.equal(r.status,code,r.stderr);assert.match(r.stderr,want);const dir=r.stderr.match(/^logs: (\/.*)$/m)[1];
   assert.equal(path.dirname(dir),tmp);const report=JSON.parse(fs.readFileSync(path.join(dir,'harness-report.json')));assert.equal(report.status,'FAIL');assert.equal(report.output,'');
   fs.rmSync(dir,{recursive:true});assert.deepEqual(names(tmp),[]);};
- return {root,at,inputs,tmp,calls,pinsCalls,put,names,ipa,start,fixed,run,failed};
+ const repo=at('repo'),git=(...a)=>runFixtureCommand('git',['-C',repo,'-c','user.name=t','-c','user.email=t@example.invalid','-c','commit.gpgsign=false',...a],{encoding:'utf8',env:Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('GIT_')))}).trim();
+ // The made-up repo as a git repository, with everything in it so far committed.
+ const commitAll=()=>{put('repo/.gitignore','build/\n');git('init','-q');git('config','user.name','t');git('config','user.email','t@example.invalid');git('config','commit.gpgsign','false');git('config','tag.gpgsign','false');git('add','.');git('commit','-qm','x');return git('rev-parse','HEAD');};
+ return {root,at,inputs,tmp,calls,pinsCalls,put,names,ipa,start,fixed,run,failed,git,commitAll};
 };
 test('turbo-package.sh: one output folder, replaced only by a package that passed; --out takes a new path; --build-only leaves nothing',()=>{
- const {root,at,inputs,tmp,calls,pinsCalls,put,names,ipa,start,fixed,run,failed}=packageRig();
+ const {root,at,inputs,tmp,calls,pinsCalls,put,names,ipa,start,fixed,run,failed,git,commitAll}=packageRig();
+ commitAll();git('tag','-a','app/c41','-m','x');   // the checkout of a released phone build
  try{
   // --build-only: no log, no package, no codesign call; it takes no --out.
   let r=run('',['--build-only']);assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/^built \S+\/build\/mapkit\/TurboIOPrivateAddon\.dylib \(/);assert.deepEqual(names(tmp),[]);assert.deepEqual(names(inputs),start);assert.ok(!fs.existsSync(calls));
@@ -1363,17 +1368,16 @@ test('turbo-package.sh: one output folder, replaced only by a package that passe
 // A release whose firmware is not released: the same made-up repo as a git repository, whose stand-in firmware build writes a ZIP that
 // follows from the commit it is given.
 test('turbo-package.sh: a candidate is built by the run from the clean commit that the last gate passed on, and no stored ZIP is read',()=>{
- const {root,at,inputs,calls,pinsCalls,put,names,ipa,fixed,run,failed}=packageRig(),repo=at('repo'),gate=at('repo/ios-addon/build/gate');
- const git=(...a)=>runFixtureCommand('git',['-C',repo,'-c','user.name=t','-c','user.email=t@example.invalid','-c','commit.gpgsign=false',...a],{encoding:'utf8',env:Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('GIT_')))}).trim();
+ const {root,at,inputs,calls,pinsCalls,put,names,ipa,fixed,run,failed,git,commitAll}=packageRig(),repo=at('repo'),gate=at('repo/ios-addon/build/gate');
  const name='StrixOS-TMG28.zip',built=c=>'PK\x03\x04 made-up tree '+c+' OtaFileInfo.json';
- put('repo/.gitignore','build/\n');put('repo/firmware/RELEASE','TMG28\n');put('repo/firmware/build.py',`print('${name}')\n`);
+ put('repo/firmware/RELEASE','TMG28\n');put('repo/firmware/build.py',`print('${name}')\n`);
  put('repo/firmware/toolchain/build.sh',`[[ $# == 3 && $2 == --ref ]] && mkdir "$1" && cd "$1" && printf 'PK\\003\\004 made-up tree %s OtaFileInfo.json' "$3" >${name} && echo {} >audit.json && echo 0 >identity.sha256
 [[ $STAND_IN_FAIL != moved ]] || git -C '${repo}' commit -q --allow-empty -m moved
 [[ $STAND_IN_FAIL != changed ]] || touch '${repo}/new-file'
 [[ $STAND_IN_FAIL != firmware-build ]]
 `);
  const list=JSON.parse(fs.readFileSync(at('repo/ios-addon/releases.json')));list.releases.c42={...list.releases.c41,packages:[{label:'TMG28'},list.releases.c41.packages[1]]};put('repo/ios-addon/releases.json',JSON.stringify(list));
- git('init','-q');git('config','user.name','t');git('config','user.email','t@example.invalid');git('config','commit.gpgsign','false');git('add','.');git('commit','-qm','x');
+ commitAll();
  const go=(args=[],fail='',env={})=>run('own',['--release','c42',...args],fail,{STAND_IN_SOURCE:'tree',...env});
  // What a gate run leaves: its report with the commit that it tested, its build of the tree, and the pins that it made from that build for the release it tested.
  const passed=(report={status:'PASS',level:'candidate'},zip=built(git('rev-parse','HEAD')),tested='c42')=>{fs.rmSync(gate,{recursive:true,force:true});if(report)put('repo/ios-addon/build/gate/report.json',JSON.stringify({commit:git('rev-parse','HEAD'),...report}));
@@ -1389,7 +1393,7 @@ test('turbo-package.sh: a candidate is built by the run from the clean commit th
   r=go();assert.equal(r.status,0,r.stderr);assert.ok(r.stdout.endsWith(end),r.stdout);clean();assert.equal(ipa(fixed),'own');
   const bundled=runFixtureCommand('/usr/bin/unzip',['-p',path.join(fixed,'TurboIO-local-only.ipa'),'Payload/Runner.app/TurboWeReadCandidate.zip'],{encoding:'latin1'});assert.equal(bundled,built(head));
   const logs=path.join(fixed,'logs');for(const f of ['audit.json','identity.sha256','firmware-commit.txt','pins'])assert.ok(names(logs).includes(f),f);assert.equal(fs.readFileSync(path.join(logs,'firmware-commit.txt'),'utf8'),head+'\n');
-  const report=JSON.parse(fs.readFileSync(path.join(fixed,'report.json')));assert.deepEqual([report.candidate,report.firmwareCommit],[true,head]);
+  const report=JSON.parse(fs.readFileSync(path.join(fixed,'report.json')));assert.deepEqual([report.candidate,report.firmwareCommit,report.phoneCommit],[true,head,head]);assert.ok(r.stdout.includes(`\nphone code: commit ${head}: the last full gate run passed on it\n`),r.stdout);
   const asked=fs.readFileSync(pinsCalls,'utf8').trim().split('\n');assert.ok(!asked.some(l=>l.startsWith('--resolve')&&!l.includes('STOCK-1.0.7.22')),asked.join('\n'));
   fs.rmSync(fixed,{recursive:true});passed({status:'PASS',level:'release'});assert.equal(go(['--build-only']).status,0);
   // The gate: its last full run, passed, with every check, on this very firmware.
@@ -1430,10 +1434,40 @@ test('turbo-package.sh: a candidate is built by the run from the clean commit th
   assert.deepEqual(names(inputs).filter(n=>n.startsWith('package')&&n!=='package.env'),[]);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+// A release whose firmware is released: its ZIP is checked against its tag, and nothing in the ZIP says which phone code it is packaged with.
+test('turbo-package.sh: with released firmware too, only the tag app/cN or a commit that the last gate passed on is signed',()=>{
+ const {root,at,put,names,calls,ipa,fixed,run,failed,git,commitAll}=packageRig(),head=commitAll(),addon=at('repo/ios-addon/build/mapkit/TurboIOPrivateAddon.dylib');
+ const passed=report=>{fs.rmSync(at('repo/ios-addon/build/gate'),{recursive:true,force:true});if(report)put('repo/ios-addon/build/gate/report.json',JSON.stringify({status:'PASS',level:'candidate',commit:head,...report}));};
+ const stops=want=>{failed(run('own'),want);assert.ok(!fs.existsSync(fixed)&&!fs.existsSync(addon)&&!fs.existsSync(calls));};   // before anything is built
+ const goes=rule=>{const r=run('own');assert.equal(r.status,0,r.stderr);const line=`phone code: commit ${git('rev-parse','HEAD')}: ${rule}\n`;assert.ok(r.stdout.endsWith('\n'+line),r.stdout);assert.equal(ipa(fixed),'own');
+  const report=JSON.parse(fs.readFileSync(path.join(fixed,'report.json')));assert.deepEqual([report.candidate,report.firmwareCommit,report.phoneCommit],[false,undefined,git('rev-parse','HEAD')]);
+  assert.equal(fs.readFileSync(path.join(fixed,'logs/phone-commit.txt'),'utf8'),line);fs.rmSync(fixed,{recursive:true});fs.rmSync(addon);fs.rmSync(calls);};
+ const byGate='the last full gate run passed on it',byTag='it is the tag app/c41, so the gate was not asked';
+ try{
+  // No tag app/c41: the gate decides.
+  const gateFirst='PACKAGE FAIL: release c41 is packaged only from the tag app/c41, or after scripts/turbo-gate\\.sh --candidate on this commit, as the last gate run\n';
+  for(const [report,why] of [[null,'there is no report of a full gate run'],[{status:'FAIL'},'the last full gate run is FAIL at the candidate level'],[{level:'commit'},'the last full gate run is PASS at the commit level'],
+   [{commit:''},'the last full gate run names no commit: [^\n]*'],[{commit:'d'.repeat(40)},`the last full gate run tested commit d{40}, not ${head}`]]){passed(report);stops(new RegExp(why+'\n'+gateFirst));}
+  for(const level of ['candidate','release']){passed({level});goes(byGate);}
+  // A change that is not committed is in no gate run and in no tag; --build-only writes no package and still builds it, as the gate itself does.
+  const changed=/changes or untracked files:\n[^\n]*\nPACKAGE FAIL: release c41 is packaged only from a clean commit\n/;
+  const change=()=>fs.appendFileSync(at('repo/ios-addon/build.sh'),'# changed\n'),undo=()=>git('checkout','-q','ios-addon/build.sh');
+  change();stops(changed);undo();
+  git('tag','-a','app/c41','-m','x');passed(null);goes(byTag);
+  change();stops(changed);let r=run('',['--build-only']);assert.equal(r.status,0,r.stderr);assert.doesNotMatch(r.stdout,/phone code/);fs.rmSync(addon);undo();
+  put('repo/ios-addon/new.m','');stops(changed);fs.rmSync(at('repo/ios-addon/new.m'));
+  // A checkout that changes during the run, and a report that does not name the commit.
+  failed(run('own',[],'edited'),/PACKAGE FAIL: commit-unchanged /);assert.ok(!fs.existsSync(fixed));fs.rmSync(at('repo/edited'));
+  failed(run('own',[],'phone-commit'),/PACKAGE FAIL: report /);assert.ok(!fs.existsSync(fixed));fs.rmSync(addon);fs.rmSync(calls);
+  // A later commit is not the tag, and neither is a branch of the tag's name.
+  git('commit','-q','--allow-empty','-m','later');stops(new RegExp('there is no report of a full gate run\n'+gateFirst));
+  git('tag','-d','app/c41');git('branch','app/c41');stops(new RegExp(gateFirst));
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
 // The check that turbo-package.sh makes on the signed IPA, cut out of the script and run on made-up packages: the release's two ZIPs
 // pass, and a missing, changed or further firmware ZIP stops the run, whatever its name and wherever it is.
 test('turbo-package.sh: one more firmware ZIP in the signed IPA stops the run',()=>{
- const text=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8'),head='run_logged report python3 - "$OUT" "$release" "${pins_dir:-$ED}" "$full_profile" "$commit" <<\'PY\'\n',at=text.indexOf(head);
+ const text=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8'),head='run_logged report python3 - "$OUT" "$release" "${pins_dir:-$ED}" "$full_profile" "$commit" "$phone_commit" <<\'PY\'\n',at=text.indexOf(head);
  assert.ok(at>0);const check=text.slice(at+head.length,text.indexOf('\nPY\n',at)+1),dir=fs.mkdtempSync(path.join(os.tmpdir(),'ipa-check-'));let n=0;
  const zip=t=>Buffer.from('PK\x03\x04 made-up '+t+' OtaFileInfo.json','latin1'),stock=zip('stock'),tmg=zip('tmg'),other=zip('unknown');
  const pack=`import pathlib,plistlib,sys,zipfile
@@ -1442,14 +1476,14 @@ with zipfile.ZipFile(out/'TurboIO-local-only.ipa','w') as z:
     for p in sorted(out.joinpath('Payload').rglob('*')): z.write(p,p.relative_to(out))
 `;
  const entry=(name,kind,resource,bytes)=>({name,kind,resource,zipBytes:bytes.length,zipSHA256:sha256(bytes)}),first=entry('TMG27','TMG','TurboWeReadCandidate.zip',tmg),second=entry('STOCK-1.0.7.22','STOCK','TurboStockFirmware.zip',stock);
- const run=(files,{report={},packages=[first,second],base='1.0.7.22',profile='ios1037',asked='ios1037',commit=''}={})=>{
+ const phone='e'.repeat(40),run=(files,{report={},packages=[first,second],base='1.0.7.22',profile='ios1037',asked='ios1037',commit=''}={})=>{
   const out=path.join(dir,String(n++)),app=path.join(out,'Payload/Runner.app');fs.mkdirSync(app,{recursive:true});
   for(const [name,bytes] of Object.entries(files)){fs.mkdirSync(path.dirname(path.join(app,name)),{recursive:true});fs.writeFileSync(path.join(app,name),bytes);}
   runFixtureCommand('python3',['-I','-c',pack,out,profile]);
   fs.writeFileSync(path.join(out,'firmware-pins-x.json'),JSON.stringify({...packages[0],stockBase:base,packages}));
-  fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({status:'SIGNED_NOT_DEVICE_ACCEPTED',release:'x',candidate:false,hostProfile:profile,flashAuthorized:false,routePatched:true,firmwareBundled:true,firmwareSHA256:packages[0].zipSHA256,packages,postSigningRouteVerified:true,
+  fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({status:'SIGNED_NOT_DEVICE_ACCEPTED',release:'x',candidate:false,phoneCommit:phone,hostProfile:profile,flashAuthorized:false,routePatched:true,firmwareBundled:true,firmwareSHA256:packages[0].zipSHA256,packages,postSigningRouteVerified:true,
    ipaSHA256:sha256(fs.readFileSync(path.join(out,'TurboIO-local-only.ipa'))),...report}));
-  return spawnSync('python3',['-I','-c',check,out,'x',out,asked,commit],{encoding:'utf8'});
+  return spawnSync('python3',['-I','-c',check,out,'x',out,asked,commit,phone],{encoding:'utf8'});
  };
  const stops=(want,...args)=>{const r=run(...args);assert.equal(r.status,1,String(want));assert.match(r.stderr,want);};
  try{
@@ -1467,6 +1501,7 @@ with zipfile.ZipFile(out/'TurboIO-local-only.ipa','w') as z:
   const commit='c'.repeat(40);assert.equal(run(all,{commit,report:{candidate:true,firmwareCommit:commit}}).status,0);
   for(const [asked,report] of [[commit,{}],[commit,{candidate:true}],[commit,{candidate:true,firmwareCommit:'d'.repeat(40)}],[commit,{firmwareCommit:commit}],['',{candidate:true}],['',{candidate:true,firmwareCommit:commit}],['',{firmwareCommit:commit}]])
    stops(/the report does not say whether the firmware is a candidate, or names another commit/,all,{commit:asked,report});
+  for(const phoneCommit of [undefined,'',commit])stops(/the report does not name the commit of the phone code/,all,{report:{phoneCommit}});
   // A release is always a TMG build first and RayNeo's own 1.0.7.22 second, on this host.
   for(const packages of [[first],[second],[second,first],[first,first],[first,second,second],[first,{...second,name:'STOCK-1.0.6.11'}]])stops(/a release must carry a TMG build and RayNeo's 1\.0\.7\.22 second/,all,{packages});
   stops(/release and host profile do not belong together/,all,{base:'1.0.6.11'});stops(/unexpected host profile/,all,{profile:'ios1037-download'});stops(/unknown full host profile/,all,{profile:'ios1021',asked:'ios1021'});
