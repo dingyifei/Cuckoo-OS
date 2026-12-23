@@ -89,6 +89,10 @@ STEPS = [
     # The same with a release label, as build.py compiles it: the version command names it, and stock's version stays the four-part base.
     ('shell_native_label', None, ctest([T / 'shell_native_test.c', *(FW / 'src/shell-v1' / ('shell_%s.c' % n) for n in ('core', 'codec'))], FW / 'src', [BASE, '-DTIO_RELEASE_LABEL="1.0.7.22.1"'])),
     ('shell_core', None, ctest([T / 'shell_core_test.c', FW / 'src/shell-v1/shell_codec.c', FW / 'src/recovery-v1/storage.c'], FW / 'src', [BASE])),   # brstate's paths against storage.c's rs_path
+    # The backup refresh, which replaces the recovery backup after a confirmed update: its core, a model of the flow and the
+    # store, its cost, the hooks, the target adapters and its log lines on the host; and the stock addresses it depends on.
+    ('recovery_refresh', None, {'kind': 'cmd', 'argv': ['bash', T / 'recovery-emu/test.sh', '--host', OUT]}),
+    ('recovery_abi', None, py(FW.parent / 'firmware-research/recovery-10722/verify_abi.py', STOCK)),
     # The recorder list guard against stand-ins, and one broken copy of it per rule, each of which must fail.
     ('rec_guard', None, py(T / 'rec_guard_host_test.py', '--out', OUT)),
 ]
