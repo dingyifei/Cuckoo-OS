@@ -1,5 +1,5 @@
 /* Stock's heading channel (heading_codec.h): the exact bytes of START and STOP, what counts as an answer, and the result of a
- * command; DIAGNOSTICS, SENSOR_SNAPSHOT and LOG, each field at its own place. Good, short and long messages, wrong type, version, length field and session, and every number that is not finite or out of range. */
+ * command; DIAGNOSTICS, SENSOR_SNAPSHOT and LOG, each field at its own place; and what counts as a known message for the wire log. Good, short and long messages, wrong type, version, length field and session, and every number that is not finite or out of range. */
 #undef NDEBUG
 #include "heading_codec.h"
 #include <assert.h>
@@ -108,14 +108,18 @@ static void logs(void){
  n=line(p,"ab\0cd",5);CHECK(thd_log_decode(p,n,Session,&l)&&!strcmp(l.text,"ab"));n=line(p,"",0);CHECK(thd_log_decode(p,n,Session,&l)&&!l.text[0]);
  char full[THD_LOG_TEXT+1];memset(full,'x',sizeof full);n=line(p,full,THD_LOG_TEXT);CHECK(thd_log_decode(p,n,Session,&l)&&strlen(l.text)==THD_LOG_TEXT);
  /* A length that doesn't fit what came, and one over the most. */
- put(p+THD_HEADER+10,THD_LOG_TEXT-1,2);CHECK(!thd_log_decode(p,n,Session,&l));n=line(p,full,THD_LOG_TEXT+1);CHECK(!thd_log_decode(p,n,Session,&l));
+ put(p+THD_HEADER+10,THD_LOG_TEXT-1,2);CHECK(!thd_log_decode(p,n,Session,&l));n=line(p,full,THD_LOG_TEXT+1);CHECK(!thd_log_decode(p,n,Session,&l)&&!thd_known(p,n));
 }
-/* The three decoders refuse every other type and length, too. */
-static void others(void){
- uint8_t p[THD_HEADER+300];THDDiagnostics d;THDSnapshot s;THDLog l;
+/* Each type with its own length only, a session, and nothing else. The three decoders refuse every other type and length, too. */
+static void known(void){
+ static const size_t length[]={[1]=12,[2]=12,[3]=60,[4]=39,[5]=255,[6]=0,[7]=20,[8]=102};uint8_t p[THD_HEADER+300];THDDiagnostics d;THDSnapshot s;THDLog l;
  for(unsigned type=0;type<256;type++)for(size_t n=0;n<=280;n++){
-  message(p,(uint8_t)type,n);CHECK(thd_diagnostics_decode(p,THD_HEADER+n,Session,&d)==(type==0x84&&n==255)&&thd_snapshot_decode(p,THD_HEADER+n,Session,&s)==(type==0x87&&n==102)&&thd_log_decode(p,THD_HEADER+n,Session,&l)==(type==0x85&&n==12));
+  message(p,(uint8_t)type,n);bool want=type==0x85?n==12:type>=0x81&&type<=0x87?n==length[type-0x7f]:(type==1||type==2)&&n==12;CHECK(thd_known(p,THD_HEADER+n)==want);
+  CHECK(thd_diagnostics_decode(p,THD_HEADER+n,Session,&d)==(type==0x84&&n==255)&&thd_snapshot_decode(p,THD_HEADER+n,Session,&s)==(type==0x87&&n==102)&&thd_log_decode(p,THD_HEADER+n,Session,&l)==(type==0x85&&n==12));
  }
+ size_t n=line(p,"abc",3);CHECK(thd_known(p,n)&&!thd_known(p,n-1)&&!thd_known(p,n+1)&&!thd_known(NULL,0)&&!thd_known(p,0));
+ for(unsigned i=0;i<THD_HEADER;i++)if(i!=3&&(i<4||i>=12)){p[i]^=1;CHECK(!thd_known(p,n));p[i]^=1;}
+ memset(p+4,0,4);CHECK(!thd_known(p,n));message(p,THD_START,12);p[THD_HEADER+4]=1;CHECK(!thd_known(p,THD_COMMAND));   /* a START holds nothing but its number */
 }
 static void results(void){
  enum {Request=0x01020304};
@@ -136,4 +140,4 @@ static void results(void){
  }
  r=(THDResult){.result=-5,.type=THD_STOP};CHECK(!thd_refused_idle(&r)&&!thd_refused_idle(NULL));
 }
-int main(void){commands();shapes();numbers();reasons();diagnostics();snapshot();logs();others();results();printf("heading_codec_test: PASS (%u checks)\n",Checks);return 0;}
+int main(void){commands();shapes();numbers();reasons();diagnostics();snapshot();logs();known();results();printf("heading_codec_test: PASS (%u checks)\n",Checks);return 0;}

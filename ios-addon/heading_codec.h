@@ -129,6 +129,9 @@ bool thd_log_decode(const uint8_t *p,size_t n,uint32_t session,THDLog *out);
 bool thd_stage_range(uint8_t stage,unsigned *turn,unsigned *tilt);
 /* The glasses say that they tried a calibration and didn't take it. */
 bool thd_try_refused(const THDDiagnostics *diagnostics);
+/* A message of this channel that is whole: a START or a STOP, or one of the seven types of the glasses with exactly the length that type has. The
+ * wire log keeps only these in full. */
+bool thd_known(const uint8_t *p,size_t n);
 /* A START was refused with this and nothing runs for it, so it needs no STOP. False for every result that doesn't show that. */
 bool thd_refused_idle(const THDResult *result);
 /* a minus b, the short way round: above -180, up to 180. */

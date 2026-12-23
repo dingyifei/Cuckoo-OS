@@ -87,6 +87,21 @@ bool thd_stage_range(uint8_t stage,unsigned *turn,unsigned *tilt){
  *turn=need[stage-1][0];*tilt=need[stage-1][1];return true;
 }
 bool thd_try_refused(const THDDiagnostics *d){return d&&(d->result==THD_TRY_UNSOLVED||d->result==THD_TRY_REFUSED||d->result==THD_TRY_UNCONFIRMED);}
+bool thd_known(const uint8_t *p,size_t n){
+ if(thd_command_decode(p,n,NULL))return true;
+ uint32_t session=0;if(!thd_frame(p,n,&session)||!session)return false;
+ size_t left=n-THD_HEADER;
+ switch(p[3]){
+  case THD_RESULTS:return left==THD_RESULT_BODY;
+  case THD_STATUS:return left==THD_STATUS_BODY;
+  case THD_VALUES:return left==THD_VALUE_BODY;
+  case THD_DETAILS:return left==THD_DIAGNOSTICS_BODY;
+  case THD_LOGS:return log_text(p,n)>=0;
+  case THD_TIMES:return left==THD_TIME_BODY;
+  case THD_SENSORS:return left==THD_SNAPSHOT_BODY;
+ }
+ return false;
+}
 bool thd_refused_idle(const THDResult *r){
  if(!r||r->type!=THD_START)return false;
  /* Busy: what may still be active is the session before, and the glasses have its STOP already. */
