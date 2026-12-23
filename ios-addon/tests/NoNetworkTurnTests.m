@@ -127,6 +127,13 @@ int main(void){@autoreleasepool{
     Error();CompleteAt(Voice);Advance(0);CHECK(Events.count==0);State.responseDone=YES;CHECK(TIONoNetworkComplete(Voice));Advance(2.9);Error();CompleteAt(Voice);Advance(0);CHECK(Events.count==0);Advance(0.2);CHECK(!TIONoNetworkComplete(Voice));CHECK(!TIONoNetworkNlp(Voice,Reply(@"one",YES,NO)));Error();CHECK([Events containsObject:@"E:17"]);
     ErrorWasMain=YES;dispatch_semaphore_t sem=dispatch_semaphore_create(0);dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT,0),^{Error();dispatch_semaphore_signal(sem);});CHECK(dispatch_semaphore_wait(sem,dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC))==0);CHECK(!ErrorWasMain);
 
+    CASE("a late command goes through");Setup(3,YES,NNVoice.class,NO);TIONoNetworkTestNetwork(YES,YES);Arm(@"SET A TIMER",@"s");Advance(6);CHECK(Takes==1);
+    for(int tail=0;tail<2;tail++){   // while our model answers, and in the 3 s after it
+        if(tail){State.responseDone=YES;TIONoNetworkComplete(Voice);CHECK([TIONoNetworkTestStatus()[@"phase"] integerValue]==TIONoNetworkTail);}
+        [Events removeAllObjects];NlpAt(Voice,Reply(@"s",NO,NO),NO);NlpAt(Voice,Reply(@"s",YES,YES),NO);CompleteAt(Voice);Advance(0);CHECK(Events.count==0);
+        NlpAt(Voice,Reply(@"s",NO,YES),NO);Advance(0);CHECK([Events isEqual:@[@"N:n"]]);
+    }
+
     CASE("same words again");Setup(3,YES,NNVoice.class,NO);
     for(NSUInteger round=1;round<3;round++){Arm(@"HELLO THERE",@"s");Arm(@"HELLO THERE",@"s");Advance(.7);CHECK(Takes==round);State.responseDone=YES;Advance(4);Arm(@"HELLO THERE",@"s");Advance(1);CHECK(Takes==round);Audio();Advance(0);}
 
