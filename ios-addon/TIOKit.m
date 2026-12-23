@@ -687,17 +687,16 @@ static UITableView *KitTable(UIView *view){
  return nil;
 }
 /* A line that appears or goes changes a row's height: the table measures again without reloading the cell. */
-static __weak UITableView *KitRefilled;static BOOL KitMeasureLater;
 static void KitRemeasureTable(UITableView *table){
  if(!table.window)return;
- if(table==KitRefilled){KitMeasureLater=YES;return;}
  [UIView performWithoutAnimation:^{[table performBatchUpdates:nil completion:nil];}];
 }
-static void KitRemeasure(UIView *inside){KitRemeasureTable(KitTable(inside));}
-void TIOKitReconfigureRows(UITableView *table, NSArray<NSIndexPath *> *paths){
- KitRefilled=table;KitMeasureLater=NO;
- [UIView performWithoutAnimation:^{[table reconfigureRowsAtIndexPaths:paths];}];
- KitRefilled=nil;if(KitMeasureLater)KitRemeasureTable(table);
+/* Not at once: the table may be filling this row (its data source, reconfigureRowsAtIndexPaths:), and UIKit can end the app when it is asked to
+ * measure then. A moment later, and once for all the rows that asked. */
+static void KitRemeasure(UIView *inside){
+ static NSHashTable<UITableView *> *waiting;UITableView *table=KitTable(inside);if(!table.window||[waiting containsObject:table])return;
+ if(!waiting)waiting=[NSHashTable weakObjectsHashTable];[waiting addObject:table];
+ dispatch_async(dispatch_get_main_queue(),^{[waiting removeObject:table];KitRemeasureTable(table);});
 }
 void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveState state, void (^retry)(void)){
  TIOKitRowView *row=KitFindRow(cell);if(!row)return;

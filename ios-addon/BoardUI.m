@@ -159,7 +159,7 @@ static NSArray *Shape(NSArray<TIOBoardGroup *> *groups){
   BOOL turned=a.on!=b.on&&!([toggle isKindOfClass:UISwitch.class]&&toggle.on==(b.on!=0));
   if(turned||![a.shown isEqual:b.shown])[old addObject:p];
  }
- if(old.count)TIOKitReconfigureRows(self.tableView,old);
+ if(old.count)[UIView performWithoutAnimation:^{[self.tableView reconfigureRowsAtIndexPaths:old];}];
  if(_taller)[self measure];
 }
 - (void)measure{_taller=NO;if(self.tableView.window)[UIView performWithoutAnimation:^{[self.tableView performBatchUpdates:nil completion:nil];}];}

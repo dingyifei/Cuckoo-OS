@@ -98,9 +98,6 @@ FOUNDATION_EXPORT void TIOKitActionRow(UITableViewCell *cell, NSString *title);
 /* A secondary line under the title ("5 items per turn"), read after the title. Call it after the row helper, which
  * clears it; nil removes it. */
 FOUNDATION_EXPORT void TIOKitRowSetDetail(UITableViewCell *cell, NSString *_Nullable detail);
-/* Fills rows on screen again, without animation, and measures them once afterwards. Not reconfigureRowsAtIndexPaths: itself: a row whose detail
- * comes or goes asks the table to measure, and UIKit ends the app when that happens while a row is being filled. */
-FOUNDATION_EXPORT void TIOKitReconfigureRows(UITableView *table, NSArray<NSIndexPath *> *paths);
 /* What VoiceOver can do with a row besides opening it ("Move left"). A row is one element, so actions set on the cell are not heard, nor are
  * the controls of a table that is being edited. Call it after the row helper, which clears them. */
 FOUNDATION_EXPORT void TIOKitRowSetActions(UITableViewCell *cell, NSArray<UIAccessibilityCustomAction *> *_Nullable actions);

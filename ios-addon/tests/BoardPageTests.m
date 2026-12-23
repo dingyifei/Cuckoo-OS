@@ -681,13 +681,13 @@ static void OnScreen(void){
  TIOBoardLayout own=BuiltIn();CHECK(tio_board_choose(&own.left[1],0,3,TB_BLK_SHORTCUT,TB_APP_TODO));
  OpenOn(&own,^{});Settled();UITableView *t=Home.table.tableView;object_setClass(t,ShownTable.class);Home.view.frame=CGRectMake(0,0,390,2400);[t reloadData];[Home.view layoutIfNeeded];
  NSIndexPath *at=Find(@"page-left-1");CHECK([t cellForRowAtIndexPath:at]!=nil);
- Measured=Nested=0;CHECK(Do(@"page-left-1",@"Move left"));CHECK(!Nested&&Measured);CHECK([[Row1([t cellForRowAtIndexPath:at]) accessibilityLabel] isEqual:@"Left 1, 2 × 2, 4 blocks"]);
+ Measured=Nested=0;CHECK(Do(@"page-left-1",@"Move left"));CHECK(!Nested&&!Measured&&Comes(^BOOL{return Measured>0;})&&Measured==1&&!Nested);CHECK([[Row1([t cellForRowAtIndexPath:at]) accessibilityLabel] isEqual:@"Left 1, 2 × 2, 4 blocks"]);
  /* The glasses refuse the page. */
  Toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){
   if(q->op==TB_OP_COMMIT){uint8_t rec[TB_REC_MAX];TIOBoardLayout l=Now();size_t n=tio_board_encode(&l,1,rec,NULL,NULL);a->result=TB_R_RECORD;a->a=TB_CHK_SIZE;for(size_t o=0;o<n&&!a->b;o++){TIOBoardPlace p=tio_board_place(rec,n,o);if(p.at==TIO_AT_LEFT&&p.page==1)a->b=(uint32_t)o;}}
   return YES;
  };
- Measured=Nested=0;PressBar();Settled();CHECK(!Nested&&Measured&&[[Row1([t cellForRowAtIndexPath:at]) accessibilityLabel] isEqual:@"Left 1, The glasses can't use this"]);
+ Measured=Nested=0;PressBar();Settled();CHECK(!Nested&&Comes(^BOOL{return Measured>0;})&&!Nested&&[[Row1([t cellForRowAtIndexPath:at]) accessibilityLabel] isEqual:@"Left 1, The glasses can't use this"]);
 }
 
 int main(void){@autoreleasepool{
