@@ -430,7 +430,9 @@ void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_
   settle(t, s);
 }
 
-/* ---- control thread (remote commands) ---- */
+/* ---- control thread (remote commands) ----
+ * A write the iPhone never answers needs no limit of ours: the Bluetooth core ends it 30 s after it went out, with a completion
+ * (on stock 1.0.7.22), and until then it sends nothing else on the link. */
 
 static void rc_record(TMAState *t, uint8_t ticket, unsigned result, unsigned status) {
   if (result != TMA_RC_SENT) t->xcnt.refused++;

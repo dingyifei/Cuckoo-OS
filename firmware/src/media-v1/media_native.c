@@ -183,6 +183,7 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   case TMC_W_BAD_FIRST: return a->cnt.bad_first;
   case TMC_W_BAD_LAST: return a->cnt.bad_last;
   case TMC_W_BAD_LAST_MS: return a->cnt.bad_last_ms;
+  case TMC_W_LINK_FAIL: return b4(a->cnt.link_site, a->cnt.link_phase, a->cnt.link_status, a->cnt.link_fails);
   case TMC_W_RESUMES: return sat16(a->cnt.resumes) | sat16(a->cnt.resumed_ready) << 16;
   case TMC_W_RESUME_MS: return a->cnt.resume_ms;
   case TMC_W_PAUSE_MS: return a->cnt.pause_ms;
