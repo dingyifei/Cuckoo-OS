@@ -66,6 +66,8 @@ static void OtherSends(NSData *d){
  q=(TBCfgPacket){.op=TB_OP_COMMIT,.sid=t,.seq=8,.a=(uint32_t)d.length,.b=tb_cfg_crc32(d.bytes,d.length)};Ask(&q,&a);CHECK(!a.result);
 }
 
+static void OtherResets(void){uint32_t t=OtherQuery();CHECK(t);TBCfgPacket a,q={.op=TB_OP_RESET,.sid=t,.seq=6,.c=Block.file_gen};Ask(&q,&a);CHECK(!a.result);}
+
 /* ---- the air: what may go wrong with the nth packet of an op, from 1 ---- */
 static NSString *const PairA=@"AA:BB:CC:00:11:22",*const PairB=@"RayNeo-iO-7788";
 static NSString *Peer;static BOOL Can,Allowed,Refuse,Inside;
@@ -289,6 +291,15 @@ static void Sessions(void){
  Case=@"changed, nothing unsent here";Ready(a,a);OtherSends(Bytes(c));Read(TIOBoardOutcomeNone);CHECK(Drafted(c)&&Link.question==TIOBoardQuestionNone);
  Case=@"changed, read with unsent changes";Ready(a,b);OtherSends(Bytes(c));Read(TIOBoardOutcomeNone);CHECK(Drafted(b)&&Link.question==TIOBoardQuestionTwoLayouts);Read(TIOBoardOutcomeNone);CHECK(Link.question==TIOBoardQuestionTwoLayouts,"asked again at the next opening");
  Case=@"the other phone sent the same";Ready(a,b);OtherSends(Bytes(b));Press(TIOBoardOutcomeSaved);CHECK(!Count[TB_OP_BEGIN]&&!Drafts.differs);
+ /* No answer to the COMMIT, and by the time the phone asks what became of it another phone has sent the same layout, or gone back to the
+  * built-in one that is the draft here: the glasses hold the draft, whoever sent it. */
+ for(int stored=0;stored<2;stored++)for(int then=0;then<4;then++){
+  Case=[NSString stringWithFormat:@"no answer, then another phone, stored %d, %d",stored,then];TIOBoardLayout mine=then==3?Default():b;Ready(a,mine);
+  BOOL(^lose)(const TBCfgPacket *,int)=^BOOL(const TBCfgPacket *q,int k){(void)k;return q->op==TB_OP_COMMIT;};if(stored)LoseReply=lose;else LoseRequest=lose;
+  Before=^(const TBCfgPacket *q,int k){if(q->op!=TB_OP_QUERY||k!=2)return;Power();if(then<3){OtherSends(Bytes(then==1?c:b));if(then==2)SetAside();}else OtherResets();};
+  Press(then==0?TIOBoardOutcomeSaved:then==1?TIOBoardOutcomeChangedOnGlasses:then==2?TIOBoardOutcomeNotInUse:TIOBoardOutcomeNone);Truth();CHECK(!Drafts.pending&&Drafted(mine)&&Drafts.differs==(then==1)&&Count[TB_OP_QUERY]==2);
+  if(then==2){Quiet();Press(TIOBoardOutcomeSaved);CHECK(InUse()&&Holds(b));}
+ }
  Case=@"the glasses fell back";Ready(a,b);Disk.len[0]=Disk.len[1]=-1;Power();CHECK(!Held().length);Press(TIOBoardOutcomeSaved);CHECK(Holds(b));
  Case=@"answers that are not ours";Ready(a,b);CHECK([Link sendDraft:NO]);
  while(Link.busy){

@@ -224,6 +224,8 @@ static const double TokenLife=110,AnswerTime=3,SaveTime=5,StoreWait=10;   /* sec
   [self finish:_work==TIOBoardWorkRead?TIOBoardOutcomeNone:TIOBoardOutcomeChangedOnGlasses];return;
  }
  if(_work==TIOBoardWorkRead)[self finish:TIOBoardOutcomeNone];
+ else if(_committed&&_work==TIOBoardWorkSend&&!_drafts.differs)   /* somebody else stored the same layout since: the glasses hold what was sent */
+  [self finish:!_length?TIOBoardOutcomeNone:_guard.state==TIOBoardGuardSetAside?TIOBoardOutcomeNotInUse:TIOBoardOutcomeSaved];
  else if(_committed)[self finish:TIOBoardOutcomeNotSaved];
  else if(memcmp(&before,&after,sizeof before))[self finish:TIOBoardOutcomeNone];   /* nothing here was unsent: the glasses' layout was taken */
  else [self begin];
