@@ -213,7 +213,7 @@ RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两
 
 ## 隐私与许可
 
-你的密钥保存在你自己 iPhone 的钥匙串里。云端对话会把音频或识别出的文字上传到你配置的服务。查询歌词会把歌曲标题、歌手和时长发送到 lrclib.net，查询封面会把标题、歌手和手机的地区发送给 Apple；两者各有开关。导航会从 OpenFreeMap 下载路线周围的街道地图。发布内容不含个人录音、聊天、凭据、日志或签名密钥。
+你的密钥保存在你自己 iPhone 的钥匙串里。云端对话会把音频或识别出的文字上传到你配置的服务。查询歌词会把歌曲标题、歌手和时长发送到 lrclib.net，查询封面会把标题、歌手和手机的地区发送给 Apple；两者各有开关；“在眼镜上显示”关闭且“音乐”页面未打开时，两者都不会查询。导航会从 OpenFreeMap 下载路线周围的街道地图。发布内容不含个人录音、聊天、凭据、日志或签名密钥。
 
 原创代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)。商业使用或付费分发需要许可。此前的 MIT 授权不会撤回；见 [docs/LICENSING.md](docs/LICENSING.md)。第三方组件保留各自的许可；见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。眼镜固件里的像素字体表基于 Fusion Pixel Font 和 GNU Unifont 制作，两者均仍采用 SIL Open Font License 1.1。RayNeo 自己的 App 和固件仍归 RayNeo 所有。
 

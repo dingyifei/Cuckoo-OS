@@ -170,7 +170,7 @@ static void mains(void) {
                     for (unsigned k = 0; k < 18; k++, i++) {
                         TIOBoardLensWant w = turn(k);
                         picture(&l, 0, &w);
-                        CHECK(Result.clocks == (tb_clock_vector(tb_ml_clock(l.bytes, tb_ml_design_box, NULL, &(int){0}, &(int){0}, &(uint16_t){0}).style) ? 1 : 0));
+                        CHECK(Result.clocks == (tb_clock_vector(tb_ml_clock(l.bytes, tio_board_clock_box, NULL, &(int){0}, &(int){0}, &(uint16_t){0}).style) ? 1 : 0));
                     }
                 }
     Layout none = layout(EveryItem | TB_ITEM_CLOCK_HIDDEN, TB_STYLE_SOLID, TB_SIZE_L, TB_POS_CENTRE, 0, 0, 0, NULL, 0);
@@ -195,11 +195,21 @@ static void clocks(void) {
     Layout l = layout(TB_ITEMS_M1, TB_STYLE_SOLID, TB_SIZE_L, TB_POS_BOTTOM, 0, 0, 0, NULL, 0);
     picture(&l, 0, &w);
     const TIOBoardLensClock *c = &Result.clock[0];
-    CHECK(c->x == (540 - 153) / 2 && c->y == 204 - 53 && c->w == 153 && c->h == 53 && !strcmp(c->text, "13:47") && c->style == TB_STYLE_SOLID && c->size == TB_SIZE_L && c->gray == 0xb0);
+    CHECK(c->x == (540 - 157) / 2 && c->y == 204 - 53 && c->w == 157 && c->h == 53 && !strcmp(c->text, "13:47") && c->style == TB_STYLE_SOLID && c->size == TB_SIZE_L && c->gray == 0xb0);
     CHECK(!lit(c->x, c->y, c->w, c->h));
     l = layout(TB_ITEMS_M1, TB_STYLE_THIN, TB_SIZE_M, TB_POS_TOP_LEFT, TB_FMT_12H, 0, 0, NULL, 0);
     picture(&l, 0, &w);
     CHECK(c->x == 40 && c->y == 66 && !strcmp(c->text, "1:47") && c->style == TB_STYLE_THIN && c->gray == 0xff);
+    /* A very large hollow clock fits a column. */
+    l = layout(TB_ITEMS_M1, TB_STYLE_HOLLOW, TB_SIZE_XL, TB_POS_TOP_LEFT, 0, 0, 0, NULL, 0);
+    picture(&l, 0, &w);
+    CHECK(c->x == 40 && c->y == 66 && c->w == 212 && c->h == 77 && c->style == TB_STYLE_HOLLOW && c->size == TB_SIZE_XL);
+    /* At the bottom left the solid one is so wide that the 12-hour mark would meet the line beside it: none is drawn. The thin one leaves it room. */
+    for (unsigned thin = 0; thin < 2; thin++) {
+        l = layout(TB_ITEMS_M1, thin ? TB_STYLE_THIN : TB_STYLE_SOLID, TB_SIZE_XL, TB_POS_BOTTOM_LEFT, TB_FMT_12H, 0, 0, NULL, 0);
+        picture(&l, 0, &w);
+        CHECK(c->x == 40 && c->w == (thin ? 202 : 206) && lit(40 + c->w, 180, 276 - 40 - c->w, 28) == thin && lit(276, 180, 224, 28));
+    }
     /* A pixel clock is in the picture, and at the top it is small, whatever was asked for. */
     l = layout(TB_ITEMS_M1, TB_STYLE_HOLLOW, TB_SIZE_XL, TB_POS_TOP, 0, 0, 0, NULL, 0);
     picture(&l, 0, &w);
@@ -230,6 +240,16 @@ static void room(void) {
     l = layout(EveryItem, TB_STYLE_PIXEL, TB_SIZE_XL, TB_POS_BOTTOM, 0, 0, 0, NULL, 0);
     picture(&l, 0, &w);
     CHECK((Result.shown & lines) == Timer && (Result.wanted & ~Result.shown & lines) == (Soon | Todo | Play));
+    /* A solid or thin one in the centre reaches into the row below it: one row is left, above it, for two lines, and a third finds no room. */
+    for (unsigned style = TB_STYLE_SOLID; style <= TB_STYLE_THIN; style++) {
+        l = layout(TB_ITEMS_M1, style, TB_SIZE_XL, TB_POS_CENTRE, 0, 0, 0, NULL, 0);
+        w.scene = TIO_BOARD_LENS_IDLE;
+        picture(&l, 0, &w);
+        CHECK((Result.shown & lines) == (Event | Todo) && Result.wanted == Result.shown && lit(40, 62, 224, 24) && lit(276, 62, 224, 24) && !lit(40, 176, 460, 24));
+        w.scene = TIO_BOARD_LENS_BUSY;
+        picture(&l, 0, &w);
+        CHECK((Result.shown & lines) == (Timer | Soon) && (Result.wanted & ~Result.shown) == Todo);
+    }
     /* With no row at all, the timer and the countdown are chips: not missing. */
     l = layout(TB_ITEM_TIMER | TB_ITEM_TODO, TB_STYLE_PIXEL, TB_SIZE_XL, TB_POS_BOTTOM, 0, TB_APP_MUSIC, 0, NULL, 0);
     picture(&l, 0, &w);

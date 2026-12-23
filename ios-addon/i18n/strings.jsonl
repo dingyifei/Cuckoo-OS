@@ -409,6 +409,7 @@
 {"key":"board.delete.message","en":"Its %ld blocks are removed.","zh":"其中的 %ld 项内容会一并移除。"}
 {"key":"board.delete.message.one","en":"Its block is removed.","zh":"其中的内容会一并移除。"}
 {"key":"board.schedule","en":"Events won't show: the schedule widget is off in RayNeo's dashboard settings.","zh":"日程不会显示：RayNeo 的仪表盘设置中未开启日程组件。"}
+{"key":"board.todos","en":"To-dos won't show: the to-do widget is off in RayNeo's dashboard settings.","zh":"待办不会显示：RayNeo 的仪表盘设置中未开启待办组件。"}
 {"key":"board.kept","en":"This layout has parts this app can't change. They are kept.","zh":"此布局含有本应用无法更改的部分，会予以保留。"}
 {"key":"board.undo","en":"Undo changes","zh":"撤销更改"}
 {"key":"board.undo.title","en":"Undo your changes?","zh":"撤销你的更改？"}
@@ -437,7 +438,7 @@
 {"key":"board.hold.footer","en":"When nothing on the page is selected.","zh":"未选中页面上的任何内容时。"}
 {"key":"board.hold.main","en":"Back to Main","zh":"返回主页面"}
 {"key":"board.hold.last","en":"Last app","zh":"上一个应用"}
-{"key":"board.hold.last.detail","en":"Not Recorder or Captions","zh":"录音和字幕除外"}
+{"key":"board.hold.last.detail","en":"Not Recorder, Captions, Assist or Memory","zh":"录音、字幕、助手和记忆除外"}
 {"key":"board.click","en":"Click on Main","zh":"单击主页面"}
 {"key":"board.click.more","en":"More pages","zh":"更多页面"}
 {"key":"board.example","en":"Example","zh":"示例"}
@@ -552,7 +553,7 @@
 {"key":"board.bar.off","en":"The glasses kept restarting, so they switched this dashboard off and show RayNeo's instead","zh":"眼镜反复重启，因此关闭了此仪表盘，改为显示 RayNeo 的仪表盘"}
 {"key":"board.bar.offStorage","en":"The glasses switched this dashboard off and show RayNeo's instead","zh":"眼镜已关闭此仪表盘，改为显示 RayNeo 的仪表盘"}
 {"key":"board.bar.nextStart","en":"This dashboard comes back when the glasses next start","zh":"眼镜下次启动后会恢复此仪表盘"}
-{"key":"board.bar.notKnown","en":"The glasses can't say yet whether they use your layout. Try again in a minute.","zh":"眼镜暂时无法确定是否使用你的布局，请一分钟后重试。"}
+{"key":"board.bar.notKnown","en":"The glasses can't say yet whether they use your layout. Try again in a minute. If that doesn't help, restart the glasses.","zh":"眼镜暂时无法确定是否使用你的布局，请一分钟后重试。如仍无效，请重启眼镜。"}
 {"key":"board.nextStart.sentence","en":"This dashboard comes back when the glasses next start.","zh":"眼镜下次启动后会恢复此仪表盘。"}
 {"key":"board.out.join","en":"%1$@ %2$@","zh":"%1$@%2$@"}
 {"key":"board.out.notSaved","en":"Not saved.","zh":"未保存。"}
@@ -586,7 +587,7 @@
 {"key":"board.hub.off","en":"Switched off","zh":"已关闭"}
 {"key":"board.hub.changed","en":"Not sent yet","zh":"尚未发送"}
 {"key":"board.spoken.clock","en":"%1$@ clock, %2$@","zh":"%1$@时钟，%2$@"}
-{"key":"board.info","en":"Pages\nThe glasses open on Main. Turn the wheel for the pages on its left and right, up to three on each side. A click on Main opens the app list. On any other page, a click lets you pick one of its blocks.\n\nThe ends\nKeep turning past the last page to dim or brighten the display, open the app list or open an app. You choose what happens at each end.\n\nSending\nNothing changes on the glasses until you tap Send to glasses. The layout is stored on the glasses and works without this phone. If sending fails, they keep the layout they had.\n\nThe picture\nIt is drawn the way the glasses draw it, with example events and to-dos. Solid, thin and hollow clocks can look slightly different on the glasses.","zh":"页面\n眼镜打开时显示主页面。转动滚轮可查看左右两侧的页面，每侧最多三页。在主页面单击会打开应用列表；在其他页面单击，可以选择其中的一项内容。\n\n两端\n翻过最后一页后继续转动，可以调暗或调亮显示、打开应用列表或打开一个应用。两端各做什么由你选择。\n\n发送\n点按“发送到眼镜”之前，眼镜上不会有任何变化。布局保存在眼镜上，没有手机也能使用。如果发送失败，眼镜会保留原有布局。\n\n预览图\n按眼镜的绘制方式绘制，其中的日程和待办为示例。实心、纤细和空心时钟在眼镜上可能略有不同。"}
+{"key":"board.info","en":"Pages\nThe glasses open on Main. Turn the wheel for the pages on its left and right, up to three on each side. A click on Main opens the app list. On any other page, a click lets you pick one of its blocks. If there is only one to pick, the click opens it.\n\nThe ends\nKeep turning past the last page to dim or brighten the display, open the app list or open an app. You choose what happens at each end.\n\nSending\nNothing changes on the glasses until you tap Send to glasses. The layout is stored on the glasses and works without this phone. If sending fails, they keep the layout they had.\n\nThe picture\nIt is drawn the way the glasses draw it, with example events and to-dos. Solid, thin and hollow clocks can look slightly different on the glasses.","zh":"页面\n眼镜打开时显示主页面。转动滚轮可查看左右两侧的页面，每侧最多三页。在主页面单击会打开应用列表；在其他页面单击，可以选择其中的一项内容；如果只有一项可选，单击会直接打开它。\n\n两端\n翻过最后一页后继续转动，可以调暗或调亮显示、打开应用列表或打开一个应用。两端各做什么由你选择。\n\n发送\n点按“发送到眼镜”之前，眼镜上不会有任何变化。布局保存在眼镜上，没有手机也能使用。如果发送失败，眼镜会保留原有布局。\n\n预览图\n按眼镜的绘制方式绘制，其中的日程和待办为示例。实心、纤细和空心时钟在眼镜上可能略有不同。"}
 {"key":"lock.action.dismiss","en":"Dismiss","zh":"知道了"}
 {"key":"lock.action.lockNow","en":"Lock now","zh":"立即锁定"}
 {"key":"lock.action.read","en":"Read again","zh":"重新读取"}

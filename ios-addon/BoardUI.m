@@ -257,7 +257,7 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
  __weak typeof(self) weak=self;unsigned row=_row,col=_col;int i=tio_board_block_at(p,row,col);NSMutableArray *all=[NSMutableArray new];
  if(i>=0&&tio_board_is_info(p->block[i].type)){
   const TBBlock *b=&p->block[i];NSMutableArray *rows=[NSMutableArray arrayWithObject:ValueRow(@"size",TIOText(@"board.clock.size"),TIOBoardSizeName(b->rows,b->cols),nil,^{[weak chooseSize];})];
-  if(b->type==TB_BLK_CLOCK)[rows addObject:ValueRow(@"clockStyle",TIOText(@"board.block.clockStyle"),TIOBoardStyleName(b->arg),nil,^{[weak chooseStyle];})];
+  if(b->type==TB_BLK_CLOCK)[rows addObject:ValueRow(@"clockStyle",TIOText(@"board.block.clockStyle"),TIOBoardStyleName(b->arg),tio_board_block_clock_ok(p,i,b->arg)?nil:TIOText(@"board.block.larger"),^{[weak chooseStyle];})];
   [all addObject:Group(nil,rows,nil)];
  }
  [all addObject:Group(nil,@[OptionRow(@"block-empty",TIOText(@"board.empty"),nil,i<0,nil,^{
@@ -279,9 +279,12 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
   [choices addObject:[TIOKitChoice choiceWithTitle:TIOBoardSizeName(size[k].rows,size[k].cols) detail:TIOBoardSizeDetail(size[k].rows,size[k].cols)]];
   if(size[k].rows==p->block[i].rows&&size[k].cols==p->block[i].cols)current=(NSInteger)k;
  }
- int side=self.side,index=self.index;
+ int side=self.side,index=self.index;__weak typeof(self) weak=self;
  [self choose:TIOText(@"board.clock.size") footer:nil from:choices current:current then:^BOOL(TIOBoardLayout *l,NSInteger k){
-  TIOBoardPage *page=PageIn(l,side,index);const TBBlock *b=(const TBBlock *)all.bytes+k;return page&&tio_board_resize(page,tio_board_block_at(page,row,col),b->rows,b->cols);
+  TIOBoardPage *page=PageIn(l,side,index);const TBBlock *b=(const TBBlock *)all.bytes+k;int at=page?tio_board_block_at(page,row,col):-1;
+  if(at<0||!tio_board_resize(page,at,b->rows,b->cols))return NO;
+  /* A larger block may begin above or left of the cell that was tapped, and stays there when it is made smaller: this page goes with it. */
+  TIOBoardChooser *s=weak;s.row=page->block[at].row;s.col=page->block[at].col;return YES;
  }];
 }
 - (void)chooseStyle{
@@ -467,7 +470,8 @@ static NSString *const SceneKeys[]={@"board.example.idle",@"board.example.busy",
   [clock addObject:ValueRow(@"position",TIOText(@"board.clock.position"),TIOBoardPositionName(l->clock[2]),nil,^{[weak choosePosition];})];
   [clock addObject:SwitchRow(@"24h",TIOText(@"board.clock.24h"),nil,tio_board_clock_24h(l),^(BOOL on){[weak edit:^BOOL(TIOBoardLayout *to){tio_board_set_clock_24h(to,on);return YES;}];})];
  }
- static const unsigned items[]={TB_ITEM_DATE,TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_REC,TB_ITEM_PLAY,TB_ITEM_WEATHER};
+ /* The song line is not offered: the glasses know the song only while their Music page is open and for a moment after. A layout that has it keeps it. */
+ static const unsigned items[]={TB_ITEM_DATE,TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_REC,TB_ITEM_WEATHER};
  NSMutableArray *rows=[NSMutableArray new];NSString *noRoom=TIOText(@"board.example.noRoom");
  for(unsigned i=0;i<sizeof items/sizeof *items;i++){
   unsigned item=items[i];NSString *detail=without&item?noRoom:item==TB_ITEM_BATTERY?TIOText(@"board.item.battery.detail"):nil;
@@ -545,9 +549,10 @@ static NSString *const SceneKeys[]={@"board.example.idle",@"board.example.busy",
 
 @interface TIOBoardTable:TIOBoardList
 @property(nonatomic) int shown;                                    /* the page in the picture, counted from Main */
-@property(nonatomic,copy) TIOBoardWidgetsState(^widgets)(void);    /* whether the glasses pass events on; nil: not known */
+@property(nonatomic,copy) TIOBoardWidgetsState(^widgets)(void),(^todos)(void);    /* whether the glasses pass events on, and to-dos; nil: not known */
 @property(nonatomic,copy) TIOBoardBarState(^state)(void);          /* of the glasses and the link */
 @property(nonatomic,strong) UITableViewCell *bar;                  /* the line and the button when they stand among the rows; nil: they are below the list */
+@property(nonatomic,copy) BOOL(^twoLayouts)(void);                 /* the glasses hold another layout than the last known one, and which to keep is not answered */
 @property(nonatomic,copy) void(^reset)(void),(^drew)(void);
 @property(nonatomic) BOOL locked;                                  /* no taps and no edits: what is shown is on its way to the glasses */
 @property(nonatomic,readonly) NSInteger pagesGroup;
@@ -602,7 +607,9 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
 }
 - (NSString *)note{
  const TIOBoardLayout *l=self.desk.layout;
- if(tio_board_uses_schedule(l)&&_widgets&&_widgets()==TIOBoardWidgetsAbsent)return TIOText(@"board.schedule");
+ BOOL events=tio_board_uses_schedule(l)&&_widgets&&_widgets()==TIOBoardWidgetsAbsent,todos=tio_board_uses_todos(l)&&_todos&&_todos()==TIOBoardWidgetsAbsent;
+ if(events&&todos)return [@[TIOText(@"board.schedule"),TIOText(@"board.todos")] componentsJoinedByString:@"\n"];
+ if(events||todos)return TIOText(events?@"board.schedule":@"board.todos");
  return tio_board_has_kept_parts(l)?TIOText(@"board.kept"):nil;
 }
 - (NSArray<TIOBoardGroup *> *)groups{
@@ -617,7 +624,8 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
  NSMutableArray *all=[@[Group(nil,@[OwnRow(@"preview",_picture)],nil),Group(TIOText(@"board.pages"),pages,[self note]),Group(TIOText(@"board.controls"),controls,nil)] mutableCopy];
  if(_bar)[all insertObject:Group(nil,@[OwnRow(@"bar",_bar)],nil) atIndex:1];
  NSString *reset=TIOText(@"board.reset"),*no=TIOBoardResetReason(&state);TIOBoardRow *back=no?UnavailableRow(@"reset",reset,no):DestructiveRow(@"reset",reset,^{TIOBoardTable *s=weak;if(s.reset)s.reset();});
- [all addObject:Group(nil,state.differs?@[ActionRow(@"undo",TIOText(@"board.undo"),^{[weak undo];}),back]:@[back],nil)];
+ /* No way back to a layout that this app can't read. */
+ [all addObject:Group(nil,state.differs&&!state.foreign?@[ActionRow(@"undo",TIOText(@"board.undo"),^{[weak undo];}),back]:@[back],nil)];
  return all;
 }
 - (void)refresh{[super refresh];if(_drew)_drew();}
@@ -646,11 +654,11 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
  __weak typeof(self) weak=self;
  [self ask:TIOBoardAskDelete(TIOBoardPagePosition(side,i,self.desk.layout->nl),p->n) then:^(NSInteger yes){(void)yes;[weak edit:^BOOL(TIOBoardLayout *l){return tio_board_page_remove(l,side,i);}];}];
 }
-/* The question names what the glasses hold. A reading can find something else there while it is open and leave the draft as it is; the answer then
+/* The question names what the glasses hold; also with two layouts, where the page then reads them (edited, below). A reading can find something else there while it is open and leave the draft as it is; the answer then
  * does nothing. Never read and the built-in layout are the same here: the question names the built-in one for both. */
 - (void)undo{
  NSData *base=self.desk.drafts.base?:NSData.data;__weak typeof(self) weak=self;
- [self ask:TIOBoardAskUndo(!base.length) then:^(NSInteger yes){
+ [self ask:TIOBoardAskUndo(!base.length&&!(_twoLayouts&&_twoLayouts())) then:^(NSInteger yes){
   (void)yes;if(![weak.desk.drafts.base?:NSData.data isEqual:base])return;
   [weak edit:^BOOL(TIOBoardLayout *l){if(!base.length){tio_board_default(l);return YES;}return tio_board_decode(base.bytes,base.length,l,NULL,NULL);}];
  }];
@@ -731,9 +739,10 @@ static const double Recheck=5;
  if(!(self=[super initWithNibName:nil bundle:nil]))return nil;
  _link=link;_desk=[[TIOBoardDesk alloc]initWithDrafts:drafts];_table=[[TIOBoardTable alloc]initWithDesk:_desk];_bar=[TIOBoardBarView new];
  _ability=^{return TIOBoardAbilityNow();};_askGlasses=^{(void)TIOBoardAskGlasses();};_unasked=^{return TIOGlassesUnasked();};_updating=^{return Updating();};
- _table.widgets=^{return TIOBoardWidgetsNow();};
+ _table.widgets=^{return TIOBoardWidgetsNow();};_table.todos=^{return TIOBoardWidgetsTodosNow();};
  __weak typeof(self) weak=self;_desk.replaced=^{[weak replaced];};_desk.locked=^BOOL{TIOBoardHome *s=weak;return s&&[s sending];};_desk.edited=^{[weak edited];};
  _table.drew=^{[weak drew];};_table.state=^TIOBoardBarState{TIOBoardHome *s=weak;return s?[s state]:(TIOBoardBarState){0};};_table.reset=^{[weak reset];};
+ _table.twoLayouts=^BOOL{TIOBoardHome *s=weak;return s&&s->_link.question==TIOBoardQuestionTwoLayouts;};
  _bar.pressed=^(TIOBoardDo action){[weak pressed:action];};
  return self;
 }
@@ -806,8 +815,11 @@ static const double Recheck=5;
 /* The app is in front again. A work that the background ended is looked into. */
 - (void)back{if(_desk.drafts.pending||(_link.work==TIOBoardWorkRead&&_link.outcome==TIOBoardOutcomeAppLeft))_wants=YES;[self heard];}
 - (void)edited{
- _edited=!_link.busy;
- __weak typeof(self) weak=self;BOOL failed=_desk.drafts.writeFailed;   /* it is written a moment later, and nobody says when that fails */
+ _edited=!_link.busy;__weak typeof(self) weak=self;
+ /* The draft is the last known layout again, but the glasses may hold another one: which of two layouts to keep was not answered, or nobody said what
+  * became of a send. They are read again; not within this call, which may come from a row on the move, and not under an open page. */
+ if(!_desk.drafts.differs&&(_link.question==TIOBoardQuestionTwoLayouts||(_desk.drafts.pending&&!_link.busy))){_wants=YES;if(_here)dispatch_async(dispatch_get_main_queue(),^{[weak heard];});}
+ BOOL failed=_desk.drafts.writeFailed;   /* it is written a moment later, and nobody says when that fails */
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(Settle*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TIOBoardHome *s=weak;if(s&&s.desk.drafts.writeFailed!=failed)[s.table refresh];});
 }
 

@@ -244,6 +244,18 @@ NSDictionary *TIOChatRequestWithHistory(NSString *model, NSString *question, NSA
 @interface TIOTranscriptArchive ()
 @property(nonatomic) NSURL *directory;
 @end
+// A new folder of its own under root, for a copy of private text. Root is kept out of backups, and with it all that is in it, also from before.
+static NSURL *NewFolder(NSURL *root,NSDictionary *attributes,NSError **error) {
+    NSURL *folder=[root URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+    if(![NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:attributes error:error]) return nil;
+    [root setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil]; return folder;
+}
+NSURL *TIOSavePrivateNote(NSURL *root,NSString *name,NSString *text) {
+    NSNumber *link=nil; [root getResourceValue:&link forKey:NSURLIsSymbolicLinkKey error:nil]; if(link.boolValue) return nil;
+    NSURL *dir=NewFolder(root,@{NSFilePosixPermissions:@0700,NSFileProtectionKey:NSFileProtectionCompleteUntilFirstUserAuthentication},nil); if(!dir) return nil;
+    NSURL *file=[dir URLByAppendingPathComponent:name]; if(![text writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:nil]) return nil;
+    [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600,NSFileProtectionKey:NSFileProtectionCompleteUntilFirstUserAuthentication} ofItemAtPath:file.path error:nil]; return file;
+}
 @implementation TIOTranscriptArchive
 - (instancetype)initWithDirectory:(NSURL *)directory { if ((self=[super init])) _directory=directory; return self; }
 // The texts are saved to the journal. Every text rewrites that file, so it is kept small: a full one is set aside under the next
@@ -311,6 +323,7 @@ static const NSUInteger JournalRows=1000,JournalBytes=1024*1024;
         if (data && rows.count>1 && (rows.count>JournalRows || data.length>JournalBytes)) {
             // Full: this text begins a new file. The move never replaces a file.
             NSArray<NSNumber *> *parts=[self parts:error];
+            [[self journal] setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];   // goes along with the move; an older version may have written this file without it
             if (!parts || ![NSFileManager.defaultManager moveItemAtURL:[self journal] toURL:[self part:parts.lastObject.integerValue+1] error:error]) return NO;
             data=[NSJSONSerialization dataWithJSONObject:@[row] options:NSJSONWritingPrettyPrinted error:error];
         }
@@ -326,8 +339,7 @@ static const NSUInteger JournalRows=1000,JournalBytes=1024*1024;
     @synchronized(TIOTranscriptArchive.class) {
         NSArray *rows=[self savedRows:error]; if (!rows) return nil;
         if(!rows.count) {if(error)*error=[NSError errorWithDomain:@"TurboIOPrivateArchive" code:2 userInfo:@{NSLocalizedDescriptionKey:TIOText(@"暂无本扩展保存的最终文字。请先开启旁路保存，再使用官方全天智记；旧历史记录暂未导入。")}];return nil;}
-        NSURL *folder=[_directory URLByAppendingPathComponent:[@"exports/" stringByAppendingString:NSUUID.UUID.UUIDString] isDirectory:YES];
-        if(![NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:error]) return nil;
+        NSURL *folder=NewFolder([_directory URLByAppendingPathComponent:@"exports" isDirectory:YES],@{NSFilePosixPermissions:@0700},error); if(!folder) return nil;
         NSMutableString *md=[NSMutableString stringWithString:TIOText(@"# 全天智记导出\n\n来源：启用私用扩展后旁路保存的官方最终文字。不代表完整历史或逐字准确稿。\n\n")];
         NSMutableArray *publicRows=[NSMutableArray array];
         for(NSDictionary *row in rows) {

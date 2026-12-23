@@ -46,8 +46,10 @@ TIOBoardPlace tio_board_place(const uint8_t *rec, size_t n, size_t off);
 
 /* The layout shows calendar events somewhere: the next event, the schedule list or the countdown. */
 bool tio_board_uses_schedule(const TIOBoardLayout *l);
-/* The clock Main draws for the layout, by the design's sizes. Another one than l->clock names: the glasses do not draw that style
- * and size at that position. The glasses measure solid, thin and hollow themselves and may still take a smaller size. */
+/* It shows to-dos somewhere: the to-do list, or the first one. The tile that opens To-do is none of them. */
+bool tio_board_uses_todos(const TIOBoardLayout *l);
+/* The clock Main draws for the layout. Another one than l->clock names: the glasses do not draw that style
+ * and size at that position. The glasses measure solid, thin and hollow themselves; for those it goes by what they measured (BoardClockBox.h). */
 TBClockPick tio_board_clock_drawn(const TIOBoardLayout *l);
 
 /* Edits. Each one refuses what the glasses would refuse and then changes nothing, so a layout that encodes still does. side is

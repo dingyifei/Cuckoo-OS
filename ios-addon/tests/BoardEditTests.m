@@ -116,7 +116,7 @@ static void Pages(void){
 /* ---- Main ---- */
 static void Clocks(void){
  for(unsigned pos=0;pos<=TB_POS_TOP;pos++)for(unsigned style=TB_STYLE_SOLID;style<=TB_STYLE_ANALOGUE;style++)for(unsigned size=TB_SIZE_M;size<=TB_SIZE_XL;size++){
-  bool column=pos>=TB_POS_LEFT&&pos<=TB_POS_BOTTOM_RIGHT,wide=column&&size==TB_SIZE_XL&&(style==TB_STYLE_PIXEL||style==TB_STYLE_HOLLOW);
+  bool column=pos>=TB_POS_LEFT&&pos<=TB_POS_BOTTOM_RIGHT,wide=column&&size==TB_SIZE_XL&&style==TB_STYLE_PIXEL;   /* hollow is 212 px wide on the glasses */
   bool none=size==TB_SIZE_M&&(style==TB_STYLE_HOLLOW||style==TB_STYLE_ANALOGUE);
   if(pos==TB_POS_TOP)continue;
   CHECK(tio_board_clock_fit(style,size,pos)==(none?TIO_BOARD_CLOCK_NO_SIZE:wide?TIO_BOARD_CLOCK_TOO_WIDE:TIO_BOARD_CLOCK_OK),"style %u size %u position %u",style,size,pos);

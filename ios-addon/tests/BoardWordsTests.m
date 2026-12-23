@@ -125,7 +125,7 @@ static void Rows(void) {
     s.guard = (TIOBoardGuard){.state = TIOBoardGuardBackNextStart}; s.outcome = TIOBoardOutcomeResetDone;
     BAR(s, @"This dashboard comes back when the glasses next start", @"眼镜下次启动后会恢复此仪表盘", SEND, NO, TIOBoardToneGood);
     s.guard.state = TIOBoardGuardNotKnown; s.outcome = TIOBoardOutcomeNotReady;
-    BAR(s, @"The glasses can't say yet whether they use your layout. Try again in a minute.", @"眼镜暂时无法确定是否使用你的布局，请一分钟后重试。", RETRY, TIOBoardDoRead, YES, TIOBoardToneWarn);
+    BAR(s, @"The glasses can't say yet whether they use your layout. Try again in a minute. If that doesn't help, restart the glasses.", @"眼镜暂时无法确定是否使用你的布局，请一分钟后重试。如仍无效，请重启眼镜。", RETRY, TIOBoardDoRead, YES, TIOBoardToneWarn);
     s = Ended(TIOBoardWorkSend, TIOBoardOutcomeNoAnswer); s.guard.state = TIOBoardGuardSetAside; s.foreign = YES;
     BAR(s, @"Not saved. The glasses didn't answer.", @"未保存。眼镜没有回应。", AGAIN, YES, TIOBoardToneBad);
     s.edited = YES;
@@ -199,7 +199,8 @@ static void AllStates(void) {
         if ([look.line isEqual:Zh ? @"已保存到眼镜" : @"Saved on the glasses"]) assert(reachable && s.guard.state == TIOBoardGuardNormal && !s.differs && !s.foreign && !s.builtIn);
         NSString *reason = TIOBoardResetReason(&s);
         if (reason) Whole(reason);
-        BOOL can = !s.unasked && !s.updating && ability == TIOBoardAbilityReady && (s.guard.state == TIOBoardGuardOff || (!s.builtIn || s.foreign)) && s.guard.state != TIOBoardGuardNotKnown && s.guard.state != TIOBoardGuardUnread;
+        BOOL can = !s.unasked && !s.updating && ability == TIOBoardAbilityReady && (s.guard.state == TIOBoardGuardOff || (!s.builtIn || s.foreign)) && s.guard.state != TIOBoardGuardNotKnown && s.guard.state != TIOBoardGuardUnread
+            && !(phase && work == TIOBoardWorkRead);   // the link takes no reset then
         assert(!reason == can);
     }
     assert(lines.count > 45);

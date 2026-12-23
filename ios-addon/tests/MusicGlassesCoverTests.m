@@ -78,10 +78,11 @@ static double OwnerTime=1000;
 @end
 // The lens side as the player drives it: OPENs (with or without a cover) and late assets.
 static unsigned Opens,LateCovers;static NSUInteger OpenCoverBytes;
+static BOOL Up=YES;   // the page on the glasses
 @interface CoverBridge:TMMusicBridge
 @end
 @implementation CoverBridge
-- (BOOL)active{return YES;}
+- (BOOL)active{return Up;}
 - (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{Opens++;OpenCoverBytes=cover.length;}
 - (void)reopen{}
 - (void)assetsCover:(NSData *)cover lyrics:(NSArray *)lyrics{if(cover){CHECK(cover.length==TM_COVER_BYTES);LateCovers++;}}
@@ -239,7 +240,12 @@ int main(int argc,char **argv){@autoreleasepool{
  [Failing removeObjectForKey:@"Limited Song"];
  OwnerTime+=59;Spin(0.4);CHECK(Searches.count==searches+1&&!player.cover);
  OwnerTime+=1;CHECK(Settle(^BOOL{return player.cover!=nil;})&&Searches.count==searches+2);
- printf("8-9 failures: one retry after 20 s; after a 403 the retry waits 60 s and then finds the cover\n");
+ // 9b. The retry falls due while nobody can see the cover ("Show on glasses" off, no page up): nothing goes out until the page is there again.
+ Failing[@"Hidden Song"]=@0;Publish(@"Hidden Song",@"Hidden Album",190000,0,YES);CHECK(Settle(^BOOL{return Searches.count>searches+2;}));Spin(0.2);
+ searches=Searches.count;[Failing removeObjectForKey:@"Hidden Song"];Up=NO;[player setValue:@NO forKey:@"_glasses"];
+ OwnerTime+=20;Spin(0.4);CHECK(Searches.count==searches);player.panelVisible=YES;CHECK(Settle(^BOOL{return Searches.count==searches+1;}));
+ player.panelVisible=NO;Up=YES;[player setValue:@YES forKey:@"_glasses"];Spin(0.2);
+ printf("8-9 failures: one retry after 20 s; after a 403 the retry waits 60 s and then finds the cover; none while nobody can see it\n");
 
  // 10. Album covers off while a lookup is out: it stops before its next request. A slow search, then off: no artwork request,
  //     no cover, none sent; on again, the cached search and the artwork. A Han title (tw first from a US phone, no match

@@ -264,12 +264,10 @@ NSString *TIOBoardResetReason(const TIOBoardBarState *s){
   case TIOBoardAbilityReady:break;
  }
  if(s->updating)return T(@"board.reset.updating");
- switch(s->guard.state){
-  case TIOBoardGuardUnread:return T(@"board.reset.unread");
-  case TIOBoardGuardNotKnown:return T(@"board.reset.notYet");
-  case TIOBoardGuardOff:return nil;
-  default:return s->builtIn&&!s->foreign?T(@"board.reset.nothing"):nil;
- }
+ if(s->guard.state==TIOBoardGuardUnread)return T(@"board.reset.unread");
+ if(s->guard.state==TIOBoardGuardNotKnown)return T(@"board.reset.notYet");
+ if(s->phase!=TIOBoardPhaseIdle&&s->work==TIOBoardWorkRead)return T(@"board.reset.asking");   /* the link takes no reset until the reading has ended */
+ return s->guard.state!=TIOBoardGuardOff&&s->builtIn&&!s->foreign?T(@"board.reset.nothing"):nil;
 }
 NSString *TIOBoardHubWord(TIOBoardGuard guard,BOOL differs){return guard.state==TIOBoardGuardOff?T(@"board.hub.off"):differs?T(@"board.hub.changed"):nil;}
 

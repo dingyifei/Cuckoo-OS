@@ -137,7 +137,10 @@ int main(void) { @autoreleasepool {
     assert(![[NSFileManager.defaultManager attributesOfItemAtPath:journal.path error:nil][NSFileSystemFileNumber] isEqual:inode]);   // a new file
     assert(excluded(journal) && !excluded(dir));
     assert([a recordText:@"下一句" round:@"round2" role:@"0" at:NSDate.date error:&err]);
+    // Nor are the copies that an export writes, by the mark on the folder of all exports: also the ones made before it had the mark.
+    NSURL *exports=[dir URLByAppendingPathComponent:@"exports"];assert([NSFileManager.defaultManager createDirectoryAtURL:exports withIntermediateDirectories:YES attributes:nil error:nil]&&!excluded(exports));
     NSArray *files=[a exportAt:NSDate.date error:&err]; assert(files.count==2);
+    assert(excluded(exports) && [[files[0] path] hasPrefix:[exports.path stringByAppendingString:@"/"]] && !excluded(dir));
     NSArray *rows=[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:files[1]] options:0 error:&err];
     assert(rows.count==2 && [rows[0][@"text"] isEqual:@"最终修正"] && !rows[0][@"id"]);
     // The export is named in the app's language (Chinese by default here), with the same content; an earlier one keeps its name.
@@ -146,14 +149,20 @@ int main(void) { @autoreleasepool {
     TIOSetUILanguageOverride(@"en"); NSArray *english=[a exportAt:NSDate.date error:&err]; TIOSetUILanguageOverride(language);
     assert(english.count==2 && [[english[0] lastPathComponent] isEqual:@"Lifelog.md"] && [[english[1] lastPathComponent] isEqual:@"Lifelog.json"]);
     assert([[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:english[1]] options:0 error:nil] isEqual:rows] && [NSFileManager.defaultManager fileExistsAtPath:[files[0] path]]);
-    // More than one file holds. A file of the size at which saving once ended is set aside whole, and saving goes on in a new one.
+    // The cleaned-up texts have a folder of their own each, and stay out of backups the same way. A link in its place is not followed.
+    NSURL *notes=[dir URLByAppendingPathComponent:@"notes"];NSURL *note=TIOSavePrivateNote(notes,@"a.md",@"one"),*other=TIOSavePrivateNote(notes,@"a.md",@"two");
+    assert(excluded(notes) && !excluded(dir) && [[note path] hasPrefix:[notes.path stringByAppendingString:@"/"]] && ![note isEqual:other]);
+    assert([[NSString stringWithContentsOfURL:note encoding:NSUTF8StringEncoding error:nil] isEqual:@"one"] && [[NSString stringWithContentsOfURL:other encoding:NSUTF8StringEncoding error:nil] isEqual:@"two"]);
+    NSURL *linked=[dir URLByAppendingPathComponent:@"linked"];assert([NSFileManager.defaultManager createSymbolicLinkAtURL:linked withDestinationURL:notes error:nil] && !TIOSavePrivateNote(linked,@"a.md",@"three"));
+    // More than one file holds. A file of the size at which saving once ended is set aside whole, and saving goes on in a new one; it is kept out of
+    // backups also when the version that wrote it did not mark it.
     NSArray *(^made)(NSUInteger,NSUInteger)=^NSArray *(NSUInteger from,NSUInteger count){NSMutableArray *all=[NSMutableArray new];
         for(NSUInteger i=from;i<from+count;i++)[all addObject:@{@"id":[NSString stringWithFormat:@"r%lu|0",(unsigned long)i],@"role":@"0",@"text":[NSString stringWithFormat:@"t%lu",(unsigned long)i],@"at":@"2026-01-01T00:00:00Z",@"updatedAt":@"2026-01-01T00:00:00Z"}];return all;};
     void (^put)(NSArray *)=^(NSArray *all){assert([[NSJSONSerialization dataWithJSONObject:all options:0 error:nil] writeToURL:journal atomically:YES]);};
     NSArray *(^exported)(void)=^NSArray *{NSArray *f=[a exportAt:NSDate.date error:nil];return f?[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:f[1]] options:0 error:nil]:nil;};
     NSURL *(^part)(int)=^NSURL *(int n){return [dir URLByAppendingPathComponent:[NSString stringWithFormat:@"final-transcripts-%d.json",n]];};
     BOOL (^there)(NSURL *)=^BOOL(NSURL *u){return [NSFileManager.defaultManager fileExistsAtPath:u.path];};
-    put(made(0,20000));[journal setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];NSData *old=[NSData dataWithContentsOfURL:journal];
+    put(made(0,20000));assert(!excluded(journal));NSData *old=[NSData dataWithContentsOfURL:journal];
     assert([a recordText:@"t20000" round:@"r20000" role:@"0" at:NSDate.date error:&err]);
     assert([[NSData dataWithContentsOfURL:part(1)] isEqual:old]&&excluded(part(1))&&excluded(journal)&&[[NSData dataWithContentsOfURL:journal] length]<1000);
     // A correction of a text that was set aside replaces it where it stands, with its time. All of it is read in order.

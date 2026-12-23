@@ -100,6 +100,7 @@ void TIORoadTilesExpire(NSURL *directory){
 @implementation TIORoadTileStore{
  NSURL *_dir;TIORoadTileFetch _fetch;NSString *_template;BOOL _templateBusy,_retryQueued;
  NSMutableArray *_queue;NSMutableSet *_queued,*_busy;NSMutableDictionary *_failedAt;NSUInteger _saved,_downloads,_epoch;unsigned long long _bytes;
+ NSUInteger _timer,_empty;NSTimeInterval _roundAt,_savedAt;   // the pending pause's number; rounds in a row that saved nothing, up to 4; when the last pause ended, and when a tile was last saved
 }
 static NSString *Key(NSArray *t){return [NSString stringWithFormat:@"%@-%@-%@",t[0],t[1],t[2]];}
 - (instancetype)initWithDirectory:(NSURL *)directory fetch:(TIORoadTileFetch)fetch{
@@ -128,20 +129,29 @@ static NSString *Key(NSArray *t){return [NSString stringWithFormat:@"%@-%@-%@",t
    dispatch_async(dispatch_get_main_queue(),^{if(epoch!=self->_epoch)return;self->_templateBusy=NO;if(ok){self->_template=t;[t writeToURL:[self->_dir URLByAppendingPathComponent:@"template.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];[self pump];}else [self retryLater];});});
   return;}
  NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;BOOL waiting=NO;
+ // A tile that failed is tried again after the next pause, or when _retryAfter is over and another one was saved since: the signal is back. So
+ // each round without signal asks once for every tile, however long a try takes, and the pauses between the rounds grow (retryLater).
  // At most 5000 tiles for one trip. A try that failed is none of them: hours without signal must not stop the map for good.
  for(NSArray *t in [_queue copy]){if(_busy.count>=4||_downloads+_busy.count>=5000)break;NSString *k=Key(t);if([_busy containsObject:k])continue;
-  NSNumber *failed=_failedAt[k];if(failed&&now-failed.doubleValue<_retryAfter){waiting=YES;continue;}
+  NSNumber *failed=_failedAt[k];if(failed&&failed.doubleValue>=_roundAt&&(failed.doubleValue>=_savedAt||now-failed.doubleValue<_retryAfter)){waiting=YES;continue;}
   [_busy addObject:k];NSString *u=[[[_template stringByReplacingOccurrencesOfString:@"{z}" withString:[t[0] stringValue]] stringByReplacingOccurrencesOfString:@"{x}" withString:[t[1] stringValue]] stringByReplacingOccurrencesOfString:@"{y}" withString:[t[2] stringValue]];
   _fetch([NSURL URLWithString:u],^(NSData *d){NSData *packed=d.length&&d.length<=4*1024*1024?[d compressedDataUsingAlgorithm:NSDataCompressionAlgorithmLZFSE error:nil]:nil;
    BOOL ok=packed&&[packed writeToURL:[self fileFor:t] options:NSDataWritingAtomic error:nil];
    dispatch_async(dispatch_get_main_queue(),^{if(epoch!=self->_epoch){if(ok)[NSFileManager.defaultManager removeItemAtURL:[self fileFor:t] error:nil];return;}
-    [self->_busy removeObject:k];if(ok){[self->_queue removeObject:t];[self->_queued removeObject:k];[self->_failedAt removeObjectForKey:k];self->_saved++;self->_downloads++;self->_bytes+=d.length;if(self.landed)self.landed();}else self->_failedAt[k]=@(NSProcessInfo.processInfo.systemUptime);
+    [self->_busy removeObject:k];if(ok){[self->_queue removeObject:t];[self->_queued removeObject:k];[self->_failedAt removeObjectForKey:k];self->_saved++;self->_downloads++;self->_bytes+=d.length;[self signalIsBack];if(self.landed)self.landed();}else self->_failedAt[k]=@(NSProcessInfo.processInfo.systemUptime);
     [self pump];});});
  }
  if(waiting&&!_busy.count)[self retryLater];
 }
-- (void)retryLater{if(_retryQueued)return;_retryQueued=YES;NSUInteger epoch=_epoch;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(_retryAfter*NSEC_PER_SEC)),dispatch_get_main_queue(),^{if(epoch!=self->_epoch)return;self->_retryQueued=NO;[self pump];});}
-- (void)clear{_epoch++;[_queue removeAllObjects];[_queued removeAllObjects];[_busy removeAllObjects];[_failedAt removeAllObjects];_saved=0;_downloads=0;_bytes=0;_retryQueued=NO;_templateBusy=NO;
+// The pause after a round: _retryAfter, and twice as long after each further round that saved nothing, up to ten times (30 s to 5 min).
+- (void)retryLater{
+ if(_retryQueued)return;_retryQueued=YES;NSUInteger epoch=_epoch,timer=++_timer;double pause=_retryAfter*MIN(10,1<<_empty);
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(pause*NSEC_PER_SEC)),dispatch_get_main_queue(),^{if(epoch!=self->_epoch||timer!=self->_timer)return;
+  self->_retryQueued=NO;self->_roundAt=NSProcessInfo.processInfo.systemUptime;if(self->_empty<4)self->_empty++;[self pump];});
+}
+// A tile was saved: the short pause again, also in place of a long one that is running.
+- (void)signalIsBack{_savedAt=NSProcessInfo.processInfo.systemUptime;if(_empty){_empty=0;_timer++;_retryQueued=NO;}}
+- (void)clear{_epoch++;[_queue removeAllObjects];[_queued removeAllObjects];[_busy removeAllObjects];[_failedAt removeAllObjects];_saved=0;_downloads=0;_bytes=0;_retryQueued=NO;_templateBusy=NO;_empty=0;_roundAt=_savedAt=0;
  NSFileManager *fm=NSFileManager.defaultManager;for(NSURL *u in [fm contentsOfDirectoryAtURL:_dir includingPropertiesForKeys:nil options:0 error:nil])if([u.pathExtension isEqual:@"tile"])[fm removeItemAtURL:u error:nil];}
 - (NSDictionary *)status{return @{@"wanted":@(_queue.count+_saved),@"saved":@(_saved),@"failed":@(_failedAt.count),@"downloading":@(_busy.count),@"downloadedBytes":@(_bytes)};}
 @end

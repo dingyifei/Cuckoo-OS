@@ -236,7 +236,23 @@ static void PastTheDestinationToTheUTurn(void){
     go(16,300,0);w.now+=46;[s tick];assert(!s.arrived&&[w.offers.lastObject[@"turn"] isEqual:@"No GPS"]);
     // Turned round, it is on the way back, and there the destination is the end.
     go(0,595,0);go(6,600,90);for(int y=590;y>330;y-=10){go(12,y,180);assert(!s.arrived&&[s.display[@"segment"] isEqual:@1]);}
-    go(12,310,180);assert(s.arrived);[s endTripWithReason:@"test"];[s pageClosed];
+    go(12,310,180);assert(s.arrived);[s endTripWithReason:@"test"];w.active=NO;
+    // The same trip up the street with stops, or slowly: a fix that tells no way, or a slow one, doesn't take the way back either.
+    __block double error=7;void(^fix)(double,double,double,double)=^(double x,double y,double course,double speed){w.now+=1;CLLocationCoordinate2D c=at(x,y);[s locationManager:w.locator didUpdateLocations:@[Fix(c.latitude,c.longitude,8,course,speed)]];};
+    BOOL(^turnAhead)(void)=^BOOL{return !s.arrived&&[s.display[@"segment"] isEqual:@0]&&[s.display[@"icon"] isEqual:@(TIOGuideIconUTurn)];};
+    void(^start)(void)=^{[s startSimulated:NO mode:ModeWalk];assert(s.navigating&&!s.arrived);};
+    void(^back)(void)=^{fix(0,595,0,1.4);fix(6,600,90,1.4);for(int y=590;y>330;y-=10){fix(12,y,180,1.4);assert(!s.arrived&&[s.display[@"segment"] isEqual:@1]);}fix(12,310,180,1.4);assert(s.arrived);[s endTripWithReason:@"test"];w.active=NO;};
+    for(int stop=310;stop<=450;stop+=140){
+        start();for(int y=0;y<=590;y+=10){fix(y<100?0:error,y,0,1.4);assert(turnAhead());if(y==stop)for(int i=0;i<3;i++){fix(error,y,-1,0);assert(turnAhead());}}
+        back();
+    }
+    start();for(double y=0;y<=590;y+=.9){fix(y<100?0:error,y,0,.9);assert(turnAhead());}back();
+    error=4;start();for(int y=0;y<=590;y+=10){fix(y<100?0:error,y,y%50?0:-1,y%50?1.4:0);assert(turnAhead());}back();
+    // Round the turn while the phone gives no course: moving, he is where he is nearest.
+    start();for(int y=0;y<=590;y+=10)fix(0,y,0,1.4);
+    for(int y=590;y>330;y-=10){fix(12,y,-1,1.4);assert(!s.arrived&&[s.display[@"segment"] isEqual:@1]);}fix(12,310,-1,1.4);assert(s.arrived);[s endTripWithReason:@"test"];w.active=NO;
+    // A new trip knows no way of the one before: this one begins on the way back.
+    start();fix(12,560,-1,0);assert([s.display[@"segment"] isEqual:@1]);[s endTripWithReason:@"test"];[s pageClosed];
 }
 
 // With Precise Location off every position is kilometres wide: a live trip doesn't start and the page says what to turn on. A simulated one needs no position.
