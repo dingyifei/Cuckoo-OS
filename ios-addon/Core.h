@@ -69,6 +69,8 @@ FOUNDATION_EXPORT BOOL TIOIsVoiceExitCommand(NSString *text);
 @interface TIOTranscriptArchive : NSObject
 - (instancetype)initWithDirectory:(NSURL *)directory;
 - (BOOL)recordText:(NSString *)text round:(NSString *)round role:(NSString *)role at:(NSDate *)date error:(NSError **)error;
+// Every text saved so far, oldest first, each with at, role and text. Empty when nothing was saved, nil when a file can't be read.
+- (nullable NSArray<NSDictionary *> *)savedRows:(NSError **)error;
 - (nullable NSArray<NSURL *> *)exportAt:(NSDate *)date error:(NSError **)error;
 @end
 NS_ASSUME_NONNULL_END

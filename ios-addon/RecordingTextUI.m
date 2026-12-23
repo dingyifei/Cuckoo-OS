@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import "Core.h"
 #import "TIOLanguage.h"
 #import <Security/Security.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -109,10 +110,10 @@ static void ShareText(UIViewController *vc,NSURL *file){if(!file){TextAlert(vc,T
 
 // Reads only the extension-owned final-text archive, never the official Isar/Hive store.
 static NSString *CapturedLifelogText(void){
-    NSURL *url=[NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/final-transcripts.json"]];NSNumber *size=nil,*link=nil;[url getResourceValue:&size forKey:NSURLFileSizeKey error:nil];[url getResourceValue:&link forKey:NSURLIsSymbolicLinkKey error:nil];if(link.boolValue||!size||size.unsignedLongLongValue>32*1024*1024)return nil;
-    id rows=[NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfURL:url]?:NSData.data options:0 error:nil];if(![rows isKindOfClass:NSArray.class]||![rows count]||[rows count]>20000)return nil;
+    NSURL *folder=[NSURL fileURLWithPath:[NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon"] isDirectory:YES];
+    NSArray<NSDictionary *> *rows=[[[TIOTranscriptArchive alloc]initWithDirectory:folder] savedRows:nil];if(!rows.count)return nil;
     NSMutableString *text=[NSMutableString stringWithString:TIOText(@"# 全天智记已保存文字\n\n仅含启用扩展保存后收到的最终文字，不是完整历史或原音频。时间为手机接收时间。\n\n")];
-    for(id r in rows){if(![r isKindOfClass:NSDictionary.class]||![r[@"text"] isKindOfClass:NSString.class]||![r[@"at"] isKindOfClass:NSString.class])return nil;[text appendFormat:@"## %@\n\n%@\n\n",r[@"at"],r[@"text"]];}return text;
+    for(NSDictionary *r in rows){[text appendFormat:@"## %@\n\n%@\n\n",r[@"at"],r[@"text"]];}return text;
 }
 UIViewController *TIORecordingCleanupController(NSString *text){TIORecordingTextPanel *p=[TIORecordingTextPanel new];p.initialText=text;return p;}
 // What the Saved text page's two rows did, now the actions on the Recordings page's Saved text item: the same read, the same
