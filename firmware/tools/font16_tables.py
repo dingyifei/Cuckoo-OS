@@ -45,7 +45,9 @@ Glyph selection: by explicit lists only, both pinned by SHA-256; nothing is sele
                                 [latin-ext-a] U+0100..017F, 128; [greek] U+0370..03FF, 135; [cyrillic] U+0400..04FF,
                                 249; [ipa] U+0250..02FF (IPA Extensions and Spacing Modifier Letters), 174. 686 code
                                 points, every one an 8 px cell in Unifont.
-The union is 4,980 code points; Unifont has one glyph per code point, so one table holds them all. Every selected glyph
+                                Then three blocks of single characters (NAMED_BLOCKS): [signs] 29, [hanzi] 5 and
+                                [romanian] 4.
+The union is 5,018 code points; Unifont has one glyph per code point, so one table holds them all. Every selected glyph
 must be in plane 0, outside the private use area, absent from the three placeholder sources, not shaped like Unifont's
 hex-digit placeholder box, not a combining or format mark (general category Mn, Me or Cf: LVGL draws each code point in
 its own cell and never combines), and an 8x16 or 16x16 cell (DWIDTH 8 / BBX 8 16 0 -2 or DWIDTH 16 / BBX 16 16 0 -2);
@@ -95,15 +97,22 @@ COPYRIGHT = ('Copyright (C) 1998-2026 Roman Czyborra, Paul Hardy, Qianqian Fang,
 CODEPOINTS = os.path.join(HERE, 'font16_codepoints.txt')
 CODEPOINTS_SHA256 = 'd948f09102c6d80f8b586e689de597bec6255e4082f7e62741d40c1bfca701ef'
 ADDITIONS = os.path.join(HERE, 'font16_additions.txt')
-ADDITIONS_SHA256 = 'aea17f46e53d549328c71bce9af31a9d508cf0b22dd2552c9f3252ad19da1a84'
+ADDITIONS_SHA256 = 'ad98b596f5138cc713eb3c1f4a33ca2cb831834609012fde334901b2df2577a9'
 ADDITION_BLOCKS = (('gb2312-level1', 380), ('symbols', 18), ('named-exceptions', 24),   # in file order, with sizes
-                   ('latin-ext-a', 128), ('greek', 135), ('cyrillic', 249), ('ipa', 174))
+                   ('latin-ext-a', 128), ('greek', 135), ('cyrillic', 249), ('ipa', 174),
+                   ('signs', 29), ('hanzi', 5), ('romanian', 4))
 SCRIPT_BLOCKS = {   # block name -> the Unicode ranges its rule takes (assigned, no Mn/Me/Cf, not in the base list)
     'latin-ext-a': ((0x0100, 0x017F),), 'greek': ((0x0370, 0x03FF),), 'cyrillic': ((0x0400, 0x04FF),),
     'ipa': ((0x0250, 0x02AF), (0x02B0, 0x02FF)),
 }
 NAMED_REASON = 'chat interjection, owner-approved exception'
 SYMBOLS = (0x2013, 0x2022, 0x20AC, 0x2122) + tuple(range(0x2460, 0x246A)) + (0x2665, 0x26A0, 0x2713, 0xFFE5)
+NAMED_BLOCKS = {   # block name -> its code points: single characters outside every rule above
+    'signs': (0x1E9E, 0x2010, 0x2011, 0x2014, 0x201A, 0x201E, 0x2039, 0x203A, 0x20A9, 0x20B9,
+              0x2109, 0x2153, 0x2154, 0x2194, 0x2196, 0x2197, 0x2198, 0x2199, 0x21D2, 0x2206,
+              0x2212, 0x25AA, 0x25AB, 0x25B6, 0x25BC, 0x25C0, 0x25E6, 0x266A, 0x266B),
+    'hanzi': (0x3007, 0x54BB, 0x5608, 0x8046, 0x8654), 'romanian': (0x0218, 0x0219, 0x021A, 0x021B),
+}
 MARK_CATEGORIES = ('Mn', 'Me', 'Cf')   # combining marks, enclosing marks, format characters: never selected
 CMAP_MAX = 511            # stock fmt_txt cmap_num is 9 bits (ubfx #0,#9 at 0x10574548)
 GLYPH_ID_START_MAX = 0xFFFF   # a cmap's glyph_id_start is a u16
@@ -111,7 +120,7 @@ LICENSE_COPY = 'unifont-OFL.txt'   # under LICENSES/
 NAME = 'uni16'
 LINE, BASE = 18, 3
 BASE_COUNT = 3872
-CODE_POINT_COUNT = 4980
+CODE_POINT_COUNT = 5018
 LICENSE_HEADER = (
     'turbo-px16 is derived from GNU Unifont 18.0.02 (https://unifoundry.com/unifont/, '
     'https://ftp.gnu.org/gnu/unifont/unifont-18.0.02/). It is a Modified Version of the Font Software: a subset '
@@ -302,6 +311,9 @@ def check_additions(base, blocks):
         if b.get(name) != script_rule(ranges, base):
             stop('the %s block is not every assigned, non-mark code point of %s less the base list' % (
                 name, ', '.join('U+%04X..U+%04X' % r for r in ranges)))
+    for name, want in NAMED_BLOCKS.items():
+        if b.get(name) != list(want):
+            stop('the %s block is not the characters named in NAMED_BLOCKS' % name)
     union = set()
     for _, codes in blocks:
         if union & set(codes):

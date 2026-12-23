@@ -42,7 +42,8 @@
    Text size: the wearer chooses Small or Medium for RayNeo's pages (tft_text_size). The shim puts Medium in
    at the 18, 20 and 24 px nodes: at 18 and 20 px turbo-px16 stands ahead of
    the stock font, at 24 px the pair. What is said above about the 20 px pair holds at Small. The module's own pages ask
-   tft_page_font, whose fonts are the same at both text sizes: turbo-px16 for 20 px text, the pair for 24 px text.
+   tft_page_font, whose fonts are the same at both text sizes: turbo-px16 for 16, 18 and 20 px text, the pair for 24 px text.
+   A row of theirs with a character those lack is drawn wholly in stock's font of the size (tft_row_font).
 
    A third 12 px table, ext12, stands between the CJK table and the stock font wherever the pair does: at 20 and
    24 px (doubled there), and at 16 and 18 px, where Small puts the same 12 px tables. It holds Latin Extended-A and -B,
@@ -169,7 +170,8 @@ const TFTFont *tft_board_font(int size, int pixel, int kind, int style)
    open keeps valid fonts, and stock's 16 places for digit fonts (keyed by font) don't fill up with every change. Every
    chain ends in the stock font it stands for. A change writes one pointer per size. */
 enum { TFT_F_LATIN, TFT_F_CJK, TFT_F_EXT, TFT_F_PX16, TFT_F_COUNT,
-       TFT_F_MIN_LATIN = TFT_F_COUNT, TFT_F_MIN_CJK, TFT_F_MIN_EXT, TFT_F_COUNT_TEXT };   /* the 20 px block also holds the 16 px node's 12 px pair */
+       TFT_F_PAGE = TFT_F_COUNT, TFT_F_COUNT_NOTE,   /* the 18 and 20 px blocks: our own pages' 18 px font, and their 16 px one (tft_page_font) */
+       TFT_F_MIN_LATIN = TFT_F_COUNT_NOTE, TFT_F_MIN_CJK, TFT_F_MIN_EXT, TFT_F_COUNT_TEXT };   /* the 20 px block also holds the 16 px node's 12 px pair */
 #define TFT_SIZE_MIN 16    /* stock has no node of this size until a page asks for it */
 #define TFT_SIZE_NOTE 18   /* a default-chain node of the font manager's init, as the 20 and 24 px ones */
 
@@ -186,6 +188,15 @@ static void tft_make(TFTFont *f, const TFTFont *tpl, const TFTFont *fallback, in
   f->get_glyph_dsc = twice ? (void (*)(void))tft_glyph_dsc_x2 : tio_lv_font_builtin.get_glyph_dsc;
   f->get_glyph_bitmap = twice ? (void (*)(void))tft_glyph_bitmap_x2 : (void (*)(void))tft_glyph_bitmap;
   f->fallback = fallback;
+}
+
+/* turbo-px16 for our own pages where stock's font of a size stood: with that font's line height and base line, so a row's letters
+   stand on the same line in either font and its box fits both. */
+static void tft_make_page(TFTFont *f, const TFTFont *stock)
+{
+  tft_make(f, &tft_uni16_font, stock, 0);
+  f->line_height = stock->line_height;
+  f->base_line = stock->base_line;
 }
 
 /* The block a node's head font belongs to, NULL for a stock font. A head is the block's Latin font or its turbo-px16. */
@@ -205,7 +216,7 @@ static void install(int size, const TFTFont *latin, const TFTFont *cjk, const TF
      wrapper made after the pair went in would then fall back into it, so this size stays stock. */
   const TFTFont *wrapper = app_font_get(size, 0, TFT_ABI_FONT_KIND_PUNCT, 0);
   if (!wrapper || wrapper == stock) return;
-  size_t n = size == TIO_STOCK_FONT_SIZE_TEXT ? TFT_F_COUNT_TEXT : TFT_F_COUNT;
+  size_t n = size == TIO_STOCK_FONT_SIZE_TEXT ? TFT_F_COUNT_TEXT : size == TFT_SIZE_NOTE ? TFT_F_COUNT_NOTE : TFT_F_COUNT;
   TFTFont *f = tio_lv_malloc(sizeof(TFTFont) * n);
   if (!f) return;
   f[n - 1].fallback = NULL;   /* the 16 px node's pair is not made yet (tft_min_size) */
@@ -213,6 +224,8 @@ static void install(int size, const TFTFont *latin, const TFTFont *cjk, const TF
   tft_make(&f[TFT_F_CJK], cjk, &f[TFT_F_EXT], twice);
   tft_make(&f[TFT_F_LATIN], latin, &f[TFT_F_CJK], twice);
   tft_make(&f[TFT_F_PX16], &tft_uni16_font, stock, 0);
+  if (size == TFT_SIZE_NOTE) tft_make_page(&f[TFT_F_PAGE], stock);
+  if (size == TIO_STOCK_FONT_SIZE_TEXT) f[TFT_F_PAGE].fallback = NULL;   /* the 16 px one is made when a page first asks */
   *slot = &f[twice ? TFT_F_LATIN : TFT_F_PX16];
 }
 
@@ -270,13 +283,33 @@ const TFTFont *tft_zh_font(int size, const char *language)
   return stock_punct_font(size);
 }
 
-/* Our own pages' font of a size (font_test.h). The 20 px text is drawn in turbo-px16: the 12 px tables would make it smaller than
-   the 16 px text beside it, and 16 px is the smallest text our pages may show. At 24 px the pair's letters are 24 px high. */
-void *tft_page_font(int size)
+const TFTFont *tft_stock_font(int size)
 {
   const TFTFont *f = app_font_get(size, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR), *block = tft_block(f);
-  if (block) f = size == TIO_STOCK_FONT_SIZE_TITLE ? &block[TFT_F_LATIN] : size == TIO_STOCK_FONT_SIZE_TEXT ? &block[TFT_F_PX16] : block[TFT_F_EXT].fallback;
-  return (void *)(uintptr_t)f;
+  return block ? block[TFT_F_EXT].fallback : f;
+}
+
+/* The font of a size in the size's block, NULL where the block has none. The 16 px one is in the 20 px block. */
+static TFTFont *tft_page_slot(TFTFont *block, int size)
+{
+  return !block ? NULL : &block[size == TIO_STOCK_FONT_SIZE_TITLE ? TFT_F_LATIN : size == TIO_STOCK_FONT_SIZE_TEXT ? TFT_F_PX16 : TFT_F_PAGE];
+}
+static TFTFont *tft_page_block(int size)
+{
+  const TFTFont **slot = tft_slot(size == TFT_SIZE_MIN ? TIO_STOCK_FONT_SIZE_TEXT : size);
+  return slot ? tft_block(*slot) : NULL;
+}
+
+/* Our own pages' font of a size (font_test.h). 16, 18 and 20 px text is drawn in turbo-px16: 16 px is the smallest text our pages may
+   show, and the 12 px tables would make 20 px text smaller than that. At 24 px the pair's letters are 24 px high. */
+void *tft_page_font(int size)
+{
+  const TFTFont *stock = tft_stock_font(size);
+  if (size != TFT_SIZE_MIN && size != TFT_SIZE_NOTE && size != TIO_STOCK_FONT_SIZE_TEXT && size != TIO_STOCK_FONT_SIZE_TITLE)
+    return (void *)(uintptr_t)stock;
+  TFTFont *f = tft_page_slot(tft_page_block(size), size);
+  if (f && size == TFT_SIZE_MIN && !f->fallback && stock) tft_make_page(f, stock);
+  return f ? (void *)f : (void *)(uintptr_t)stock;
 }
 
 /* turbo-px16 from the 20 px node's block, at Small and Medium alike (font_test.h). */
@@ -348,15 +381,16 @@ int tft_card16_covers(uint32_t c)
   return tft_glyph_id(&tft_uni16_dsc, c) != 0;
 }
 
-/* Whether one of the module's tables on font's chain holds code point c (font_test.h tft_text_covered). */
-static int tft_chain_covers(const TFTFont *font, uint32_t c)
+/* The advance in px of code point c in the module's tables on font's chain, -1 when none holds it (font_test.h tft_text_covered). */
+static int tft_chain_advance(const TFTFont *font, uint32_t c)
 {
   const TFTFont *f = font;
   for (unsigned i = 0; i < TFT_CHAIN_MAX && tft_is_ours(f); i++, f = f->fallback) {
     const TFTDsc *d = f->dsc;
-    if (d && tft_glyph_id(d, c)) return 1;
+    unsigned id = d ? tft_glyph_id(d, c) : 0u;
+    if (id) return (int)(d->glyph_dsc[2u * id] >> 24) * (f->get_glyph_bitmap == (void (*)(void))tft_glyph_bitmap_x2 ? 2 : 1);
   }
-  return 0;
+  return -1;
 }
 /* One code point of UTF-8 at s (at most 4 bytes, all before the NUL): its value and length, or length 0 when malformed. */
 static unsigned tft_utf8(const uint8_t *s, uint32_t *c)
@@ -373,18 +407,39 @@ static unsigned tft_utf8(const uint8_t *s, uint32_t *c)
   *c = v;
   return n;
 }
-int tft_text_covered(const TFTFont *font, const char *utf8)
+/* The width in px of the text's widest row in the module's tables, -1 where tft_text_covered says no. */
+static int tft_text_width(const TFTFont *font, const char *utf8)
 {
-  if (!tft_is_ours(font) || !utf8 || !utf8[0]) return 0;
+  if (!tft_is_ours(font) || !utf8 || !utf8[0]) return -1;
   const uint8_t *s = (const uint8_t *)utf8;
+  int row = 0, widest = 0;
   for (unsigned at = 0; s[at];) {
     uint32_t c;
     unsigned n = at < TFT_TEXT_MAX ? tft_utf8(s + at, &c) : 0u;
-    if (!n || at + n > TFT_TEXT_MAX) return 0;
-    if (c != '\n' && !tft_chain_covers(font, c)) return 0;
+    if (!n || at + n > TFT_TEXT_MAX) return -1;
+    int advance = c == '\n' ? -row : tft_chain_advance(font, c);
+    if (c != '\n' && advance < 0) return -1;
+    row += advance;
+    if (row > widest) widest = row;
     at += n;
   }
-  return 1;
+  return widest;
+}
+int tft_text_covered(const TFTFont *font, const char *utf8) { return tft_text_width(font, utf8) >= 0; }
+
+const TFTFont *tft_row_font(const TFTFont *now, const char *utf8, unsigned width)
+{
+  static const uint8_t sizes[] = {TFT_SIZE_MIN, TFT_SIZE_NOTE, TIO_STOCK_FONT_SIZE_TEXT, TIO_STOCK_FONT_SIZE_TITLE};
+  if (!now || !utf8 || !utf8[0]) return now;
+  for (unsigned i = 0; i < sizeof sizes; i++) {
+    TFTFont *block = tft_page_block(sizes[i]), *page = tft_page_slot(block, sizes[i]);
+    if (!page || !page->fallback) continue;   /* that size is stock's, or no page has asked for 16 px yet */
+    const TFTFont *stock = sizes[i] == TFT_SIZE_MIN ? page->fallback : block[TFT_F_EXT].fallback;
+    if (now != page && now != stock) continue;
+    int w = tft_text_width(page, utf8);
+    return w >= 0 && (!width || (unsigned)w <= width) ? page : stock;
+  }
+  return now;
 }
 
 void tft_preload_shim(void)

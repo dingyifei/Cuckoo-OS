@@ -389,7 +389,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
       d.main = &ff; r4_use(&d);
       t->sel_level = 0; t->stop = 1; rebuild_kept(bv, t);
       int w = 24 + 6 + 48, x0 = 170 + (200 - w) / 2;
-      CHECK(box_at(view()->kids[view()->n - 4], 170, 90, 200, 40, 0) && label_in("Apps", x0 + 30, 96, 170, TIO_LENS_FULL) && full_box_at(x0 + 30, 122, 24, 3));
+      CHECK(box_at(view()->kids[view()->n - 4], 0, 0, TB_W, TB_H, 0) && label_in("Apps", x0 + 30, 96, TB_W - 30, TIO_LENS_FULL) && full_box_at(x0 + 30, 122, 24, 3));
       CHECK(icon_color(TB_ICON_PROMPTER_U8) == TIO_LENS_MID);
       s4b_render(dir, g ? "4b-hm-plate33-en" : "4b-hm-plate42-en");
     }

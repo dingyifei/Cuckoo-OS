@@ -95,6 +95,8 @@ void native_align(void *o,int a,int x,int y){(void)a;(void)x;(void)y;assert(o);}
 void tio_lv_obj_set_size(void *o,int w,int h){(void)w;(void)h;assert(o);}
 void native_text_color(void *o,uint32_t rgb,uint32_t part){(void)rgb;(void)part;assert(o);}
 void menu_text_font(void *o,void *font,uint32_t part){(void)part;assert(o&&font);}
+const void *tio_lv_obj_get_style_prop(void *o,uint32_t part,uint32_t prop){(void)part;(void)prop;assert(o);return tft_page_font(16);}
+const struct TFTFont *tft_row_font(const struct TFTFont *now,const char *s,unsigned width){(void)width;assert(s);return now;}
 void nav_label_static(void *o,const char *s){assert(o&&s);}
 void dc_text_mode(void *o,unsigned mode){(void)mode;assert(o);}
 bool tio_render_graph_idle(TIOReadWord read,TIONextDisplay next){assert(read&&next);return render_idle;}

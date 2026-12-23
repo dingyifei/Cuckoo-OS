@@ -9,7 +9,9 @@
  * at 16 px. A change writes one pointer per node, allocates nothing and leaves every font as it was, so a page that is open keeps its fonts.
  * Only Small asks stock for a 16 px font, only when there is none and only when the heap gives more room than it needs. Before the start has put
  * the fonts in, a size changes nothing and says so. Our own pages' fonts (tft_page_font) are the same at both sizes: turbo-px16 at 20 px, the font
- * tft_page_font16 gives too (that one is NULL before the start and while the 20 px node stays stock), and the pair at 24 px.
+ * tft_page_font16 gives too (that one is NULL before the start and while the 20 px node stays stock), and the pair at 24 px. At 16 and 18 px it is
+ * turbo-px16 with the line height and the base line of stock's font of that size, which is behind it. tft_row_font gives a row the page font when the
+ * tables hold its text and it fits the width asked, and stock's font of the size otherwise, from whichever of the two the label has.
  * The bitmap callback (TMG22) returns NULL without calling stock when it gets no draw buffer, as the teleprompter precache passes, and otherwise
  * calls the built-in font's callback with the same three arguments and returns its result (12 and 16 px), or draws without a stock call (24 px).
  * The board label's font request (TMG22, tft_board_font) passes its four arguments to stock and returns stock's font; a stock font whose
@@ -127,6 +129,8 @@ static void reset(void)
     before[n] = node[n];
     memset(&roboto[n], 0, sizeof roboto[n]);
     roboto[n].fallback = &cn[n];   /* the stock chain: Roboto -> CN subset */
+    roboto[n].line_height = px[n] + 3 + n;
+    roboto[n].base_line = 4 + n / 2;
   }
   has16 = 0;
   reset_calls = find_calls = alloc_calls = frees = fail_alloc = no_room = missing_size = no_wrapper_size = wrapper_calls = board_calls = 0;
@@ -170,6 +174,34 @@ static void check_head(int n, int line)
   else check_pair(f, line, &roboto[n]);
   assert(memcmp(node[n].bytes, before[n].bytes, TIO_STOCK_FONT_NODE_FONT) == 0);   /* only the font word changed */
 }
+/* A page's 16 or 18 px font: turbo-px16 where stock's letters stood. */
+static void check_page(int size)
+{
+  const int n = index_of(size);
+  const TFTFont *f = tft_page_font(size);
+  check_font(f, roboto[n].line_height, roboto[n].base_line, &roboto[n]);
+  assert(f->dsc == ((const TFTFont *)tft_page_font(20))->dsc && f != tft_page_font(20) && f != font_of(n));
+}
+/* The font of a row, in whichever of the two fonts its label was: ours for a text that our tables hold and that fits, else stock's. */
+static void check_rows(void)
+{
+  static const int sizes[] = {16, 18, 20, 24};
+  for (unsigned i = 0; i < 4; i++) {
+    const TFTFont *ours = tft_page_font(sizes[i]), *theirs = tft_stock_font(sizes[i]);
+    const unsigned letter = sizes[i] == 24 ? 12 : 8;
+    assert(ours != theirs && theirs == &roboto[index_of(sizes[i])]);
+    for (int k = 0; k < 2; k++) {
+      const TFTFont *now = k ? ours : theirs;
+      assert(tft_row_font(now, "Market St", 0) == ours && tft_row_font(now, "进入匝道 — 120 m", 0) == ours);
+      assert(tft_row_font(now, "Market 東路", 0) == theirs && tft_row_font(now, "bad \xff", 0) == theirs);
+      assert(tft_row_font(now, "", 0) == now && tft_row_font(now, NULL, 0) == now);
+      assert(tft_row_font(now, "Market St", 9 * letter) == ours && tft_row_font(now, "Market St", 9 * letter - 1) == theirs);
+      assert(tft_row_font(now, "ab\n右转", 4 * letter) == ours && tft_row_font(now, "ab\n右转", 4 * letter - 1) == theirs);   /* the widest row counts */
+    }
+  }
+  TFTFont other = roboto[N20];
+  assert(tft_row_font(&other, "Market St", 0) == &other && tft_row_font(NULL, "Market St", 0) == NULL);   /* any other font stays */
+}
 static void medium(void) { check_head(N18, 18); check_head(N20, 18); check_head(N24, 24); }
 
 static void text_size(void)
@@ -180,11 +212,14 @@ static void text_size(void)
   for (int n = 0; n < NODES; n++) assert(is_stock(n));
   assert(!alloc_calls && !asked16 && !wrapper_calls);
   assert(tft_page_font16() == NULL);   /* pinfont(3): no turbo-px16 before the start */
-  /* Our own pages' fonts: stock's at 16 and 18 px, turbo-px16 at 20 px, the pair at 24 px, at either size. */
+  assert(tft_page_font(18) == &roboto[N18] && tft_row_font(&roboto[N18], "Market St", 0) == &roboto[N18]);
+  /* Our own pages' fonts: turbo-px16 at 16, 18 and 20 px, the pair at 24 px, at either size. */
   tft_preload_shim();
   medium();
   const TFTFont *const own20 = tft_page_font(20), *const own24 = tft_page_font(24);
-  assert(tft_page_font(18) == &roboto[N18] && own24 == font_of(N24));
+  assert(own24 == font_of(N24));
+  check_page(18);
+  assert(tft_row_font(&roboto[N16], "Market St", 0) == &roboto[N16]);   /* no page has asked for 16 px yet: stock is not asked for a font here */
   check_font(own20, 18, 3, &roboto[N20]);
   /* pinfont(3): turbo-px16 from the 20 px block, the node's head at Medium, then Roboto 20. */
   const TFTFont *const own16 = tft_page_font16();
@@ -203,7 +238,11 @@ static void text_size(void)
   check_head(N18, 12);
   check_head(N20, 12);
   check_head(N24, 18);
-  assert(tft_page_font(16) == &roboto[N16] && tft_page_font(18) == &roboto[N18] && tft_page_font(20) == own20 && tft_page_font(24) == own24);
+  const TFTFont *const page16 = tft_page_font(16), *const page18 = tft_page_font(18);
+  check_page(16);
+  check_page(18);
+  check_rows();
+  assert(tft_page_font(20) == own20 && tft_page_font(24) == own24 && tft_stock_font(16) == &roboto[N16]);
   assert(tft_page_font16() == own16 && font_of(N20) != own16);   /* the same turbo-px16 at Small, where no node holds it */
   check_font(own16, 18, 3, &roboto[N20]);
   check_font(own20, 18, 3, &roboto[N20]);
@@ -216,13 +255,22 @@ static void text_size(void)
   for (int k = 0; k < 20; k++) {
     assert(tft_text_size(TFT_TEXT_MEDIUM) && font_of(N16) == &roboto[N16]);
     medium();
-    assert(tft_page_font(16) == &roboto[N16] && tft_page_font(20) == own20 && tft_page_font(24) == own24 && tft_page_font16() == own16);
+    assert(tft_page_font(16) == page16 && tft_page_font(18) == page18 && tft_page_font(20) == own20 && tft_page_font(24) == own24 && tft_page_font16() == own16);
     for (int n = 0; n < NODES; n++) { assert(!k || mid[n] == font_of(n)); mid[n] = font_of(n); }
     assert(tft_text_size(TFT_TEXT_SMALL));
     for (int n = 0; n < NODES; n++) assert(small[n] == font_of(n));
   }
   assert(alloc_calls == allocs + 1 && asked16 == 1 && wrapper_calls == 4 && memcmp(kept, heap, sizeof heap) == 0);
   for (int n = 0; n < NODES; n++) assert(roboto[n].fallback == &cn[n]);
+  /* A page of ours asks for 16 px at Medium, before any Small: stock makes its font once, ours is made once, without an allocation. */
+  reset();
+  tft_preload_shim();
+  check_page(16);
+  check_rows();
+  assert(asked16 == 1 && alloc_calls == 3 && tft_page_font(16) == tft_page_font(16) && is_stock(N16));
+  assert(tft_text_size(TFT_TEXT_SMALL));
+  check_head(N16, 12);
+  check_page(16);
   /* A page of stock's asked for 16 px first. */
   reset();
   tft_preload_shim();
@@ -262,6 +310,8 @@ static void text_size(void)
   no_wrapper_size = 20;
   tft_preload_shim();
   for (int k = 0; k < 2; k++) assert(tft_text_size(k ? TFT_TEXT_MEDIUM : TFT_TEXT_SMALL) && is_stock(N20) && tft_page_font16() == NULL && tft_page_font(20) == &roboto[N20]);
+  assert(tft_page_font(16) == &roboto[N16]);
+  check_font(tft_page_font(18), roboto[N18].line_height, roboto[N18].base_line, &roboto[N18]);
   /* Every font the text size can show has no bitmap without a draw buffer (TMG21's restart). */
   reset();
   tft_preload_shim();

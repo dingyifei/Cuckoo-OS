@@ -48,7 +48,7 @@ static void hidden(void *p,bool b){hidden_calls++;
  for(unsigned i=0;i<12;i++)if(p==&module_objects[i]&&b)module_hides[i]++;
  if(p==&lottie&&b)lottie_hides++;if(p==&dots_parent)dots_hidden=b;}
 static const struct {void(*hidden)(void *,bool);} m8_native_api={hidden};
-static TNWidgets widgets={NULL,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL};
+static TNWidgets widgets={NULL,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL,NULL};
 /* slot(), detail() and fm_menu_plain() are the production bodies (sliced); they see the services through these. */
 static bool camera_up,apps_up,nav_up,music_up,focus_up;
 static bool tc_native_visible(void *p){assert(p==app);return camera_up;}
@@ -245,7 +245,7 @@ static void place(void *p,void *o,int x,int y,int w,int h){(void)p;assert(x>=0&&
 static void text(void *p,void *o,const char *s){(void)p;texts[(uintptr_t)o]=s;text_calls++;}
 static void visible(void *p,void *o,bool b){(void)p;shown[(uintptr_t)o]=b;}
 static void destroy(void *p,void *o){(void)p;(void)o;destroyed_n++;note('D');}
-static TNWidgets widgets={NULL,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL};
+static TNWidgets widgets={NULL,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL,NULL};
 static TNWidgets tn_lvgl_widgets(void){return widgets;}
 /* ---- stock LVGL rows the 1.0.7.22 block calls (link.ld names) ---- */
 static unsigned label_reads,src_reads,set_srcs,src_clears,image_creates,refusals;static const void *cell_src[IDS];static unsigned cell_scale[IDS],cell_pivots[IDS],cell_opa[IDS],scales;

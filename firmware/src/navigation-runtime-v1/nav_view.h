@@ -17,6 +17,8 @@ typedef struct {
  void (*destroy)(void *,void *);
  void (*clip_text)(void *,void *);
  void (*color)(void *,void *,uint32_t rgb); /* optional; labels default to lens-full */
+ void (*row_static)(void *,void *,const char *,unsigned width); /* optional: text_static for a row that pixel letters could make wider than its box of
+                                                                 * width px: such a row is drawn in stock's font, which is narrower in most letters */
 } TNWidgets;
 /* LensNav (docs/design-system/screens/LensNav.dc.html, halved): turn glyph in band B at the left,
  * 64 px wide for the stream stride, 56 px high so it stays inside the band. */

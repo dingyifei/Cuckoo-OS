@@ -8,7 +8,7 @@ typedef struct {
  void *ctx;
  bool (*idle)(void *);
  void *(*root)(void *,void *);
- void *(*text)(void *,void *,const char *,unsigned);
+ void *(*text)(void *,void *,const char *,unsigned font,unsigned width); /* width: the box, for the choice of the font (font-v1 tft_row_font) */
  void *(*rect)(void *,void *,uint32_t,bool outline); // outline: kind 5 frames only; focus no longer uses it
  void *(*image)(void *,void *,const uint8_t *,unsigned,unsigned);
  void (*place)(void *,void *,unsigned,unsigned,unsigned,unsigned);
