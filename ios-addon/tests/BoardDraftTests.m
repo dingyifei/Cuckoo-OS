@@ -130,6 +130,11 @@ static void Readings(void){
   CHECK(Is(d,answer?L(g):row[i].draft?L(row[i].draft):Default())&&Base(d,L(g))&&d.generation==9&&d.differs==!answer,"%s: answer %d",w,answer);
   d=Store();CHECK(Base(d,L(g))&&d.generation==9&&d.differs==!answer,"%s: answer %d after a restart",w,answer);
  }
+ /* a layout that was only ever read from the glasses is not thrown away when they lose it: this may be the last copy */
+ for(int again=0;again<2;again++){
+  Clean();TIOBoardDraft *r=Store();[r usePair:PairA];CHECK([r met:Bytes(L(3),9) generation:9]==TIOBoardMetTaken);if(again){CHECK([r flush]);r=Store();}
+  CHECK([r met:NSData.data generation:10]==TIOBoardMetKept&&Is(r,L(3))&&r.differs&&r.builtIn&&r.generation==10);
+ }
  /* a layout this app can't read changes nothing but the flag, and the next good reading clears it */
  Clean();TIOBoardDraft *d=Store();[d usePair:PairA];[d met:Bytes(L(1),0) generation:4];Set(d,L(2));
  NSMutableData *newer=[Bytes(L(3),0) mutableCopy];((uint8_t *)newer.mutableBytes)[4]=3;
@@ -137,6 +142,8 @@ static void Readings(void){
   CHECK([d met:(id)g==NSNull.null?nil:g generation:9]==TIOBoardMetKept&&d.foreign&&Is(d,L(2))&&Base(d,L(1))&&d.generation==4);[d takeGlasses];CHECK(Is(d,L(2)));
   CHECK([d met:Bytes(L(1),0) generation:4]==TIOBoardMetKept&&!d.foreign);
  }
+ /* nor does the flag of one pair go to the next */
+ CHECK([d met:nil generation:9]==TIOBoardMetKept&&d.foreign);[d usePair:PairB];CHECK(!d.foreign&&Is(d,Default()));[d usePair:PairA];
  /* a question does not outlive the pair it was about */
  CHECK([d met:Bytes(L(3),0) generation:9]==TIOBoardMetAsk);[d usePair:PairB];[d takeGlasses];CHECK(Is(d,Default())&&!d.base);
 }

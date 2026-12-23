@@ -94,6 +94,9 @@ static void Regrid(void){
  /* A block that is larger than the new grid takes the least it needs. */
  TIOBoardPage p=Page(TB_GRID_4X4);p.block[p.n++]=(TBBlock){TB_BLK_DATE,0,0,1,4,0};p.block[p.n++]=(TBBlock){TB_BLK_CLOCK,2,0,2,2,TB_STYLE_ANALOGUE};
  CHECK(tio_board_regrid(&p,TB_GRID_2X2,&to)==0&&Is(to.block[0],0,0,1,1)&&to.block[1].arg==TB_STYLE_ANALOGUE&&Is(to.block[1],0,1,1,1));
+ /* What has no room is found from the top left on, not in the order in which the blocks were placed. */
+ p=Page(TB_GRID_2X4);for(int i=0;i<4;i++)p.block[p.n++]=(TBBlock){TB_BLK_SHORTCUT,1,(uint8_t)(3-i),1,1,(uint8_t)(TB_APP_NONE+4-i)};
+ CHECK(tio_board_regrid(&p,TB_GRID_1X2,&to)==2&&to.n==2&&to.block[0].arg==TB_APP_NONE+2&&Is(to.block[0],0,1,1,1)&&to.block[1].arg==TB_APP_NONE+1&&Is(to.block[1],0,0,1,1));
  p=l.right[2];CHECK(p.n==15);unsigned gone=tio_board_regrid(&p,TB_GRID_1X2,&to);CHECK(gone==13&&to.n==2);
 }
 
