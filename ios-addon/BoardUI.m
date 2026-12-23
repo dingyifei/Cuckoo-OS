@@ -549,6 +549,7 @@ static NSString *const SceneKeys[]={@"board.example.idle",@"board.example.busy",
 @property(nonatomic,copy) TIOBoardWidgetsState(^widgets)(void);    /* whether the glasses pass events on; nil: not known */
 @property(nonatomic,copy) TIOBoardBarState(^state)(void);          /* of the glasses and the link */
 @property(nonatomic,strong) UITableViewCell *bar;                  /* the line and the button when they stand among the rows; nil: they are below the list */
+@property(nonatomic,copy) BOOL(^twoLayouts)(void);                 /* the glasses hold another layout than the last known one, and which to keep is not answered */
 @property(nonatomic,copy) void(^reset)(void),(^drew)(void);
 @property(nonatomic) BOOL locked;                                  /* no taps and no edits: what is shown is on its way to the glasses */
 @property(nonatomic,readonly) NSInteger pagesGroup;
@@ -618,7 +619,8 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
  NSMutableArray *all=[@[Group(nil,@[OwnRow(@"preview",_picture)],nil),Group(TIOText(@"board.pages"),pages,[self note]),Group(TIOText(@"board.controls"),controls,nil)] mutableCopy];
  if(_bar)[all insertObject:Group(nil,@[OwnRow(@"bar",_bar)],nil) atIndex:1];
  NSString *reset=TIOText(@"board.reset"),*no=TIOBoardResetReason(&state);TIOBoardRow *back=no?UnavailableRow(@"reset",reset,no):DestructiveRow(@"reset",reset,^{TIOBoardTable *s=weak;if(s.reset)s.reset();});
- [all addObject:Group(nil,state.differs?@[ActionRow(@"undo",TIOText(@"board.undo"),^{[weak undo];}),back]:@[back],nil)];
+ /* No way back to a layout that this app can't read. */
+ [all addObject:Group(nil,state.differs&&!state.foreign?@[ActionRow(@"undo",TIOText(@"board.undo"),^{[weak undo];}),back]:@[back],nil)];
  return all;
 }
 - (void)refresh{[super refresh];if(_drew)_drew();}
@@ -647,11 +649,11 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
  __weak typeof(self) weak=self;
  [self ask:TIOBoardAskDelete(TIOBoardPagePosition(side,i,self.desk.layout->nl),p->n) then:^(NSInteger yes){(void)yes;[weak edit:^BOOL(TIOBoardLayout *l){return tio_board_page_remove(l,side,i);}];}];
 }
-/* The question names what the glasses hold. A reading can find something else there while it is open and leave the draft as it is; the answer then
+/* The question names what the glasses hold; also with two layouts, where the page then reads them (edited, below). A reading can find something else there while it is open and leave the draft as it is; the answer then
  * does nothing. Never read and the built-in layout are the same here: the question names the built-in one for both. */
 - (void)undo{
  NSData *base=self.desk.drafts.base?:NSData.data;__weak typeof(self) weak=self;
- [self ask:TIOBoardAskUndo(!base.length) then:^(NSInteger yes){
+ [self ask:TIOBoardAskUndo(!base.length&&!(_twoLayouts&&_twoLayouts())) then:^(NSInteger yes){
   (void)yes;if(![weak.desk.drafts.base?:NSData.data isEqual:base])return;
   [weak edit:^BOOL(TIOBoardLayout *l){if(!base.length){tio_board_default(l);return YES;}return tio_board_decode(base.bytes,base.length,l,NULL,NULL);}];
  }];
@@ -735,6 +737,7 @@ static const double Recheck=5;
  _table.widgets=^{return TIOBoardWidgetsNow();};
  __weak typeof(self) weak=self;_desk.replaced=^{[weak replaced];};_desk.locked=^BOOL{TIOBoardHome *s=weak;return s&&[s sending];};_desk.edited=^{[weak edited];};
  _table.drew=^{[weak drew];};_table.state=^TIOBoardBarState{TIOBoardHome *s=weak;return s?[s state]:(TIOBoardBarState){0};};_table.reset=^{[weak reset];};
+ _table.twoLayouts=^BOOL{TIOBoardHome *s=weak;return s&&s->_link.question==TIOBoardQuestionTwoLayouts;};
  _bar.pressed=^(TIOBoardDo action){[weak pressed:action];};
  return self;
 }
@@ -807,8 +810,11 @@ static const double Recheck=5;
 /* The app is in front again. A work that the background ended is looked into. */
 - (void)back{if(_desk.drafts.pending||(_link.work==TIOBoardWorkRead&&_link.outcome==TIOBoardOutcomeAppLeft))_wants=YES;[self heard];}
 - (void)edited{
- _edited=!_link.busy;
- __weak typeof(self) weak=self;BOOL failed=_desk.drafts.writeFailed;   /* it is written a moment later, and nobody says when that fails */
+ _edited=!_link.busy;__weak typeof(self) weak=self;
+ /* The draft is the last known layout again, but the glasses may hold another one: which of two layouts to keep was not answered, or nobody said what
+  * became of a send. They are read again; not within this call, which may come from a row on the move, and not under an open page. */
+ if(!_desk.drafts.differs&&(_link.question==TIOBoardQuestionTwoLayouts||(_desk.drafts.pending&&!_link.busy))){_wants=YES;if(_here)dispatch_async(dispatch_get_main_queue(),^{[weak heard];});}
+ BOOL failed=_desk.drafts.writeFailed;   /* it is written a moment later, and nobody says when that fails */
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(Settle*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TIOBoardHome *s=weak;if(s&&s.desk.drafts.writeFailed!=failed)[s.table refresh];});
 }
 

@@ -410,6 +410,32 @@ static void Undo(void){
  OpenOn(&l,^{});Tap(@"undo");Settled();CHECK(Says(ChangedLine,Send,YES));Reply(0);CHECK(Same(Now(),BuiltIn())&&Says(BuiltInLine,Send,NO));
 }
 
+/* The draft goes back to the last known layout while the glasses hold another one: they are read, and "Saved" is only said of what they hold. */
+static void BackToAnOldOne(void){
+ TIOBoardLayout old=Soon(5),theirs=Soon(30),mine;static NSString *const theirWords=@"This phone goes back to the layout on the glasses.";
+ // Which of two layouts to keep was asked and not answered. Undo on a first visit: also the question names the glasses' layout.
+ OpenOn(&old,^{[Toy store:&theirs];});Settled();CHECK(Questions==1&&[AskedTitle isEqual:@"The glasses have another layout"]);
+ Tap(@"undo");CHECK([AskedMessage isEqual:theirWords]);Reply(0);CHECK(Comes(^BOOL{return Link.busy;}));Settled();CHECK(Questions==2&&Same(Now(),theirs)&&Says(SavedLine,Send,NO)&&!Find(@"undo"));
+ // On a later visit: by Undo, by hand in a list, by hand on a page that stays open, and by a row that is still on the move.
+ for(int by=0;by<4;by++){
+  OpenOn(NULL,^{[Toy store:&old];});Settled();CHECK(Same(Now(),old));
+  if(by==2){Tap(@"page-main");Turn(@"item-8",NO);Back();}else if(by==3)Drop(0,1);else{Tap(@"hold");Choose(@"Last app");}
+  Back();[Toy store:&theirs];Visit();Settled();CHECK(Questions==1&&Drafts.differs&&!Same(Now(),old)&&Says(ChangedLine,Send,YES));
+  if(by==0){Tap(@"undo");CHECK([AskedMessage isEqual:theirWords]);Reply(0);}
+  else if(by==1){Tap(@"hold");Choose(@"Back to Main");}
+  else if(by==2){Tap(@"page-main");Turn(@"item-8",YES);[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];CHECK(!Link.busy&&Hub.topViewController!=Home&&Same(Now(),old));Back();}
+  else{UITableViewController *t=Top();[t tableView:t.tableView moveRowAtIndexPath:At(0,1) toIndexPath:At(1,1)];CHECK(!Link.busy&&Same(Now(),old));}
+  CHECK(Comes(^BOOL{return Link.busy;}));Settled();CHECK(Same(Now(),theirs)&&Same(Held(),theirs)&&Says(SavedLine,Send,NO)&&!Count(TB_OP_BEGIN)&&Hub.topViewController==Home);
+ }
+ // Nobody said what became of a send, and it was stored: after Undo the phone's layout is the one that is not sent.
+ OpenOn(NULL,^{[Toy store:&old];});Settled();Tap(@"hold");Choose(@"Last app");mine=Now();PressBar();while(!Count(TB_OP_COMMIT))Pump(1);
+ [Toy.answers removeAllObjects];Toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){(void)q;(void)a;return NO;};for(int i=0;i<9&&Link.busy;i++){Time+=6;[Link tick];}
+ CHECK(!Link.busy&&Says(@"The glasses didn't say whether the layout was saved.",@"Check again",YES));Toy.otherwise=nil;[Toy.answers removeAllObjects];
+ Tap(@"undo");Reply(0);CHECK(Comes(^BOOL{return Link.busy;}));Settled();CHECK(Same(Now(),old)&&Same(Held(),mine)&&Says(ChangedLine,Send,YES)&&Find(@"undo"));
+ // A layout that this app can't read: nothing here can bring it back.
+ OpenOn(&mine,^{Toy.stored=[NSMutableData dataWithLength:60];Toy.generation=3;});CHECK(Find(@"undo"));Settled();CHECK(Drafts.differs&&!Find(@"undo")&&!Off(@"reset"));
+}
+
 static void Sending(void){
  // Opening asks once and reads once; a page above it and back is no new visit.
  OpenOn(NULL,^{});CHECK(Asked==1&&[Toy.ops isEqual:@[@(TB_OP_QUERY)]]&&Says(@"Reading the glasses' layout…",Send,NO)&&Off(@"reset"));
@@ -607,7 +633,7 @@ static void InPlace(void){
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();Kept();
+ FirstPage();SidePage();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}
