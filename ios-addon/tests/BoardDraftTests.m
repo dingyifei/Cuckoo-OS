@@ -190,9 +190,17 @@ static void FailedWrites(void){
   Writable(NO);Set(d,L(2));[d usePair:PairB];CHECK(Is(d,L(4))&&!d.writeFailed);CHECK([d flush]&&[Plist(PairA)[@"draft"] isEqual:Bytes(L(1),0)],"the open draft has nothing to write");
   if(changed)Set(d,L(5));Writable(YES);CHECK([d flush]&&!d.writeFailed);
   CHECK([Plist(PairA)[@"draft"] isEqual:Bytes(L(2),0)]&&[Plist(PairA)[@"client"] isEqual:@(client)],"changed %d: left unwritten",changed);CHECK([Plist(PairB)[@"draft"] isEqual:Bytes(L(changed?5:4),0)]);
-  Set(d,L(6));CHECK([d flush]);d=Store();CHECK(Is(d,L(6)));[d usePair:PairA];CHECK(Is(d,L(2))&&!d.writeFailed&&d.client==client);
+  Set(d,L(6));CHECK([d flush]);TIOBoardDraft *again=Store();CHECK(Is(again,L(6)));[again usePair:PairA];CHECK(Is(again,L(2))&&!again.writeFailed&&again.client==client,"after a restart");[again usePair:PairB];
+  /* on the store that had the failed write: what it kept in memory must be gone */
+  [d usePair:PairA];CHECK(Is(d,L(2))&&!d.writeFailed&&d.client==client,"changed %d: still kept as unwritten",changed);
   Set(d,L(3));CHECK([d flush]);[d usePair:PairB];CHECK([d flush]&&[Plist(PairA)[@"draft"] isEqual:Bytes(L(3),0)],"written once, not again over something newer");
  }
+ /* the same when the first pair is back before there is room */
+ Clean();d=Store();[d usePair:PairA];Set(d,L(1));CHECK([d flush]);Writable(NO);Set(d,L(2));[d usePair:PairB];[d usePair:PairA];CHECK(Is(d,L(2))&&d.writeFailed);Writable(YES);
+ Set(d,L(3));CHECK([d flush]);[d usePair:PairB];CHECK([d flush]&&[Plist(PairA)[@"draft"] isEqual:Bytes(L(3),0)],"opened again: its older contents were written over it");
+ /* an open draft that can't be written does not keep the other pair's back */
+ Clean();d=Store();[d usePair:PairA];Set(d,L(1));CHECK([d flush]);Writable(NO);Set(d,L(2));[d usePair:PairB];Writable(YES);
+ TIOBoardLayout broken=L(4);broken.nl=4;Set(d,broken);CHECK(![d flush]&&d.writeFailed&&[Plist(PairA)[@"draft"] isEqual:Bytes(L(2),0)],"the open one failed, the other one was left too");
  /* the same for the local draft that a pair had taken over: it goes when that pair's file is there, and no third pair finds it */
  Clean();d=Store();Set(d,L(3));CHECK([d flush]);Writable(NO);[d usePair:PairA];CHECK(d.writeFailed);[d usePair:PairB];Writable(YES);CHECK([d flush]);
  CHECK([Plist(PairA)[@"draft"] isEqual:Bytes(L(3),0)]&&![Files() containsObject:@"local.plist"]);[d usePair:@"third"];CHECK(Is(d,Default()));
@@ -205,6 +213,11 @@ static void FailedWrites(void){
   [d usePair:PairB];CHECK(Is(d,Default())&&!d.differs,"restart %d: a second pair took it",restart);if(restart)d=Store();
   Writable(YES);[d usePair:PairA];CHECK(Is(d,L(3)),"restart %d",restart);CHECK([d flush]&&Is(Store(),L(3))&&![Files() containsObject:@"local.plist"]);[d usePair:PairB];CHECK(Is(d,Default()));
  }
+ /* a new start with the second pair as the one used last, which has no file either: the local draft is still the first pair's, so what is
+  * arranged now is not put over it, and what the second pair writes does not remove it */
+ Clean();d=Store();Set(d,L(3));CHECK([d flush]);Writable(NO);[d usePair:PairA];CHECK(d.writeFailed);[d usePair:PairB];d=Store();
+ CHECK(Is(d,Default())&&!d.differs,"the draft of the first pair is open without it");Writable(YES);Set(d,L(5));CHECK([d flush]);
+ [d usePair:PairB];CHECK(Is(d,L(5)));[d usePair:PairA];CHECK(Is(d,L(3)),"the first pair's draft is lost");CHECK([d flush]&&[Files() count]==2&&![Files() containsObject:@"local.plist"]);
  Clean();
 }
 int main(void){@autoreleasepool{

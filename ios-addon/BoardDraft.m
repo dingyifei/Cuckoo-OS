@@ -39,10 +39,11 @@ static BOOL IsPending(id p){
 - (instancetype)initWithFolder:(NSURL *)folder defaults:(NSUserDefaults *)defaults{
  if((self=[super init])){
   _folder=folder;_defaults=defaults;_unwritten=[NSMutableDictionary new];
-  /* The settings can come back from a backup without the files. A pair with neither a file nor the local draft then has nothing here, and what
-   * is arranged before the first connection must be the local draft, for whichever pair comes first. */
+  /* The settings can come back from a backup without the files. A pair without a file then has nothing here, and what is arranged before the
+   * first connection must be the local draft, for whichever pair comes first. Not while a pair has that one but could not write it yet: it is
+   * that pair's own, and opened here it would be changed without it. */
   if(![self exists:Local])[defaults removeObjectForKey:TakenKey];
-  id last=[defaults objectForKey:LastKey];if(IsFileName(last)&&([self exists:last]||[last isEqual:[defaults objectForKey:TakenKey]]))[self openPair:last];else [self open:Local];
+  id last=[defaults objectForKey:LastKey];if(IsFileName(last)&&([self exists:last]||[defaults objectForKey:TakenKey]))[self openPair:last];else [self open:Local];
  }return self;
 }
 
