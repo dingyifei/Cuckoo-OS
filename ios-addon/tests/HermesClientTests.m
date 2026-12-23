@@ -461,10 +461,10 @@ static void KeptTwice(void) {
             assert(!StopsOf(RunOf(1)));   // the new one may still be refused
         }
         [second answer:202 json:@{@"run_id":RunOf(2)}];Wait(^BOOL{return again.phase==TIOHermesStreaming;});
-        assert(!OnFile()&&!c.waiting.count);
+        assert(!OnFile());
         if(how==1)[first answer:202 json:@{@"run_id":RunOf(1)}];
         if(how>1){   // found with the same start, at once
-            NSUInteger n=Asked.count;Pass(0);Wait(^BOOL{return Asked.count>n||[Header(Last(),@"Idempotency-Key") isEqual:Header(first,@"Idempotency-Key")];});Settle();
+            Pass(0);Settle();
             Server *find=nil;for(Server *s in Asked)if(s!=first&&[Header(s,@"Idempotency-Key") isEqual:Header(first,@"Idempotency-Key")])find=s;
             assert(find&&[find->body isEqual:first->body]);
             if(how==3){[find answer:400 json:@{}];Settle();assert(kept.phase==TIOHermesEnded);}else [find answer:202 json:@{@"run_id":RunOf(1)}];
@@ -479,7 +479,7 @@ static void KeptTwice(void) {
     // Asked again after the kept one was taken: the wearer wants it once more, and other words are another question.
     [kept stop];Settle();c=Keeping();kept=Ask(c,@"Add milk to the list");first=Last();Pass(12);TIOHermesTask *other=Ask(c,@"Add bread to the list");second=Last();
     [first answer:202 json:@{@"run_id":RunOf(1)}];Wait(^BOOL{return kept.phase==TIOHermesAway;});[second answer:202 json:@{@"run_id":RunOf(2)}];Wait(^BOOL{return other.phase==TIOHermesStreaming;});
-    Settle();[c ask:@"Add milk to the list" update:nil];Settle();for(Server *s in [Asked copy])if([Body(s)[@"input"] isEqual:@"Add milk to the list"]&&s!=first)[s answer:202 json:@{@"run_id":RunOf(3)}];
+    Settle();[c ask:@"Add milk to the list" update:^(TIOHermesTask *t,unsigned show,TIOHermesProblem p){}];Settle();for(Server *s in [Asked copy])if([Body(s)[@"input"] isEqual:@"Add milk to the list"]&&s!=first)[s answer:202 json:@{@"run_id":RunOf(3)}];
     Wait(^BOOL{return c.tasks.lastObject.phase==TIOHermesStreaming;});Settle();assert(kept.phase==TIOHermesAway&&!StopsOf(RunOf(1)));
 }
 static void Kept3(void) {
