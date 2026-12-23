@@ -554,6 +554,14 @@ test('the app connects the list of the glasses\' map requests',()=>{
  assert.match(service,/\n    \[NSNotificationCenter\.defaultCenter addObserverForName:TIONavigationAskDroppedName [^\n]*\{\[TIOMapRequests\.shared noteIn:AppState\(\) why:n\.object\];\}\];/);
  assert.ok(src('DisplayPhoneUI.m').includes('\n if(NavFeed.active||Session.busy)return @"display-busy";\n'));   // no host test has a display session
 });
+// Two more lines that only the iOS build has. NavigationNearbyTests.m and RoadMapNearbyTests.m run what they call.
+test('Navigation opened on the glasses reaches the phone, and the app deletes saved streets by itself',()=>{
+ const service=fs.readFileSync(new URL('./NavigationService.m',import.meta.url),'utf8'),at=service.indexOf('\n#if TARGET_OS_IPHONE\n// The wearer can open Navigation on the glasses');
+ assert.ok(at>0);const listens=service.slice(at,service.indexOf('\n}\n#endif',at));
+ assert.match(listens,/\n__attribute__\(\(constructor\)\) static void FollowGlasses\(void\)\{\n/);
+ assert.match(listens,/\n    \[NSNotificationCenter\.defaultCenter addObserverForName:TIONavigationAskedName object:nil [^\n]*\{\[TIONavigationService\.shared glassesAsked\];\}\];/);
+ assert.match(listens,/\n    \[NSNotificationCenter\.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil [^\n]*\{\[TIORoadMap expireSavedRoads\];\}\];/);
+});
 // The download-only guard depends on Load() installing the rayneonet hook on the
 // download-only host; no host test links Addon.m, so pin the source shape here.
 test('download-only host: Load installs only the guard hook and sends nothing on its own',()=>{
