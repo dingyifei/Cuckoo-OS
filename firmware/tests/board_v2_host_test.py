@@ -12,7 +12,10 @@ AddressSanitizer is on. UndefinedBehaviorSanitizer runs without its alignment ch
 pointers at the 32-bit target's offsets (board.c reads a timer's user word at offset 12), which an 8-byte pointer on a
 64-bit host does not meet. That is a property of the host model, not of the target.
 
-Usage: python3 -I firmware/tests/board_v2_host_test.py [--out DIR]
+--pictures DIR also keeps the test's pictures of the pages there, as 540 x 220 PGM files. The phone's test of its own picture
+(ios-addon/tests/board_lens_test.c) compares with six of them.
+
+Usage: python3 -I firmware/tests/board_v2_host_test.py [--out DIR] [--pictures DIR]
 """
 from pathlib import Path
 import argparse, re, subprocess, sys, tempfile
@@ -21,6 +24,7 @@ FW = Path(__file__).resolve().parents[1]
 ROOT = FW.parent
 ap = argparse.ArgumentParser()
 ap.add_argument('--out', type=Path)
+ap.add_argument('--pictures', type=Path)
 args = ap.parse_args()
 flags = subprocess.run([sys.executable, '-I', str(FW / 'tests/host_layout.py'), '--flags'], capture_output=True, text=True,
                        check=True, cwd=ROOT).stdout.split()
@@ -32,7 +36,9 @@ with tempfile.TemporaryDirectory(prefix='board-v2-') as tmp:
           '-fno-sanitize-recover=undefined', *flags, '-I', str(FW / 'src'), str(FW / 'tests/board_v2_test.c'),
           str(FW / 'src/common-v1/tio_text.c'), '-o', str(exe)]
     subprocess.run(cc, check=True, cwd=ROOT)
-    r = subprocess.run([str(exe)], capture_output=True, text=True, cwd=ROOT)
+    if args.pictures:
+        args.pictures.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run([str(exe), *([str(args.pictures.resolve())] if args.pictures else [])], capture_output=True, text=True, cwd=ROOT)
     (out / 'board_v2_test.log').write_text(r.stdout + r.stderr)
     m = re.search(r'^board_v2_test: all (\d+) checks passed$', r.stdout, re.M)
     if r.returncode or not m or 'FAIL' in r.stdout:

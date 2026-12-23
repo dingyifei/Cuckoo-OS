@@ -489,6 +489,10 @@
       "status": "run",
       "group": "menu-picture"
     },
+    "tests/board_lens_test.c": {
+      "status": "run",
+      "group": "board-lens"
+    },
     "tests/TileLayoutTests.m": {
       "status": "run",
       "group": "tile-layout"

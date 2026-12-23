@@ -566,6 +566,9 @@ catalyst_test('tile-order-page',['tests/TileOrderPageTests.m','MenuLayout.m','me
 catalyst_test('text-size-row',['tests/TextSizeRowTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c','MenuLens.m','MenuPicture.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','wear_word.c','knob_calibration.c','AppPresence.m','TIOScreenHold.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],extra=['-DTIO_TILE_GLASSES=1','-DTIO_TEST_UI_LANGUAGE_ZH=1','-framework','NaturalLanguage'])   # the Text size row of the Glasses page and its list page; the language stays in the process, because the test sets Chinese and the preference suite is shared
 test('menu-lens',['tests/MenuLensTests.m','MenuLens.m'],extra=['-framework','CoreGraphics'])
 test('menu-picture',['tests/MenuPictureTests.m','MenuPicture.m','MenuLens.m','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c'],[P],['-framework','CoreGraphics'])   # which tiles the picture may show for each Strix OS and tile version, and their names
+# The dashboard's picture on the phone is drawn by the firmware's own files: the same bytes as the pictures of the firmware's host test, which are made first.
+board_pictures=[run('board-lens-pictures',['python3','-I',FW/'tests/board_v2_host_test.py','--pictures',out/'board-pictures'])] if selected('board-lens') else []
+test('board-lens',['tests/board_lens_test.c','../firmware/src/common-v1/tio_text.c'],[out/'board-pictures'],after=board_pictures)
 test('tile-layout',['tests/TileLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c'],extra=['-DTIO_TILE_GLASSES=1'])
 if selected('tile-layout'):
     run('tile-roundtrip',['python3','-I',P/'tests/tile_roundtrip.py',out/'tile-roundtrip'])
