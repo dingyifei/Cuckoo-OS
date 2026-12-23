@@ -204,6 +204,10 @@
       "status": "run",
       "group": "camera-link"
     },
+    "tests/CameraSaveTests.m": {
+      "status": "run",
+      "group": "camera-save"
+    },
     "tests/CoordinateTests.m": {
       "status": "run",
       "group": "coordinates"
