@@ -712,8 +712,10 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
 static BOOL Updating(void){id stage=TIOOTAFlashStatus()[@"stage"];return [stage isKindOfClass:NSNumber.class]&&[stage doubleValue]!=0;}
 /* A second tap on Send must not hit the Cancel that has taken its place. */
 static const double Settle=.6;
+/* An update state can end by itself, and nobody says so: while the line names it, this page looks again after so many seconds. */
+static const double Recheck=5;
 @implementation TIOBoardHome{
- TIOBoardLink *_link;UIBarButtonItem *_edit;TIOAppPresence *_presence;NSTimer *_again;
+ TIOBoardLink *_link;UIBarButtonItem *_edit;TIOAppPresence *_presence;NSTimer *_again,*_recheck;
  UIView *_foot;NSLayoutConstraint *_above,*_whole;   /* the list ends at the bar, or at the bottom of the page */
  BOOL _here,_visiting;            /* on the screen; opened and not left, also while a page above it is open */
  TIOBoardAbility _was;NSUInteger _opened;BOOL _wants;   /* what the glasses could do and whose draft it was when this page last looked; their layout is to be read once that is possible */
@@ -729,7 +731,7 @@ static const double Settle=.6;
  _bar.pressed=^(TIOBoardDo action){[weak pressed:action];};
  return self;
 }
-- (void)dealloc{[_again invalidate];}
+- (void)dealloc{[_again invalidate];[_recheck invalidate];}
 - (void)viewDidLoad{
  [super viewDidLoad];self.view.backgroundColor=TIODesignColor(TIODesignColorBg);
  [self addChildViewController:_table];UIView *list=_table.view;_foot=[UIView new];UIView *line=[UIView new];line.backgroundColor=TIODesignColor(TIODesignColorSeparator);line.translatesAutoresizingMaskIntoConstraints=NO;[_foot addSubview:line];for(UIView *v in @[list,_foot]){v.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:v];}
@@ -772,7 +774,12 @@ static const double Settle=.6;
 - (void)drew{
  TIOBoardBarState s=[self state];if([_bar show:TIOBoardBar(&s)]&&_table.bar){_table.taller=YES;[_table measure];}
  BOOL sending=[self sending];_table.locked=sending;if(sending&&self.editing)[self setEditing:NO animated:YES];
- [self showEdit];_edit.enabled=!sending;
+ [self showEdit];_edit.enabled=!sending;[self watchUpdate];
+}
+- (void)watchUpdate{
+ BOOL wanted=_here&&[_bar.look.line isEqual:TIOText(@"board.bar.updating")];if(wanted==(_recheck!=nil))return;
+ [_recheck invalidate];_recheck=nil;if(!wanted)return;
+ __weak typeof(self) weak=self;_recheck=[NSTimer scheduledTimerWithTimeInterval:Recheck repeats:YES block:^(NSTimer *t){(void)t;TIOBoardHome *s=weak;if(s&&!s.updating())[s heard];}];
 }
 /* Something changed: the glasses, the link, what they answered, or this page is on the screen again. */
 - (void)heard{
@@ -849,7 +856,7 @@ static const double Settle=.6;
 - (void)askAgain{if(_ability()==TIOBoardAbilityNeedsFirmware&&TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState))_askGlasses();}
 /* Not on viewWillDisappear: a swipe back that is let go is no leaving. Nor is a page or a sheet above this one. */
 - (void)viewDidDisappear:(BOOL)animated{
- [super viewDidDisappear:animated];_here=NO;[_again invalidate];_again=nil;[_desk.drafts flush];
+ [super viewDidDisappear:animated];_here=NO;[_again invalidate];_again=nil;[self watchUpdate];[_desk.drafts flush];
  UINavigationController *nav=self.navigationController;
  if(![nav.viewControllers containsObject:self]||nav.isBeingDismissed||(nav.topViewController==self&&!nav.presentedViewController)){_visiting=NO;[_link cancel];}
 }

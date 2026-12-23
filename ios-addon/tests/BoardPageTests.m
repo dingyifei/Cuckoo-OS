@@ -508,6 +508,10 @@ static void Others(void){
  Open(&l);CHECK(Says(@"Glasses not connected",Send,NO)&&[Value(@"reset") isEqual:@"Not connected"]);works();[Home.bar press];CHECK(!Toy.ops.count);
  OpenOn(&l,^{Unasked=YES;Toy.peer=nil;});CHECK(Says(@"Cuckoo OS hasn't asked these glasses yet",@"Ask these glasses",YES)&&!FirstAsks);PressBar();CHECK(FirstAsks==1);works();
  OpenOn(&l,^{Stage=@3;});CHECK(Says(@"Not while a firmware update is under way",Send,NO));works();Stage=@0;Changed();CHECK(Toy.ops.count==1);
+ // An update state that ends without a word from anybody: seen a little later, and then read. Nothing looks again otherwise, nor once the page is left.
+ id(^looks)(void)=^{return [Home valueForKey:@"recheck"];};
+ OpenOn(&l,^{Stage=@1;});CHECK(Says(@"Not while a firmware update is under way",Send,NO)&&looks()&&!Toy.ops.count);Stage=@0;CHECK(Comes(^BOOL{return Toy.ops.count==1;})&&!looks());Settled();CHECK(Says(ChangedLine,Send,YES));
+ Stage=@1;Changed();CHECK(looks());Tap(@"page-main");CHECK(!looks());Changed();CHECK(!looks());Back();CHECK(looks());Toy.peer=nil;Changed();CHECK(Says(@"Glasses not connected",Send,NO)&&!looks());
  OpenOn(&l,^{Able=TIOBoardAbilityAsking;});CHECK(Says(@"Asking the glasses…",Send,NO));works();
  Able=TIOBoardAbilityNotKnown;Changed();CHECK(Says(@"The glasses didn't answer",@"Try again",YES)&&Asked==1);PressBar();CHECK(Asked==2&&!Toy.ops.count);
  Able=TIOBoardAbilityReady;Changed();CHECK(Toy.ops.count==1);
