@@ -8,69 +8,90 @@ The current pair is described in full. An older release is one line under [Earli
 
 **A release changes only these docs:** this file, [releases.json](releases.json), and the one line in each README (`README.md` and `README-zh.md` together) that names the current pair and links here. The flash guide changes when its steps do. No other doc repeats the hashes.
 
-## C41 + TMG27: Cuckoo OS on Strix OS 1.0.7.22
+## C42 + TMG28: Cuckoo OS on Strix OS 1.0.7.22
 
-Released on 2026-12-19. The tags `app/c41` and `fw/tmg27` are on the build commit `2ef45175`.
+<!-- RELEASE LINE: the only place that says whether this pair is released. At the release, replace the line under this comment with
+Released on YYYY-MM-DD. The tags `app/c42` and `fw/tmg28` are on the build commit `XXXXXXXX`.
+and add the C42 row to the table under "Earlier releases". Packaging again gives new hashes for the IPA and the addon: update "Files" then. -->
+**Candidate: not released, no tags yet.**
 
-C41 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features, the flash wizard and the wire log. TMG27 is the Cuckoo OS firmware on stock Strix OS 1.0.7.22: patched main firmware and a head-motion module in the Bluetooth core. It renews the recovery backup after an update. C41 carries two packages: TMG27, for glasses on 1.0.7.22, selected at every launch; and RayNeo's unchanged stock 1.0.7.22, for glasses on 1.0.6.11 with TMG26 (the step to 1.0.7.22) or on 1.0.7.22 (the way back from TMG27). The flash guide for TMG27 and for the way back to stock is [OTA.md](OTA.md). It doesn't cover the step from 1.0.6.11 ([Known limits](#known-limits-c41--tmg27)).
+C42 is RayNeo AI 1.0.37 (557) with the Cuckoo OS features, the flash wizard and the wire log. TMG28 is the Cuckoo OS firmware on stock Strix OS 1.0.7.22: patched main firmware and a head-motion module in the Bluetooth core. It renews the recovery backup after an update. C42 carries two packages: TMG28, for glasses on 1.0.7.22, selected at every launch; and RayNeo's unchanged stock 1.0.7.22, for glasses on 1.0.7.22 (the way back from TMG28) or on 1.0.6.11 with TMG26 (the step to 1.0.7.22). The flash guide from TMG27 to TMG28 and for the way back to stock is [OTA.md](OTA.md). It doesn't cover the step from 1.0.6.11 ([Known limits](#known-limits)).
 
-### New features (C41 + TMG27)
+Install C42 before you flash TMG28. C42 also works with TMG27. TMG28 needs C41 or later on the phone.
+
+### New in this pair
+
+**On the glasses (TMG28)**
 
 | Feature | What it does |
 |---|---|
-| Tuner | A tile that listens and shows the note, too low or too high ([design](../docs/tuner-design.md)) |
-| Text size | Cuckoo › Glasses › "On the glasses": Small or Medium text on RayNeo's pages ([details](#text-size-and-pixel-text)) |
-| Apple Reminders | Cuckoo › Glasses › Reminders: your reminders as the glasses' to-do list, off until you switch it on ([details](../docs/reminders.md)) |
-| Notification counts | Cuckoo › Settings › Developer › Notification counts: how many notifications the glasses passed on, without their text |
-| Map without a route | **Doesn't work in this release.** The Navigation tile is meant to show the streets around you when no route runs ([details](#the-street-map-without-a-route)) |
-| Fast knob turns | Cuckoo › Glasses › Menu and wheel › Fast turns, Off, Normal or Strong: a fast turn goes further in the app list, a long board selection and the schedule list |
-| More scripts in pixel text | Latin Extended, Greek and Cyrillic at 12 px, and in the notification card's 16 px font |
-| Skipped notification cards | A card that still waits its turn is skipped when its notification is already gone from the phone |
-| Navigation says what is wrong | "No GPS" instead of a stale turn, "Off route" when you leave the route, and a newer trip takes over the open page |
-| Navigation page comes back | It returns by itself after a call, an assistant answer, another app or a fold, unless you closed it |
+| Endless menu | The app menu goes on from the last app to the first, and back. A fast turn stops at the end; the next turn goes on |
+| Menu icons | RayNeo's nine apps and our seven tiles have our icons. Muse and plug-ins keep their own pictures |
+| One language | Our menu names, pages and lock screens follow the language that RayNeo AI sets on the glasses |
+| Larger small text | Our own pages draw their 20 px text in the 16 px pixel font instead of the 12 px one ([details](#text-size-and-pixel-text)) |
+| Lock screens in place | The PIN screen and the other lock screens sit 16 px further left and up, where they were designed |
+| Street names | Navigation no longer cuts the last letter of a street name of narrow letters |
+| Lyrics timing | The glasses report a correction of a running song's position over 0.4 s, not only one over 2 s |
 
-### Files (C41 + TMG27)
+**On the phone (C42)**
+
+| Feature | What it does |
+|---|---|
+| Map without a route | It has a switch of its own, off until you turn it on: Navigation › Options › Map without a route. Navigation › ⋯ › Map requests from glasses lists what became of each request ([details](#the-street-map-without-a-route)) |
+| Words in the glasses' language | Trip words, street names and Cuckoo's own music lines go to the glasses in the glasses' language, so "Language on glasses" is gone |
+| Questions kept for Hermes | A question that Hermes can't take now is kept on the phone, up to ten for 23 hours, and sent later ([details](../docs/hermes-setup.md)) |
+| Firmware by name | Glasses runtime and the flash wizard name the firmware that runs, by its build code |
+| Music page | It opens by itself only for a song that plays, and a dark page stays dark |
+| Notices over Cuckoo | A question or notice that belongs to no page comes up over Cuckoo's full-screen page |
+| Heading test | Cuckoo › Settings › Developer › Heading test: which way the glasses think you look, next to the phone's compass |
+
+### Files
 
 | | |
 |---|---|
-| Phone build | C41: RayNeo AI 1.0.37 (557), full host (`--host 1037-full`), with the wire log |
+| Phone build | C42: RayNeo AI 1.0.37 (557), full host (`--host 1037-full`), with the wire log |
 | Source app | RayNeo AI 1.0.37 (557), IPA SHA-256 `20cc18914be5948bc6e617872589bcc420359fda4119b4807250c99f7486faa5`; the hashes of its two checked files are in the [addon README](README.md#which-rayneo-apps-it-runs-in) |
 | `App` with the two update addresses changed | SHA-256 `ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a`, before signing |
-| C41 IPA | `TurboIO-local-only.ipa`, 478,322,700 bytes, SHA-256 `6755c1090fb803ed893daad2044c69048f32b9fa7450e84a7cf5ff46acad6146` |
-| Addon in the IPA | `TurboIOPrivateAddon.dylib`, SHA-256 `dee6a89f1ac6e0fb0fa620b1b20a44f8d73ddc50b881e040e80dabdecc6de63a` |
-| TMG27 ZIP | `StrixOS-1.0.7.22-CuckooOS-TMG27-CANDIDATE-NOT-APPROVED.zip`, 11,104,081 bytes, SHA-256 `2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602`, MD5 `00fc37f9d510d29a8db99f3760afec57`; in the app as `TurboWeReadCandidate.zip` |
-| TMG27 AP (`nuttx_ap.bin`) | 9,943,016 bytes, SHA-256 `33ab448a501561a1da68721cce5c412e727231c20f8a2d3658892acddfd51700` |
-| TMG27 Bluetooth core (`nuttx_bth.bin`) | 1,279,696 bytes, SHA-256 `48760c0ade1abda162d5461622eb1f603a9f0dd8687e996eab21064ea7624df1` |
-| TMG27 build identity | `d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638` (Glasses runtime shows the code that starts with `d05c7eca`) |
+| C42 IPA | `TurboIO-local-only.ipa`, 478,358,582 bytes, SHA-256 `10abc814499bb465f7a0e8b210cfa96ac27147c6068437f8af18cb7ceb8da183` |
+| Addon in the IPA | `TurboIOPrivateAddon.dylib`, SHA-256 `890ceca54d5dc02d626db0ee32652e048b32f85be1df6d50bcf38c06a9058fff` |
+| TMG28 ZIP | `StrixOS-1.0.7.22-CuckooOS-TMG28-CANDIDATE-NOT-APPROVED.zip`, 11,110,735 bytes, SHA-256 `eec2a2a7b127514b9b178fac6b30f1756c9e0e6cb52ba312df315382e46dd8f0`, MD5 `5341640a9083d878850da51ddccad752`; in the app as `TurboWeReadCandidate.zip` |
+| TMG28 AP (`nuttx_ap.bin`) | 9,983,336 bytes, SHA-256 `d7b97f26e564c3c5e5c62a72f01608844cef22e6fc37f158c27c2a21904e07c6` |
+| TMG28 Bluetooth core (`nuttx_bth.bin`) | 1,279,696 bytes, SHA-256 `48760c0ade1abda162d5461622eb1f603a9f0dd8687e996eab21064ea7624df1`, the same file as in TMG27 |
+| TMG28 build identity | `1124e5a12475c6513c73d62e24c8f930cf6f486245fa066fc00c111226d96d00` (Glasses runtime shows "Cuckoo OS TMG28" and this code) |
 | Stock package | `TurboStockFirmware.zip` = Strix OS 1.0.7.22, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` |
-| Glasses it accepts | TMG27: 1.0.7.22 only. Stock 1.0.7.22: 1.0.6.11 (with TMG26 only) and 1.0.7.22 |
-| Pins | the `c41` entry of `releases.json` and `firmware-pins-c41.json` at `2ef45175`: 396 slices, 19,691,004 bytes |
-| Build commit | `2ef451756d81195113b1268b95544f14d94279fc` |
+| Glasses it accepts | TMG28: 1.0.7.22 only. Stock 1.0.7.22: 1.0.6.11 (with TMG26 only) and 1.0.7.22 |
+| Pins | the `c42` entry of `releases.json`; made from the ZIP when the app is packaged: 396 slices, 19,731,324 bytes |
+| Build commit | `1c5568ebec67ca0ac6b002dd4002b096bfa9190c` |
 
-### Known issues (C41 + TMG27)
+Against stock 1.0.7.22, TMG28 changes only the main firmware, the Bluetooth core and the package list. Against TMG27 it changes only the main firmware and the package list.
 
-- The menu's endless scroll doesn't work.
-- The menu's app icons are stock.
-- The map without a route does not appear: the Navigation tile shows "Start nav on phone", then "No position".
-- Some texts show in the wrong language.
+### Known issues
 
-### Known limits (C41 + TMG27)
+- Whether the map without a route appears on the glasses is untested. With C41 + TMG27 it did not.
+- The heading that the glasses report in the Heading test can be far off the phone's compass. Navigation doesn't use it.
 
-The other known limits of the current pair stand here. Those that change a flash step are also in [OTA.md](OTA.md#known-limits). A limit marked "(older)" was found on an earlier firmware on 1.0.6.11, in the emulator or in the code; whether TMG27 still has it is not known.
+### Known limits
+
+The other known limits of the current pair stand here. Those that change a flash step are also in [OTA.md](OTA.md#known-limits). A limit marked "(older)" was found on an earlier firmware on 1.0.6.11, in the emulator or in the code; whether TMG28 still has it is not known.
 
 **Flashing**
 
-- C41 can't tell TMG27 from stock 1.0.7.22: both report 1.0.7.22. Pick the package by the name, and never send the same package again onto the same firmware.
-- The stock 1.0.7.22 package has no note in the wizard's picker. It is the way back from TMG27.
-- Stock glasses don't answer Glasses runtime, so C41 can't show their build code or their recovery backup. "No answer, although these glasses answered before" can show on them too: C41 remembers TMG26's answers from before the move to 1.0.7.22, until a C41 authorization clears them.
+- C42 can't tell TMG28, TMG27 and stock 1.0.7.22 apart when it offers a package: all report 1.0.7.22. Glasses runtime and the wizard's "Firmware now" name the firmware that runs, but nothing is allowed or refused by that name. Pick the package by the name, and never send the same package again onto the same firmware.
+- The stock 1.0.7.22 package has no note in the wizard's picker. It is the way back from TMG28.
+- Stock glasses don't answer Glasses runtime, so C42 can't show their firmware or their recovery backup. "No answer, although these glasses answered before" can show on them too, as long as C42 remembers answers from before the flash.
+- **"Verification failed" at a package can't be repaired in the app.** If the phone was full or the app ended while it copied the ZIP, the cut-off copy stays, and neither **Import…** nor the same build installed again replaces it. Nothing is sent. Only a phone build with a fix or with another ZIP gets past it.
+- One failed self-test of the local download source leaves the wizard at "Starting…" until you leave RayNeo and come back, or close and reopen it.
+- Within the 15 minutes of an open download RayNeo can offer the same package again after a finished install. Starting it sends nothing, but the wizard then says "Stopped: …".
+- By its code, RayNeo's app doesn't start an install below 50 % battery. The wizard's sheet always says 80 percent.
 - RayNeo's own old downloads (`thirdapk_<md5>.zip`) in its download folder stop the install ([OTA.md](OTA.md#folder-already-in-use-文件夹已被占用)).
 - Nothing of ours can stop RayNeo's App Store app from updating the glasses to 1.0.8.
+- **1.0.7.22 deletes recordings for room.** When the glasses have too little room for an update, they delete their recordings without asking. Copy those you want to keep to the phone first.
 - **The step from 1.0.6.11 to stock 1.0.7.22 is one-way.** Going back from 1.0.7.22 to 1.0.6.11 is untested.
 - **A power loss during that step.** If the glasses lose power at one of a few short moments of it, they can restart again and again without coming back to Bluetooth (seen in the emulator), and no way out is known. Start with at least 80 %. From the start of the transfer until the phone has reconnected after the restart, leave the glasses unfolded, off the clip and out of the case, and don't touch the knob. The steps for this move were written for C40: `git show app/c41:ios-addon/OTA.md`.
-- On glasses that report 1.0.6.11, C41 sends stock 1.0.7.22 only when they say that installer copy A is in use ([addon README](README.md#flash-copy-and-the-installer-mark)). Of the firmware on 1.0.6.11 only TMG26 can answer this, so C41 installs stock 1.0.7.22 only over TMG26. It refuses stock 1.0.6.11 and older TMG firmware, and also copy B or an unclear answer.
-- **Stock 1.0.7.22 can't start if its list of recordings is damaged.** TMG27 has a guard for this ([Also in TMG27](#also-in-tmg27)); stock has none. While the glasses run stock 1.0.7.22, before TMG27 or after going back, make no recording of any kind on them, and don't transfer or delete recordings.
+- On glasses that report 1.0.6.11, C42 sends stock 1.0.7.22 only when they say that installer copy A is in use ([addon README](README.md#flash-copy-and-the-installer-mark)). Of the firmware on 1.0.6.11 only TMG26 can answer this, so C42 installs stock 1.0.7.22 only over TMG26. It refuses stock 1.0.6.11 and older TMG firmware, and also copy B or an unclear answer.
+- **Stock 1.0.7.22 can't start if its list of recordings is damaged.** TMG28 has a guard for this ([Guards and tools](#guards-and-tools)); stock has none. While the glasses run stock 1.0.7.22, make no recording of any kind on them, and don't transfer or delete recordings.
 - The files in the stock 1.0.7.22 ZIP match its own file list. Whether the ZIP is identical to the one RayNeo serves is not known.
-- After the start of a transfer, a message from RayNeo AI in a form that C41 doesn't expect ends the transfer. It can't be resumed in that session ([rule 3](OTA.md#rule-3-a-transfer-that-stops)).
+- After the start of a transfer, a message from RayNeo AI in a form that C42 doesn't expect ends the transfer. It can't be resumed in that session ([rule 3](OTA.md#rule-3-a-transfer-that-stops)).
 - In Chinese, the rows "已读取眼镜版本" (Glasses version read) and "已下载的固件包" (Downloaded package) can end in "…" when the stock package is picked. The check marks are right.
 
 **The phone app**
@@ -114,6 +135,20 @@ The other known limits of the current pair stand here. Those that change a flash
 - The keys on the glasses go through the phone app. They may not work with the phone locked and the app in the background.
 - Podcasts have no cover, nor has a song whose second artist Apple names nowhere.
 
+- Playback info that the iPhone sends more than 0.4 s late looks like a step back in the song; the lyrics then run late until the next info.
+
+**Navigation**
+
+- The map without a route needs its switch on and RayNeo AI in front on the phone when the glasses ask. It ends 30 minutes after its page closed.
+
+**Language**
+
+- A lock screen that is already up when the glasses' language changes keeps the old one; the next screen has the new one. A music line that was already sent stays until the next song or opening.
+
+**Hermes**
+
+- If you ask the same question again after a try that hung, Hermes may work on it twice ([hermes-setup.md](../docs/hermes-setup.md)).
+
 **Do Not Disturb**
 
 - If you switch the glasses to a language that our look doesn't cover while Do Not Disturb is on, our moon, ring and layout stay, with RayNeo's font, until it ends. The other way round, RayNeo's look stays until it ends.
@@ -126,18 +161,19 @@ The lock is for honest people. It stops someone nearby from picking the glasses 
 - A feature started from the paired phone still starts on locked glasses. The glasses microphone does not open and nothing shows through the lock screen.
 - With "Stay unlocked while worn" on, unfolded glasses that keep moving (in a bag, in a moving car) do not idle-lock.
 - The clock is trusted only after the phone has set it since the last power-off. Until then every unfold and every screen-on locks again, and after three wrong tries the glasses ask for the phone instead of starting a wait.
-- With "Stay unlocked while worn" on, the glasses may still lock while worn. TMG27 has a fix for this, but it is not known whether the fix covers every case.
+- With "Stay unlocked while worn" on, the glasses may still lock while worn. TMG28 has a fix for this, but it is not known whether the fix covers every case.
 - A phone that has never seen the glasses unlocked asks them once whether they have the lock.
 
 **Battery**
 
 - A side whose own gauge fails and stalls for more than about 1 s can restart the other side's charge limit: that side tops up to the level again, and a hold or a started "Charge to full this time" on it ends ([battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c31)).
-- The charge hold in Battery lab ("Measurement: hold charging") is untested on TMG27.
+- The charge hold in Battery lab ("Measurement: hold charging") is untested on TMG28.
 - Untested with the limit set: a hold of an hour or more, the charging case, plugging in at a low level, and charging again from below the level minus 5.
 
 **Recovery backup**
 
 - Three restarts inside the last part of a backup refresh leave no recovery backup until the next confirmed update. If three tries have already failed when an update is confirmed, one restart is enough. The same if the glasses write slower than about 50 KB/s.
+- After a refresh that did not finish, about 16 MB stay taken on the glasses until a refresh succeeds or the three tries are used up, also under stock, which never frees them. The next update is then more likely to delete the recordings for room.
 - After a good refresh, a backup file with a wrong size reads "Backup not complete" until the next confirmed update; a restart doesn't repair it, and the phone can't tell it from a failed refresh.
 - The status checks names, sizes and first bytes, not the contents. [tools/flash-dump](../tools/flash-dump/README.md) compares the contents of a flash copy on the computer. "Cannot tell" covers several cases, and the page doesn't say which.
 
@@ -161,9 +197,19 @@ The lock is for honest people. It stops someone nearby from picking the glasses 
 
 The tuner's limits are in [tuner-design.md](../docs/tuner-design.md#accuracy), those of Apple Reminders in [reminders.md](../docs/reminders.md).
 
-### Way back (C41 + TMG27)
+### Way back
 
-Stock 1.0.7.22 from C41, while Glasses runtime shows "Backup complete" for TMG27 ([OTA.md](OTA.md#going-back)). This flash from TMG27 to stock is untested outside the emulator. No older phone build has a way back from TMG27: C40 refuses glasses on 1.0.7.22, and C39 and older don't carry stock 1.0.7.22.
+Stock 1.0.7.22 from C42, while Glasses runtime shows "Backup complete" for TMG28 ([OTA.md](OTA.md#going-back)). It is the only way back that C42 has. This flash from TMG28 to stock is untested; from TMG27 it was run in the emulator. C42 doesn't carry TMG27: only C41 does, and sending it from there to glasses on TMG28 is untested and not described here. C40 refuses glasses on 1.0.7.22, and C39 and older don't carry stock 1.0.7.22.
+
+What happens when a flash fails:
+
+| The flash | The backup holds | A failed first start brings back |
+|---|---|---|
+| TMG28 onto TMG27 with "Backup complete" | TMG27 | TMG27 |
+| Stock 1.0.7.22 onto TMG28 with "Backup complete" | TMG28 | TMG28 |
+| Any flash with another answer about the backup | An older build, an unfinished set or nothing | That older build, or nothing |
+
+The glasses then show "Update Failed", and Glasses runtime names the firmware that came back. The details are in [recovery.md](../docs/recovery.md).
 
 ### Turning our pages off by hand
 
@@ -181,19 +227,29 @@ It is not permanent. After three starts with the board off, each up for 15 minut
 
 If the restarts keep coming with each notification, turn notification forwarding off on the phone, or [go back to stock](OTA.md#going-back).
 
-### Build (C41 + TMG27)
+### Build
 
 1. Set `TURBO_APP1037` in `$TURBO_INPUTS/package.env` to the pinned RayNeo AI 1.0.37.
-2. Run the gate with no cache: `bash scripts/turbo-gate.sh --release`.
-3. Package: `bash scripts/turbo-package.sh --host 1037-full --wire-log --release c41 <label>`. It writes `TurboIO-local-only.ipa` to `$TURBO_INPUTS/package`, or to the new folder given with `--out`, and installs nothing.
+2. Run the gate with no cache on a clean commit: `bash scripts/turbo-gate.sh --candidate`, or `--release` for a release.
+3. Package: `bash scripts/turbo-package.sh --host 1037-full --wire-log --release c42 <label>`. Without a tag `fw/tmg28` it builds the firmware of the commit itself ([Package a candidate](README.md#package-a-candidate)). It writes `TurboIO-local-only.ipa` to `$TURBO_INPUTS/package`, or to the new folder given with `--out`, and installs nothing.
 
-### Firmware notes (C41 + TMG27)
+### Firmware notes
 
 Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 
-#### Also in TMG27
+#### New in TMG28
 
-- **Recorder list guard.** Stock 1.0.7.22 can't start when its list of recordings is damaged. TMG27 sets a list that stock refuses aside as `recordings_info.bad` and loads again; the recordings themselves are left alone.
+- **The menu's ends** (`src/menu-grid-v2`). Past either end the knob hook lets stock jump to the tile next to the other end and take one of its own steps onto it, so the new app slides in the way the wheel turns. A turn that came to the end fast stops there until a new turn; a step of the phone remote goes on after a rest.
+- **The menu's icons.** After stock has built a tile, its picture is replaced by our drawing at 68 px. RayNeo's nine apps are matched by their full names. In the one-app layout the icons show at full size; the grid shrinks those of RayNeo's apps, as it did RayNeo's own pictures. Apps that stock doesn't know keep their pictures. The pictures stay in flash.
+- **The language.** Our pages ask RayNeo's own language setting on the glasses. A value stored by an older phone build is used only while RayNeo has set none, then English. The status answer names the language in use.
+- **The lock screens' place** (`src/lock-v1`). Stock's theme gave the black cover 16 px of padding on each side; the cover now sets it to 0, which also takes away a dim scroll bar at the bottom.
+- **Street names.** The trip page measures the real width of its fixed-width pixel letters before it picks the size.
+- **Position corrections** (`src/media-v1`). A running song sends a state record when the iPhone's new playback info differs by more than 0.4 s; a steady song still sends none.
+- **The glasses shell** answers `version` with the release's label (`stock=1.0.7.22 label=TMG28`).
+
+#### Guards and tools
+
+- **Recorder list guard.** Stock 1.0.7.22 can't start when its list of recordings is damaged. TMG28 sets a list that stock refuses aside as `recordings_info.bad` and loads again; the recordings themselves are left alone.
 - **Live Rewind and the lock.** Live Rewind doesn't start while the glasses are locked, and locking ends one that is running.
 - **Muse and the lock.** Locking ends a running Muse voice turn, and none starts while the glasses are locked. Both rules are in [docs/lock-design.md](../docs/lock-design.md) §6a. Muse isn't offered on a mainland account; the menu then has 15 tiles instead of 16.
 - **Glasses shell** (`src/shell-v1`, caps bit 22). The glasses answer a fixed set of read-only commands from Cuckoo › Settings › Developer › Glasses shell ([addon README](README.md)).
@@ -214,9 +270,9 @@ Cards that stock drops while the glasses are folded, in Do Not Disturb, or busy 
 
 #### The street map without a route
 
-**This doesn't work in C41 + TMG27.** The tile shows "Start nav on phone", then "No position": the page and its five-second timeout work, but the phone's map does not arrive. What follows is how it is meant to work.
+The Navigation tile opens the waiting page, which asks the phone for the map once, and again on each press. **Whether the map then appears on the glasses is untested.** It needs three things on the phone: the switch **Map without a route** under Navigation › Options, RayNeo AI in front, and a position. With the switch off, the glasses get two lines that say so, and the phone uses no location. **Map requests from glasses** in the page's ⋯ menu lists the newest requests with the time, whether RayNeo AI was in front and how far each got, never a position.
 
-The Navigation tile opens the waiting page, which asks the phone for the map once, and again on each press. A phone that knows the question answers with a scene marked "no route" (byte 3 of the scene, `src/navigation-runtime-v1/nav_runtime.c`). The page then shows the street map at the right with a ring in place of the arrow, the next intersection with its metres and the street met, and a small sign of the ways on. It has no trip line and no arrival time. After 30 s without the phone it says the data is old, and a press on an old map asks the phone again. The page closes two minutes after it opened or was last pressed. Only the tile brings it back, never the come-back of a route's page. A route that starts takes the page over. Without the phone's map, after five seconds the waiting page says "No position" and "Open RayNeo AI on the phone". Old phones never send the mark, so they see what they always did. Old glasses refuse it with BAD_PACKET before they change anything, which tells the phone.
+The phone answers with a scene marked "no route" (byte 3 of the scene, `src/navigation-runtime-v1/nav_runtime.c`). The page then shows the street map at the right with a ring in place of the arrow, the next intersection with its metres and the street met, and a small sign of the ways on. It has no trip line and no arrival time. After 30 s without the phone it says the data is old, and a press on an old map asks the phone again. The page closes two minutes after it opened or was last pressed. Only the tile brings it back, never the come-back of a route's page. A route that starts takes the page over. Without the phone's map, after five seconds the waiting page says "No position" and "Open RayNeo AI on the phone". Old phones never send the mark, so they see what they always did. Old glasses refuse it with BAD_PACKET before they change anything, which tells the phone.
 
 #### Text size and pixel text
 
@@ -233,11 +289,11 @@ The Navigation tile opens the waiting page, which asks the phone for the map onc
 
 - **The start.** Medium goes in at the one place where the pixel fonts already went in, once per boot on the LVGL thread after the first frame. Nothing runs earlier. A stored Small goes in from the 1 s timer of `src/global-remote-v1/remote_native.c` after the boot guard has decided, about 30 s after a start. When repeated failed starts have turned the guard off, the size stays Medium.
 - **A change.** One pointer per size is swapped; a page takes the new size when it is next opened. The fonts are made once per boot and never freed, so an open page keeps a valid font.
-- **Our own pages** (the dashboard, navigation, music, Focus, the tuner, the lock, My apps, our Do Not Disturb look) ask `tft_page_font` and look the same at both sizes. The teleprompter's document and the notification card keep their own fonts.
+- **Our own pages** (the dashboard, navigation, music, Focus, the tuner, the lock, My apps, our Do Not Disturb look) ask `tft_page_font` and look the same at both sizes: 20 px text in turbo-px16, the 16 px font, and 24 px text in the doubled 12 px font. The teleprompter's document and the notification card keep their own fonts.
 - **Simplified Chinese error pages**, and Do Not Disturb where it keeps RayNeo's look, follow the size through one call in stock's language font getter ('Call site font_zh'). In Traditional Chinese these pages keep RayNeo's font at both sizes, because our tables lack some of the characters.
 - **Storage.** The size is in byte 7 of the menu layout record, next to the fast-turn level of the knob, so it survives a restart. Firmware without the text size ignores a record that carries one and takes the other bank, or the defaults. The status says bit 20 (`TD_CAP_TEXT_SIZE`); the phone that knows it goes on first.
 
-**More scripts at 12 px.** A third 12 px table stands behind the Latin and the CJK one wherever those two are used, and is doubled at 24 px like them. It holds the 491 letters that Fusion Pixel has of Latin Extended-A and -B, Greek and Cyrillic. Polish, Czech, Turkish, Greek or Russian text then matches the text around it; it is smaller than RayNeo's smooth letters. Two gaps stay: Fusion Pixel has no IPA letters, and where the table above says "16 px font", turbo-px16 draws these scripts without Latin Extended-B (Romanian ș and ț are in that block).
+**More scripts at 12 px.** A third 12 px table stands behind the Latin and the CJK one wherever those two are used, and is doubled at 24 px like them. It holds the 491 letters that Fusion Pixel has of Latin Extended-A and -B, Greek and Cyrillic. Polish, Czech, Turkish, Greek or Russian text then matches the text around it; it is smaller than RayNeo's smooth letters. Two gaps stay: Fusion Pixel has no IPA letters, and where the table above says "16 px font", and in our own pages' 20 px text, turbo-px16 draws these scripts without Latin Extended-B (Romanian ș and ț are in that block).
 
 #### Carried over from earlier firmware
 
@@ -251,8 +307,9 @@ What these do for you is in the [project README](../README.md). This is how they
 - **12 px pixel text** (`src/font-v1`). Tables made by `tools/font_tables.py` from Fusion Pixel Font stand in front of stock's 20 px and 24 px default fonts. They have their own bitmap callback, which draws nothing when it gets no buffer: stock asks for glyphs without one to warm a cache when the phone sends teleprompter documents, and drawing then would restart the glasses. The teleprompter's document text stays in stock's fonts.
 - **Do Not Disturb in our art style** (`src/dnd-v1`). Stock's pages, timers and words stay. The moon, the ring and the 24 px pixel font apply in the languages whose every label our tables hold: en-US, zh-CN, es-ES, fr-FR and it-IT (`tests/dnd_coverage_test.py`). The look is decided once per overlay, when it opens. The design board is [LensDnd](../docs/design-system/screens/LensDnd.dc.html).
 - **The lock, the battery pages, the charge limit and the flash copy** have their own pages: [lock-design.md](../docs/lock-design.md), [battery-design.md](../docs/battery-design.md) and [flash-dump-design.md](../docs/flash-dump-design.md).
+- **Notification counts** (Cuckoo › Settings › Developer): how many notifications the glasses passed on, without their text. The phone only counts them.
 - **The backup refresh** (`src/recovery-v1`). After a confirmed update the glasses renew the recovery backup from that update's own files, in a background task; new updates are refused while it runs. It runs again at an ordinary start if the last try did not finish, three times at most. Then it stops until the next confirmed update, and the kept copies of the update's files are deleted at the next start. Before it touches the old backup it stops if the new files would not fit or would probably take longer than 180 s; afterwards the limit is 360 s. "Verified" means that the files were checked by hash when they were written and are still there with the right sizes.
-- **The spare Bluetooth file is not in TMG27.** `src/btc-fallback-v1` belongs to firmware on 1.0.6.11 and is not in `build-inputs.json` for 1.0.7.22. Its status bit 18 stays in [status-bits.json](../firmware/status-bits.json): TMG26 sends it, and the number is never used again.
+- **The spare Bluetooth file is not in TMG28.** `src/btc-fallback-v1` belongs to firmware on 1.0.6.11 and is not in `build-inputs.json` for 1.0.7.22. Its status bit 18 stays in [status-bits.json](../firmware/status-bits.json): TMG26 sends it, and the number is never used again.
 
 #### Fonts and their licenses
 
@@ -262,9 +319,9 @@ The firmware's glyph tables are source in the tree at the release tag. No separa
 
 ## Earlier releases
 
-Each release has annotated tags: `app/cN` for the phone build, `fw/tmgN` for the firmware. The tag message gives the build commit, the hashes and the known issues of that release. The current pair is on top.
+Each release has annotated tags: `app/cN` for the phone build, `fw/tmgN` for the firmware. The tag message gives the build commit, the hashes and the known issues of that release. The newest release is on top.
 
-The full records are in git. C40 down to C29 are in `git show app/c41:ios-addon/RELEASE.md`. The same file at other tags has the older ones: C28 and C27 at `app/c31`, C26 at `app/c28`, C24 at `app/c26`, C21 at `app/c24`. For C20 and older there is the tag message. C40's flash steps are in `git show app/c41:ios-addon/OTA.md`, those of older releases in the git history of [OTA.md](OTA.md).
+The full records are in git. C41 is in `git show d5bc7106:ios-addon/RELEASE.md`, C40 down to C29 are in `git show app/c41:ios-addon/RELEASE.md`. The same file at other tags has the older ones: C28 and C27 at `app/c31`, C26 at `app/c28`, C24 at `app/c26`, C21 at `app/c24`. For C20 and older there is the tag message. C41's flash steps are in `git show d5bc7106:ios-addon/OTA.md`, C40's in `git show app/c41:ios-addon/OTA.md`, those of older releases in the git history of [OTA.md](OTA.md).
 
 | Phone | RayNeo AI | Firmware | Stock base | Date | Tags | ZIP SHA-256 | IPA SHA-256 |
 |---|---|---|---|---|---|---|---|
@@ -299,8 +356,9 @@ The full records are in git. C40 down to C29 are in `git show app/c41:ios-addon/
 - The date is the tag's. TMG2 to TMG8 were tagged later than they were built. C14, C15 and C17 have no tag.
 - C40 has no firmware of ours, so it has no `fw/` tag: its ZIP is RayNeo's stock 1.0.7.22, and it flashes that only onto glasses on 1.0.6.11. Apart from the wizard, the wire log and Glasses runtime its Cuckoo OS features are off, so it can't unlock the glasses.
 - The IPA is the build with the wire log, unless the line says otherwise; for C18 and older the tag doesn't say. No IPA is published.
+- C41 and C42 also carry stock Strix OS 1.0.7.22, the same ZIP as C40's.
 - C21 to C39 also carry stock Strix OS 1.0.6.11: 9,447,267 bytes, SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e`.
-- **A phone build flashes only the packages it carries.** To put an older firmware back, install its phone build over the app first, then flash from it. A phone build older than the firmware can refuse its status: C29 and older with TMG20, C36 and older with TMG24, C38 and older with TMG26, C40 and older with TMG27.
+- **A phone build flashes only the packages it carries.** To put an older firmware back, install its phone build over the app first, then flash from it. A phone build older than the firmware can refuse its status: C29 and older with TMG20, C36 and older with TMG24, C38 and older with TMG26, C40 and older with TMG27 and TMG28.
 - All of this is for glasses on the stock base in the table. Going back from 1.0.7.22 to 1.0.6.11 is untested.
 
 ### Never flash these
@@ -311,6 +369,7 @@ Flash only a ZIP whose SHA-256 is in the table above and in its tag. `firmware/t
 - **The first TMG22 ZIP** (`60df61ffceab2e8d5a3cd95290515623b50de38f45b0120d3deca9d554eb638c`): wrong text in the teleprompter.
 - **Never flash the first TMG18 ZIP** (`ba0c69eb5267338f32cd28cd863bbb3cf748e9f537e88acff8a9fe4ffa446894`), built before later fixes.
 - **Never flash the first TMG17 ZIP** (`dbe8cfbb7e8733ffea62f144211bd3a0ac0716f61d6f94c7c31414760d1b7b87`), built before a later fix.
+- **One earlier TMG28 ZIP** (`5b0bb505…`), built before later changes.
 - **Four earlier TMG24 ZIPs** (`a732bd35…`, `3dbd916a…`, `0e179dc7…`, `8c49ecc7…`). The first overflows a stack buffer; in the others music from any app stops.
 - **One earlier TMG25 ZIP** (`f9219f53…`), **five earlier TMG23 ZIPs** (`9a9b8423…`, `fc7f0cc0…`, `e44840f2…`, `b0071bf0…`, `ce9e7129…`) and three TMG12 test ZIPs for the emulator (`eacb5dca…`, `a8b9de49…`, `007f1dd7…`).
 - **The first TMG20 ZIP** (`e39148d4…`), two **TMG13** ZIPs (`81eb560d…`, `758ffb78…`), and an earlier **TMG9** ZIP (`2ae00724…`).
