@@ -5,7 +5,8 @@
  * as arguments (tio_text keys in board.c / tb_main.c), so this header holds no CJK text.
  *
  * - 12-hour (format bit 0): the hour 1 to 12 with no leading zero; AM before noon, PM from noon.
- * - The event countdown: relevant when 0 < start - now < soon_min x 60 s; the minutes left, rounded up.
+ * - The event countdown: relevant when 0 < start - now < soon_min x 60 s, also while another event runs; the minutes left,
+ *   rounded up.
  * - The timer: minutes and seconds left, the seconds rounded up.
  * - The next turn: the distance as the navigation title says it (10 m steps under 950 m, else one decimal of km), then the
  *   road.
@@ -43,6 +44,19 @@ static inline bool tb_clock_pm(int64_t local) { return tb_u32_time(local) % (uin
 static inline bool tb_soon(int64_t start, int64_t now, unsigned soon_min)
 {
   return soon_min > 0 && start - now > 0 && start - now < (int64_t)soon_min * 60;
+}
+/* The event that counts down now: the earliest local start for which tb_soon holds (the first such on a tie), else -1. An
+ * event that runs, a whole-day one too, does not hide the next one. */
+static inline int tb_soon_event(const TBEventTime *e, unsigned n, int64_t now, unsigned soon_min)
+{
+  int best = -1;
+  int64_t best_start = 0;
+  for (unsigned i = 0; i < n; i++) {
+    int64_t s = tb_local(e[i].start, e[i].offset);
+    if (!tb_soon(s, now, soon_min)) continue;
+    if (best < 0 || s < best_start) { best = (int)i; best_start = s; }
+  }
+  return best;
 }
 /* The minutes left, rounded up (call only while tb_soon holds: 1 .. 120). */
 static inline uint32_t tb_soon_minutes(int64_t start, int64_t now)

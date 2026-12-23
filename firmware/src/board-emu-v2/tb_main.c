@@ -179,25 +179,29 @@ void tb_main_batt(TBTail *t,const TBCtx *x){
 /* ---- what is relevant now ---- */
 /* No live status: the link up, nothing running (a TSLive of zeros, phone set). */
 static void idle_live(TSLive *lv){for(size_t i=0;i<sizeof *lv;i++)((uint8_t *)lv)[i]=0;lv->phone=true;}
-/* The event Main's event line or countdown would show (the next event), or -1; items with neither line give -1. */
+static uint32_t event_count(const TBData *d){return d->schedN<TB_SCHED_MAX?d->schedN:TB_SCHED_MAX;}
+/* The event Main's event line would show (the next event, or the one that runs), or -1; items with neither the line nor the
+ * countdown give -1. */
 static int next_event(const uint8_t *strip,const TBData *d,const TBCtx *x){
-  uint16_t items=main_items(strip);
-  uint32_t count=d->schedN<TB_SCHED_MAX?d->schedN:TB_SCHED_MAX;
-  return items&(TB_ITEM_EVENT|TB_ITEM_SOON)?tb_next_event(d->times,count,x->now):-1;
+  return main_items(strip)&(TB_ITEM_EVENT|TB_ITEM_SOON)?tb_next_event(d->times,event_count(d),x->now):-1;
 }
-static bool event_soon(const uint8_t *strip,const TBData *d,const TBCtx *x,int next){
-  if(next<0||!strip||!(main_items(strip)&TB_ITEM_SOON))return false;
-  return tb_soon(tb_local(d->times[next].start,d->times[next].offset),x->now,strip[TB_REC_MAIN_SOON]);
+/* The event Main counts down to, or -1. Not always next_event's: an event that runs does not hide the one after it. */
+static int event_soon(const uint8_t *strip,const TBData *d,const TBCtx *x){
+  return strip&&(main_items(strip)&TB_ITEM_SOON)?tb_soon_event(d->times,event_count(d),x->now,strip[TB_REC_MAIN_SOON]):-1;
+}
+/* The minutes left to it. */
+static uint32_t soon_minutes(const TBData *d,const TBCtx *x,int e){
+  return e>=0?tb_soon_minutes(tb_local(d->times[e].start,d->times[e].offset),x->now):0u;
 }
 /* The layout's inputs from the record, the data copy, the live status and the recorder (rec: it shows). */
 static void relevant(const uint8_t *strip,const TBData *d,const TBCtx *x,const TSLive *lv,bool rec,TBMLIn *in){
   uint16_t items=main_items(strip);
   int next=next_event(strip,d,x);
-  bool soon=event_soon(strip,d,x,next);
+  bool soon=event_soon(strip,d,x)>=0;
   unsigned lines=0,chips=0;
   if((items&TB_ITEM_TURN)&&lv->nav_turn&&lv->nav_active&&!lv->nav_stale)lines|=1u<<TB_LN_TURN;
   if((items&TB_ITEM_TIMER)&&lv->pomodoro)lines|=1u<<TB_LN_TIMER;
-  if(soon)lines|=1u<<TB_LN_SOON;                                        /* It replaces the event's line */
+  if(soon)lines|=1u<<TB_LN_SOON;                                        /* It replaces the event's line, a running event's too */
   if((items&TB_ITEM_EVENT)&&next>=0&&!soon)lines|=1u<<TB_LN_EVENT;
   if((items&TB_ITEM_TODO)&&d->todoN>0)lines|=1u<<TB_LN_TODO;
   if((items&TB_ITEM_PLAY)&&lv->music_playing&&lv->music_age_ms<30000u)lines|=1u<<TB_LN_PLAY;
@@ -375,14 +379,14 @@ static uint32_t main_extra(TBTail *t,TBCur *c,const uint8_t *strip,const TBData 
   }
   if(L->line[TB_LN_SOON].w){
     TBRect r=L->line[TB_LN_SOON];
-    int next=next_event(strip,d,x);
-    uint32_t m=next>=0?tb_soon_minutes(tb_local(d->times[next].start,d->times[next].offset),x->now):0u;
+    int soon=event_soon(strip,d,x);
+    uint32_t m=soon_minutes(d,x,soon);
     char fit[TB_TXT+4];
     (void)tb_fmt_n(s,sizeof s,tb_str(TT_BOARD_SOON,x->lang),m);
     int n=tb_fit(s,r.w,fit,sizeof fit);
     h=text(c,h,r.x,r.y,n,level_of(fit),fit,false,true);
     int tx=n+TB_EDGE_GAP;
-    h=text(c,h,r.x+tx,r.y,r.w-tx>0?r.w-tx:0,TIO_LENS_HIGH,next>=0?tb_event_title(d,(uint32_t)next):"",true,true);
+    h=text(c,h,r.x+tx,r.y,r.w-tx>0?r.w-tx:0,TIO_LENS_HIGH,soon>=0?tb_event_title(d,(uint32_t)soon):"",true,true);
   }
   if(L->line[TB_LN_PLAY].w){
     TBRect r=L->line[TB_LN_PLAY];
@@ -413,14 +417,11 @@ static uint32_t main_extra(TBTail *t,TBCur *c,const uint8_t *strip,const TBData 
         h=text(c,h,vx,TB_STATUS_Y,TB_TIME_W,TIO_LENS_HIGH,s,false,false);
         h=h*3u+(paused?1u:0u);
         break;
-      case TB_CH_SOON:{
-        int next=next_event(strip,d,x);
-        uint32_t m=next>=0?tb_soon_minutes(tb_local(d->times[next].start,d->times[next].offset),x->now):0u;
-        (void)tb_put_uint(s,0,sizeof s,m);
+      case TB_CH_SOON:
+        (void)tb_put_uint(s,0,sizeof s,soon_minutes(d,x,event_soon(strip,d,x)));
         h=icon(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,TB_ICON_CALENDAR_U8);
         h=text(c,h,vx,TB_STATUS_Y,3*TB_COL_PX,TIO_LENS_HIGH,s,true,true);
         break;
-      }
       case TB_CH_TURN:
         (void)tb_turn_value(s,sizeof s,lv->nav_turn_m,fm,fkm);
         h=icon(c,h,cx,iy,TB_ICON_PX,TIO_LENS_HIGH,turn_icon(lv->nav_icon));

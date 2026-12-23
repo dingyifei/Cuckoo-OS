@@ -314,6 +314,44 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_default();
   }
 
+  /* Two adjoining meetings: the one that runs keeps its line until 15 minutes before the next, which then counts down; at its
+   * start it has its own line. The same as a chip, and beside a whole-day event. */
+  {
+    Ev e[2] = {{"Standup", local(2026, 12, 4, 9, 0), local(2026, 12, 4, 10, 0), 8 * 3600, 0},
+               {"Design review", local(2026, 12, 4, 10, 0), local(2026, 12, 4, 11, 0), 8 * 3600, 0}};
+    uint8_t r[12];
+    now_value = local(2026, 12, 4, 9, 45);
+    heap_at = 20000; snap_sched = make_events(1100, 8000, e, 2);
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2); c4_tick();
+    CHECK(label_at("09:00", 40, 100, TIO_LENS_MID) && label_at("Standup", 112, 100, TIO_LENS_HIGH) && !find_text(view(), "in 15 min"));
+    now_value += 1; c4_tick();
+    CHECK(label_at("in 15 min", 40, 100, TIO_LENS_FULL) && label_at("Design review", 160, 100, TIO_LENS_HIGH) &&
+          !find_text(view(), "Standup") && !find_text(view(), "09:00"));
+    { void *root = t->root; int objs = npool, s0 = sets_total(view());
+      for (int i = 0; i < 5; i++) { now_value += 1; c4_tick(); }
+      CHECK(t->root == root && npool == objs && sets_total(view()) == s0);
+      now_value = local(2026, 12, 4, 9, 59); c4_tick();
+      CHECK(label_at("in 1 min", 40, 100, TIO_LENS_FULL) && t->root == root && npool == objs); }
+    now_value = local(2026, 12, 4, 10, 0); c4_tick();
+    CHECK(label_at("10:00", 40, 100, TIO_LENS_MID) && label_at("Design review", 112, 100, TIO_LENS_HIGH) && !find_text(view(), "in 1 min"));
+    now_value = local(2026, 12, 4, 9, 48);
+    const uint8_t *lists = slot2(TB_SLOT_LEFT_HALF, TB_BLK_TODO_LIST, 0, 0, 0, 0, TB_SLOT_RIGHT_HALF, TB_BLK_SCHED_LIST, 0, 0, 0, 0);
+    c4_use((uint16_t)(c4_m1 | TB_ITEM_CLOCK_HIDDEN), 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_TOP, TB_FMT_NO_DATE, 0x0c, lists);
+    CHECK(label_at(TB_ICON_CALENDAR_U8, 436, 20, TIO_LENS_HIGH) && label_at("12", 464, 18, TIO_LENS_HIGH));
+    e[0] = (Ev){"Holiday", local(2026, 12, 4, 0, 0), local(2026, 12, 5, 0, 0), 8 * 3600, 0};
+    e[1].local_start = local(2026, 12, 4, 14, 0); e[1].local_end = local(2026, 12, 4, 15, 0);
+    now_value = local(2026, 12, 4, 13, 50);
+    heap_at = 20000; snap_sched = make_events(1100, 8000, e, 2);
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+    c4_default();
+    CHECK(label_at("in 10 min", 40, 100, TIO_LENS_FULL) && label_at("Design review", 160, 100, TIO_LENS_HIGH) && !find_text(view(), "Holiday"));
+    now_value = local(2026, 12, 4, 13, 47) + 5;
+    sample_data(false, true);
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+    c4_default();
+    CHECK(label_at("14:30", 40, 100, TIO_LENS_MID) && view()->n == 18);
+  }
+
   /* C9.6 at module level: the weather copy (the apply hook and a build), the unit with it, never from the tick. */
   {
     c4_use((uint16_t)(c4_m1 | TB_ITEM_WEATHER), 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0, 0x0c, NULL);
