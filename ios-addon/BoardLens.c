@@ -45,6 +45,7 @@ static void tb_fail_event(unsigned event, unsigned result) { (void)event; (void)
 #include "../firmware/src/board-emu-v2/board.h"
 #include "../firmware/src/board-emu-v2/tb_clock.h"
 #include "../firmware/src/board-emu-v2/tb_live.h"
+#include "BoardClockBox.h"   /* the sizes of the clocks in RayNeo's font */
 #include "../firmware/src/common-v1/tio_text.h"
 #include "../firmware/src/common-v1/tio_ui.h"
 #include "../firmware/src/global-remote-v1/lang_flag.h"
@@ -201,7 +202,7 @@ static void lens_clock(TBCur *c, TBClockPick p, const TBRect *r, const TBRect *a
     if (tb_clock_vector(p.style)) {
         int w = 0, h = 0;
         TIOBoardLensClock *o = &v->out->clock[v->out->clocks];
-        if (v->out->clocks >= TIO_BOARD_LENS_CLOCKS || !tb_ml_design_box(NULL, &p, &w, &h)) { c->ok = false; return; }
+        if (v->out->clocks >= TIO_BOARD_LENS_CLOCKS || !tio_board_clock_box(NULL, &p, &w, &h)) { c->ok = false; return; }
         v->out->clocks++;
         o->x = (int16_t)(r ? r->x + (r->w - w) / 2 : at->x);
         o->y = (int16_t)(r ? r->y + (r->h - h) / 2 : at->y);
@@ -217,7 +218,7 @@ static void lens_clock(TBCur *c, TBClockPick p, const TBRect *r, const TBRect *a
     /* An hour of one digit moves one digit to the right, so the minutes stay where they are. */
     lens_text(v, f, x + (one ? k.digit : 0), y, k.adv > k.x1 ? k.adv : k.x1, line > k.y1 ? line : k.y1, level, text);
 }
-bool tb_clock_main_box(void *tail, TBClockPick *p, int *w, int *h) { (void)tail; return tb_ml_design_box(NULL, p, w, h); }
+bool tb_clock_main_box(void *tail, TBClockPick *p, int *w, int *h) { return tio_board_clock_box(tail, p, w, h); }
 void *tb_clock_main(TBTail *t, TBCur *c, const uint8_t *strip, const TBCtx *x) {
     const TBMainLay *L = x->lay;
     (void)t; (void)strip;

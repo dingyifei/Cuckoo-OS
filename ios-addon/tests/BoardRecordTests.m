@@ -3,6 +3,7 @@
  * offset of a refusal names the right part. */
 #import <Foundation/Foundation.h>
 #include "BoardRecord.h"
+#include "BoardClockBox.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -277,10 +278,10 @@ static void Clocks(void){
  TIOBoardLayout l=Layout(@"handmade");uint8_t r[TB_REC_MAX];
  for(unsigned style=1;style<=7;style++)for(unsigned size=0;size<4;size++)for(unsigned pos=0;pos<8;pos++){
   l.clock[0]=(uint8_t)style;l.clock[1]=(uint8_t)size;l.clock[2]=(uint8_t)pos;CHECK(tio_board_encode(&l,0,r,NULL,NULL));
-  int w,h;uint16_t trace=0;TBClockPick want=tb_ml_clock(r,tb_ml_design_box,NULL,&w,&h,&trace);
+  int w,h;uint16_t trace=0;TBClockPick want=tb_ml_clock(r,tio_board_clock_box,NULL,&w,&h,&trace);
   CHECK(Drawn(&l,style,size,pos,want.style,want.size),"style %u size %u position %u",style,size,pos);
  }
- CHECK(Drawn(&l,TB_STYLE_PIXEL,TB_SIZE_XL,TB_POS_BOTTOM,TB_STYLE_PIXEL,TB_SIZE_XL)&&Drawn(&l,TB_STYLE_PIXEL,TB_SIZE_XL,TB_POS_LEFT,TB_STYLE_PIXEL,TB_SIZE_L));
+ CHECK(Drawn(&l,TB_STYLE_PIXEL,TB_SIZE_XL,TB_POS_BOTTOM,TB_STYLE_PIXEL,TB_SIZE_XL)&&Drawn(&l,TB_STYLE_PIXEL,TB_SIZE_XL,TB_POS_LEFT,TB_STYLE_PIXEL,TB_SIZE_L)&&Drawn(&l,TB_STYLE_HOLLOW,TB_SIZE_XL,TB_POS_LEFT,TB_STYLE_HOLLOW,TB_SIZE_XL));
  CHECK(Drawn(&l,TB_STYLE_HOLLOW,TB_SIZE_M,TB_POS_CENTRE,TB_STYLE_PIXEL,TB_SIZE_M)&&Drawn(&l,TB_STYLE_SOLID,TB_SIZE_S,TB_POS_BOTTOM,TB_STYLE_SOLID,TB_SIZE_M));
  CHECK(Drawn(&l,TB_STYLE_ANALOGUE,TB_SIZE_XL,TB_POS_TOP,TB_STYLE_PIXEL,TB_SIZE_S));
 }

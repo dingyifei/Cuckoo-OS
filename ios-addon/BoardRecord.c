@@ -1,5 +1,6 @@
 /* The dashboard layout's model on the phone (BoardRecord.h). */
 #include "BoardRecord.h"
+#include "BoardClockBox.h"
 #include <string.h>
 
 #define PAGES_MAX (TB_REC_SIDE_MAX * 2u + TB_REC_LAYER2_MAX + 1u)
@@ -179,7 +180,7 @@ TBClockPick tio_board_clock_drawn(const TIOBoardLayout *l)
   int w, h;
   uint16_t trace = 0;
   memcpy(rec + TB_REC_MAIN_CLOCK, l->clock, sizeof l->clock);
-  return tb_ml_clock(rec, tb_ml_design_box, NULL, &w, &h, &trace);
+  return tb_ml_clock(rec, tio_board_clock_box, NULL, &w, &h, &trace);
 }
 
 /* A side's pages and their count; NULL for no side. */
