@@ -409,6 +409,10 @@
       "status": "run",
       "group": "guidance"
     },
+    "tests/OTAFeedHealthTests.m": {
+      "status": "run",
+      "group": "feed-health"
+    },
     "tests/OTAFeedRestartTests.m": {
       "status": "run",
       "group": "feed-restart"

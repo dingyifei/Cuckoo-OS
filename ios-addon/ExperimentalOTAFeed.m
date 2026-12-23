@@ -325,13 +325,27 @@ static NSUInteger StartAttempts;
 static NSInteger StartErrorCode;
 static NSString *LaunchID;
 static BOOL HealthPending,HealthPassed;
+// The self-tests that failed since the last one that passed, and whether the next failure is followed by one repeat.
+static NSUInteger HealthFailures;
+static BOOL HealthRepeat;
+static const NSTimeInterval HealthRepeatSeconds=3;
 static NSTimeInterval HealthCheckedAt;
-static void ScheduleHealthCheck(void){
+static void RunHealthCheck(void);
+// A test at launch, on coming to the front and when the download is opened. One that fails is repeated once by itself: the source serves one
+// client at a time, so a slow download is enough to fail it. A failure only keeps the page and the gate closed; the listener stays.
+static void ScheduleHealthCheck(void){@synchronized(NSProcessInfo.processInfo){HealthRepeat=YES;}RunHealthCheck();}
+static void RunHealthCheck(void){
     @synchronized(NSProcessInfo.processInfo){if(HealthPending||!BootstrapEligible||![SharedFeed.status[@"running"] boolValue])return;HealthPending=YES;}
     TIOExperimentalOTAFeed *feed=SharedFeed;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{BOOL ok=[feed checkHealth];
-        @synchronized(NSProcessInfo.processInfo){if(SharedFeed==feed){HealthPassed=ok;HealthCheckedAt=NSDate.date.timeIntervalSince1970;}HealthPending=NO;}
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{BOOL ok=[feed checkHealth],repeat=NO;
+        @synchronized(NSProcessInfo.processInfo){if(SharedFeed==feed){HealthPassed=ok;HealthFailures=ok?0:HealthFailures+1;HealthCheckedAt=NSDate.date.timeIntervalSince1970;}HealthPending=NO;repeat=!ok&&HealthRepeat;HealthRepeat=NO;}
         TIORefreshExperimentalOTAReport();
+        if(repeat)dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(HealthRepeatSeconds*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+#if TARGET_OS_IPHONE
+            if(UIApplication.sharedApplication.applicationState!=UIApplicationStateActive)return;   // coming back to the front tests anyway
+#endif
+            RunHealthCheck();
+        });
     });
 }
 // Only the local listener is recovered. Never restore a download grant or a
@@ -342,14 +356,14 @@ static BOOL EnsureFeedListening(void){
         if([SharedFeed.status[@"running"] boolValue])return YES;
         if([TIOOTAFlashStatus()[@"stage"] integerValue]>=2){BootstrapFailure=TIOText(@"已有升级会话，未重建来源或改变发送状态");return NO;}
         if(SharedFeed)[SharedFeed stop];else SharedFeed=[TIOExperimentalOTAFeed new];
-        HealthPassed=NO;HealthCheckedAt=0;StartAttempts++;NSError *error=nil;BOOL ok=[SharedFeed startOnPort:18794 error:&error];
+        HealthPassed=NO;HealthFailures=0;HealthCheckedAt=0;StartAttempts++;NSError *error=nil;BOOL ok=[SharedFeed startOnPort:18794 error:&error];
         BootstrapFailure=ok?nil:error.localizedDescription;StartErrorCode=ok?0:error.code;return ok;
     }
 }
 NSDictionary *TIOExperimentalOTAFeedStatus(void){
     @synchronized(NSProcessInfo.processInfo){NSMutableDictionary *s=[(SharedFeed.status?:@{@"running":@NO,@"armed":@NO,@"armingCompiledIn":@NO,@"foreignRequests":@0}) mutableCopy];
         s[@"bootstrapEligible"]=@(BootstrapEligible);s[@"startAttempts"]=@(StartAttempts);s[@"startErrorCode"]=@(StartErrorCode);
-        s[@"reason"]=BootstrapFailure?:@"";s[@"launchID"]=LaunchID?:@"";s[@"processIdentifier"]=@(NSProcessInfo.processInfo.processIdentifier);s[@"healthPassed"]=@(HealthPassed);s[@"healthCheckedAt"]=@(HealthCheckedAt);return s;}
+        s[@"reason"]=BootstrapFailure?:@"";s[@"launchID"]=LaunchID?:@"";s[@"processIdentifier"]=@(NSProcessInfo.processInfo.processIdentifier);s[@"healthPassed"]=@(HealthPassed);s[@"healthFailures"]=@(HealthFailures);s[@"healthCheckedAt"]=@(HealthCheckedAt);return s;}
 }
 BOOL TIOBeginExperimentalOTAPreparation(NSError **error){
     if(!TIOOTAFlashProtected()){if(error)*error=FeedError(TIOText(@"此包没有启用发送保护；未开放下载。"));return NO;}
