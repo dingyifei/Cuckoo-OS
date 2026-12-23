@@ -99,17 +99,22 @@ NSDictionary *TIOImportExperimentalOTA(NSURL *source,NSURL *directory,NSDictiona
     if(![directory setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:error])return nil;
     // Each package has its own file, named by its SHA-256, so the two packages never share a copy.
     NSURL *destination=[directory URLByAppendingPathComponent:TIOOTAPackageArchiveName(package)];
-    if([fm fileExistsAtPath:destination.path]){
-        if(!TIOReadExperimentalOTA(destination,package,error))return nil;
-    }else{
-        // Exclusive creation; no official cache or existing imported file replaced.
-        if(![data writeToURL:destination options:NSDataWritingWithoutOverwriting error:error])return nil;
-    }
+    // A copy there that is the package stays. Anything else under its name, such as a copy cut off when the phone was full, gives way to
+    // the bytes checked above. The write takes the name only once it is whole, so one that fails leaves what was there.
+    if(!TIOReadExperimentalOTA(destination,package,nil)&&![data writeToURL:destination options:NSDataWritingAtomic error:error])return nil;
     if(![fm setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:destination.path error:error])return nil;
 #if TARGET_OS_IPHONE
     if(![fm setAttributes:@{NSFileProtectionKey:NSFileProtectionCompleteUntilFirstUserAuthentication} ofItemAtPath:destination.path error:error])return nil;
 #endif
     return result;
+}
+NSDictionary *TIOStoredExperimentalOTA(NSURL *directory,NSURL *bundled,NSDictionary *package,NSError **error){
+    NSURL *file=[directory URLByAppendingPathComponent:TIOOTAPackageArchiveName(package)];
+    NSError *bad=nil;NSDictionary *stored=[NSFileManager.defaultManager fileExistsAtPath:file.path]?TIOReadExperimentalOTA(file,package,&bad):nil;
+    if(stored)return stored;
+    if(bundled)return TIOImportExperimentalOTA(bundled,directory,package,error);
+    if(error)*error=bad;
+    return nil;
 }
 
 // Reads each member the package pins by name from the folder: a regular file (never a link, FIFO or device) of the
