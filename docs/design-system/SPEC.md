@@ -34,7 +34,7 @@ A setting is a row: its name on the left and its current value on the right. Wha
 - **One of a few choices:** a value row that shows the choice and opens a list page with one line per option and a checkmark on the current one. `TIOKitValueRow` and `TIOKitChoiceController`. Segments are only for two or three words that switch what the same page shows (Walk, Cycle, Drive; Audio, Text, Lifelog).
 - **A number in a range:** a stepper in the row with the value beside it. It saves once the user stops tapping (0.6 s). `TIOKitStepperRow`.
 - **Typed text, a key or a PIN:** a form page with labelled fields, an error line under the field and Save in the bar. A failed save keeps what was typed. `TIOKitFormController`.
-- **A setting stored on the glasses:** it saves on change, and its row says Sending…, Saved on the glasses, or Not saved with Retry. A list the user reorders keeps one Save button. `TIOKitRowSetSaveState`.
+- **A setting stored on the glasses:** it saves on change, and its row says Sending…, Saved on the glasses, or Not saved with Retry. A list the user reorders keeps one Save button. `TIOKitRowSetSaveState`. A layout of several pages (Dashboard) is arranged on the phone as a draft and goes over with one Send button.
 - **Not available now:** the row stays, greyed, and its value says why ("Not connected", "Needs newer firmware"). `TIOKitUnavailableRow`. A whole page that cannot work shows `TIOKitUnavailableView`, built on `TIODesignEmptyState` (the EmptyState component).
 - **Destructive:** a red button at the bottom of the page it belongs to, whose confirm names what is lost. `TIOKitDestructiveRow`, or `+[TIOKitFormItem destructiveItemWithTitle:run:]`, then `TIOConfirm`.
 
