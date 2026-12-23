@@ -9,6 +9,7 @@
 #import "ResearchUI.h"
 #import "TIOConfirm.h"
 #import "TIODesign.h"
+#import "TIOKit.h"
 #import "TIOLanguage.h"
 #include "focus.h"
 
@@ -139,7 +140,7 @@ static NSDictionary *Row(NSString *ident,NSString *kind,NSString *title,NSString
   Row(@"bench-note-tile",@"info",TIOText(@"bench.notes.tile.title"),TIOText(TIOGlassesTextKey(@"bench.notes.tile.detail",TIOGlassesSystemNow())),NO,nil),
   Row(@"bench-note-camera",@"info",TIOText(@"bench.notes.camera.title"),TIOText(@"bench.notes.camera.detail"),NO,nil),
   Row(@"bench-note-route",@"info",TIOText(@"bench.notes.route.title"),TIOText(@"bench.notes.route.detail"),NO,nil)]]];
- self.sections=sections;
+ TIOKitReadRows(self.tableView);self.sections=sections;
 }
 
 #pragma mark Actions

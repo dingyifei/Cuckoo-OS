@@ -323,9 +323,9 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
   * controls. Try again reads as pulling down does. */
  TIOLockPage page=self.link.page;
  if(page!=TIOLockPageCard){
-  BOOL firmware=page==TIOLockPageNeedsFirmware;__weak typeof(self) w=self;self.layout=@[];
+  BOOL firmware=page==TIOLockPageNeedsFirmware;__weak typeof(self) w=self;
   UIView *state=TIOKitUnavailableView(firmware?TIOKitUnavailableNeedsFirmware:page==TIOLockPageNoAnswer?TIOKitUnavailableNoAnswer:TIOKitUnavailableNotConnected,firmware?TIOGlassesFirmwareOpener(self):^{[w refresh];});
-  self.tableView.tableHeaderView=[self marginsAround:state top:TIOSpace4];[self.tableView reloadData];[self fitHeader];return;
+  self.tableView.tableHeaderView=[self marginsAround:state top:TIOSpace4];self.layout=@[];[self.tableView reloadData];[self fitHeader];return;
  }
  /* One group: the feature switch, and while it is on the timers, the worn switch (glasses with head motion) and Change PIN. */
  NSMutableArray *rows=[NSMutableArray arrayWithObject:@(RowEnable)];
