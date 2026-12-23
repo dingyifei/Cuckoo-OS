@@ -25,11 +25,12 @@ static size_t r4_page(uint8_t *r, size_t at, const P4 *p) {
   memcpy(r + at, p->b, 4u * p->n);
   return at + 4u * p->n;
 }
+static uint8_t r4_left_app;   /* the app of a left end of kind TB_BEYOND_APP */
 static size_t r4_make(uint8_t *r, const R4 *d) {
   size_t dn; const uint8_t *def = tb_strip_default(&dn);
   memcpy(r, def, TB_REC_HEADER + TB_REC_MAIN);
   r[TB_REC_FLAGS] = d->flags; r[TB_REC_NLEFT] = (uint8_t)d->nl; r[TB_REC_NRIGHT] = (uint8_t)d->nr; r[TB_REC_NLAYER2] = (uint8_t)d->n2;
-  r[TB_REC_BEYOND_L] = d->bl; r[TB_REC_BEYOND_L + 1] = 0; r[TB_REC_BEYOND_R] = d->br; r[TB_REC_BEYOND_R + 1] = 0;
+  r[TB_REC_BEYOND_L] = d->bl; r[TB_REC_BEYOND_L + 1] = d->bl == TB_BEYOND_APP ? r4_left_app : 0; r[TB_REC_BEYOND_R] = d->br; r[TB_REC_BEYOND_R + 1] = 0;
   r[TB_REC_BEYOND_L2] = d->b2; r[TB_REC_BEYOND_L2 + 1] = d->b2arg;
   r[TB_REC_MAIN_MODE] = d->main ? 1 : 0;
   size_t at = TB_REC_HEADER + TB_REC_MAIN;
@@ -483,6 +484,23 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     top_app = "com.rayneo.liteos.recorder"; probe_run(1);
     CHECK(host_last_app == TB_APP_PROMPTER);
     back_to_board(bv);
+    /* Memory switches Lifelog the moment it opens, and Assist asks for a session. As the left end's app each needs a click: a
+     * further turn after the settle time opens nothing. Opened so, or from the app list, it is not the last app. */
+    static const uint8_t starts[] = {TB_APP_MEMORY, TB_APP_ASSIST};
+    for (unsigned i = 0; i < sizeof starts; i++) {
+      R4 de = d; de.bl = TB_BEYOND_APP; r4_left_app = starts[i]; r4_use(&de);
+      go_page(bv, -1);
+      CHECK(key(bv, TB_KEY_PREV) && t->edge == TB_EDGE_LEFT && label_obj(tb_str(TT_BOARD_EDGE_CLICK, 0)));
+      oc = open_calls;
+      CHECK(key(bv, TB_KEY_PREV) && !t->fire && t->edge == TB_EDGE_LEFT);
+      probe_run(1);
+      CHECK(open_calls == oc && !t->launch_ms);
+      CHECK(click() && open_calls == oc + 1 && !strcmp(last_open, tb_open_package(starts[i])) && t->launch_ms);
+      top_app = tb_open_package(starts[i]); probe_run(1);
+      CHECK(!t->launch_ms && host_last_app == TB_APP_PROMPTER);
+      CHECK(tb_note_app(tb_open_package(starts[i])) == starts[i] && host_last_app == TB_APP_PROMPTER);   /* the app list's launch */
+      back_to_board(bv);
+    }
     r4_use(&d);
     /* An app the name map does not know (Do Not Disturb, the stock list's focusmode row) leaves the memory as it
      * was: a launch whose probe sees it on top ("opened"), and a slow open after "Did not open" (the late branch). */
@@ -569,7 +587,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     host_last_app = 0;
     /* The setter's refusals and the name map (menu10.c remembers list launches through these). */
     host_last_app = TB_APP_MUSIC;
-    static const unsigned never[] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_LIST, TB_ACT_DIMMER, TB_ACT_BRIGHTER, TB_ACT_SCHEDULE, TB_TARGETS};
+    static const unsigned never[] = {TB_APP_RECORDER, TB_APP_CAPTIONS, TB_APP_ASSIST, TB_APP_MEMORY, TB_APP_LIST, TB_ACT_DIMMER, TB_ACT_BRIGHTER, TB_ACT_SCHEDULE, TB_TARGETS};
     for (unsigned i = 0; i < sizeof never / sizeof never[0]; i++) { tio_board_last_app_set(never[i]); CHECK(host_last_app == TB_APP_MUSIC); }
     CHECK(tb_app_of_name("com.rayneo.liteos.prompter") == TB_APP_PROMPTER && tb_app_of_name("TurboCamera") == TB_APP_CAMERA &&
           tb_app_of_name("TurboDisplay") == TB_APP_NONE && tb_app_of_name("com.rayneo.liteos.focusmode") == TB_APP_NONE && tb_app_of_name(NULL) == TB_APP_NONE);

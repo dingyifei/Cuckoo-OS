@@ -222,6 +222,8 @@ static void Names(void) {
     Whole(TIOBoardBlockName(TB_BLK_COUNT, 0)); assert(names.count == TIO_BOARD_INFO_KINDS);
     SAYS(TIOBoardBlockShort(TB_BLK_COUNT, 0), @"Alerts", @"通知"); Same(TIOBoardBlockShort(TB_BLK_SHORTCUT, TB_APP_PROMPTER), TIOBoardBlockName(TB_BLK_SHORTCUT, TB_APP_PROMPTER), __LINE__);
     SAYS(TIOBoardBlockDetail(TB_BLK_SHORTCUT, TB_APP_RECORDER), @"Starts at once", @"打开后立即开始");
+    SAYS(TIOBoardBlockDetail(TB_BLK_SHORTCUT, TB_APP_ASSIST), @"Starts at once", @"打开后立即开始");
+    SAYS(TIOBoardBlockDetail(TB_BLK_SHORTCUT, TB_APP_MEMORY), @"Starts at once", @"打开后立即开始");
     SAYS(TIOBoardBlockDetail(TB_BLK_SHORTCUT, TB_APP_LIST), @"The app list", @"应用列表");
     assert(!TIOBoardBlockDetail(TB_BLK_SHORTCUT, TB_APP_MUSIC) && !TIOBoardBlockDetail(TB_BLK_ACTION, TB_ACTION_DOWN));
     SAYS(TIOBoardNoRoom(TB_GRID_2X4, TB_BLK_SCHED_LIST), @"Needs 2 × 2 empty cells", @"需要 2 × 2 个空格");
@@ -237,7 +239,8 @@ static void Names(void) {
     [names removeAllObjects];
     for (unsigned i = 0; i < TIO_BOARD_ENDS; i++) {
         NSString *n = TIOBoardEndName(tio_board_ends[i][0], tio_board_ends[i][1]); Whole(n); [names addObject:n];
-        BOOL click = tio_board_ends[i][0] == TB_BEYOND_APP && (tio_board_ends[i][1] == TB_APP_RECORDER || tio_board_ends[i][1] == TB_APP_CAPTIONS);
+        BOOL click = tio_board_ends[i][0] == TB_BEYOND_APP && (tio_board_ends[i][1] == TB_APP_RECORDER || tio_board_ends[i][1] == TB_APP_CAPTIONS ||
+                                                                       tio_board_ends[i][1] == TB_APP_ASSIST || tio_board_ends[i][1] == TB_APP_MEMORY);
         SAYS(TIOBoardEndDetail(tio_board_ends[i][0], tio_board_ends[i][1]), click ? @"Starts with a click" : nil, click ? @"单击后开始" : nil);
     }
     assert(names.count == TIO_BOARD_ENDS);

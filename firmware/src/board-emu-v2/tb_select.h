@@ -329,12 +329,19 @@ static inline unsigned tb_open_kind(unsigned app)
   }
 }
 /* ---- the last-app memory ---- */
-/* What the memory may hold: 0 (nothing: clears it) or an app id that opens an app, but never Recorder or Live captions
- * (opening them starts work), the app list, a quick action, the schedule list or a test id. */
+/* The apps that start work the moment they open, so they open on a click only: Recorder and Live captions; Live assist,
+ * which asks the phone for a session; Memory, which switches Lifelog on or off. A further turn at an edge stop never opens
+ * one, and none is the remembered last app. */
+static inline bool tb_click_only(unsigned app)
+{
+  return app == TB_APP_RECORDER || app == TB_APP_CAPTIONS || app == TB_APP_ASSIST || app == TB_APP_MEMORY;
+}
+/* What the memory may hold: 0 (nothing: clears it) or an app id that opens an app, but never one that starts work when it
+ * opens (tb_click_only), the app list, a quick action, the schedule list or a test id. */
 static inline bool tb_app_rememberable(unsigned app)
 {
   if (app == TB_APP_NONE) return true;
-  if (app >= TB_APPS || app == TB_APP_RECORDER || app == TB_APP_CAPTIONS || app == TB_APP_LIST) return false;
+  if (app >= TB_APPS || tb_click_only(app) || app == TB_APP_LIST) return false;
 #if TB_TEST_STRIP
   if (app == TB_APP_TEST_MISSING || app == TB_APP_TEST_LATE) return false;
 #endif
@@ -407,14 +414,13 @@ static inline unsigned tb_probe_step(uint32_t elapsed, bool launcher_on_top, boo
 
 /* ---- edge stops and brightness ---- */
 enum { TB_EDGE_OFF, TB_EDGE_LEFT, TB_EDGE_RIGHT };
-/* What an edge stop is, from its beyond action: a step (brightness), an open, or an open on a click only (Recorder and
- * Live captions start work the moment they open). TB_STOP_NONE: kind "none", no edge stop. */
+/* What an edge stop is, from its beyond action: a step (brightness), an open, or an open on a click only
+ * (tb_click_only). TB_STOP_NONE: kind "none", no edge stop. */
 enum { TB_STOP_NONE, TB_STOP_BRIGHT, TB_STOP_OPEN, TB_STOP_CLICK };
 static inline unsigned tb_beyond_app(unsigned kind, unsigned arg)
 {
   return kind == TB_BEYOND_LIST ? TB_APP_LIST : kind == TB_BEYOND_APP && arg > TB_APP_NONE && arg < TB_APPS ? arg : TB_APP_NONE;
 }
-static inline bool tb_click_only(unsigned app) { return app == TB_APP_RECORDER || app == TB_APP_CAPTIONS; }
 /* The dial (kind 5) is a brightness stop too. */
 static inline unsigned tb_stop_type(unsigned kind, unsigned arg)
 {
