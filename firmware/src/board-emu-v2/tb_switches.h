@@ -4,7 +4,7 @@
  * strip switch, in one place so that board.c, the pure headers (tb_strip.h, tb_select.h, tb_clock.h) and the
  * host tests all see the same defaults. A few more switches are in board.h. Each switch below is one #ifndef default:
  * flipping it means changing that one line (build.py's only extra-define input is --inject-twin, for TB_INJECT below), then
- * a new build. board.h's TB_TRACE is 1 in an emuOnly tree and 0 in a device tree; the plain zero for clock digits only is
+ * a new build. TB_TRACE at the end is 1 in an emuOnly tree and 0 in a device tree; the plain zero for clock digits only is
  * CLOCK_PLAIN_ZERO in tools/font_tables.py. */
 
 /* The test strip, a second built-in record with the Missing and Late test tiles and the open / click-only edge stops.
@@ -18,8 +18,7 @@
 #ifndef TB_TEST_CLOCKS
 #define TB_TEST_CLOCKS 0
 #endif
-/* The test strips are part of the stored-record system (TIO_BOARD_STORE, firmware_profile.h): a device tree draws the
- * built-in strip only. */
+/* The test strips are for emulator builds: in a device tree the compiled-in strip is the built-in one. */
 #if (TB_TEST_STRIP || TB_TEST_CLOCKS) && !TIO_EMU_ONLY
 #error "TB_TEST_STRIP and TB_TEST_CLOCKS are for an EMU-ONLY tree only: a device tree draws the built-in strip"
 #endif
@@ -117,9 +116,8 @@
 
 /* ---- the stored record and its message family ----
  * The three switches below are read by global-remote-v1/remote_native.c (its store glue, inside #if TIO_BOARD_STORE) and
- * by tb_cfg.h. A device tree compiles no store (firmware_profile.h TIO_BOARD_STORE 0), so they do nothing there. The two
- * test switches are refused outside an EMU-ONLY tree, as the test labels are (build.py defines TIO_EMU_ONLY=1 only for an
- * emuOnly tree). */
+ * by tb_cfg.h. Their defaults are the device's: a random token, and the gate on. The test token and the open gate are
+ * refused outside an EMU-ONLY tree, as the test labels are (build.py defines TIO_EMU_ONLY=1 only for an emuOnly tree). */
 
 /* The replayed transfer. 0 (default): QUERY's token comes from tap_random(). 1: QUERY issues a fixed nonzero token
  * computed from the client id (tb_cfg_test_token), so replay frames written before the run can carry it. */
@@ -158,6 +156,20 @@
 #endif
 #if TB_HOLD_ON_RELEASE != 0 && TB_HOLD_ON_RELEASE != 1
 #error "TB_HOLD_ON_RELEASE is 0 or 1"
+#endif
+
+/* Trace lines ([TurboBoard] in the native log): 1 logs the click hook, holds, releases, selection steps, launches,
+ * the probe, the back-to-board step and event 160 (the tail armed); 0 logs only the failure events (161 to 166). The default
+ * is 1 in an emuOnly tree and 0 in a device tree, which refuses 1. */
+#ifndef TB_TRACE
+#if TIO_EMU_ONLY
+#define TB_TRACE 1
+#else
+#define TB_TRACE 0
+#endif
+#endif
+#if TB_TRACE && !TIO_EMU_ONLY
+#error "TB_TRACE 1 is for an EMU-ONLY tree only: a device tree logs no board trace line"
 #endif
 
 #endif

@@ -9,8 +9,12 @@ that stock can reach with the tail unarmed and asserts that each is
   inert    the BoardView hooks: they reach board state only through tb_tail(), and tail_arm runs once, in the
            constructor hook, after tb_guard_allow();
   board    a function only board code calls (so it runs only with the tail armed);
+  report   an explicitly listed statement that asks whether the board is off (tb_guard_off()), to tell the phone;
   data     an explicitly listed store or declaration with no call (each with its reason);
-  absent   compiled out of a device tree (TIO_BOARD_STORE 0): the stored-record family and its tick.
+  store    the stored layout (#if TIO_BOARD_STORE), which must also work while the board is off: a layout that switched it
+           off can then be read, replaced and removed. Only at the places listed in STORE_PLACES, with exactly the calls
+           listed there, and without a call of the guard. Everything else of it is file scope in the two files of the list,
+           and only the listed functions can be reached from another file.
 
 Usage: python3 -I firmware/tests/board_guard_gate_test.py
 """
@@ -24,23 +28,36 @@ BOARD_ONLY = {'fm_board_live', 'tn_board_open', 'tio_board_record', 'tio_board_r
               'tio_board_last_app_set'}
 # #if TIO_BOARD regions inside a stock-reachable function that are data, not entry points: (file, function, reason).
 DATA = {('focus-v1/focus_service.c', 'tf_live'): 'one bool store into the caller\'s struct (pomodoro_paused); no call, reads nothing new'}
+# #if TIO_BOARD regions that tell the phone the guard's decision: (file, function): the whole region.
+REPORTS = {('diagnostics-v1/diagnostics_service.c', 'enrich'): 'if(tb_guard_off())s->caps&=~TD_CAP_BOARD;'}
+# The functions with a #if TIO_BOARD_STORE region, and every call in it.
+STORE_PLACES = {('music-runtime-v1/menu10.c', 'm8_hook_message'): ['tb_cfg_message'],
+                ('global-remote-v1/remote_native.c', 'tick'): ['board_tick'],
+                ('global-remote-v1/remote_native.c', 'control_by'): ['BLOG']}
+STORE_FILES = {rel for rel, _ in STORE_PLACES}
+STORE_EXPORTS = {'tb_cfg_message', 'tio_board_record', 'tio_board_record_prepare', 'tio_board_last_app', 'tio_board_last_app_set'}
+GUARD_CALL = re.compile(r'\btb_guard_(?:on|off|allow)\b')
 fails = []
 
 
+def no_comments(text):
+    """Comments blanked, line numbers unchanged."""
+    return re.sub(r'/\*.*?\*/|//[^\n]*', lambda m: re.sub(r'[^\n]', ' ', m.group()), text, flags=re.S)
+
+
 def device_view(text):
-    """The text as a device tree compiles it for the store switch: '#if TIO_BOARD_STORE' bodies blanked (their #else / #elif
-    parts kept), line numbers unchanged."""
+    """The text as a device tree compiles it for the store switch, which is on there: the #else and #elif parts of
+    '#if TIO_BOARD_STORE' blanked, line numbers unchanged. So a function with one head on each side of the switch has one."""
     out, stack = [], []
     for l in text.split('\n'):
         s = l.strip()
         if re.match(r'#\s*if', s):
             stack.append('store' if re.match(r'#\s*if\s+TIO_BOARD_STORE\s*$', s) else 'other')
-            out.append('' if stack[-1] == 'store' else l); continue
-        if re.match(r'#\s*(else|elif)', s) and stack and stack[-1] == 'store':
-            stack[-1] = 'kept'; out.append('#if 1' if s.startswith('#else') else '#if ' + s.split(None, 1)[1] if s.startswith('#elif') else ''); continue
-        if re.match(r'#\s*endif', s) and stack:
-            k = stack.pop(); out.append('' if k == 'store' else l); continue
-        out.append('' if 'store' in stack else l)
+        elif re.match(r'#\s*(else|elif)', s) and stack and stack[-1] == 'store':
+            stack[-1] = 'dropped'
+        elif re.match(r'#\s*endif', s) and stack:
+            if stack.pop() == 'dropped': out.append(l); continue
+        out.append('' if 'dropped' in stack else l)
     return '\n'.join(out)
 
 
@@ -48,7 +65,7 @@ def regions(text):
     """(start line, end line, body) of each top-level '#if TIO_BOARD' region (its #else/#elif part excluded)."""
     out, lines, i = [], text.split('\n'), 0
     while i < len(lines):
-        if re.match(r'\s*#\s*if\s+TIO_BOARD(\s*&&\s*!TIO_BOARD_STORE)?\s*$', lines[i]):
+        if re.match(r'\s*#\s*if\s+TIO_BOARD\s*$', lines[i]):
             depth, j, body = 1, i + 1, []
             while j < len(lines) and depth:
                 s = lines[j].strip()
@@ -91,7 +108,7 @@ def enclosing(text, line):
 
 
 def store_regions(text):
-    """(start, end) of each '#if TIO_BOARD_STORE' region: compiled out of a device tree."""
+    """(start line, end line, body) of each '#if TIO_BOARD_STORE' region."""
     out, lines, i = [], text.split('\n'), 0
     while i < len(lines):
         if re.match(r'\s*#\s*if\s+TIO_BOARD_STORE\s*$', lines[i]):
@@ -101,7 +118,7 @@ def store_regions(text):
                 if re.match(r'#\s*if', s): d += 1
                 elif re.match(r'#\s*endif', s): d -= 1
                 j += 1
-            out.append((i + 1, j)); i = j
+            out.append((i + 1, j, '\n'.join(lines[i + 1:j - 1]))); i = j
         else: i += 1
     return out
 
@@ -111,7 +128,7 @@ def first_statement(body):
     return code[0] if code else ''
 
 
-rows = []
+rows, stores = [], []
 for path in sorted(SRC.rglob('*')):
     rel = path.relative_to(SRC).as_posix()
     if path.suffix not in ('.c', '.h', '.inc') or rel.startswith(('board-emu-v1/', 'board-emu-v2/')): continue
@@ -130,11 +147,33 @@ for path in sorted(SRC.rglob('*')):
         elif (rel, fn) in DATA:
             kind = 'data: ' + DATA[(rel, fn)]
             if re.search(r'\w+\s*\(', re.sub(r'/\*.*?\*/', '', body, flags=re.S)): fails.append('%s:%d listed as data but calls something' % (rel, start)); kind = 'BAD'
+        elif (rel, fn) in REPORTS:
+            kind = 'report'
+            if no_comments(body).strip() != REPORTS[(rel, fn)]: fails.append('%s:%d in %s: the region is not exactly %s' % (rel, start, fn, REPORTS[(rel, fn)])); kind = 'BAD'
         elif 'tb_guard_on()' in stmt:
             kind = 'gated'
         else:
             kind = 'BAD'
             fails.append('%s:%d in %s: a board region whose first statement does not check tb_guard_on(): %s' % (rel, start, fn, stmt.strip()))
+        rows.append((rel, start, fn or '-', kind))
+    for start, end, body in store_regions(text):
+        fn = enclosing(text, start)
+        code = no_comments(body)
+        calls = [c for c in re.findall(r'\b([A-Za-z_]\w*)\s*\(', code) if c not in ('if', 'sizeof')]
+        kind = 'store'
+        if GUARD_CALL.search(code): fails.append('%s:%d a region of the stored layout asks the guard' % (rel, start)); kind = 'BAD'
+        if fn is None and rel in STORE_FILES:
+            # A definition starts in column 1; what is not static can be reached from other files.
+            defs = [m.group(1) for m in re.finditer(r'^(?!static\b|extern\b|typedef\b|_Static_assert\b|__attribute__)[A-Za-z_][\w \*]*?\b(\w+)\s*\([^;{]*\)\s*\{', code, re.M)]
+            bad = [d for d in defs if d not in STORE_EXPORTS]
+            if bad: fails.append('%s:%d defines %s for other files, not a listed entry of the stored layout' % (rel, start, bad)); kind = 'BAD'
+            elif defs: kind = 'store (defines %s)' % ', '.join(defs)
+            stores.append((rel, fn))
+        elif (rel, fn) in STORE_PLACES:
+            if calls != STORE_PLACES[(rel, fn)]: fails.append('%s:%d in %s: the region calls %s, not exactly %s' % (rel, start, fn, calls, STORE_PLACES[(rel, fn)])); kind = 'BAD'
+            stores.append((rel, fn))
+        else:
+            fails.append('%s:%d in %s: not a listed place of the stored layout' % (rel, start, fn)); kind = 'BAD'
         rows.append((rel, start, fn or '-', kind))
     # Statement-level board calls outside a region (a call written without #if, e.g. after a gated #if): each must sit in a
     # statement that checks tb_guard_on() (they are all inside TIO_BOARD regions today; this catches a stray one).
@@ -143,12 +182,16 @@ for path in sorted(SRC.rglob('*.c')):
     rel = path.relative_to(SRC).as_posix()
     if rel.startswith(('board-emu-v1/', 'board-emu-v2/')): continue
     text = path.read_text(errors='replace')
-    spans = [(s, e) for s, e, _ in regions(text)] + store_regions(text)
+    spans = [(s, e) for s, e, _ in regions(text) + store_regions(text)]
     for k, l in enumerate(text.split('\n'), 1):
         for f in BOARD_ONLY:
             if re.search(r'\b%s\s*\(' % f, l) and not any(s <= k <= e for s, e in spans):
                 if not re.search(r'#\s*(if|elif)\s+TIO_BOARD', ''.join(text.split('\n')[max(0, k - 40):k])):
                     fails.append('%s:%d calls or defines %s outside any TIO_BOARD region' % (rel, k, f))
+
+for rel, fn in REPORTS:
+    n = sum(r[0] == rel and r[2] == fn for r in rows)
+    if n != 1: fails.append('%s %s: %d regions that report the guard, expected one' % (rel, fn, n))
 
 # The BoardView hooks (board.c): inert without the tail; tail_arm once, after tb_guard_allow.
 board = (SRC / 'board-emu-v2/board.c').read_text()
@@ -170,20 +213,18 @@ alloc = body_of('port_allocate_board') or ''
 if alloc.strip() != 'void *bv=port_stock_new(TB_TAIL_END);\n  if(bv)tail_fill(bv);\n  return bv;'.strip():
     fails.append('port_allocate_board: expected the allocation and the fill only')
 
-# Absent in a device tree: the stored-record family and its tick (TIO_BOARD_STORE regions only).
-for rel, names in (('global-remote-v1/remote_native.c', ('tb_cfg_message', 'board_tick', 'board_load', 'board_block')),
-                   ('music-runtime-v1/menu10.c', ('tb_cfg_message',))):
-    text = (SRC / rel).read_text()
-    stripped, stack = [], []
-    for l in text.split('\n'):
-        s = l.strip()
-        if re.match(r'#\s*if', s): stack.append('store' if re.match(r'#\s*if\s+TIO_BOARD_STORE\s*$', s) else 'other'); continue
-        if re.match(r'#\s*(else|elif)', s) and stack and stack[-1] == 'store': stack[-1] = 'kept'; continue
-        if re.match(r'#\s*endif', s) and stack: stack.pop(); continue
-        if 'store' not in stack: stripped.append(l)
-    left = [n for n in names if re.search(r'\b%s\b' % n, '\n'.join(stripped))]
-    if left: fails.append('%s: %s outside TIO_BOARD_STORE' % (rel, left))
-    rows.append((rel, 0, '-', 'absent in a device tree: %s' % ', '.join(names)))
+# The stored layout: each listed place has one region, and its entry points are named nowhere outside such a region.
+for place in STORE_PLACES:
+    if stores.count(place) != 1: fails.append('%s %s: %d regions of the stored layout, expected one' % (*place, stores.count(place)))
+STORE_ENTRIES = re.compile(r'\b(tb_cfg_message|board_tick|board_load|board_block)\b')
+for path in sorted(SRC.rglob('*')):
+    rel = path.relative_to(SRC).as_posix()
+    if path.suffix not in ('.c', '.h', '.inc') or rel.startswith(('board-emu-v1/', 'board-emu-v2/')): continue
+    text = no_comments(path.read_text(errors='replace'))
+    spans = [(s, e) for s, e, _ in store_regions(text)]
+    for k, l in enumerate(text.split('\n'), 1):
+        for name in STORE_ENTRIES.findall(l):
+            if rel not in STORE_FILES or not any(s <= k <= e for s, e in spans): fails.append('%s:%d names %s outside #if TIO_BOARD_STORE' % (rel, k, name))
 
 for rel, line, fn, kind in rows:
     print('  %s:%s %s: %s' % (rel, line or '-', fn, kind))
@@ -192,4 +233,4 @@ print('  BoardView hooks: tail_arm once, after tb_guard_allow; show, apply, setS
 if fails:
     for f in fails: print('FAIL ' + f)
     sys.exit(1)
-print('board_guard_gate_test: PASS (%d board regions outside the board)' % sum(1 for r in rows if r[1]))
+print('board_guard_gate_test: PASS (%d board regions outside the board, %d of them of the stored layout)' % (len(rows), len(stores)))

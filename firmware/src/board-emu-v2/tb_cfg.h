@@ -1,8 +1,8 @@
 #ifndef TIO_TB_CFG_H
 #define TIO_TB_CFG_H
-/* EMU-ONLY board: the stored record. Pure: the message codec, the session rules, the
+/* The board's stored record. Pure: the message codec, the session rules, the
  * file layout, the bank choice, load and save against a file interface, and the record getter, all on a heap block the
- * settings controller owns. No stock call: the glue in global-remote-v1/remote_native.c (inside #if TIO_BOARD_STORE, an emuOnly tree only) gives it
+ * settings controller owns. No stock call: the glue in global-remote-v1/remote_native.c (inside #if TIO_BOARD_STORE) gives it
  * the tap_fs_* file calls, the clock, the gate and the OTA byte. Host-tested in tests/board_v2_cfg_test.c against a fake
  * file layer under AddressSanitizer.
  *

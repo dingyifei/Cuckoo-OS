@@ -23,6 +23,8 @@
     {"bit": 19, "define": "TD_CAP_KNOB_FAST", "meaning": "fast knob turns in long lists, with a setting"},
     {"bit": 20, "define": "TD_CAP_TEXT_SIZE", "meaning": "text size of RayNeo's pages"},
     {"bit": 21, "define": "TD_CAP_WEAR_PROBE", "meaning": "read-only wear-chip probe word in the status (TMG27)"},
-    {"bit": 22, "define": "TD_CAP_SHELL_A", "meaning": "glasses shell, Tier A read-only commands (shell-v1, TMG27)"}
+    {"bit": 22, "define": "TD_CAP_SHELL_A", "meaning": "glasses shell, Tier A read-only commands (shell-v1, TMG27)"},
+    {"bit": 23, "define": "TD_CAP_BOARD", "meaning": "the dashboard board is there; clear on a start whose boot guard has switched it off"},
+    {"bit": 24, "define": "TD_CAP_BOARD_STORE", "meaning": "the glasses take a layout for the board (TBS:/TBR:)"}
   ]
 }

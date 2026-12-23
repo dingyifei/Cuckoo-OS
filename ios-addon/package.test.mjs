@@ -651,7 +651,7 @@ function checkSenders(text){
  assert.deepEqual(names(/methodCallWithMethodName/),[...Object.keys(want),'ExperimentalOTAFlash.m'].sort());   // the gate's checked copy of a stock call
  // D. The callers of the shared function. E, F. No Swift file and no Bluetooth call of our own.
  const callers=lines(/TIOProtocolSendBusiness\(/);delete callers['ProtocolContext.m'];delete callers['ProtocolContext.h'];
- assert.deepEqual(callers,{'BatteryInfoUI.m':1,'ClenchLabUI.m':1,'FlashDumpUI.m':1,'GlassesLockUI.m':1,'GlassesShellSend.m':1,'HeadingProbeSend.m':1,'LanguageFlagRuntime.m':1,'MediaRuntime.m':3,'RemindersRuntime.m':1});
+ assert.deepEqual(callers,{'BatteryInfoUI.m':1,'BoardSend.m':1,'ClenchLabUI.m':1,'FlashDumpUI.m':1,'GlassesLockUI.m':1,'GlassesShellSend.m':1,'HeadingProbeSend.m':1,'LanguageFlagRuntime.m':1,'MediaRuntime.m':3,'RemindersRuntime.m':1});
  for(const [f,t] of text)if(f.endsWith('.swift'))assert.doesNotMatch(t,/Flutter|rayneonet/,f);
  assert.deepEqual(lines(/\b(CBCentralManager|CBPeripheral|EAAccessory|EASession)\b|writeValue:/),{});
  // Where each one gets the connection.
@@ -689,7 +689,7 @@ function checkSenders(text){
  // The name each sender uses. Two take it from the command itself, so a repeat nobody tapped has the right one too.
  const feature={'AppBridge.m':'apps','DashboardPhone.m':'cards','DisplayPhoneUI.m':'display','EditorTransport.m':'cards','FocusBridge.m':'focus','ImageUploadNative.m':'imageUpload','MenuLayoutUI.m':'menu',
   'MusicBridge.m':'music','NativeNavigationUI.m':'navigation','SubtitleHUD.m':'captions','camera-v1/CameraUI.m':'camera','local-translation/SubtitleHUD.m':'captions','A2UIProbe.m':'cards','GlassesLogProbe.m':'crashRecord','SyslogPullUI.m':'sensorLog',
-  'ClenchLabUI.m':'clench','FlashDumpUI.m':'flashCopy','GlassesShellSend.m':'glassesShell','HeadingProbeSend.m':'headingProbe','LanguageFlagRuntime.m':'glassesLanguage','MediaRuntime.m':'music','RemindersRuntime.m':'reminders','BatteryInfoUI.m':'SenderOf(data)','GlassesLockUI.m':'SenderOf(data)'};
+  'BoardSend.m':'board','ClenchLabUI.m':'clench','FlashDumpUI.m':'flashCopy','GlassesShellSend.m':'glassesShell','HeadingProbeSend.m':'headingProbe','LanguageFlagRuntime.m':'glassesLanguage','MediaRuntime.m':'music','RemindersRuntime.m':'reminders','BatteryInfoUI.m':'SenderOf(data)','GlassesLockUI.m':'SenderOf(data)'};
  const used={};
  for(const [f,t] of text)if(f!=='ProtocolContext.m'&&f!=='ProtocolContext.h')for(const m of t.matchAll(/\bTIOProtocol(?:Plugin|SendBusiness)\((SenderOf\(data\)|[^),]*)/g))(used[f]??=new Set()).add(m[1]);
  assert.deepEqual(Object.fromEntries(Object.entries(used).map(([f,s])=>[f,[...s]])),Object.fromEntries(Object.entries(feature).map(([f,n])=>[f,[n.includes('(')?n:'TIOFeature_'+n]])));
@@ -716,7 +716,16 @@ test('the running firmware\'s name reaches only the two pages that show it',()=>
  assert.equal(page.split('TIOOTALookFirmware(').length,2);assert.equal(page.split('GlassesFirmware(').length,2);
  assert.match(page,/\n    NSString \*firmware=stage==0\?GlassesFirmware\(\):@"";\n/);
 });
-test('the list of senders: 17 places, 11 callers of the shared one, two users of the status connection',()=>checkSenders(senderSources()));
+// The dashboard's layout: one place hands its bytes over, behind the checks that nothing is sent during an update or to glasses that did not say
+// that they take one, and RayNeo's own widget list is only read.
+test('the dashboard layout leaves the phone in one place, and nothing of it writes the widget list',()=>{
+ const text=senderSources(),board=[...text].filter(([f])=>/^Board/.test(f));assert.ok(['BoardSend.m','BoardLink.m','BoardWidgets.m'].every(f=>text.has(f)));
+ assert.deepEqual(board.filter(([,t])=>/\bTIOProtocol(SendBusiness|Deliver|Plugin|Route|StatusPlugin)\(/.test(t)).map(([f])=>f),['BoardSend.m']);
+ assert.match(text.get('BoardSend.m'),/\nstatic BOOL Deliver\(NSData \*wire\)\{\n if\(!NSThread\.isMainThread\|\|!Allowed\(\)\|\|TIOBoardAbilityNow\(\)!=TIOBoardAbilityReady\)return NO;\n[^\n]*\n[^\n]*&&!TIOBoardWidgetsIsQuestion\(wire\)\)return NO;\n return TIOProtocolSendBusiness\(TIOFeature_board,15,wire\);\n\}\n/);
+ for(const [f,t] of board)assert.doesNotMatch(t,/dashboard_update/,f);
+ assert.deepEqual([...text].filter(([,t])=>/\bTDGlassesCapsRefresh\(\)/.test(t)&&/\bTIOBoard/.test(t)).map(([f])=>f),['BoardSend.m']);   // the pages ask through it
+});
+test('the list of senders: 17 places, 12 callers of the shared one, two users of the status connection',()=>checkSenders(senderSources()));
 // The same check on copies of the sources in which one sender goes around its name: each copy must fail, and name that file.
 test('the list of senders against itself: one sender left out never goes unnoticed',()=>{
  const text=senderSources();let copies=0;
@@ -728,7 +737,7 @@ test('the list of senders against itself: one sender left out never goes unnotic
     assert.throws(()=>checkSenders(copy),e=>[e.message,JSON.stringify(e.actual??''),JSON.stringify(e.expected??'')].join().includes(f),f+': '+m[0]);
    }
  }
- assert.equal(copies,28);   // 17 uses of the connection, 11 of the shared function
+ assert.equal(copies,29);   // 17 uses of the connection, 12 of the shared function
  // And one in which a file looks at the glasses that are connected, known or not.
  const allowed=['Addon.m','GlassesVersion.m','TDPhoneBridge.m'];copies=0;
  for(const [f,t] of text){
@@ -736,7 +745,7 @@ test('the list of senders against itself: one sender left out never goes unnotic
   const copy=new Map(text);copy.set(f,t.replace(/\bTIOProtocolDevice\(\)/,'TIOProtocolConnectedDevice()'));copies++;
   assert.throws(()=>checkSenders(copy),e=>[e.message,JSON.stringify(e.actual??'')].join().includes(f),f);
  }
- assert.equal(copies,28);   // InstallerCheck.m names it in a comment; GlassesShellUI.m is one
+ assert.equal(copies,29);   // InstallerCheck.m names it in a comment; GlassesShellUI.m is one
 });
 // Reminders on the glasses: the RayNeo app's to-do messages are held after the guard and the observers that learn the
 // plugin and the device, before the to-do snapshot and the prior method; ticks and answers are taken before the RayNeo app sees them.

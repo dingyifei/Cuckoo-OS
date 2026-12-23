@@ -324,8 +324,13 @@ TIOImageResult tf_file_receive(const TIONativeFile *f,TIOCopyEnqueue q){(void)f;
 TIOImageResult td_file_receive(const TIONativeFile *f,TIOCopyEnqueue q){(void)f;(void)q;return TIO_FOREIGN;}
 TIOImageResult tm_file_receive(const TIONativeFile *f,TIOCopyEnqueue q){(void)f;(void)q;return TIO_FOREIGN;}
 TIOImageResult tn_file_receive(const TIONativeFile *f,TIOCopyEnqueue q){(void)f;(void)q;return TIO_FOREIGN;}
-void tc_native_message(const TIONativeMessage *m){(void)m;}
-void tgr_native_message(const TIONativeMessage *m){(void)m;}
+/* The families that see every message, in their order: the camera, the board's stored layout, the remote. */
+static const TIONativeMessage *message_seen;static unsigned turn_camera,turn_board,turn_remote,turns;
+void tc_native_message(const TIONativeMessage *m){assert(m==message_seen);turn_camera=++turns;}
+#if TIO_BOARD
+void tb_cfg_message(const TIONativeMessage *m){assert(m==message_seen);turn_board=++turns;}
+#endif
+void tgr_native_message(const TIONativeMessage *m){assert(m==message_seen);turn_remote=++turns;}
 bool tap_service_ours(const TIONativeMessage *m){(void)m;return false;}
 void tap_service_message(const TIONativeMessage *m){(void)m;module_calls++;}
 bool tf_message_is_ours(const TIONativeMessage *m){(void)m;return false;}
@@ -439,7 +444,10 @@ static void unarmed_hooks(bool destroyed,bool broken){
 #endif
   /* message: dispatched as today; the module's page lookup finds no armed menu */
   TIONativeMessage m;memset(&m,0,sizeof m);
-  display_ours=false;ONCE(S_MESSAGE,m8_hook_message(NULL,&m));
+  message_seen=&m;turns=0;display_ours=false;ONCE(S_MESSAGE,m8_hook_message(NULL,&m));
+#if TIO_BOARD
+  assert(turn_camera==1&&turn_board==2&&turn_remote==3&&turns==3);   /* the stored layout's turn; stock still gets the message */
+#endif
   display_ours=true;page_seen=0;SAME(m8_hook_message(NULL,&m));assert(page_seen==1);display_ours=false;
   if(!destroyed){   /* destroy last: the module teardown does not run, stock's destructor does, once */
     unsigned f=forgets;ONCE(S_DESTROY,m8_hook_destroy(app));assert(forgets==f+1);

@@ -615,7 +615,7 @@ void tio_hook_file(const TIONativeFile *file){
 }
 extern void tgr_native_message(const TIONativeMessage *);
 #if TIO_BOARD_STORE
-extern void tb_cfg_message(const TIONativeMessage *);   /* EMU-ONLY board: TBS: (global-remote-v1/remote_native.c) */
+extern void tb_cfg_message(const TIONativeMessage *);   /* TBS:, the board's stored layout (global-remote-v1/remote_native.c) */
 #endif
 void m8_hook_message(void *handler,const TIONativeMessage *message){
   tc_native_message(message);

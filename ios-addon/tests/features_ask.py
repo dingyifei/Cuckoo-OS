@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-CALLERS = {'BatteryInfoUI.m': 'battery', 'FlashDumpUI.m': 'flashCopy', 'GlassesLockUI.m': 'lock', 'GlassesShellUI.m': 'glassesShell',
+CALLERS = {'BatteryInfoUI.m': 'battery', 'BoardSend.m': 'board', 'FlashDumpUI.m': 'flashCopy', 'GlassesLockUI.m': 'lock', 'GlassesShellUI.m': 'glassesShell',
            'MenuLayoutUI.m': 'menu'}
 
 root = Path(sys.argv[1])

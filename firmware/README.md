@@ -16,6 +16,42 @@ What the current firmware does and its known limits are in the [release record](
 
 What the lock does is in [docs/lock-design.md](../docs/lock-design.md#13-the-lock-in-the-releases), its record and its Bluetooth patch sites in [section 12](../docs/lock-design.md#12-lock-record-and-patch-sites). Its limits are under [Known limits](../ios-addon/RELEASE.md#known-limits-c41--tmg27) in the release record, with all others.
 
+## The stored home page layout
+
+The dashboard board draws a layout that is built into the firmware, or one that the phone has sent. The formats are described where the code reads them: the layout in [`src/board-emu-v2/tb_strip.h`](src/board-emu-v2/tb_strip.h), the messages (`TBS:` to the glasses, `TBR:` back) and the files in [`tb_cfg.h`](src/board-emu-v2/tb_cfg.h), the rules that a layout must pass in [`tb_check.h`](src/board-emu-v2/tb_check.h).
+
+**Files.** All four are in `/mnt/nand_data`.
+
+| Files | Contents |
+| --- | --- |
+| `turbo_board_v1_0.cfg`, `turbo_board_v1_1.cfg` | The layout, at most 1,040 bytes each: 16 bytes around a layout of 46 to 1,024 bytes. The sound file with the higher save number counts. A reset is saved as a file without a layout. |
+| `turbo_board_guard_v1_0.cfg`, `turbo_board_guard_v1_1.cfg` | The boot guard's record, 28 bytes: its counts, and whether the stored layout is in use, set aside or not there |
+
+A save goes to the layout file that is not in use and is read back. If the power goes during a save, the layout before it stays. Older firmware of ours and RayNeo's own don't read the layout files and leave them in place.
+
+**Status bits.** `TD_CAP_BOARD_STORE` (24) says that the glasses take a layout. `TD_CAP_BOARD` (23) says that the board is there; it is clear on a start whose guard has switched the board off, and set until the guard has decided.
+
+**What stops a send.** The glasses refuse every message about the layout, reading included, while:
+
+- the glasses are locked with the PIN;
+- the glasses are folded;
+- an update runs. After a cancelled update this lasts until RayNeo's firmware ends its update state;
+- an app is open that the settings don't work in either, such as RayNeo's Navigation.
+
+A send is also refused when:
+
+- the guard has switched the board off, or has not decided yet, in about the first 30 seconds of a start. The phone can still read the state and the layout. A reset works with the board off too, but not before the decision or when the guard's own files can't be used;
+- the stored layout has changed since the phone asked for it, or the phone asked more than 120 seconds ago;
+- the layout breaks a rule of `tb_check.h`;
+- the storage is not mounted yet, or a layout file can't be read. A file that never becomes readable stops every later send and reset.
+
+**What the boot guard does with a layout.** The guard counts starts that end within 15 minutes. When three in a row have ended so and a stored layout is in use, the start after them sets the layout aside and draws the built-in one. If that start also ends within 15 minutes, the next one has the board switched off. Without a stored layout in use, the board is off right after the three.
+
+- A layout that is set aside stays in its file, and the phone can still read it. A send, of the same layout or another one, ends the state. So does a reset, after which the built-in layout stays.
+- On a start with the board off, a reset gives the board one try at the next start, with the built-in layout.
+- The guard's record belongs to one build. Another build starts with a new one, so it uses a stored layout again if its own rules accept it, also one that was set aside.
+- The guard doesn't know why a start ended. Three short starts for another reason set a good layout aside too.
+
 ## Stock offsets, roles and the build identity
 
 Every stock offset the tree uses is named in [`src/stock_layout.h`](src/stock_layout.h) and proven by `tests/stock_layout_test.py`: each value has at least one witness in the stock image, and two take their second witness from an emulator read of unmodified stock (run-time records).

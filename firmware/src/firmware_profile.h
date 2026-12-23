@@ -17,10 +17,10 @@
 #else
 #define TIO_TUNER 0
 #endif
-/* The board's stored record: the TBS:/TBR: message family, the bank files (turbo_board_v1_0/1.cfg), their load and save,
- * the session token, and the test strips and test clocks. Only an emuOnly tree has it (build.py defines TIO_EMU_ONLY=1
- * only there); a device tree draws the built-in layout only, and a TBS: message gets no answer. */
-#if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TIO_BOARD
+/* The board's stored record: the TBS:/TBR: message family, the bank files (turbo_board_v1_0/1.cfg), their load and save and
+ * the session token. In every build that has the board. The test token, the open gate, the test strips and the trace lines
+ * are for an emuOnly tree only (tb_switches.h refuses them elsewhere). */
+#if TIO_BOARD
 #define TIO_BOARD_STORE 1
 #else
 #define TIO_BOARD_STORE 0
