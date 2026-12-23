@@ -182,13 +182,13 @@ The way back from 1.0.7.22.1 (the firmware of C43) is C42 + TMG28. C43 can't fla
 2. If you save Lifelog texts, export them now (Cuckoo › Recordings › Lifelog). C42 may show only the newest of them. None is deleted, and C43 shows them all again.
 3. **From here until TMG28 has been sent, don't restart or update the glasses.**
 4. Install C42 over C43. Never delete the app.
-5. In C42 open Cuckoo › **Glasses firmware**. **Firmware to install** must say **TMG28**. Go through [Flash](#flash), points 2 to 12, with the offer "Cuckoo OS TMG28 PRIVATE EXPERIMENT".
-6. At the row **Recovery backup**, **Check glasses** says "No answer, although these glasses answered before. Check again.", also when you check again. That is expected here. Tap **Go on without checking**, then **Go on without checking** again in the sheet. This holds only after step 1 said "Backup complete".
+5. In C42 open Cuckoo › **Glasses firmware**. **Firmware to install** must say **TMG28**. Go through [Flash](#flash) with it. The offer in RayNeo must name "Cuckoo OS TMG28 PRIVATE EXPERIMENT".
+6. At the row **Recovery backup**, **Check glasses** says "No answer, although these glasses answered before. Check again.", also when you check again. That is expected here. Tap **Go on without checking**, then **Go on without checking** again in the sheet. This is the one case in which you go on without the answer, and only because step 1 said "Backup complete". If it gives any other answer, stop.
 7. After the restart, [rule 2](#rule-2-after-every-flash) and [Let the backup refresh](#let-the-backup-refresh) hold for TMG28 as well.
 
 If TMG28 fails to start, the glasses return to 1.0.7.22.1 from the backup. TMG28 shows the built-in dashboard. A layout that you sent stays on the glasses and is used again when 1.0.7.22.1 is back.
 
-Going from 1.0.7.22.1 to stock 1.0.7.22 works in C43 as described above, with 1.0.7.22.1 in the place of TMG27.
+Going from 1.0.7.22.1 to stock 1.0.7.22 works in C43 as described above, with 1.0.7.22.1 as the firmware that runs.
 
 ### If the glasses fell back to TMG26
 
