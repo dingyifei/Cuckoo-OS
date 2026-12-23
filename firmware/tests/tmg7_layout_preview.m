@@ -674,7 +674,7 @@ static void CompareMenuBoard(NSString *html,Host *host,FMView *v){
   if(w==4&&h==4){Widget *d=W(v->page);int first=-1;for(int k=0;k<d->w;k++)if(d->pixels[1*d->w+k]==119){first=k;break;}assert(first>=0&&abs(d->x+first-x)<=1);seen|=4;}
  }
  assert(seen==7);
- printf("PASS board LensMenu (proposed, halved): status row, five grid names, focused name in band B, 24x3 caret and page dots match\n");(void)host;
+ printf("PASS board LensMenu (proposed, halved; the older 13-tile menu and carousel, not the 1.0.7.22 list): status row, five grid names, focused name in band B, 24x3 caret and page dots match\n");(void)host;
 }
 static bool utf8_ok(const char *s){const unsigned char *p=(const unsigned char *)s;while(*p){unsigned a=*p++,n;if(a<128)continue;n=a>=0xc2&&a<=0xdf?1:a>=0xe0&&a<=0xef?2:a>=0xf0&&a<=0xf4?3:99;if(n==99)return false;for(unsigned j=0;j<n;j++)if((*p++&0xc0)!=0x80)return false;}return true;}
 // The boards' STATUS table (EN) against the production strings: three scenarios x navigation, music, pomodoro. A dot only where something runs.
@@ -822,7 +822,7 @@ static void CompareCarouselBoard(NSString *html,FMView *v,bool route){
  Widget *caret=W(v->caret),*line=W(v->line),*name=W(v->name);
  assert(caret->x==258&&caret->w==24&&caret->h==3&&caret->y==[g[@"caret"] intValue]&&line->y==[g[@"status"] intValue]&&line->font==16&&line->color==TIO_LENS_HIGH);
  assert(name->font==24&&abs(name->y-180)<=6&&name->x+name->w/2==270&&tio_band_of(TIO_SURFACE_MENU,name->y,name->h)==TIO_BAND_B);
- printf("PASS board LensMenuCarousel (%s): icon sizes, offsets, row, caret, status line and name match\n",route?"route":"no route");
+ printf("PASS board LensMenuCarousel (%s; the older 13-tile menu and carousel, not the 1.0.7.22 list): icon sizes, offsets, row, caret, status line and name match\n",route?"route":"no route");
 }
 static void Carousel(NSString *dir,NSString *board,bool zh){
  language=zh;gSurface=TIO_SURFACE_MENU;
@@ -890,7 +890,7 @@ static void MenuMatrix(NSString *dir,bool zh){
   CheckTitle(host,v,live);assert(v->title_on==(route&&linked));
   Save(host,[dir stringByAppendingPathComponent:[NSString stringWithFormat:@"%s.png",name]]);assert(fm_view_close(v));free(v);free(host);made++;}
  assert(made==12);gSurface=TIO_SURFACE_PAGE;
- printf("PASS tmg8 menu matrix (%s): carousel, 2 rows, 3 rows x route on/off x phone linked/unlinked\n",zh?"ZH":"EN");
+ printf("PASS tmg8 menu matrix (%s; the older 13-tile menu and carousel, not the 1.0.7.22 list): carousel, 2 rows, 3 rows x route on/off x phone linked/unlinked\n",zh?"ZH":"EN");
 }
 
 // ---- Dashboard card (LensDashCard, tmg8): the production dc_render (src/dashboard-v1/card.c) with host widgets, 256x194 -------------------------
@@ -1134,5 +1134,5 @@ int main(int argc,char **argv){@autoreleasepool{assert(argc>=3);NSString *dir=[N
  {const char *env=getenv("TIO_BRIGHTNESS_JSON");WriteBrightness(env&&*env?[NSString stringWithUTF8String:env]:[dir stringByAppendingPathComponent:@"brightness.json"]);
   unsigned bad=0;for(unsigned i=0;i<gRowCount;i++)bad+=gRows[i].bad!=0;
   if(bad){printf("FAIL brightness gate: %u of %u renders over the 1 degree limits (0.45, band-B primary 0.65, unfocused icons 0.20)\n",bad,gRowCount);return 1;}
-  printf("PASS tmg8 brightness gate: %u renders, 1 degree peak (25x25 px, L^2.2) at most 0.45, band-B primary at most 0.65, unfocused icons at most 0.20\n",gRowCount);}
+  printf("PASS tmg8 brightness gate: %u renders, 1 degree peak (25x25 px, L^2.2) at most 0.45, band-B primary at most 0.65, unfocused icons at most 0.20; its menu renders are the older 13-tile menu and carousel, not the 1.0.7.22 list\n",gRowCount);}
  puts("PASS tmg7 layout gate and previews (EN/ZH); preview typography uses macOS surrogate fonts, app, nav, music, focus, menu and the lock screen are re-laid");}return 0;}
