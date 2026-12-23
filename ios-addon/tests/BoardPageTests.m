@@ -469,7 +469,13 @@ static void Resetting(void){
  CHECK(Same(Now(),l)&&[Bar().line hasPrefix:@"Not reset."]&&[Bar().button isEqual:@"Reset layout"]&&!Bar().primary);PressBar();CHECK(Questions==2);
  // The answer comes when other glasses are connected, whose draft looks the same.
  OpenOn(NULL,^{[Toy store:&l];});Settled();NSString *first=Toy.peer;void(^connect)(NSString *)=^(NSString *pair){Toy.peer=pair;[Link tick];Changed();Settled();CHECK(Same(Now(),l)&&!Link.busy);};
- connect(@"yet others");connect(first);Tap(@"reset");connect(@"yet others");Reply(0);CHECK(!Count(TB_OP_RESET)&&!Link.busy);
+ // A reading finds the glasses in another state while the question is open: its words were about the old one, and the answer does nothing.
+ for(int off=0;off<2;off++){
+  OpenOn(NULL,^{[Toy store:&l];Toy.said=off?1u<<17:0;Toy.guard=off?1u<<24:0;});Settled();Tap(@"reset");CHECK([AskedMessage hasSuffix:@"This dashboard comes back when the glasses next start."]==off);
+  Toy.said=off?0:1u<<17;Toy.guard=off?0:1u<<24;CHECK([Link read]);Settled();Reply(0);CHECK(!Count(TB_OP_RESET)&&!Link.busy&&Same(Now(),l));
+  Tap(@"reset");CHECK([AskedMessage hasSuffix:@"This dashboard comes back when the glasses next start."]==!off);CHECK([Link read]);Settled();Reply(0);Settled();CHECK(Count(TB_OP_RESET)==1&&Same(Now(),BuiltIn()));   /* read again, the same state: the answer counts */
+ }
+ OpenOn(NULL,^{[Toy store:&l];});Settled();first=Toy.peer;connect(@"yet others");connect(first);Tap(@"reset");connect(@"yet others");Reply(0);CHECK(!Count(TB_OP_RESET)&&!Link.busy);
 }
 
 static void Guards(void){

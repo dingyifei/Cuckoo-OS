@@ -816,7 +816,11 @@ static const double Settle=.6;
  _settling=YES;__weak typeof(self) weak=self;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(Settle*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TIOBoardHome *s=weak;if(!s)return;s->_settling=NO;[s.table refresh];});
  (void)[_link sendDraft:confirmed];
 }
-- (void)reset{__weak typeof(self) weak=self;[_table ask:TIOBoardAskReset(_link.guard) then:^(NSInteger yes){(void)yes;TIOBoardHome *s=weak;if(s){(void)[s->_link reset];[s heard];}}];}
+/* The question says what a reset does in the state that the glasses are in. When a reading finds another state while it is open, the answer does nothing. */
+- (void)reset{
+ TIOBoardGuardState state=_link.guard.state;__weak typeof(self) weak=self;
+ [_table ask:TIOBoardAskReset(_link.guard) then:^(NSInteger yes){(void)yes;TIOBoardHome *s=weak;if(!s||s->_link.guard.state!=state)return;(void)[s->_link reset];[s heard];}];
+}
 /* Which of two layouts to keep is asked when a reading finds both; the others only after a press of Send. One question for each work, and none over
  * another page or another question. YES: one is open or waits. */
 - (BOOL)ask{
