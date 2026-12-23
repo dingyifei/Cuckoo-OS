@@ -279,9 +279,12 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
   [choices addObject:[TIOKitChoice choiceWithTitle:TIOBoardSizeName(size[k].rows,size[k].cols) detail:TIOBoardSizeDetail(size[k].rows,size[k].cols)]];
   if(size[k].rows==p->block[i].rows&&size[k].cols==p->block[i].cols)current=(NSInteger)k;
  }
- int side=self.side,index=self.index;
+ int side=self.side,index=self.index;__weak typeof(self) weak=self;
  [self choose:TIOText(@"board.clock.size") footer:nil from:choices current:current then:^BOOL(TIOBoardLayout *l,NSInteger k){
-  TIOBoardPage *page=PageIn(l,side,index);const TBBlock *b=(const TBBlock *)all.bytes+k;return page&&tio_board_resize(page,tio_board_block_at(page,row,col),b->rows,b->cols);
+  TIOBoardPage *page=PageIn(l,side,index);const TBBlock *b=(const TBBlock *)all.bytes+k;int at=page?tio_board_block_at(page,row,col):-1;
+  if(at<0||!tio_board_resize(page,at,b->rows,b->cols))return NO;
+  /* A larger block may begin above or left of the cell that was tapped, and stays there when it is made smaller: this page goes with it. */
+  TIOBoardChooser *s=weak;s.row=page->block[at].row;s.col=page->block[at].col;return YES;
  }];
 }
 - (void)chooseStyle{

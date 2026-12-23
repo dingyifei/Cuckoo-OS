@@ -211,6 +211,16 @@ static void SidePage(void){
  Back();CHECK(Hub.topViewController==Home&&Lens().pos==-1&&[Value(@"page-left-1") isEqual:@"Work"]&&[Label(@"page-left-1") isEqual:@"Left 1, 2 × 4, 5 blocks"]&&!Questions);
 }
 
+/* A block that is made larger, up or to the left, and small again: the chooser stays about it, and another block comes in its place, not beside it. */
+static void Resized(void){
+ TIOBoardLayout l=BuiltIn();for(unsigned cell=0;cell<4;cell++)CHECK(tio_board_block_remove(&l.left[1],tio_board_block_at(&l.left[1],cell/2,2+cell%2)));
+ for(unsigned col=2;col<4;col++){
+  NSString *larger=col==2?@"2 × 1":@"1 × 2";Open(&l);Tap(@"page-left-1");Press(1,col);Tap(@"block-0-0");Press(1,col);
+  Tap(@"size");Choose(larger);CHECK([Value(@"size") isEqual:larger]);Tap(@"size");Choose(@"1 × 1");CHECK(Find(@"size")&&[Value(@"size") isEqual:@"1 × 1"]&&Find(@"clockStyle"));
+  Tap(@"block-3-0");CHECK(Now().left[1].n==5&&Now().left[1].block[4].type==TB_BLK_EVENT);
+ }
+}
+
 /* On the narrowest and a common phone, at the default text size and at the two largest ones below the accessibility sizes, no word of a block's
  * name is broken and no name is cut off, and none is smaller than 12 pt. A shorter name stands in for a long one only where that has no room, and
  * VoiceOver says the long one. */
@@ -633,7 +643,7 @@ static void InPlace(void){
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();Kept();
+ FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}
