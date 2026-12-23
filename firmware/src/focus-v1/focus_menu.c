@@ -224,7 +224,8 @@ static void render_grid(FMView *v,uint32_t now){
 #endif
   v->api.place(v->api.ctx,v->labels[i],center(i)-FM_CELL_W/2+offset,top(v,i)+(int)size+FM_LABEL_GAP,FM_CELL_W,FM_LABEL_H);
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
-  v->api.text_static(v->api.ctx,v->labels[i],grid_name(v,index,lang,v->cell_names[bank][i]));
+  {const char *name=grid_name(v,index,lang,v->cell_names[bank][i]);   /* a stock name can be wider than its cell in pixel letters */
+   if(v->api.row_static)v->api.row_static(v->api.ctx,v->labels[i],name,FM_CELL_W);else v->api.text_static(v->api.ctx,v->labels[i],name);}
 #else
   v->api.text_static(v->api.ctx,v->labels[i],tio_text(names[v->tiles.ids[index]],lang));
 #endif

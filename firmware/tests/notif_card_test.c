@@ -134,7 +134,7 @@ void *tio_lv_malloc(size_t bytes)
   if (bytes > sizeof heap) return NULL;   /* no room for a 16 px font (tft_text_size): the 16 px node is not this test's */
   alloc_calls++;
   if (fail_alloc) return NULL;
-  assert(bytes == sizeof(TFTFont) * 7 || bytes == sizeof(TFTFont) * 4 || bytes == sizeof(TFTFont));   /* the 20 and the 24 px node's fonts at boot, the card font */
+  assert(bytes == sizeof(TFTFont) * 8 || bytes == sizeof(TFTFont) * 4 || bytes == sizeof(TFTFont));   /* the 20 and the 24 px node's fonts at boot, the card font */
   if (bytes == sizeof(TFTFont)) card_allocs++;
   assert(heap_used + bytes <= sizeof heap);
   void *p = heap + heap_used;

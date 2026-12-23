@@ -1,8 +1,9 @@
 #include "app_lvgl.h"
 #include "../menu8-renderer.h"
 #include "../navigation-runtime-v1/nav_lvgl.h"
+#include "../font-v1/font_test.h"
 extern const M8RenderAPI m8_native_api;
-extern void *tio_lv_obj_create_ex(void *,uint32_t),*native_label_create(void *),*tft_page_font(int),*stream_canvas_create(void *);
+extern void *tio_lv_obj_create_ex(void *,uint32_t),*native_label_create(void *),*stream_canvas_create(void *);
 extern void *stream_add_event(void *,void (*)(void *),uint32_t,void *),*stream_event_user(void *);
 extern void dc_remove_style(void *),dc_text_mode(void *,int);
 extern void tio_lv_obj_remove_flag(void *,uint32_t),tio_lv_obj_set_size(void *,int,int),native_align(void *,int,int,int);
@@ -22,8 +23,8 @@ static void *root(void *c,void *parent){
  if(!m8_native_api.configure_root(o,parent)||!stream_add_event(o,deleted,TIO_STOCK_EVENT_DELETE,a)){m8_native_api.delete_root(o);return NULL;}
  a->root=o;return o;
 }
-static void *text(void *c,void *parent,const char *s,unsigned size){
- (void)c;void *font=tft_page_font((int)size);if(!font)return NULL;
+static void *text(void *c,void *parent,const char *s,unsigned size,unsigned width){
+ (void)c;void *font=(void *)(uintptr_t)tft_row_font(tft_page_font((int)size),s,width);if(!font)return NULL;
  void *o=native_label_create(parent);if(!o)return NULL;dc_remove_style(o);tio_lv_obj_remove_flag(o,18);
  menu_text_font(o,font,0);native_text_color(o,0x00ff00,0);dc_text_mode(o,4);
  native_label_text(o,s); // lv_label_set_text COPIES; never the static variant

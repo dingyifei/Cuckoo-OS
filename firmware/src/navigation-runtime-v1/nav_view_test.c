@@ -30,7 +30,7 @@ static void text(void *p,void *obj,const char *s){assert(obj&&s);Mock *m=p;m->st
 static void visible(void *p,void *obj,bool yes){assert(obj);Mock *m=p;m->shown[index_of(m,obj)]=yes;}
 static void destroy(void *p,void *obj){assert(obj);((Mock *)p)->destroyed++;}
 static void color(void *p,void *obj,uint32_t rgb){Mock *m=p;m->color[index_of(m,obj)]=rgb;}
-static TNWidgets api(Mock *m){return (TNWidgets){m,idle,create,create,label,place,buffer,text,visible,destroy,NULL,color};}
+static TNWidgets api(Mock *m){return (TNWidgets){m,idle,create,create,label,place,buffer,text,visible,destroy,NULL,color,NULL};}
 static unsigned shown_of(Mock *m,unsigned first,unsigned count){unsigned n=0;for(unsigned i=first;i<first+count;i++)n+=m->shown[i];return n;}
 int main(void){
  TNScene s={.icon=TN_RIGHT,.distance_m=80,.remaining_m=1200,.remaining_s=480,.point_count=3,.position={512,512},.heading=90};
@@ -109,13 +109,15 @@ int main(void){
  assert(m.shown[Turn2]&&shown_of(&m,Turn0,3)==1&&m.fonts[Turn2]==TIO_FONT_MIN);
  strcpy(s.turn,"前方右转");assert(tn_view_update(&v,&s,false));assert(m.shown[Turn0]);
  /* The pixel fonts give every letter 12 px at 24 px and 8 px at 20 px, however narrow it is; Chinese, a fraction and other wide characters take two
-  * letters' width. The turn has 152 px: at 24 px 13 letters may be 4 px over, which costs the last one 2 px, and a fourteenth would be lost. */
+  * letters' width. The turn has 152 px: at 24 px 13 letters may be 4 px over, which costs the last one 2 px, and a fourteenth would be lost.
+  * 16 px has the letters of 20 px, so the twentieth letter is lost there too: the row asks for stock's font (row_static), or without a route goes under the number. */
  {static const struct {const char *turn;unsigned size;} step[]={{"Take the exit",Turn0},{"Take exit 1-2",Turn0},{"Take exit 12",Turn0},{"Slight right",Turn0},{"前方右转",Turn0},
    {"Rue de l'Îlet",Turn0},{"Little Hills…",Turn0},{"Little Hill St",Turn1},{"Little Hill 路",Turn1},{"Little Hill ½",Turn1},
    {"Little Hill Trail 1",Turn1},{"Little Lilli Hill St",Turn2}};   /* 19 letters fill the box at 20 px, the twentieth would be lost */
   for(unsigned nearby=0;nearby<2;nearby++){Mock fm={0};TNWidgets fa=api(&fm);TNView fv={0};TNScene fs=s;fs.distance_m=80;fs.nearby=(uint8_t)nearby;fs.remaining_s=nearby?0x1010:480;
    assert(tn_view_open(&fv,&fa,&fm,&fs));
    for(unsigned i=0;i<sizeof step/sizeof *step;i++){strcpy(fs.turn,step[i].turn);assert(tn_view_update(&fv,&fs,false));
+    if(nearby&&step[i].size==Turn2){assert(fm.shown[Road]&&!strcmp(fm.strings[Road],step[i].turn)&&!shown_of(&fm,Turn0,3));continue;}   /* the line under the number is free */
     if(!fm.shown[step[i].size]||shown_of(&fm,Turn0,3)!=1){printf("FAIL \"%s\" is not shown at %u px\n",step[i].turn,fm.fonts[step[i].size]);return 1;}}
    assert(tn_view_close(&fv));}
   /* The line of the whole width (308 px), on the page without a route: 25 letters stay at 24 px, 27 go to 20 px. */

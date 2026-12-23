@@ -29,7 +29,7 @@ typedef struct {
  char raw[TM_CUR_RAW];TMMusic music;TNWidgets api;TMMusicSlot *slot;void *app,*timer,*root,*canvas,*labels[TM_LABELS],*bar;
  Frame frames[2];unsigned front;uint32_t token,last_frame,last_check,last_event,last_wheel;
  uint32_t request_id,track_color;TIOHint hint;uint8_t event,event_result,event_tries,shown_slot,rows_px16;bool shown_ok,shown_next,retired,closing,waiting,focus_transition;TMInput input;
- const void *card,*stock16;   /* the page's two 16 px fonts: turbo-px16 (NULL when the page keeps stock) and stock's, tft_page_font(16) */
+ const void *card,*stock16;   /* the page's two 16 px fonts: the card's turbo-px16 (NULL without one, see rows_font) and stock's */
  TMFeedback fb;               /* the glyph and word a command shows for TIO_FEEDBACK_MS (music_feedback.h) */
 } Control;
 extern void *stream_memalign(size_t,size_t),stream_free(void *),*stream_timer_create(void (*)(void *),uint32_t,void *);
@@ -49,7 +49,7 @@ extern void nav_stop_event(void *),native_text_color(void *,uint32_t,uint32_t),m
 struct TFTFont;
 extern const struct TFTFont *notif_card_font_guarded(void);
 extern int tft_card16_covers(uint32_t);   /* font-v1/font_test.c: turbo-px16's table holds the code point */
-extern void *tft_page_font(int);   /* font-v1/font_test.h: the size's font, whatever the text size setting */
+extern const struct TFTFont *tft_stock_font(int);   /* font-v1/font_test.h: stock's own font of a size */
 extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
 extern void menu_text_font(void *,void *,uint32_t);
 static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
@@ -86,10 +86,11 @@ static void close_view(Control *c,unsigned why){if(!c)return;release(c);c->music
 static void deleted(void *e){Control *c=stream_event_user(e);if(!c)return;c->root=NULL;c->canvas=NULL;for(unsigned i=0;i<TM_LABELS;i++)c->labels[i]=NULL;close_view(c,by_itself(c));c->closing=false;}
 static void copy_text(char *out,size_t cap,const char *text){size_t n=strlen(text);if(n>=cap)n=cap-1;memcpy(out,text,n);out[n]=0;}
 /* The page's 16 px rows (band M's next lyric, band T's track and hint, and the current lyric's last fit step, TM_LABEL_CURRENT16) are made at
- * TIO_FONT_MIN, stock's 16 px font. On a boot whose board guard is on the page also gets turbo-px16: the card's font, made here when no card
- * has made it yet this boot (LVGL thread, after the guard's decision, never at boot) and kept for the rest of the boot, so the labels never
- * point at freed memory. Guard off, tripped or not decided yet, or no card font (no lock state, heap out): every row keeps stock's 16 px
- * font. The card font is read once per page; which of the two fonts a row draws in is decided per row and per text (rows_text). */
+ * TIO_FONT_MIN, turbo-px16 with the line height of stock's 16 px font. On a boot whose board guard is on the page gets the card's turbo-px16
+ * instead, made here when no card has made it yet this boot (LVGL thread, after the guard's decision, never at boot) and kept for the rest of
+ * the boot, so the labels never point at freed memory. Guard off, tripped or not decided yet, or no card font (no lock state, heap out): the
+ * rows keep the font they were made with. The card font is read once per page; whether a row draws in turbo-px16 or in stock's 16 px font is
+ * decided per row and per text, here with the card's font (render) and by the widgets without it (nav_lvgl.c row). */
 #define TM_ROW_NEXT 1u
 #define TM_ROW_TRACK 2u
 #define TM_ROW_CUR16 4u
@@ -102,7 +103,7 @@ static void row_font(Control *c,unsigned row,bool px16){
  native_log(1,0,0,0,"[TurboMusic] row %u font %s",row,px16?"px16":"stock16");
 }
 static void rows_font(Control *c){
- const struct TFTFont *f=notif_card_font_guarded();c->card=f;c->stock16=tft_page_font(TIO_FONT_MIN);c->rows_px16=0;
+ const struct TFTFont *f=notif_card_font_guarded();c->card=f;c->stock16=tft_stock_font(TIO_FONT_MIN);c->rows_px16=0;
  if(!f)return;
  row_font(c,TM_ROW_NEXT,true);row_font(c,TM_ROW_TRACK,true);row_font(c,TM_ROW_CUR16,true);
 }

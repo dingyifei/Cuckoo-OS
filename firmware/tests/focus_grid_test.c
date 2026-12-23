@@ -293,7 +293,7 @@ static void nav_title_view(Fake *f,FMView *v){
  {NTTitle empty=on;empty.text[0]=0;assert(fm_view_title(v,&empty,clock+9500)&&!v->title_on);}
 }
 int main(void){
- Fake f={.idle=true};TNWidgets api={&f,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL};
+ Fake f={.idle=true};TNWidgets api={&f,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL,NULL};
  assert(FM_ITEMS==TT_ITEMS&&fm_view_open(&view,&api,&f,attach,&f));assert(f.made==36);   /* root, 8 widgets (caret, clock, battery, name, page dots, status line, title arrow and text), and per cell an icon, a name and a state dot */
  assert(fm_view_update(&view,8,1704067200,75,0));assert(!strcmp(f.texts[(uintptr_t)view.labels[8]],tio_text(menu_names[8],0)));
  for(unsigned j=0;j<9;j++)assert(f.texts[(uintptr_t)view.labels[j]]&&f.visible[(uintptr_t)view.icons[j]]&&!f.visible[(uintptr_t)view.labels[j]]);   /* three rows: icons only, names live in band B */
@@ -410,7 +410,7 @@ static void frame22(Fake *f,unsigned rows,unsigned selected,unsigned live){
  }
 }
 int main(void){
- Fake *f=&fake;*f=(Fake){.idle=true};TNWidgets api={f,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL};FMGridOps ops={name_at,source_at,image,bind,shrink,fit};uint32_t clock=10000;
+ Fake *f=&fake;*f=(Fake){.idle=true};TNWidgets api={f,idle,create,create,label,place,buffer,text,visible,destroy,NULL,NULL,NULL};FMGridOps ops={name_at,source_at,image,bind,shrink,fit};uint32_t clock=10000;
  assert(FM_ITEMS==TT_ITEMS&&TT_ITEMS==7&&TT_STOCK==0);
  assert(fm_view_open(&view,&api,f,attach,f,&ops,&menu)&&f->made==OPEN_OBJECTS&&view.grid==&ops&&view.menu==&menu);
  for(unsigned i=0;i<FM_CELLS;i++)assert(view.images[i]&&(uintptr_t)view.images[i]>36&&!f->visible[(uintptr_t)view.images[i]]&&!bound[(uintptr_t)view.images[i]]);

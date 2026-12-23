@@ -84,7 +84,7 @@ static void stock_wheel(void *app,int delta){                                   
 static void reset(unsigned rows,int count,int start,int dir){
  TTConfig config;TTVisible tiles;assert(tt_unrank(0,((1u<<(TT_ITEMS-count))-1u)<<TT_STOCK,&config)&&tt_compact(&config,&tiles)&&(int)tiles.count==count);
  memset(&VIEW,0,sizeof VIEW);
- TNWidgets api={NULL,f_idle,f_create,f_create,f_label,f_place,f_buffer,f_text,f_visible,f_destroy,NULL,NULL};
+ TNWidgets api={NULL,f_idle,f_create,f_create,f_label,f_place,f_buffer,f_text,f_visible,f_destroy,NULL,NULL,NULL};
  assert(fm_view_open(&VIEW,&api,NULL,f_attach,&VIEW));assert(fm_view_tiles(&VIEW,&tiles)&&fm_view_rows(&VIEW,rows));
  ROWS=rows;memset(A,0,sizeof A);COUNT=count;DIRFLAG=dir;ELIGIBLE=true;SNAPS=0;NOCTRL=false;UNARMED=false;STOCK_CALLS=0;STOCK_LAST=0;
  CI(TIO_STOCK_MOTION_COUNT)=count;CB(8)=1;CB(9)=1;*word(A,TIO_STOCK_MENU_SELECTED)=(uint32_t)start;set_index(start);*word(A,TIO_STOCK_MENU_FRAME)=(uint32_t)tio_frame_start(start);*word(A,TIO_STOCK_MENU_LABEL_INDEX)=(uint32_t)start;

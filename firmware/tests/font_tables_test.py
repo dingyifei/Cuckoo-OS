@@ -250,7 +250,7 @@ BOOT_PATH_TEXT24 = {   # changed by text24 (the 24 px pair's doubling callbacks)
     'tft_stock_value': '20f821d2d4a09a76a65146bbc503cbb6623bdb0ad3dc4ea65845d44d40269ece',
     'tft_slot': '889419e65619ea864b7bc0d9a1b133cc24c0c9003a61d8142aa8cacef73938fc',
     'tft_make': '3f2f1c5899b94abb69e05c6915d417f1eb979d0e196adfcf883936601b6011bc',
-    'install': 'b507f556d9a575bdb9870a399f8593225726348dfd45495769d98a05f6026e90',
+    'install': 'a0c5ad82ba4b9c3f4c5a9f878315d04171d0fa08fee277e50c75fe4d4d7ec2ac',
     'tft_preload_shim': 'c791eac40a18326ba9d70e393984968d8e52dec151436d01386e2026afdd72e5',
 }
 BOARD_FONTS = ('tft_icon24_font_new', 'tft_icon48_font_new', 'tft_digit_font_new', 'tft_clock_font_new', 'tft_tbi24_font',

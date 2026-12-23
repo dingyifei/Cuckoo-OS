@@ -75,7 +75,7 @@ static unsigned est_px(const char *s,unsigned font){
  }
  return (u*font+99)/100;
 }
-/* A line's width in the two pixel fonts, whose letters all have one width: 24 px is the 12 px table doubled (12 px a letter), 20 px
+/* A line's width in the two pixel fonts, whose letters all have one width: 24 px is the 12 px table doubled (12 px a letter), 16 to 20 px
  * is turbo-px16 (8 px a letter); Chinese and other wide characters take twice that. Never below the drawn width of a character these
  * fonts hold. */
 static unsigned cell_px(const char *s,unsigned font){
@@ -98,6 +98,13 @@ static unsigned pick(const unsigned *fonts,unsigned count,const char *s,unsigned
  }
  return count-1;
 }
+/* The text of a row that pixel letters could make too wide for its box (row_static, nav_view.h). */
+static void row(TNView *v,void *o,const char *s,unsigned width){
+ if(v->api.row_static)v->api.row_static(v->api.ctx,o,s,width);else v->api.text_static(v->api.ctx,o,s);
+}
+/* Where a font step of the turn and the trip line stands: 16 px at the place of 20 px, because both draw the same turbo-px16 letters and a longer
+ * text should not make them jump. */
+static int step_px(unsigned font){return (int)(font==TIO_FONT_MIN?TIO_FONT_BODY:font);}
 static void *make(TNView *v,unsigned font,uint32_t rgb,int x,int y,int w){
  TNWidgets *a=&v->api;void *o=a->label(a->ctx,v->root,font);if(!o)return NULL;
  if(a->color)a->color(a->ctx,o,rgb);if(a->clip_text)a->clip_text(a->ctx,o);
@@ -193,7 +200,7 @@ static void trip_update(TNView *v,const TNVisual *vis){
  if(v->trip_shown&&!strcmp(line,v->trip_text[v->trip_bank]))return;
  unsigned next=v->trip_shown?v->trip_bank^1u:0u;memcpy(v->trip_text[next],line,sizeof line);
  unsigned size=pick(trip_fonts,TN_TRIP_SIZES,line,NV_TRIP_W);
- for(unsigned i=0;i<TN_TRIP_SIZES;i++){a->text_static(a->ctx,v->trip[i],v->trip_text[next]);a->visible(a->ctx,v->trip[i],i==size);}
+ for(unsigned i=0;i<TN_TRIP_SIZES;i++){row(v,v->trip[i],v->trip_text[next],NV_TRIP_W);a->visible(a->ctx,v->trip[i],i==size);}
  v->trip_bank=next;v->trip_shown=true;
 }
 /* The distance slot is fixed. A reading too wide for it ("10.0 km" and up, estimated at 118 px against 112) drops its
@@ -221,11 +228,11 @@ static void publish(TNView *v,TNViewFrame *f){
  a->text_static(a->ctx,v->distance,f->visual.distance);a->visible(a->ctx,v->distance,!f->visual.no_position);   /* no position: the last distance is not true any more */
  unsigned size=pick(turn_fonts,TN_TURN_SIZES,f->visual.turn,NV_TURN_W);
  /* No route: the line under the number is free, and takes the name of the street met when it is too wide for its slot. */
- bool under=f->visual.nearby&&est_px(f->visual.turn,TIO_FONT_MIN)>NV_TURN_W;const char *road=f->visual.nearby?f->visual.turn:f->visual.road;
+ bool under=f->visual.nearby&&(est_px(f->visual.turn,TIO_FONT_MIN)>NV_TURN_W||cell_px(f->visual.turn,TIO_FONT_MIN)>NV_TURN_W);const char *road=f->visual.nearby?f->visual.turn:f->visual.road;
  for(unsigned i=0;i<TN_TURN_SIZES;i++){
-  a->text_static(a->ctx,v->turn[i],f->visual.turn);a->visible(a->ctx,v->turn[i],i==size&&f->visual.turn[0]&&!under);
+  row(v,v->turn[i],f->visual.turn,turn_fonts[i]==TIO_FONT_MIN?NV_TURN_W:0);a->visible(a->ctx,v->turn[i],i==size&&f->visual.turn[0]&&!under);
  }
- a->text_static(a->ctx,v->road,road);a->visible(a->ctx,v->road,f->visual.nearby?under:road[0]!=0);
+ row(v,v->road,road,NV_B_R-NV_TEXT_X);a->visible(a->ctx,v->road,f->visual.nearby?under:road[0]!=0);
  unsigned whole=pick(wide_fonts,TN_WIDE_SIZES,f->visual.wide,NV_WIDE_W);
  for(unsigned i=0;i<TN_WIDE_SIZES;i++){a->text_static(a->ctx,v->wide[i],f->visual.wide);a->visible(a->ctx,v->wide[i],i==whole&&f->visual.wide[0]);}
  /* The trip line has a single owner pair: semantic updates re-compose it, tn_view_clock changes its arrival time.
@@ -246,10 +253,10 @@ bool tn_view_open(TNView *v,const TNWidgets *a,void *parent,const TNScene *s){
  a->place(a->ctx,v->icon,NV_ICON_X,NV_ICON_Y,TN_ICON_W,TN_ICON_H);a->place(a->ctx,v->map,NV_MAP_X,NV_MAP_Y,TN_MAP_W,TN_MAP_H);
  /* Intensity: B lens-full, M and the road to take lens-high, T lens-mid (18 px) or lens-high (16 px fallback). */
  v->distance=make(v,TIO_FONT_PRIMARY,TIO_LENS_FULL,NV_TEXT_X,NV_DIST_Y,NV_DIST_W);if(!v->distance)goto fail;
- for(unsigned i=0;i<TN_TURN_SIZES;i++){v->turn[i]=make(v,turn_fonts[i],TIO_LENS_FULL,NV_TURN_X,NV_DIST_Y+(int)TIO_FONT_PRIMARY-(int)turn_fonts[i],NV_TURN_W);if(!v->turn[i])goto fail;}
+ for(unsigned i=0;i<TN_TURN_SIZES;i++){v->turn[i]=make(v,turn_fonts[i],TIO_LENS_FULL,NV_TURN_X,NV_DIST_Y+(int)TIO_FONT_PRIMARY-step_px(turn_fonts[i]),NV_TURN_W);if(!v->turn[i])goto fail;}
  v->road=make(v,TIO_FONT_MIN,TIO_LENS_HIGH,NV_TEXT_X,NV_ROAD_Y,NV_B_R-NV_TEXT_X);if(!v->road)goto fail;
  for(unsigned i=0;i<TN_TRIP_SIZES;i++){
-  v->trip[i]=make(v,trip_fonts[i],TIO_LENS_HIGH,TIO_CORE_X0,NV_TRIP_Y+(int)(TIO_FONT_BODY-trip_fonts[i]),NV_TRIP_W);if(!v->trip[i])goto fail;}
+  v->trip[i]=make(v,trip_fonts[i],TIO_LENS_HIGH,TIO_CORE_X0,NV_TRIP_Y+(int)TIO_FONT_BODY-step_px(trip_fonts[i]),NV_TRIP_W);if(!v->trip[i])goto fail;}
  for(unsigned i=0;i<TN_PASS_SIZES;i++){
   v->pass[i]=make(v,pass_fonts[i],i?TIO_LENS_HIGH:TIO_LENS_MID,TIO_CORE_X0,TIO_PAGE_T0+((TIO_PAGE_T1-TIO_PAGE_T0)-TIO_LINE(pass_fonts[i]))/2,NV_PASS_W);if(!v->pass[i])goto fail;}
  v->scale=make(v,TIO_FONT_MIN,TIO_LENS_HIGH,NV_MAP_X+5+NV_VIS_L,NV_MAP_Y+117,68);if(!v->scale)goto fail;

@@ -311,7 +311,7 @@ static void Put16(uint8_t *p,int n){p[0]=n;p[1]=n>>8;}
 // ---- Mini-app runtime (app-runtime-v1): the production app_view.c drawing real TAP1 wire through mock widgets ----
 // TAP1 carries no intensity: plain text is lens-full, kind 2 buttons are focus items (focused lens-full, idle lens-mid, caret 24x3).
 static void *rtRoot(void *p,void *parent){(void)parent;return create(p,p);}
-static void *rtText(void *p,void *parent,const char *s,unsigned size){(void)parent;Widget *w=create(p,p);w->kind=KText;w->font=size;w->text=strdup(s);return w;}
+static void *rtText(void *p,void *parent,const char *s,unsigned size,unsigned width){(void)parent;(void)width;Widget *w=create(p,p);w->kind=KText;w->font=size;w->text=strdup(s);return w;}
 static void *rtRect(void *p,void *parent,uint32_t c,bool outline){(void)parent;(void)outline;Widget *w=create(p,p);w->kind=KRect;w->color=c;return w;}
 static void *rtImage(void *p,void *parent,const uint8_t *px,unsigned w,unsigned h){(void)parent;Widget *o=create(p,p);o->kind=KPixels;o->pixels=px;o->w=(int)w;o->h=(int)h;o->ramp=w==TAP_CARET_W&&h==TAP_CARET_H;return o;}
 static void rtPlace(void *p,void *o,unsigned x,unsigned y,unsigned w,unsigned h){(void)p;Widget *v=o;v->x=(int)x;v->y=(int)y;v->w=(int)w;v->h=(int)h;}
@@ -423,7 +423,7 @@ static void CompareNavBoard(NSString *html,Host *host,TNView *v){
  printf("PASS board LensNav (proposed, halved): %u text items match; band, size, intensity, x and y within tolerance, map column anchored to band B\n",matched);
 }
 static void Nav(NSString *dir,NSString *board,bool zh,bool longer){
- language=zh;Host host={0};TNWidgets api={&host,idle,create,create,label,place,buffer,text,visible,destroy,cliptext,color};TNView *v=calloc64(sizeof *v);assert(v);TNScene semantic={.icon=TN_RIGHT,.distance_m=100,.remaining_m=1200,.remaining_s=600};
+ language=zh;Host host={0};TNWidgets api={&host,idle,create,create,label,place,buffer,text,visible,destroy,cliptext,color,NULL};TNView *v=calloc64(sizeof *v);assert(v);TNScene semantic={.icon=TN_RIGHT,.distance_m=100,.remaining_m=1200,.remaining_s=600};
  strcpy(semantic.turn,zh?"前方右转":"Turn right");strcpy(semantic.road,zh?"进入 市场街":"onto Market St");assert(tn_view_open(v,&api,&host,&semantic));
  uint8_t scene[104]={1,0,0,0};Put16(scene+4,320);scene[6]=4;scene[8]=11;unsigned counts[]={2,2,2,5},styles[]={0,1,4,6};for(unsigned i=0;i<4;i++){scene[16+8*i]=counts[i];scene[18+8*i]=styles[i];}
  int16_t pts[]={-600,240,600,240,300,-160,300,600,-300,200,300,600,0,0,0,160,160,160,160,320,320,320};for(unsigned i=0;i<22;i++)Put16(scene+48+i*2,pts[i]);scene[92]=1;
@@ -591,7 +591,7 @@ static void Focus(NSString *dir,NSString *board,bool zh){
   {"-compact",9000,TF_RUNNING,0,1,1122,1500,true,false},{"-paused",4000,TF_PAUSED,0,1,600,1500,false,false},{"-break",4000,TF_RUNNING,2,4,250,900,false,false},
   {"-done",4000,TF_DONE,0,4,0,1500,false,false},{"-ready",4000,TF_IDLE,0,0,1500,1500,false,false},{"-long",4000,TF_RUNNING,0,3,7200,7200,false,false}};
  for(unsigned i=0;i<sizeof shots/sizeof *shots;i++){typeof(shots[0]) *sh=&shots[i];Host *host=calloc(1,sizeof *host);assert(host);create(host,host);
-  TNWidgets api={host,idle,create,create,label,place,buffer,text,visible,destroy,cliptext,color};TFView *v=calloc64(sizeof *v);assert(v);assert(tf_view_open(v,&api,host,host));tf_view_enter(v,1000);
+  TNWidgets api={host,idle,create,create,label,place,buffer,text,visible,destroy,cliptext,color,NULL};TFView *v=calloc64(sizeof *v);assert(v);assert(tf_view_open(v,&api,host,host));tf_view_enter(v,1000);
   if(i==0){   // the hint lifetime the service ticks on: entry, then every wheel step or press (also while the timer runs), gone at 3000 ms
    assert(tf_view_hint(v,1000)&&tf_view_hint(v,3999)&&!tf_view_hint(v,4000)&&!tf_view_hint(v,9000));
    tf_view_input(v,9000);assert(tf_view_hint(v,9000)&&tf_view_hint(v,11999)&&!tf_view_hint(v,12000));}
@@ -632,7 +632,7 @@ static void ApplyTitle(FMView *v,const TSLive *live,uint32_t now){NTTitle t;nt_t
 static unsigned LiveMask(const TTVisible *tiles,const TSLive *live){unsigned m=0;for(unsigned r=0;r<tiles->count;r++){TSState st;ts_state(tiles->ids[r],live,language,&st);if(st.active)m|=1u<<tiles->ids[r];}return m;}
 // Fixture: the settled menu for `rows` x 3 cells, `hide` (0..31) hides stock tiles 7..11, `selected` is the compact index.
 static void BuildMenu(Host *host,FMView *v,unsigned rows,unsigned hide,unsigned selected,const TSLive *live){
- create(host,host);TNWidgets api={host,idle,create,create,label,place,buffer,text,visible,destroy,cliptext,color};
+ create(host,host);TNWidgets api={host,idle,create,create,label,place,buffer,text,visible,destroy,cliptext,color,NULL};
  assert(fm_view_open(v,&api,host,attach_ok,host));
  TTConfig config;TTVisible tiles;assert(tt_unrank(0,hide<<7,&config)&&tt_compact(&config,&tiles));assert(fm_view_rows(v,rows)&&fm_view_tiles(v,&tiles));
  assert(fm_view_update(v,(int)selected,946684800+10*3600,82,1000));
@@ -790,7 +790,7 @@ static void Menu(NSString *dir,NSString *board,bool zh){
 // Fixture: `selected` is the compact index, `route` slides the row down for the navigation title, `line` is the focused tile's status line.
 // The status line is the production tile state (tile_state.h, EN and ZH) over the board's three scenarios.
 static void BuildCarousel(Host *host,FMView *v,unsigned hide,unsigned selected,bool route,const TSLive *live,const char *line){
- create(host,host);TNWidgets api={host,idle,create,create,label,place,buffer,text,visible,destroy,cliptext,color};
+ create(host,host);TNWidgets api={host,idle,create,create,label,place,buffer,text,visible,destroy,cliptext,color,NULL};
  assert(fm_view_open(v,&api,host,attach_ok,host));
  TTConfig config;TTVisible tiles;assert(tt_unrank(0,hide<<7,&config)&&tt_compact(&config,&tiles));assert(fm_view_rows(v,FM_CAROUSEL)&&fm_view_tiles(v,&tiles));
  assert(fm_view_update(v,(int)selected,946684800+10*3600,82,1000));
@@ -1070,7 +1070,7 @@ static const BRow *LockGate(Host *host,const char *name,unsigned rules,int ink){
 static void Lock(NSString *dir,NSString *board){
  gPanels=[NSMutableDictionary dictionary];gLockWorst=0;
  for(unsigned z=0;z<2;z++){language=z;Host *host=calloc(1,sizeof *host);assert(host);create(host,host);
-  TNWidgets api={host,idle,create,create,label,place,buffer,text,visible,destroy,cliptext,color};TLKView *v=calloc64(sizeof *v);assert(v&&tlv_open(v,&api,host,host));
+  TNWidgets api={host,idle,create,create,label,place,buffer,text,visible,destroy,cliptext,color,NULL};TLKView *v=calloc64(sizeof *v);assert(v&&tlv_open(v,&api,host,host));
   for(unsigned i=0;i<TLV_CANVASES;i++)assert(((uintptr_t)tlv_canvas_pixels(v,i)&63)==0);
   W(v->labels[TLV_BATT])->align=2;W(v->labels[TLV_M])->align=1;W(v->labels[TLV_B])->align=1;   // lock_native.c: battery right-aligned, message lines centred
   Widget hs={0},hf={0};

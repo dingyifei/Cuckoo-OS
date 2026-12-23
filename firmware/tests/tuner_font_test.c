@@ -39,6 +39,7 @@ const M8RenderAPI m8_native_api={.create_root=mk,.delete_root=gone,.hidden=hide,
 void *stream_canvas_create(void *p){return mk(p);}
 void *native_label_create(void *p){return mk(p);}
 void menu_text_font(void *o,void *font,uint32_t part){(void)part;((Obj *)o)->font=font;}
+const void *tio_lv_obj_get_style_prop(void *o,uint32_t part,uint32_t prop){assert(!part&&prop==0x5a);return ((Obj *)o)->font;}
 void nav_label_static(void *o,const char *s){((Obj *)o)->text=s;}
 void stream_canvas_set_buffer(void *o,void *d,int32_t w,int32_t h,uint8_t cf){(void)o;(void)d;(void)w;(void)h;(void)cf;}
 uint32_t stream_stride(uint32_t w,uint8_t cf){(void)cf;return w;}
