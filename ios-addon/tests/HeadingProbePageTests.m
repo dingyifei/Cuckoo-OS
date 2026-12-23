@@ -136,5 +136,11 @@ int main(void){@autoreleasepool{
  CHECK(!TIOHeadingProbeSend(other,Device)&&!TIOHeadingProbeSend([NSData data],Device)&&!TIOHeadingProbeSend((id)@"x",Device)&&!TIOHeadingProbeSend(start,@"glasses-2")&&!TIOHeadingProbeSend(stop,(id)nil));
  Stage=@{@"stage":@2};CHECK(!TIOHeadingProbeSend(start,Device)&&Sent.count==2);CHECK(TIOHeadingProbeSend(stop,Device)&&Sent.count==3);Stage=@{@"stage":@0};
  __block BOOL off=YES;dispatch_semaphore_t done=dispatch_semaphore_create(0);[NSThread detachNewThreadWithBlock:^{off=TIOHeadingProbeSend(start,Device);dispatch_semaphore_signal(done);}];dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);CHECK(!off);
+ // The marks go when a new run starts. A page that is just being opened, its table counted and not read, has a group less; and a row that is
+ // still drawn on a page that has not heard of it does nothing.
+ Open();Tap(@"start");Answer(100);Watcher(90,3);Spin(0.3);Tap(@"mark");Tap(@"stop");CHECK(Find(@"copy"));UITableViewController *old=Page,*next=(UITableViewController *)TIOHeadingProbeController();
+ [next loadViewIfNeeded];next.view.frame=CGRectMake(0,0,390,800);CHECK(next.tableView.numberOfSections==5);NSIndexPath *copy=Find(@"copy"),*gone=Find(@"stop")?:Find(@"start");CHECK(gone);[NSNotificationCenter.defaultCenter removeObserver:old];
+ Page=next;Tap(@"start");CHECK(next.tableView.numberOfSections==4);Page=old;CHECK(Find(@"copy"));Copied=nil;[old tableView:old.tableView didSelectRowAtIndexPath:copy];CHECK(!Copied&&!Find(@"copy"));
+ Page=next;Tap(@"stop");CHECK(Last().type==THD_STOP);
  printf("HeadingProbePageTests: PASS (%u checks)\n",Checks);
 }return 0;}

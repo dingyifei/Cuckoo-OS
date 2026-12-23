@@ -451,7 +451,7 @@ static NSString *LensSymbol(NSInteger icon){
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p{
     if(t==self.optionsTable)return [self optionCell:p];
     UITableViewCell *c=[t dequeueReusableCellWithIdentifier:@"r"]?:[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"r"];
-    MKLocalSearchCompletion *r=self.completer.results[p.row];c.textLabel.text=r.title;c.detailTextLabel.text=r.subtitle;TIODesignStyleRow(c);return c;
+    NSArray<MKLocalSearchCompletion *> *found=self.completer.results;MKLocalSearchCompletion *r=p.row<(NSInteger)found.count?found[p.row]:nil;c.textLabel.text=r.title;c.detailTextLabel.text=r.subtitle;TIODesignStyleRow(c);return c;
 }
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];if(t==self.optionsTable){[self optionTapped:p];return;}if(p.row>=(NSInteger)self.completer.results.count)return;[self runSearch:[[MKLocalSearchRequest alloc]initWithCompletion:self.completer.results[p.row]]];}
 - (void)runSearch:(MKLocalSearchRequest *)request{
