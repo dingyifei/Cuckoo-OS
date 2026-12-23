@@ -15,6 +15,7 @@
 #import "TodoProtocol.h"
 #import "A2UIProbe.h"
 #import "DashboardCard.h"
+#import "BoardWidgets.h"
 #import "EditorTransport.h"
 #import "AppBridge.h"
 #import "FlashDumpUI.h"
@@ -116,6 +117,7 @@ NSDictionary *TIOGlassesChannelTrafficStatus(void){
 static void ObserveEvent(NSDictionary *e){
     if(TIOFeatureOn(TIOFeature_display))TIOBrightnessObserveEvent(e);
     if(TIOFeatureOn(TIOFeature_cards)){TIOA2UIObserveEvent(e);TDCObserveEvent(e);TCEObserveEvent(e);}
+    if(TIOFeatureOn(TIOFeature_board))TIOBoardObserveEvent(e);
     if(TIOFeatureOn(TIOFeature_apps))TAPObserveEvent(e);
     if(TIOFeatureOn(TIOFeature_captions))TIOSubtitleObserveEvent(e);
     if(TIOFeatureOn(TIOFeature_notifCounts))TIONotifLedgerObserveEvent(e);

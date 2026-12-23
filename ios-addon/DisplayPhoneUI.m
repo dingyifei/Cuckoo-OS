@@ -15,6 +15,8 @@
 #import "HeadingProbeUI.h"
 #import "InstallerCheck.h"
 #import "BatteryInfoUI.h"
+#import "BoardSend.h"
+#import "BoardWidgets.h"
 #import "LanguageFlag.h"
 #import "MediaSwitch.h"
 #import "MusicPlayer.h"
@@ -58,10 +60,10 @@ BOOL TDPPhoneAutomaticIdle(void){
 }
 // Part of the flash gate: every page is asked, whether its feature is on or off, and one that is busy refuses. The focus bridge and the music
 // player are made by the question itself, so with their feature off only one that was made before is asked: one that never was has nothing
-// running. The others (camera, display session, navigation, Glasses runtime) only look at what is there.
+// running. The others (camera, display session, navigation, Glasses runtime, the dashboard's layout) only look at what is there.
 BOOL TDPPhonePauseForOTA(void){
  if(!TCCameraIdleForOTA())return NO;
- if(!NSThread.isMainThread||!(TIOFeatureOn(TIOFeature_focus)?TFFocusIdleForOTA():TFFocusIdleForOTAIfMade())||Session.busy||NavFeed.active||!TNVPauseForOTA()||!TDDiagnosticsPauseForOTA())return NO;
+ if(!NSThread.isMainThread||!(TIOFeatureOn(TIOFeature_focus)?TFFocusIdleForOTA():TFFocusIdleForOTAIfMade())||Session.busy||NavFeed.active||!TNVPauseForOTA()||!TDDiagnosticsPauseForOTA()||!TIOBoardIdleForOTA())return NO;
  if(!(TIOFeatureOn(TIOFeature_music)?TMMusicPauseForOTA():TMMusicPauseForOTAIfMade()))return NO;
  [Session setForegroundActive:NO];return YES;
 }
@@ -74,11 +76,11 @@ static BOOL OwnMessage(NSDictionary *event){
  if(![event isKindOfClass:NSDictionary.class]||![event[@"eventType"] isEqual:@"messageReceived"])return NO;
  NSDictionary *m=event[@"message"];if(![m isKindOfClass:NSDictionary.class]||![m[@"businessId"] isEqual:@15]||![m[@"payload"] isKindOfClass:NSData.class])return NO;
  NSData *data=m[@"payload"];TDPReply r;
- return TIOLanguageFlagIsReply(event)||TIOMenuLayoutIsReply(event)||TIOGlassesLockIsReply(event)||TIOBatteryIsReply(event)||TIOFlashDumpIsReply(event)||TIOGlassesShellIsReply(event)||TFDecodeReply(event)||TDPhoneReply(event)||TMMusicReply(event,NULL)||TIOMediaIsMessage(event)||TNVDecodeReply(event,NULL)||tdp_carrier_decode(15,data.bytes,data.length,&r);
+ return TIOLanguageFlagIsReply(event)||TIOMenuLayoutIsReply(event)||TIOBoardIsReply(event)||TIOBoardWidgetsIsOurs(event)||TIOGlassesLockIsReply(event)||TIOBatteryIsReply(event)||TIOFlashDumpIsReply(event)||TIOGlassesShellIsReply(event)||TFDecodeReply(event)||TDPhoneReply(event)||TMMusicReply(event,NULL)||TIOMediaIsMessage(event)||TNVDecodeReply(event,NULL)||tdp_carrier_decode(15,data.bytes,data.length,&r);
 }
 // With every reader on, a message of ours that none of them takes goes on to the stock app, as it always did on 1.0.21.
 static BOOL AllReadersOn(void){
- const TIOFeature readers[]={TIOFeature_glassesLanguage,TIOFeature_menu,TIOFeature_lock,TIOFeature_battery,TIOFeature_flashCopy,TIOFeature_glassesShell,TIOFeature_headingProbe,TIOFeature_focus,TIOFeature_music,TIOFeature_navigation,TIOFeature_display};
+ const TIOFeature readers[]={TIOFeature_glassesLanguage,TIOFeature_menu,TIOFeature_board,TIOFeature_lock,TIOFeature_battery,TIOFeature_flashCopy,TIOFeature_glassesShell,TIOFeature_headingProbe,TIOFeature_focus,TIOFeature_music,TIOFeature_navigation,TIOFeature_display};
  for(unsigned i=0;i<sizeof readers/sizeof readers[0];i++)if(!TIOFeatureOn(readers[i]))return NO;
  return YES;
 }
@@ -105,6 +107,7 @@ BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  if(display)CheckPeer();
  if(TIOFeatureOn(TIOFeature_glassesLanguage)&&TIOLanguageFlagConsume(e))return YES;
  if(TIOFeatureOn(TIOFeature_menu)&&TIOMenuLayoutConsume(e))return YES;
+ if(TIOFeatureOn(TIOFeature_board)&&TIOBoardConsume(e))return YES;
  if((TIOFeatureOn(TIOFeature_lock)||TIOFeatureOn(TIOFeature_stayUnlocked))&&TIOGlassesLockConsume(e))return YES;
  if((TIOFeatureOn(TIOFeature_battery)||TIOFeatureOn(TIOFeature_chargeLimit))&&TIOBatteryConsume(e))return YES;
  if(TIOFeatureOn(TIOFeature_flashCopy)?TIOFlashDumpConsume(e):TIOInstallerCheckConsume(e))return YES;   // the installer reading takes its own answers also without the copy page
