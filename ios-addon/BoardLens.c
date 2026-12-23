@@ -356,3 +356,9 @@ bool tio_board_lens_draw(const uint8_t *record, size_t length, int page, const T
     out->ok = lens_page(record, page, &data, &x, &live, want->scene == TIO_BOARD_LENS_BUSY, &canvas);
     return out->ok;
 }
+const char *tio_board_lens_tile_name(unsigned type, unsigned arg, bool zh) {
+    TBBlock b = {.type = (uint8_t)type, .arg = (uint8_t)arg};
+    if (type > UINT8_MAX || arg > UINT8_MAX || !tb_is_tile(type) || !tb_check_arg(type, arg, 0)) return "";
+    return tb_target_name(tb_block_app(&b), zh ? TLG_ZH : TLG_EN);
+}
+const char *tio_board_lens_page_name(unsigned title, bool zh) { return tb_str(title_key(title), zh ? TLG_ZH : TLG_EN); }

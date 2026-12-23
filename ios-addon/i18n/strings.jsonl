@@ -382,6 +382,210 @@
 {"key":"kit.unavailable.update","en":"Update firmware","zh":"更新固件"}
 {"key":"kit.unavailable.noAnswer","en":"The glasses didn't answer","zh":"眼镜没有回应"}
 {"key":"kit.unavailable.noAnswerDetail","en":"Keep them near this phone and try again in a minute.","zh":"请把眼镜放在这部手机附近，过一分钟再试。"}
+{"key":"hub.row.board","en":"Dashboard","zh":"仪表盘"}
+{"key":"board.edit","en":"Edit","zh":"编辑"}
+{"key":"board.preview","en":"Glasses preview","zh":"眼镜预览"}
+{"key":"board.caption","en":"%@ · example data","zh":"%@ · 示例数据"}
+{"key":"board.caption.approx","en":"%@ · example data · clock approximate","zh":"%@ · 示例数据 · 时钟为近似效果"}
+{"key":"board.pages","en":"Pages","zh":"页面"}
+{"key":"board.main","en":"Main","zh":"主页面"}
+{"key":"board.left","en":"Left %ld","zh":"左 %ld"}
+{"key":"board.right","en":"Right %ld","zh":"右 %ld"}
+{"key":"board.blocks","en":"%1$@, %2$ld blocks","zh":"%1$@，%2$ld 个内容"}
+{"key":"board.blocks.one","en":"%@, 1 block","zh":"%@，1 个内容"}
+{"key":"board.blocks.none","en":"%@, empty","zh":"%@，空"}
+{"key":"board.page.refused","en":"The glasses can't use this","zh":"眼镜无法使用"}
+{"key":"board.main.fixed","en":"Can't be changed here","zh":"无法在此更改"}
+{"key":"board.add","en":"Add page","zh":"添加页面"}
+{"key":"board.add.full","en":"3 on each side","zh":"两侧各 3 页"}
+{"key":"board.add.title","en":"Add a page","zh":"添加页面"}
+{"key":"board.add.left","en":"Left of Main","zh":"主页面左侧"}
+{"key":"board.add.right","en":"Right of Main","zh":"主页面右侧"}
+{"key":"board.move.left","en":"Move left","zh":"左移"}
+{"key":"board.move.right","en":"Move right","zh":"右移"}
+{"key":"board.delete","en":"Delete page","zh":"删除页面"}
+{"key":"board.delete.this","en":"Delete this page","zh":"删除此页面"}
+{"key":"board.delete.title","en":"Delete %@?","zh":"删除“%@”？"}
+{"key":"board.delete.message","en":"Its %ld blocks are removed.","zh":"其中的 %ld 个内容会一并移除。"}
+{"key":"board.delete.message.one","en":"Its block is removed.","zh":"其中的内容会一并移除。"}
+{"key":"board.schedule","en":"Events won't show: the schedule widget is off in RayNeo's dashboard settings.","zh":"日程不会显示：RayNeo 的仪表盘设置中未开启日程组件。"}
+{"key":"board.kept","en":"This layout has parts this app can't change. They are kept.","zh":"此布局含有本应用无法更改的部分，会予以保留。"}
+{"key":"board.undo","en":"Undo changes","zh":"撤销更改"}
+{"key":"board.undo.title","en":"Undo your changes?","zh":"撤销你的更改？"}
+{"key":"board.undo.message","en":"This phone goes back to the layout on the glasses.","zh":"手机将恢复为眼镜上的布局。"}
+{"key":"board.undo.message.builtin","en":"This phone goes back to the built-in layout.","zh":"手机将恢复为内置布局。"}
+{"key":"board.reset","en":"Reset layout","zh":"恢复内置布局"}
+{"key":"board.reset.title","en":"Reset to the built-in layout?","zh":"恢复内置布局？"}
+{"key":"board.reset.message","en":"Your layout is removed from the glasses and from this phone.","zh":"你的布局将从眼镜和手机上删除。"}
+{"key":"board.reset.nothing","en":"Nothing to reset","zh":"无需恢复"}
+{"key":"board.reset.unasked","en":"Not asked yet","zh":"尚未询问"}
+{"key":"board.reset.asking","en":"Asking…","zh":"正在询问…"}
+{"key":"board.reset.unread","en":"Not read yet","zh":"尚未读取"}
+{"key":"board.reset.notYet","en":"Not ready yet","zh":"尚未就绪"}
+{"key":"board.reset.updating","en":"Updating firmware","zh":"正在更新固件"}
+{"key":"board.controls","en":"Controls","zh":"操作"}
+{"key":"board.leftEnd","en":"Left end","zh":"左端"}
+{"key":"board.rightEnd","en":"Right end","zh":"右端"}
+{"key":"board.end.footer","en":"What you reach by turning past the last page on this side.","zh":"在这一侧翻过最后一页后到达的内容。"}
+{"key":"board.end.none","en":"Nothing","zh":"无"}
+{"key":"board.end.list","en":"App list","zh":"应用列表"}
+{"key":"board.end.dimmer","en":"Dimmer","zh":"调暗"}
+{"key":"board.end.brighter","en":"Brighter","zh":"调亮"}
+{"key":"board.end.dial","en":"Brightness","zh":"亮度"}
+{"key":"board.end.click","en":"Starts with a click","zh":"单击后开始"}
+{"key":"board.hold","en":"Long press","zh":"长按"}
+{"key":"board.hold.footer","en":"When nothing on the page is selected.","zh":"未选中页面上的任何内容时。"}
+{"key":"board.hold.main","en":"Back to Main","zh":"返回主页面"}
+{"key":"board.hold.last","en":"Last app","zh":"上一个应用"}
+{"key":"board.hold.last.detail","en":"Not Recorder or Captions","zh":"录音和字幕除外"}
+{"key":"board.click","en":"Click on Main","zh":"单击主页面"}
+{"key":"board.click.more","en":"More pages","zh":"更多页面"}
+{"key":"board.example","en":"Example","zh":"示例"}
+{"key":"board.example.idle","en":"Idle","zh":"空闲"}
+{"key":"board.example.busy","en":"Busy","zh":"忙碌"}
+{"key":"board.example.route","en":"On route","zh":"导航中"}
+{"key":"board.example.noRoom","en":"No room in this example","zh":"此示例中放不下"}
+{"key":"board.clock","en":"Clock","zh":"时钟"}
+{"key":"board.clock.show","en":"Show clock","zh":"显示时钟"}
+{"key":"board.clock.none","en":"No clock","zh":"无时钟"}
+{"key":"board.clock.style","en":"Style","zh":"样式"}
+{"key":"board.clock.size","en":"Size","zh":"大小"}
+{"key":"board.clock.position","en":"Position","zh":"位置"}
+{"key":"board.clock.24h","en":"24-hour time","zh":"24 小时制"}
+{"key":"board.clock.resized","en":"Changed to fit","zh":"已自动调整"}
+{"key":"board.clock.top","en":"Fixed at the top","zh":"顶部样式固定"}
+{"key":"board.clock.noSize","en":"Not in this style","zh":"此样式没有"}
+{"key":"board.clock.tooWide","en":"Too wide for this position","zh":"此位置放不下"}
+{"key":"board.style.1","en":"Solid","zh":"实心"}
+{"key":"board.style.2","en":"Thin","zh":"纤细"}
+{"key":"board.style.3","en":"Hollow","zh":"空心"}
+{"key":"board.style.4","en":"Pixel","zh":"像素"}
+{"key":"board.style.5","en":"Segment","zh":"数码管"}
+{"key":"board.style.6","en":"Dots","zh":"点阵"}
+{"key":"board.style.7","en":"Analog","zh":"指针"}
+{"key":"board.size.0","en":"Small","zh":"小"}
+{"key":"board.size.1","en":"Medium","zh":"中"}
+{"key":"board.size.2","en":"Large","zh":"大"}
+{"key":"board.size.3","en":"Extra large","zh":"特大"}
+{"key":"board.position.0","en":"Bottom","zh":"底部"}
+{"key":"board.position.1","en":"Center","zh":"居中"}
+{"key":"board.position.2","en":"Left","zh":"左侧"}
+{"key":"board.position.3","en":"Top left","zh":"左上"}
+{"key":"board.position.4","en":"Top right","zh":"右上"}
+{"key":"board.position.5","en":"Bottom left","zh":"左下"}
+{"key":"board.position.6","en":"Bottom right","zh":"右下"}
+{"key":"board.position.7","en":"Top, small","zh":"顶部小号"}
+{"key":"board.items","en":"Shown when there is something","zh":"有内容时显示"}
+{"key":"board.item.date","en":"Date","zh":"日期"}
+{"key":"board.item.battery","en":"Battery","zh":"电量"}
+{"key":"board.item.battery.detail","en":"Always shown at or below 20%","zh":"电量在 20% 及以下时始终显示"}
+{"key":"board.item.event","en":"Next event","zh":"下一个日程"}
+{"key":"board.item.todo","en":"Top to-do","zh":"首个待办"}
+{"key":"board.item.turn","en":"Next turn","zh":"下一个转弯"}
+{"key":"board.item.timer","en":"Focus timer","zh":"专注计时"}
+{"key":"board.item.recording","en":"Recording","zh":"录音"}
+{"key":"board.item.playing","en":"Now playing","zh":"正在播放"}
+{"key":"board.item.weather","en":"Weather","zh":"天气"}
+{"key":"board.item.link","en":"Phone not connected","zh":"手机未连接"}
+{"key":"board.countdown","en":"Countdown","zh":"日程倒计时"}
+{"key":"board.countdown.minutes","en":"%ld min","zh":"%ld 分钟"}
+{"key":"board.grid","en":"Grid","zh":"网格"}
+{"key":"board.grid.unnamed","en":"%@, no name or time","zh":"%@，不显示名称和时间"}
+{"key":"board.rows","en":"%ld rows","zh":"%ld 行"}
+{"key":"board.rows.one","en":"1 row","zh":"1 行"}
+{"key":"board.columns","en":"%ld columns","zh":"%ld 列"}
+{"key":"board.columns.one","en":"1 column","zh":"1 列"}
+{"key":"board.rowsColumns","en":"%1$@, %2$@","zh":"%1$@ %2$@"}
+{"key":"board.grid.title","en":"Change to a %@ grid?","zh":"更改为 %@ 网格？"}
+{"key":"board.grid.message","en":"%ld blocks don't fit and are removed.","zh":"有 %ld 个内容放不下，会被移除。"}
+{"key":"board.grid.message.one","en":"1 block doesn't fit and is removed.","zh":"有 1 个内容放不下，会被移除。"}
+{"key":"board.grid.change","en":"Change grid","zh":"更改网格"}
+{"key":"board.name","en":"Name","zh":"名称"}
+{"key":"board.name.none","en":"None","zh":"无"}
+{"key":"board.name.hidden","en":"Not shown in this grid","zh":"此网格不显示"}
+{"key":"board.page.content","en":"Blocks","zh":"内容"}
+{"key":"board.cell","en":"%1$@, %2$@","zh":"%1$@%2$@"}
+{"key":"board.cell.row","en":"Row %ld","zh":"第 %ld 行"}
+{"key":"board.cell.rows","en":"Rows %1$ld to %2$ld","zh":"第 %1$ld 至 %2$ld 行"}
+{"key":"board.cell.column","en":"column %ld","zh":"第 %ld 列"}
+{"key":"board.cell.columns","en":"columns %1$ld to %2$ld","zh":"第 %1$ld 至 %2$ld 列"}
+{"key":"board.empty","en":"Empty","zh":"空"}
+{"key":"board.choose","en":"Choose a block","zh":"选择内容"}
+{"key":"board.choose.apps","en":"Apps","zh":"应用"}
+{"key":"board.choose.actions","en":"Actions","zh":"操作"}
+{"key":"board.choose.info","en":"Information","zh":"信息"}
+{"key":"board.choose.room","en":"Needs %1$ld × %2$ld empty cells","zh":"需要 %1$ld × %2$ld 个空格"}
+{"key":"board.block.list","en":"To-do list","zh":"待办列表"}
+{"key":"board.block.schedule","en":"Schedule","zh":"日程"}
+{"key":"board.block.count","en":"Notifications","zh":"通知"}
+{"key":"board.block.starts","en":"Starts at once","zh":"打开后立即开始"}
+{"key":"board.block.appList","en":"The app list","zh":"应用列表"}
+{"key":"board.block.clockStyle","en":"Clock style","zh":"时钟样式"}
+{"key":"board.block.asMain","en":"As Main","zh":"与主页面相同"}
+{"key":"board.block.larger","en":"Needs a larger block","zh":"需要更大的内容块"}
+{"key":"board.two.title","en":"The glasses have another layout","zh":"眼镜上是另一份布局"}
+{"key":"board.two.message","en":"The one on this phone has not been sent.","zh":"手机上的布局尚未发送。"}
+{"key":"board.two.glasses","en":"Use the glasses' layout","zh":"使用眼镜上的布局"}
+{"key":"board.two.phone","en":"Keep this phone's","zh":"保留手机上的布局"}
+{"key":"board.replace.title","en":"Replace the layout on the glasses?","zh":"替换眼镜上的布局？"}
+{"key":"board.replace.message","en":"The layout on the glasses is lost.","zh":"眼镜上的布局会丢失。"}
+{"key":"board.replace","en":"Replace","zh":"替换"}
+{"key":"board.again.title","en":"Send your layout again?","zh":"再次发送你的布局？"}
+{"key":"board.again.message","en":"If the glasses keep restarting, they go back to the built-in layout by themselves.","zh":"如果眼镜再次反复重启，会自动改回内置布局。"}
+{"key":"board.send","en":"Send to glasses","zh":"发送到眼镜"}
+{"key":"board.sendAgain","en":"Send again","zh":"再次发送"}
+{"key":"board.checkAgain","en":"Check again","zh":"再次确认"}
+{"key":"board.readNow","en":"Read layout","zh":"读取布局"}
+{"key":"board.bar.unasked","en":"Cuckoo OS hasn't asked these glasses yet","zh":"咕咕OS 尚未询问过这副眼镜"}
+{"key":"board.bar.updating","en":"Not while a firmware update is under way","zh":"固件更新期间不可用"}
+{"key":"board.bar.asking","en":"Asking the glasses…","zh":"正在询问眼镜…"}
+{"key":"board.bar.reading","en":"Reading the glasses' layout…","zh":"正在读取眼镜上的布局…"}
+{"key":"board.bar.unread","en":"The glasses' layout hasn't been read yet","zh":"尚未读取眼镜上的布局"}
+{"key":"board.bar.builtin","en":"The glasses use the built-in layout","zh":"眼镜正在使用内置布局"}
+{"key":"board.bar.changed","en":"Changed on this phone, not sent yet","zh":"已在手机上更改，尚未发送"}
+{"key":"board.bar.notKept","en":"Couldn't save your changes on this phone. You can still send them.","zh":"无法在手机上保存你的更改，但仍可发送到眼镜。"}
+{"key":"board.bar.sending","en":"Sending… %1$ld of %2$ld","zh":"正在发送… %1$ld/%2$ld"}
+{"key":"board.bar.checking","en":"Checking that it was saved…","zh":"正在确认是否已保存…"}
+{"key":"board.bar.resetting","en":"Going back to the built-in layout…","zh":"正在恢复内置布局…"}
+{"key":"board.bar.aside","en":"The glasses kept restarting, so they went back to the built-in layout","zh":"眼镜反复重启，因此改用了内置布局"}
+{"key":"board.bar.off","en":"The glasses kept restarting, so they switched this dashboard off and show RayNeo's instead","zh":"眼镜反复重启，因此关闭了此仪表盘，改为显示 RayNeo 的仪表盘"}
+{"key":"board.bar.offStorage","en":"The glasses switched this dashboard off and show RayNeo's instead","zh":"眼镜已关闭此仪表盘，改为显示 RayNeo 的仪表盘"}
+{"key":"board.bar.nextStart","en":"This dashboard comes back when the glasses next start","zh":"眼镜下次启动后会恢复此仪表盘"}
+{"key":"board.bar.notKnown","en":"The glasses can't say yet whether they use your layout. Try again in a minute.","zh":"眼镜暂时无法确定是否使用你的布局，请一分钟后重试。"}
+{"key":"board.nextStart.sentence","en":"This dashboard comes back when the glasses next start.","zh":"眼镜下次启动后会恢复此仪表盘。"}
+{"key":"board.out.join","en":"%1$@ %2$@","zh":"%1$@%2$@"}
+{"key":"board.out.notSaved","en":"Not saved.","zh":"未保存。"}
+{"key":"board.out.notSent","en":"Not sent.","zh":"未发送。"}
+{"key":"board.out.notRead","en":"Couldn't read the layout.","zh":"无法读取布局。"}
+{"key":"board.out.notReset","en":"Not reset.","zh":"未恢复。"}
+{"key":"board.out.lastNotSaved","en":"The last change wasn't saved on the glasses. Try again.","zh":"上次更改未保存到眼镜，请重试。"}
+{"key":"board.out.retry","en":"Try again.","zh":"请重试。"}
+{"key":"board.out.noAnswer","en":"The glasses didn't answer.","zh":"眼镜没有回应。"}
+{"key":"board.out.blocked","en":"Unfold and unlock the glasses, go to their home page, and keep this app open. If that doesn't help, restart the glasses.","zh":"请展开并解锁眼镜，回到眼镜首页，并保持本应用打开。如仍无效，请重启眼镜。"}
+{"key":"board.out.busy","en":"The glasses are receiving a layout from another phone. Try again in two minutes.","zh":"眼镜正在接收另一台手机的布局，请两分钟后重试。"}
+{"key":"board.out.changedOnGlasses","en":"The layout on the glasses has changed. Choose which one to keep.","zh":"眼镜上的布局已更改，请选择保留哪一份。"}
+{"key":"board.out.damaged","en":"The transfer failed. Try again.","zh":"传输出错，请重试。"}
+{"key":"board.out.refused","en":"The glasses can't use %@. Change it, then send again.","zh":"眼镜无法使用%@。请修改后再发送。"}
+{"key":"board.out.storage","en":"The glasses couldn't store it.","zh":"眼镜无法存储。"}
+{"key":"board.out.storageRead","en":"The glasses can't get to their storage right now. Try again in a minute.","zh":"眼镜暂时无法访问存储空间，请一分钟后重试。"}
+{"key":"board.out.unknown","en":"The glasses didn't say whether the layout was saved.","zh":"眼镜没有说明布局是否已保存。"}
+{"key":"board.out.unknownReset","en":"The glasses didn't say whether they went back to the built-in layout.","zh":"眼镜没有说明是否已恢复内置布局。"}
+{"key":"board.out.unknownRead","en":"The glasses didn't say whether the last change was saved.","zh":"眼镜没有说明上次更改是否已保存。"}
+{"key":"board.out.foreign","en":"The layout on the glasses comes from a newer version of this app. Sending replaces it.","zh":"眼镜上的布局来自更新版本的本应用。发送会替换它。"}
+{"key":"board.out.needsFirmware","en":"The glasses need newer firmware for this layout.","zh":"此布局需要更新的眼镜固件。"}
+{"key":"board.out.notInUse","en":"The layout is stored, but the glasses still use the built-in one. Send it again.","zh":"布局已存到眼镜，但眼镜仍在使用内置布局。请再次发送。"}
+{"key":"board.out.boardOff","en":"The glasses have switched this dashboard off.","zh":"眼镜已关闭此仪表盘。"}
+{"key":"board.out.notReady","en":"The glasses aren't ready yet. Try again in a minute.","zh":"眼镜尚未就绪，请一分钟后重试。"}
+{"key":"board.out.phoneFault","en":"Something went wrong on this phone.","zh":"手机端出现错误。"}
+{"key":"board.out.kept","en":"The glasses keep their layout.","zh":"眼镜保留原有布局。"}
+{"key":"board.at.clock","en":"the clock","zh":"时钟设置"}
+{"key":"board.at.ends","en":"the settings under Controls","zh":"“操作”中的设置"}
+{"key":"board.at.layout","en":"this layout","zh":"此布局"}
+{"key":"board.at.page","en":"%@","zh":"“%@”"}
+{"key":"board.hub.off","en":"Switched off","zh":"已关闭"}
+{"key":"board.hub.changed","en":"Not sent yet","zh":"尚未发送"}
+{"key":"board.spoken.clock","en":"%1$@ clock, %2$@","zh":"%1$@时钟，%2$@"}
+{"key":"board.info","en":"Pages\nThe glasses open on Main. Turn the wheel for the pages on its left and right, up to three on each side. A click on Main opens the app list. On any other page, a click lets you pick one of its blocks.\n\nThe ends\nKeep turning past the last page to dim or brighten the display, open the app list or open an app. You choose what happens at each end.\n\nSending\nNothing changes on the glasses until you tap Send to glasses. The layout is stored on the glasses and works without this phone. If sending fails, they keep the layout they had.\n\nThe picture\nIt is drawn the way the glasses draw it, with example events and to-dos. Solid, thin and hollow clocks can look slightly different on the glasses.","zh":"页面\n眼镜打开时显示主页面。转动滚轮可查看左右两侧的页面，每侧最多三页。在主页面单击会打开应用列表；在其他页面单击，可以选择其中的一项内容。\n\n两端\n翻过最后一页后继续转动，可以调暗或调亮显示、打开应用列表或打开一个应用。两端各做什么由你选择。\n\n发送\n点按“发送到眼镜”之前，眼镜上不会有任何变化。布局保存在眼镜上，没有手机也能使用。如果发送失败，眼镜会保留原有布局。\n\n预览图\n按眼镜的绘制方式绘制，其中的日程和待办为示例。实心、纤细和空心时钟在眼镜上可能略有不同。"}
 {"key":"lock.action.dismiss","en":"Dismiss","zh":"知道了"}
 {"key":"lock.action.lockNow","en":"Lock now","zh":"立即锁定"}
 {"key":"lock.action.read","en":"Read again","zh":"重新读取"}

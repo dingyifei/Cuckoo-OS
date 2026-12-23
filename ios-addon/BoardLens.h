@@ -43,4 +43,8 @@ typedef struct {
  * for a record that the glasses would refuse and for a page that it does not have. Main thread only: the example is kept in statics. */
 bool tio_board_lens_draw(const uint8_t *record, size_t length, int page, const TIOBoardLensWant *want,
                          uint8_t gray[TIO_BOARD_LENS_H * TIO_BOARD_LENS_W], TIOBoardLensResult *out);
+/* The words the glasses draw, in English or Chinese: the name on the tile of a shortcut or an action (type and arg of a block, tb_strip.h), and a
+ * page's name (TB_TITLE_*). Empty for anything else. */
+const char *tio_board_lens_tile_name(unsigned type, unsigned arg, bool zh);
+const char *tio_board_lens_page_name(unsigned title, bool zh);
 #endif
