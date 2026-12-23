@@ -828,10 +828,10 @@ static const double Recheck=5;
 /* The app is in front again. A work that the background ended is looked into. */
 - (void)back{if(_desk.drafts.pending||(_link.work==TIOBoardWorkRead&&_link.outcome==TIOBoardOutcomeAppLeft))_wants=YES;[self heard];}
 - (void)edited{
- _edited=!_link.busy;__weak typeof(self) weak=self;
- /* The draft is the last known layout again, but the glasses may hold another one: which of two layouts to keep was not answered, or nobody said what
-  * became of a send. They are read again; not within this call, which may come from a row on the move, and not under an open page. */
- if(!_desk.drafts.differs&&(_link.question==TIOBoardQuestionTwoLayouts||(_desk.drafts.pending&&!_link.busy))){_wants=YES;if(_here)dispatch_async(dispatch_get_main_queue(),^{[weak heard];});}
+ _edited=!_link.busy;__weak typeof(self) weak=self;TIOBoardOutcome last=_link.outcome;
+ /* The draft is the last known layout again, but the glasses may hold another one: which of two layouts to keep was not answered, nobody said what
+  * became of a send, or the last work, such as a reading, ended without their layout. They are read again; not within this call, which may come from a row on the move, and not under an open page. */
+ if(!_desk.drafts.differs&&(_link.question==TIOBoardQuestionTwoLayouts||(_desk.drafts.pending&&!_link.busy)||(last!=TIOBoardOutcomeNone&&last!=TIOBoardOutcomeSaved&&last!=TIOBoardOutcomeResetDone))){_wants=YES;if(_here)dispatch_async(dispatch_get_main_queue(),^{[weak heard];});}
  BOOL failed=_desk.drafts.writeFailed;   /* it is written a moment later, and nobody says when that fails */
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(Settle*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TIOBoardHome *s=weak;if(s&&s.desk.drafts.writeFailed!=failed)[s.table refresh];});
 }

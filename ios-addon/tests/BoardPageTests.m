@@ -553,6 +553,27 @@ static void TwoLayouts(void){
  theirs=Soon(30);OpenOn(&mine,^{[Toy store:&theirs];});Settled();CHECK(Questions==1);Toy.peer=@"others";[Toy store:NULL];Toy.answers.count?[Toy.answers removeAllObjects]:(void)0;[Link tick];Changed();CHECK(Asked==2);Settled();Reply(0);CHECK(Same(Now(),BuiltIn())&&Says(BuiltInLine,Send,NO));
 }
 
+/* The glasses hold another layout than the last known one, and the reading that would find it fails. A change that is put back does not make it
+ * "Saved on the glasses": they are read again. */
+static void NotReadAndPutBack(void){
+ TIOBoardLayout old=Soon(5),theirs=Soon(30);static NSString *const failed=@"Couldn't read the layout";
+ for(unsigned k=0;k<8;k++){
+  BOOL silent=k&1,undo=k&2,lost=k&4;   /* the glasses refuse or say nothing; put back by Undo or by hand; the link was lost during the reading */
+  void(^fail)(void)=^{Settled();for(int i=0;i<9&&Link.busy;i++){Time+=6;[Link tick];Settled();}CHECK(!Link.busy);};
+  void(^putBack)(void)=^{Tap(@"hold");Choose(@"Last app");CHECK(Drafts.differs);if(undo){Tap(@"undo");Reply(0);}else{Tap(@"hold");Choose(@"Back to Main");}CHECK(!Drafts.differs);};
+  OpenOn(NULL,^{[Toy store:&old];});Settled();CHECK(Same(Now(),old)&&Says(SavedLine,Send,NO));Back();[Toy store:&theirs];
+  Toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){(void)q;a->result=TB_R_BLOCKED;return !silent;};
+  Visit();if(lost){NSString *peer=Toy.peer;Toy.peer=nil;[Toy.answers removeAllObjects];[Link tick];Changed();Toy.peer=peer;Changed();}
+  fail();CHECK([Bar().line hasPrefix:failed]&&[Bar().button isEqual:@"Try again"]);
+  /* They still don't answer: the page says so again. */
+  putBack();CHECK(Comes(^BOOL{return Link.busy;}));fail();CHECK([Bar().line hasPrefix:failed]&&[Bar().button isEqual:@"Try again"]&&Same(Now(),old));
+  /* They do: the page has what they hold. */
+  Toy.otherwise=nil;putBack();CHECK(Comes(^BOOL{return Link.busy;}));Settled();CHECK(Same(Now(),theirs)&&Says(SavedLine,Send,NO)&&!Count(TB_OP_BEGIN));
+  /* Once they were read, a change that is put back asks nothing more. */
+  NSUInteger ops=Toy.ops.count;putBack();[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.05]];CHECK(!Link.busy&&Toy.ops.count==ops&&Says(SavedLine,Send,NO));
+ }
+}
+
 static void Resetting(void){
  TIOBoardLayout l=Soon(30);
  OpenOn(NULL,^{[Toy store:&l];});Settled();CHECK(!Off(@"reset"));Tap(@"reset");CHECK([AskedTitle isEqual:@"Reset to the built-in layout?"]&&[AskedMessage isEqual:@"Your layout is removed from the glasses and from this phone."]&&!Count(TB_OP_RESET));
@@ -750,7 +771,7 @@ static void OnScreen(void){
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();ReplacedOnTheWay();Sending();TwoLayouts();Resetting();Guards();BitsToCome();Others();LargestText();Picture();InPlace();OnScreen();Kept();
+ FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();ReplacedOnTheWay();Sending();TwoLayouts();NotReadAndPutBack();Resetting();Guards();BitsToCome();Others();LargestText();Picture();InPlace();OnScreen();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}
