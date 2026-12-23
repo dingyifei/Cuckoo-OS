@@ -552,7 +552,7 @@
 {"key":"board.bar.off","en":"The glasses kept restarting, so they switched this dashboard off and show RayNeo's instead","zh":"眼镜反复重启，因此关闭了此仪表盘，改为显示 RayNeo 的仪表盘"}
 {"key":"board.bar.offStorage","en":"The glasses switched this dashboard off and show RayNeo's instead","zh":"眼镜已关闭此仪表盘，改为显示 RayNeo 的仪表盘"}
 {"key":"board.bar.nextStart","en":"This dashboard comes back when the glasses next start","zh":"眼镜下次启动后会恢复此仪表盘"}
-{"key":"board.bar.notKnown","en":"The glasses can't say yet whether they use your layout. Try again in a minute.","zh":"眼镜暂时无法确定是否使用你的布局，请一分钟后重试。"}
+{"key":"board.bar.notKnown","en":"The glasses can't say yet whether they use your layout. Try again in a minute. If that doesn't help, restart the glasses.","zh":"眼镜暂时无法确定是否使用你的布局，请一分钟后重试。如仍无效，请重启眼镜。"}
 {"key":"board.nextStart.sentence","en":"This dashboard comes back when the glasses next start.","zh":"眼镜下次启动后会恢复此仪表盘。"}
 {"key":"board.out.join","en":"%1$@ %2$@","zh":"%1$@%2$@"}
 {"key":"board.out.notSaved","en":"Not saved.","zh":"未保存。"}
