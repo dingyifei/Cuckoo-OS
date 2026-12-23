@@ -95,7 +95,10 @@ void TIOGlassesLockStart(void){
   [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[Arming() arm];}];
   __block NSUInteger upEpoch=0;
   [center addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
-   (void)n;NSUInteger mine=++upEpoch;if(TIOProtocolLinkState()!=TIOProtocolLinkUp)return;
+   (void)n;NSUInteger mine=++upEpoch;TIOProtocolLink state=TIOProtocolLinkState();
+   /* The early-drop rule: glasses out of range keep their device id, so a drop is seen here. One during a started update is the glasses' own restart. */
+   if(state==TIOProtocolLinkDown&&![TIOOTAFlashStatus()[@"started"] isEqual:@YES])[Motion() linkDropped];
+   if(state!=TIOProtocolLinkUp)return;
    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(mine==upEpoch&&TIOProtocolLinkState()==TIOProtocolLinkUp)[Arming() arm];});
   }];
   (void)FlashWatch();   /* watches link losses from launch on */

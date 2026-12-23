@@ -1,9 +1,11 @@
 // What language, "stay unlocked while worn", the charge limit and the battery levels send by themselves once glasses connect. The
 // user's stored settings are there (as after an update of the app), all four starters run, and nobody taps anything.
-// argv: gate | on | off.
+// argv: gate | on | off | drops.
 // gate: the names are on as on 1.0.37, the glasses are not known: 0 calls, not even the question for their abilities. They become known:
 // each starter sends its message. Their entry goes: silence again, also from the timers that were running. Known again: each sends again.
 // on: a build that asks nothing first sends all of them without any answer. off: the names are off, the glasses known: 0 calls.
+// drops: "stay unlocked while worn" counts a link lost soon after it was switched on, also when the same glasses come back, and goes off
+// after two in a row. A link lost while an update is started doesn't count.
 // The waits are real: the starters' delays are 2, 3 and 5 s. The limit's slow tries (30 s) are not waited for.
 #import "FeaturesOffHarness.h"
 #import <UIKit/UIKit.h>
@@ -23,7 +25,8 @@
 #include "diagnostics.h"
 
 // ---- The app around the starters -------------------------------------------------------------------------------------------
-NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
+static BOOL Updating;
+NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":Updating?@2:@0,@"started":@(Updating)};}
 static NSUInteger Asked;
 uint32_t TDGlassesCaps(void){return TIOProtocolDevice().length?TD_CAPS_TMG24:0;}   // the glasses' abilities, as far as features see the glasses
 BOOL TDGlassesCapsRefresh(void){Asked++;return NO;}
@@ -96,12 +99,14 @@ static NSString *Kind(NSData *d){
  }
  return tlg_uncarrier(d.bytes,d.length,raw,false)&&tlg_decode(raw,32,&language)&&language.op==TLG_SET?@"language":@"?";
 }
-// The glasses answer the lock's question, once each: only then does "stay unlocked" go out. Everything else stays unanswered.
-static NSUInteger Seen;
+// The glasses answer the lock's question, once each: only then does "stay unlocked" go out. Changes they answer only while Accepts.
+// Everything else stays unanswered.
+static NSUInteger Seen;static BOOL Accepts;static uint8_t LockFlags=TLK_F_ENABLED|TLK_F_MOTION_SUPPORTED;
 static void Answer(void){
  for(;Seen<Payloads.count;Seen++){
-  TLKCommand q;if(!Lock(Payloads[Seen],&q)||q.op!=TLK_OP_QUERY)continue;
-  TLKReply r={.request=q.request,.token=7,.client=q.client,.op=q.op,.result=TLK_R_OK,.flags=TLK_F_ENABLED|TLK_F_MOTION_SUPPORTED,.fold_min=1,.idle_min=5};
+  TLKCommand q;if(!Lock(Payloads[Seen],&q)||(q.op!=TLK_OP_QUERY&&!Accepts))continue;
+  if(q.op==TLK_OP_MOTION_ON)LockFlags|=TLK_F_MOTION;
+  TLKReply r={.request=q.request,.token=q.op==TLK_OP_QUERY?7:0,.client=q.client,.op=q.op,.result=TLK_R_OK,.flags=LockFlags,.fold_min=1,.idle_min=5};
   uint8_t raw[32],wire[74];tlk_reply_encode(raw,&r);CHECK(tlk_reply_decode(raw,32,&r));tlk_carrier(wire,raw,true);
   CHECK(TIOGlassesLockConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}));
  }
@@ -115,14 +120,28 @@ static BOOL AllSent(double seconds){
  NSMutableSet *kinds=[Sent(seconds) mutableCopy];[kinds removeObject:@"limit question"];
  return [kinds isEqual:[NSSet setWithArray:@[@"language",@"lock question",@"stay unlocked",@"charge limit",@"battery levels"]]];
 }
+static NSUserDefaults *LockSettings(void){return [[NSUserDefaults alloc]initWithSuiteName:LockSuite];}
+// The glasses restart: the link goes and comes back under the same id, with head motion off.
+static void Lost(void){TIOProtocolObserveLink(LinkEvent(NO));Spin(0.05);LockFlags&=(uint8_t)~TLK_F_MOTION;}
+static BOOL SwitchedOn(void){return [Sent(5.6) containsObject:@"stay unlocked"]&&(LockFlags&TLK_F_MOTION);}
+static void Drops(void){
+ Accepts=YES;CHECK(SwitchedOn());
+ Lost();CHECK([LockSettings() integerForKey:@"earlyDrops"]==1&&[LockSettings() boolForKey:@"stayUnlockedWorn"]);
+ TIOProtocolObserveLink(LinkEvent(YES));CHECK(SwitchedOn());
+ Updating=YES;Lost();Updating=NO;CHECK([LockSettings() integerForKey:@"earlyDrops"]==1&&[LockSettings() boolForKey:@"stayUnlockedWorn"]);
+ TIOProtocolObserveLink(LinkEvent(YES));CHECK(SwitchedOn());
+ Lost();CHECK(![LockSettings() boolForKey:@"stayUnlockedWorn"]&&[LockSettings() boolForKey:@"offAfterDrops"]);
+ TIOProtocolObserveLink(LinkEvent(YES));CHECK(![Sent(5.6) containsObject:@"stay unlocked"]);
+}
 int main(int argc,char **argv){@autoreleasepool{
- CHECK(argc==2&&(!strcmp(argv[1],"gate")||!strcmp(argv[1],"on")||!strcmp(argv[1],"off")));Gate=!strcmp(argv[1],"gate");Features=strcmp(argv[1],"off")!=0;
+ CHECK(argc==2&&(!strcmp(argv[1],"gate")||!strcmp(argv[1],"on")||!strcmp(argv[1],"off")||!strcmp(argv[1],"drops")));Gate=!strcmp(argv[1],"gate");Features=strcmp(argv[1],"off")!=0;
  OwnerSettings();
  TIOLanguageFlagStart();TIOGlassesLockStart();TIOChargeLimitStart();TIOBatteryLevelsStart();   // as Addon.m, here also with the names off
  // The glasses are off since the app started. The Language page knows from last time whose language they use; the lines for them wait.
  Spin(0.05);CHECK(TIOGlassesFollowRayNeo()&&!TIOGlassesOwnLanguage()&&Lines(@"en"));
  StockConnects();
- if(Gate){
+ if(!strcmp(argv[1],"drops"))Drops();
+ else if(Gate){
   CHECK(!Sent(8).count&&Asked==0&&!TIOGlassesOpen()&&Lines(@"en"));   // connected, not known
   Known(YES);CHECK(AllSent(8)&&Lines(@"zh"));
   Known(NO);CHECK(!Sent(8).count&&Asked==0);
