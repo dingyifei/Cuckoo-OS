@@ -197,12 +197,14 @@ __attribute__((unused)) static uint64_t tree_sig(const Obj *o, uint64_t h) {
   return h;
 }
 /* Fonts: tft_page_font(24) is the module's 24 px node font (lat24, then cjk24: the 12 px tables, drawn doubled); menu_font(48,0) a stock vector font (not drawn here). */
-static TFTFont font24[2], font48;
+static TFTFont font24[2], font48, stock24;
+static bool fonts_out;   /* the start has not put the module's fonts in yet: tft_page_font(24) is stock's own font */
 static int fail_create, fail_add_event, fail_heap, fail_font, fail_font24;
 void *tio_lv_obj_create_ex(void *p, uint32_t f) { (void)f; return fail_create ? NULL : new_obj(p, K_BOX); }
 static int fail_label;   /* TMG23: label creation fails (a partial page) */
 void *native_label_create(void *p) { return fail_label ? NULL : new_obj(p, K_LABEL); }
-void *tft_page_font(int a) { return a == 24 && !fail_font24 ? (void *)&font24[0] : NULL; }
+void *tft_page_font(int a) { return a == 24 && !fail_font24 ? (void *)(fonts_out ? &stock24 : &font24[0]) : NULL; }
+int tft_text_covered(const TFTFont *f, const char *s) { return f == &font24[0] && s && s[0]; }
 void *menu_font(int a, int b) { (void)b; return a == 48 ? (void *)&font48 : NULL; }
 void tio_lv_obj_delete(void *o) { del_obj(o); }
 void tio_lv_obj_remove_flag(void *o, uint32_t f) { ((Obj *)o)->flags &= ~f; ((Obj *)o)->sets++; }
@@ -2190,6 +2192,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
 #include "board_v2_test_tmg23.inc"   /* TMG23: the failure events 161 to 166, once per boot */
 #include "board_v2_test_tmg24.inc"   /* TMG24: the day marker before a tomorrow event's title */
 #include "board_v2_test_knob.inc"    /* fast knob turns in a long selection and in the schedule list */
+#include "board_v2_test_fonts.inc"   /* the module's fonts go in after the page was drawn */
 #include "board_v2_test_render.inc"  /* --render-record: the pages of a given record as pictures */
 
 /* ---- stage 3b, in the TB_TEST_CLOCKS builds ---- */
@@ -2957,6 +2960,7 @@ int main(int argc, char **argv) {
   stage_tmg23_events(bv, vm);
   stage_tmg24_tomorrow(bv, vm, dir);
   stage_knob_fast(bv, vm);
+  stage_fonts_late(bv, vm);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its
