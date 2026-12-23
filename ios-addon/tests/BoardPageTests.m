@@ -342,7 +342,9 @@ static void AddAndMove(void){
  // VoiceOver: a row moves its page by a step, across Main, and leaves out what can't be done.
  Open(&l);CHECK([[Actions(@"page-left-2") valueForKey:@"name"] isEqual:(@[@"Move right",@"Delete page"])]&&[[Actions(@"page-left-1") valueForKey:@"name"] isEqual:(@[@"Move left",@"Move right",@"Delete page"])]&&!Actions(@"page-main").count&&!Actions(@"add").count);
  CHECK(Do(@"page-left-1",@"Move right")&&Now().nl==1&&Now().nr==3&&[Value(@"page-right-1") isEqual:@"Tools"]&&[[Actions(@"page-left-1") valueForKey:@"name"] isEqual:@[@"Delete page"]]);
- CHECK(Do(@"page-right-1",@"Move left")&&Same(Now(),l));CHECK(Do(@"page-left-2",@"Delete page")&&Questions==1);Reply(0);CHECK(Now().nl==1);
+ CHECK([Told isEqual:@[@"Right 1"]]);   /* where the page is now */
+ CHECK(Do(@"page-right-1",@"Move left")&&Same(Now(),l)&&[Told isEqual:(@[@"Right 1",@"Left 1"])]);CHECK(!Do(@"page-left-2",@"Move left")&&Told.count==2);
+CHECK(Do(@"page-left-2",@"Delete page")&&Questions==1);Reply(0);CHECK(Now().nl==1);
  // A cell that becomes another row does not keep them.
  UITableViewCell *cell=[UITableViewCell new];TIOKitValueRow(cell,@"a",nil);TIOKitRowSetActions(cell,Actions(@"page-left-1"));CHECK([Row1(cell) accessibilityCustomActions].count);TIOKitActionRow(cell,@"b");CHECK(![Row1(cell) accessibilityCustomActions].count);
  // The last side page: no Edit button, one page in the picture.
