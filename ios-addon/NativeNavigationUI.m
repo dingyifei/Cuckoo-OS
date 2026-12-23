@@ -46,6 +46,7 @@ NSDictionary *TNVStatus(void){
  NSMutableDictionary *d=[status mutableCopy];d[@"note"]=StartNote;return d;
 }
 BOOL TNVConsume(NSDictionary *e){
+ [TNVTransport fileResult:e];   // also for a file whose session is gone; the session below still says whose event it is
  if(TNVAsksForMap(e)){NSString *here=TIOProtocolDevice();
   if([e[@"message"][@"deviceId"] isEqual:here])[NSNotificationCenter.defaultCenter postNotificationName:TIONavigationAskedName object:nil];
   else [NSNotificationCenter.defaultCenter postNotificationName:TIONavigationAskDroppedName object:here.length?@"other-glasses":@"no-glasses"];

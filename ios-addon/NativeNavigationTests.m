@@ -252,6 +252,26 @@ int main(int argc,char **argv){@autoreleasepool{
   called=YES;assert(TNVIsScopedCall(m,a));assert(!TNVIsScopedCall(m,[a mutableCopy]));assert([a[@"filePath"] hasSuffix:@"turbo-navigation.tnv"]);done(@{@"success":@YES,@"taskId":@"native-task"});return YES;}];
  NSString *tid=NSUUID.UUID.UUIDString;[transport send:wire task:tid submitted:^(BOOL ok,NSString *native){assert(ok&&[native isEqual:@"native-task"]);finished=YES;}];
  NSDate *limit=[NSDate dateWithTimeIntervalSinceNow:2];while(!finished&&[limit timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];assert(called&&finished);[transport cleanup:tid];assert([[NSFileManager.defaultManager contentsOfDirectoryAtPath:root.path error:nil] count]==0);
+ // A file's folder goes with its own final result, whichever way that comes; without one it stays. sent: what is left after a send that is answered so.
+ {__block NSString *native=nil;__block id answer=nil;__block BOOL taken=YES,early=NO;__block void(^late)(id)=nil;NSString *(^mine)(void)=^NSString *{return NSUUID.UUID.UUIDString;};
+  NSDictionary *(^result)(NSString *,BOOL)=^NSDictionary *(NSString *t,BOOL ok){return @{@"eventType":ok?@"fileShareSuccess":@"fileShareFailed",@"role":@"sender",@"taskId":t,@"device":@{@"id":@"test-peer"}};};
+  TNVTransport *(^make)(void)=^TNVTransport *{return [[TNVTransport alloc]initWithRoot:root device:@"test-peer" currentDevice:^{return @"test-peer";} call:^BOOL(NSString *m,NSDictionary *a,void(^done)(id)){
+   if(early){for(int i=0;i<3000;i++)[TNVTransport fileResult:result([NSString stringWithFormat:@"older-%d",i],NO)];[TNVTransport fileResult:result(native,NO)];}
+   late=done;if(answer)done(answer);return taken;}];};
+  NSUInteger(^left)(void)=^NSUInteger{return [NSFileManager.defaultManager contentsOfDirectoryAtPath:root.path error:nil].count;};
+  NSUInteger(^sent)(TNVTransport *)=^NSUInteger(TNVTransport *t){__block BOOL told=NO;[t send:wire task:mine() submitted:^(BOOL ok,NSString *n){told=YES;}];
+   if(answer||!taken){NSDate *end=[NSDate dateWithTimeIntervalSinceNow:2];while(!told&&end.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.002]];assert(told);}return left();};
+  id(^accepted)(void)=^id{native=mine();return @{@"success":@YES,@"taskId":native};};
+  TNVTransport *t=make();assert(!left());
+  answer=accepted();NSString *first=native;assert(sent(t)==1);answer=accepted();assert(sent(t)==2);
+  [TNVTransport fileResult:result(@"another",NO)];[TNVTransport fileResult:@{@"eventType":@"fileShareStart",@"role":@"sender",@"taskId":first}];[TNVTransport fileResult:@{@"eventType":@"fileShareFailed",@"role":@"sender"}];assert(left()==2);
+  t=make();[TNVTransport fileResult:result(first,YES)];assert(left()==1);[TNVTransport fileResult:result(first,NO)];assert(left()==1);[TNVTransport fileResult:result(native,NO)];assert(!left());   // also with another transport since
+  // The failure of a missing channel can overtake the answer to the call, in the middle of a burst about older files.
+  answer=accepted();early=YES;assert(!sent(t));early=NO;
+  // Refused: RayNeo never took it. An answer that says neither, or none at all, leaves it to its result or to the next launch.
+  answer=@{@"success":@NO,@"errorCode":@-3};assert(!sent(t));answer=[NSError errorWithDomain:@"x" code:1 userInfo:nil];assert(!sent(t));answer=nil;taken=NO;assert(!sent(t));taken=YES;
+  answer=@{@"success":@YES};assert(sent(t)==1);answer=NSNull.null;assert(sent(t)==2);answer=nil;assert(sent(t)==3);
+  native=mine();late(@{@"success":@YES,@"taskId":native});[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];assert(left()==3);[TNVTransport fileResult:result(native,YES)];assert(left()==2);}
  [NSFileManager.defaultManager removeItemAtURL:root error:nil];
  if(argc==2){NSDictionary *record=@{@"syntheticOnly":@YES,@"packets":trace};assert([[NSJSONSerialization dataWithJSONObject:record options:NSJSONWritingPrettyPrinted error:nil] writeToFile:@(argv[1]) atomically:YES]);}
  puts("PASS TNV1 codec, real SDK task binding, early file/ACK ordering, latest-only pacing, keep-alive (a refreshing packet every 15 s with no offer, poses flowing, music waiting or the background; none paused, stopping, failed or idle), STOP, timeout/late ACK, post-failure STOP, slow pose survives, glasses page closed keeps the cadence (TMG8) and a NO_SESSION reply ends it (TMG7), which failures are the glasses saying the session is gone, the status file written at most every 10 s and at once on a start, stop or failure, the flash pause kept shut after a session with an unresolved file is replaced, bounded geometry, scoped transport and cleanup");

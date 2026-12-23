@@ -1,5 +1,6 @@
 #import "TIOGlassesFileTransport.h"
 #import "DisplayDiagnostics.h"
+#import "SendLeftovers.h"
 static NSDictionary *ScopedArgs;
 BOOL TIOGlassesFileIsScopedCall(NSString *method,NSDictionary *args){return NSThread.isMainThread&&ScopedArgs&&args==ScopedArgs&&[method isEqual:@"rayneonet_sendFile"];}
 // Canonically rebuild every supported packet, rejecting mismatched lengths,
@@ -17,7 +18,7 @@ static uint32_t U32(const uint8_t *p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t
  if(!([packet isKindOfClass:NSData.class]&&packet.length>=16&&_validator(packet))||!_root.isFileURL||!_device.length||!_current||![_current() isEqual:_device]||!_call||ScopedArgs||![task isKindOfClass:NSString.class]||![[NSUUID alloc]initWithUUIDString:task]){done(NO,nil);return;}
  NSFileManager *fm=NSFileManager.defaultManager;NSError *err=nil;
  if(![fm createDirectoryAtURL:_root withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:&err]){done(NO,nil);return;}
- NSDictionary *attr=[fm attributesOfItemAtPath:_root.path error:&err];NSArray *items=[fm contentsOfDirectoryAtURL:_root includingPropertiesForKeys:nil options:0 error:&err];
+ NSDictionary *attr=[fm attributesOfItemAtPath:_root.path error:&err];if([attr[NSFileType] isEqual:NSFileTypeDirectory])TIOClearSendLeftovers(_root);NSArray *items=[fm contentsOfDirectoryAtURL:_root includingPropertiesForKeys:nil options:0 error:&err];
  if(err||![attr[NSFileType] isEqual:NSFileTypeDirectory]||!items||items.count>=512){done(NO,nil);return;}
  NSURL *dir=[_root URLByAppendingPathComponent:task isDirectory:YES];
  if(![fm createDirectoryAtURL:dir withIntermediateDirectories:NO attributes:@{NSFilePosixPermissions:@0700} error:&err]){done(NO,nil);return;}
