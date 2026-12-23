@@ -89,7 +89,7 @@ static void LensKey(unsigned event,uint32_t request){
  CHECK(TMMusicReply(e,NULL)&&TMMusicConsume(e));Spin(0.4);
 }
 
-// The line that starts music in the app, cut out of Addon.m by test.py.
+// The lines that start music in the app, cut out of Addon.m by test.py.
 static void StartMusic(void){
 #include "music_start.inc"
 }
