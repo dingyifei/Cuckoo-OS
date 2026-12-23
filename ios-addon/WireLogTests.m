@@ -4,6 +4,8 @@
 #import <CommonCrypto/CommonDigest.h>
 #import <objc/runtime.h>
 #include <assert.h>
+#include <signal.h>
+#include <sys/resource.h>
 static NSString *SHA(NSData *d) {
     unsigned char md[CC_SHA256_DIGEST_LENGTH]; CC_SHA256(d.bytes, (CC_LONG)d.length, md);
     NSMutableString *s = [NSMutableString new]; for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [s appendFormat:@"%02x", md[i]];
@@ -822,6 +824,30 @@ static void TestNaming(void) {
     TIOWireLogStop(); TIOWireLogDrainForTest();
     NSArray *after = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:dir.path error:nil] sortedArrayUsingSelector:@selector(compare:)];
     assert([after.lastObject compare:newest] == NSOrderedDescending);
+}
+
+// A log file that cannot grow (here a file size limit; on the phone a full storage) ends the recording with its reason, instead
+// of going on with the records lost. What was written before stays, and a later start records again.
+static void TestWriteFails(void) {
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"i": @1})); TIOWireLogDrainForTest();
+    assert(TIOWireLogActive() && Records(dir).count == 1);
+    struct rlimit was, full; assert(getrlimit(RLIMIT_FSIZE, &was) == 0);
+    full = was; full.rlim_cur = [TIOWireLogStatus()[@"totalBytes"] unsignedLongLongValue];
+    void (*handler)(int) = signal(SIGXFSZ, SIG_IGN);
+    assert(setrlimit(RLIMIT_FSIZE, &full) == 0);
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"i": @2})); TIOWireLogDrainForTest();
+    BOOL active = TIOWireLogActive(); NSDictionary *st = TIOWireLogStatus();
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"i": @3})); TIOWireLogDrainForTest();   // the closing line fails too
+    NSDictionary *after = TIOWireLogStatus();
+    assert(setrlimit(RLIMIT_FSIZE, &was) == 0); signal(SIGXFSZ, handler);
+    assert(!active && [st[@"disabledReason"] isEqual:@"cannot write the log file"]);
+    assert(![after[@"active"] boolValue] && [after[@"records"] isEqual:st[@"records"]] && [after[@"file"] length] == 0);
+    assert(Records(dir).count == 1);
+    assert(TIOWireLogStart() && [TIOWireLogStatus()[@"disabledReason"] length] == 0);
+    TIOWireLogNativeToDart(@"com.rayneo/sdk/rayneonet", Envelope(@{@"i": @4})); TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray *recs = Records(dir);
+    assert(recs.count == 2 && [recs.lastObject[@"value"][@"i"] isEqual:@4] && [TIOWireLogStatus()[@"disabledReason"] length] == 0);
 }
 
 static void TestBacklogBound(void) {
@@ -2771,6 +2797,7 @@ int main(void) {
         TestSizeOnly();
         TestTextNames(); TestTextTraffic(); TestUpdateStopWords(); TestHeadingFrames(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestShellCanary(); TestUnreadableFrames(); TestLinkMessages(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
         TestNaming();
+        TestWriteFails();
         TestBacklogBound();
         TestUnreadObjects();
         TestForwarded();
