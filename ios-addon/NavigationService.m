@@ -199,7 +199,10 @@ static NSString *AppState(void){switch(UIApplication.sharedApplication.applicati
 @property NSUInteger nearCount;                            // the session's scenes when the trip took over
 @end
 
-@implementation TIONavigationService{NRHeading _nearHeading;}
+@implementation TIONavigationService{
+    NRHeading _nearHeading;
+    double _way; // the direction this trip last moved in, -1 at its start. Standing or slow, it is still on that way, not on one that comes back beside it
+}
 static TIONavigationService *Shared;
 + (instancetype)shared{
     NSAssert(NSThread.isMainThread,@"main only");static dispatch_once_t once;
@@ -300,6 +303,7 @@ static const NSTimeInterval kEndNoGPS=45,kEndRestDrive=120,kEndRest=90;
     if(remaining>2*near||TIOGuideDistance(lat,lon,[end[0] doubleValue],[end[1] doubleValue])>near){_rest.since=-1;return NO;}
     return TIOGuideResting(&_rest,lat,lon,now,20,self.mode==ModeDrive?kEndRestDrive:kEndRest);
 }
+static const double kMoving=2; // m/s, for TIOGuideSnapMoving: the way it is given counts as a movement
 // The same with no fix to go by, from the last fix guidance used and on the route as it is now: a search may have found a new one
 // since. Off the route with no new one to be had (the car park of a place without signal) the straight line counts, within the
 // same limit on the way left as above. Poor fixes that still come are no garage: it then takes as long as standing there with good
@@ -309,7 +313,7 @@ static const NSTimeInterval kEndNoGPS=45,kEndRestDrive=120,kEndRest=90;
     NSArray *at=self.display[@"tnrLocation"],*end=self.guide.points.lastObject;if(self.rerouting||now-self.lastFixAt<need||at.count!=2||!end)return NO;
     double lat=[at[0] doubleValue],lon=[at[1] doubleValue],endLat=[end[0] doubleValue],endLon=[end[1] doubleValue],near=NearEnd(self.mode);
     CLLocationCoordinate2D newest=self.fix.coordinate;if(TIOGuideDistance(newest.latitude,newest.longitude,endLat,endLon)>2*near+self.fix.horizontalAccuracy)return NO;
-    double left=TIOGuideProgress(self.guide,TIOGuideSnapMoving(self.guide,lat,lon,self.snapStep,[self.display[@"navHeading"] doubleValue],[self.display[@"navSpeed"] doubleValue])).remainingMeters;
+    double left=TIOGuideProgress(self.guide,TIOGuideSnapMoving(self.guide,lat,lon,self.snapStep,_way,kMoving)).remainingMeters;
     return self.noRoute?left<=2*near&&TIOGuideDistance(lat,lon,endLat,endLon)<=near:left<=near;
 }
 static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s, and on foot or standing (where iOS may pause between fixes)
@@ -379,7 +383,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
         if([self refusesRoughLocation])return;}
     [self.seams.requests done:@"route"];
     BOOL up=self.nearby&&[self leaveNearby];
-    self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.noRoute=NO;self.rest=(TIOGuideRest){0,0,-1};self.lastFixAt=self.anyFixAt=self.seams.clock();self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
+    self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.noRoute=NO;self.rest=(TIOGuideRest){0,0,-1};self.lastFixAt=self.anyFixAt=self.seams.clock();self.snapStep=0;_way=-1;self.reroute=TIOGuideRerouteInitial();
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
     self.glassesEverStarted=NO;self.glassesAccepted=NO;self.autoStart=NO;self.glassesGone=NO;self.retryAt=0;self.retries=0;self.musicAskedAt=0;self.nearTook=NO;
     self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
@@ -530,7 +534,9 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 }
 - (void)updateAt:(double)lat lon:(double)lon course:(double)course speed:(double)speed now:(NSTimeInterval)now{
     if(!self.navigating||self.arrived||!self.guide)return;self.lastOffer=now;
-    TIOGuideSnapResult s=TIOGuideSnapMoving(self.guide,lat,lon,self.snapStep,course,speed);
+    if(course>=0&&speed>0.5)_way=course;
+    // Moving without a course it may have turned round since: then the nearest line counts.
+    TIOGuideSnapResult s=TIOGuideSnapMoving(self.guide,lat,lon,self.snapStep,course>=0||!(speed>1)?_way:-1,kMoving);
     // A poor fix may lie this far off by itself: no new route for that (a street between tall buildings).
     double off=self.simulated?0:s.offRoute-TIOGuideFixSlack(self.fix.horizontalAccuracy);
     if(self.noRoute&&off<=TIOGuideOffRouteMeters){self.noRoute=NO;if([self.note isEqual:TIOText(@"nav.note.rerouteFail")]||[self.note isEqual:TIOText(@"nav.note.timeout")])self.note=nil;} // back on the old route
