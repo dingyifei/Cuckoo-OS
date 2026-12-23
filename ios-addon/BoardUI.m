@@ -634,10 +634,13 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
  __weak typeof(self) weak=self;
  [self ask:TIOBoardAskDelete(TIOBoardPagePosition(side,i,self.desk.layout->nl),p->n) then:^(NSInteger yes){(void)yes;[weak edit:^BOOL(TIOBoardLayout *l){return tio_board_page_remove(l,side,i);}];}];
 }
+/* The question names what the glasses hold. A reading can find something else there while it is open and leave the draft as it is; the answer then
+ * does nothing. Never read and the built-in layout are the same here: the question names the built-in one for both. */
 - (void)undo{
- NSData *base=self.desk.drafts.base;__weak typeof(self) weak=self;
+ NSData *base=self.desk.drafts.base?:NSData.data;__weak typeof(self) weak=self;
  [self ask:TIOBoardAskUndo(!base.length) then:^(NSInteger yes){
-  (void)yes;[weak edit:^BOOL(TIOBoardLayout *l){if(!base.length){tio_board_default(l);return YES;}return tio_board_decode(base.bytes,base.length,l,NULL,NULL);}];
+  (void)yes;if(![weak.desk.drafts.base?:NSData.data isEqual:base])return;
+  [weak edit:^BOOL(TIOBoardLayout *l){if(!base.length){tio_board_default(l);return YES;}return tio_board_decode(base.bytes,base.length,l,NULL,NULL);}];
  }];
 }
 

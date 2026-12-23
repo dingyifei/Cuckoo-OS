@@ -317,15 +317,6 @@ static void AddAndMove(void){
  Open(NULL);Tap(@"page-right-1");Tap(@"delete");CHECK([AskedTitle isEqual:@"Delete Right 1?"]&&[Top().title isEqual:@"Right 1"]);Reply(0);CHECK(Hub.topViewController==Home&&Now().nr==2&&Now().right[0].grid==TB_GRID_4X2);
 }
 
-static void Undo(void){
- Open(NULL);CHECK(!Find(@"undo"));Tap(@"hold");Choose(@"Last app");CHECK(Find(@"undo")&&Drafts.differs);Tap(@"undo");
- CHECK([AskedTitle isEqual:@"Undo your changes?"]&&[AskedMessage isEqual:@"This phone goes back to the built-in layout."]&&Drafts.differs);Reply(0);CHECK(Same(Now(),BuiltIn())&&!Find(@"undo"));
- // The glasses hold a layout of their own: back to that one.
- TIOBoardLayout l=BuiltIn();l.soon=30;uint8_t bytes[TB_REC_MAX];size_t n=tio_board_encode(&l,7,bytes,NULL,NULL);
- Open(NULL);[Drafts met:[NSData dataWithBytes:bytes length:n] generation:7];CHECK([Home.desk stands:Home.table.turn]==NO&&Same(Now(),l)&&!Find(@"undo"));Tap(@"hold");Choose(@"Last app");Tap(@"undo");
- CHECK([AskedMessage isEqual:@"This phone goes back to the layout on the glasses."]);Reply(0);CHECK(Same(Now(),l));
-}
-
 /* Another layout takes the draft's place, as a reading or another pair of glasses does. */
 static TIOBoardLayout Replaced(void){TIOBoardLayout l=BuiltIn();l.soon=30;while(l.nl)tio_board_page_remove(&l,TIO_SIDE_LEFT,0);[Drafts setDraft:&l];return l;}
 static void SomebodyElse(void){
@@ -360,6 +351,23 @@ static NSString *const Send=@"Send to glasses",*const BuiltInLine=@"The glasses 
 static TIOBoardLayout Soon(unsigned minutes){TIOBoardLayout l=BuiltIn();l.soon=(uint8_t)minutes;return l;}
 static TIOBoardLayout Held(void){TIOBoardLayout l;if(!Toy.stored.length)return BuiltIn();CHECK(tio_board_decode(Toy.stored.bytes,Toy.stored.length,&l,NULL,NULL));return l;}
 static unsigned Count(unsigned op){unsigned n=0;for(NSNumber *o in Toy.ops)n+=o.unsignedIntValue==op;return n;}
+
+static void Undo(void){
+ Open(NULL);CHECK(!Find(@"undo"));Tap(@"hold");Choose(@"Last app");CHECK(Find(@"undo")&&Drafts.differs);Tap(@"undo");
+ CHECK([AskedTitle isEqual:@"Undo your changes?"]&&[AskedMessage isEqual:@"This phone goes back to the built-in layout."]&&Drafts.differs);Reply(0);CHECK(Same(Now(),BuiltIn())&&!Find(@"undo"));
+ // The glasses hold a layout of their own: back to that one.
+ TIOBoardLayout l=BuiltIn();l.soon=30;uint8_t bytes[TB_REC_MAX];size_t n=tio_board_encode(&l,7,bytes,NULL,NULL);
+ Open(NULL);[Drafts met:[NSData dataWithBytes:bytes length:n] generation:7];CHECK([Home.desk stands:Home.table.turn]==NO&&Same(Now(),l)&&!Find(@"undo"));Tap(@"hold");Choose(@"Last app");Tap(@"undo");
+ CHECK([AskedMessage isEqual:@"This phone goes back to the layout on the glasses."]);Reply(0);CHECK(Same(Now(),l));
+ // The question is open while a reading finds that a COMMIT without an answer was saved: the draft is on the glasses now, and stays.
+ OpenOn(NULL,^{[Toy store:&l];});Settled();Tap(@"hold");Choose(@"Last app");TIOBoardLayout mine=Now();PressBar();while(!Count(TB_OP_COMMIT))Pump(1);
+ NSString *peer=Toy.peer;Toy.peer=nil;[Toy.answers removeAllObjects];[Link tick];Toy.peer=peer;Changed();CHECK(Link.busy&&Link.work==TIOBoardWorkRead);
+ Tap(@"undo");CHECK([AskedMessage isEqual:@"This phone goes back to the layout on the glasses."]);Settled();CHECK(Says(SavedLine,Send,NO)&&!Find(@"undo"));Reply(0);CHECK(Same(Now(),mine)&&Same(Held(),mine)&&Says(SavedLine,Send,NO));
+ // The first reading finds this draft on the glasses: they never had the built-in layout that the question named.
+ OpenOn(&l,^{[Toy store:&l];});Tap(@"undo");CHECK([AskedMessage isEqual:@"This phone goes back to the built-in layout."]);Settled();CHECK(Says(SavedLine,Send,NO));Reply(0);CHECK(Same(Now(),l)&&Says(SavedLine,Send,NO));
+ // It finds the built-in layout, as the question said: the answer counts.
+ OpenOn(&l,^{});Tap(@"undo");Settled();CHECK(Says(ChangedLine,Send,YES));Reply(0);CHECK(Same(Now(),BuiltIn())&&Says(BuiltInLine,Send,NO));
+}
 
 static void Sending(void){
  // Opening asks once and reads once; a page above it and back is no new visit.
