@@ -61,6 +61,7 @@ The dashboard on the glasses is a board of six pages. The stock dashboard keeps 
 - **The side pages.** Turn the knob one detent per page. To the left: eight tools, then four quick tiles. To the right: the to-do and schedule lists, eight row tiles, then the apps page. At the ends, one more step turns the brightness down (left) or up (right).
 - **Click** a tile to open it. **Hold** the knob 1 s to close a Cuckoo OS page you opened from the board and come back to it. Waking the glasses always lands on Main.
 - The layout is built in; nothing on the phone changes it.
+- **Lifelog on a tile.** From 1.0.7.22.1 on, the tile that switches RayNeo's All-day Lifelog on or off is called Lifelog.
 
 <a id="notification-card-16px"></a>
 
@@ -103,6 +104,8 @@ The glasses lock after they have been folded or left idle for a set time, and at
 
 With "Stay unlocked while worn" on, head motion keeps the glasses unlocked while you wear them, though they may still lock in some cases. The lock keeps a casual hand off your glasses; it is not built to resist a determined one. Set it up in Cuckoo › Glasses › Glasses lock ([design](docs/lock-design.md)).
 
+After wrong PIN tries, the next unlock shows how many there were. From 1.0.7.22.1 on, this notice comes back at every unlock, and counts later wrong tries too, until you press the knob on it or tap Dismiss on the phone. A restart of the glasses also ends it; the phone keeps its own count.
+
 ### Battery and charge limit
 
 - **Battery details** reads the two battery gauges when you open it: each temple's level, capacity, cycles, temperature, voltage and current.
@@ -116,7 +119,7 @@ The rules and the limits are in the [battery design](docs/battery-design.md).
 - **Your own model.** Settings › Answer with lets your own model or a [Hermes agent](docs/hermes-setup.md) answer ordinary questions. Commands such as adding a to-do stay with the RayNeo app. Each time the RayNeo app starts, the choice goes back to the RayNeo assistant.
 - **Pause music** (Settings › Voice, on by default). A glasses wake pauses your music and resumes it after the answer, so the car doesn't switch to its call-quality voice path. After live captions or a recording the next answer can still make it switch.
 - **Live captions** with translation run on the iPhone. They need iOS 26 and a module you build yourself ([how](ios-addon/local-translation/README.md)).
-- **Recordings** shares the audio files that the RayNeo app prepares, and turns a transcript into Markdown.
+- **Recordings** shares the audio files that the RayNeo app prepares, and turns a transcript into Markdown. From C43 on, the copies made when you share saved Lifelog audio stay out of the phone's backups, so a new or restored phone won't have them.
 
 ### Mini-apps
 
