@@ -31,6 +31,7 @@ Cuckoo OS has two surfaces that work as a pair. The **phone** is where people se
 - Screens sit on `bg`. Grouped cells, sheets and cards sit on `bg-raised`.
 - Text is `label`, and subtitles and section text are `label-secondary`.
 - `label-tertiary` is only for disabled and placeholder text.
+- In dark, a `bg-sunken` fill hardly shows on `bg-raised`. Where it marks something to tap, such as a cell of a Dashboard page, a 1pt `separator` line goes around it.
 - Tint the whole hierarchy with `accent`: switches, selected segments, links, the text cursor.
 - The one filled primary button per screen is `accent-fill` with `on-accent` text.
 - Secondary buttons are `accent-soft` with `accent` text.
@@ -53,6 +54,7 @@ Cuckoo OS has two surfaces that work as a pair. The **phone** is where people se
 
 **Navigation.**
 - Cuckoo OS is a navigation stack. Home has a large title; Glasses, Settings, Developer and every feature page push with standard titles. Where each thing lives is in [SPEC.md](SPEC.md#phone-structure).
+- A page title is never cut. A large title takes the largest size that fits on its line (`TIODesignFitLargeTitle`). On a page with several bar buttons the standard title shrinks a little (`TIODesignFitTitle`).
 - A choice opens a pushed list page (`TIOKitChoiceController`); a page that must stay on screen under it, such as a running camera, shows the list in a sheet. Use sheets for confirms, and full-screen covers only for the OTA wizard.
 - Close is the system xmark in the top-trailing bar slot. On Home the gear beside it opens Settings; on other pages Info is the info.circle button beside it.
 

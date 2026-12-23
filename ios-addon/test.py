@@ -587,6 +587,7 @@ test('board-edit',['tests/BoardEditTests.m','tests/board_list_drawn.c','BoardEdi
 test('board-words',['tests/BoardWordsTests.m','BoardWords.m','BoardEdit.m','BoardRecord.c','BoardLens.c','../firmware/src/common-v1/tio_text.c','TIOKitModel.m','BoardFontLicenses.c'],[FW/'src/font-v1/LICENSES'])
 # The Dashboard pages with the real UIKit over the real draft store: rows and words in both languages, every edit, moving and deleting pages, questions about a draft that was replaced since, the picture, the largest text. The language stays in the process, because the test changes it and the preference suite is shared.
 catalyst_test('board-page',['tests/BoardPageTests.m','BoardLensView.m','BoardWords.m','BoardEdit.m','BoardLink.m','BoardDraft.m','BoardRecord.c','BoardLens.c','../firmware/src/common-v1/tio_text.c','AppPresence.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],extra=['-Wno-nullability-completeness','-DTIO_TEST_UI_LANGUAGE_ZH=1','-framework','NaturalLanguage'])
+catalyst_test('title-fit',['tests/TitleFitTests.m','TIODesign.m'])   # no page title is cut: large titles and titles between bar buttons
 test('tile-layout',['tests/TileLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c'],extra=['-DTIO_TILE_GLASSES=1'])
 if selected('tile-layout'):
     run('tile-roundtrip',['python3','-I',P/'tests/tile_roundtrip.py',out/'tile-roundtrip'])

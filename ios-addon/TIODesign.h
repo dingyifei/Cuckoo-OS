@@ -93,6 +93,12 @@ FOUNDATION_EXPORT void TIODesignStyleButton(UIButton *button, TIODesignButtonRol
 /* A page's main bar button (Save, Use) as words: semibold accent on the bar's glass, label-tertiary when off. The Done style
  * fills it with system blue, and its off state drew full-white words on the dark bar, so off looked on. */
 FOUNDATION_EXPORT void TIODesignStyleBarAction(UIBarButtonItem *item);
+
+/* A page's title is never cut. Fit: for a page with several bar buttons, a title that does not grow with the text size and shrinks a little
+ * where the buttons leave it too little room; call it from viewWillAppear, again after a new title. A first page with a large title keeps that.
+ * FitLarge: a large title in the largest text that its line has room for; call it from viewDidLayoutSubviews. */
+FOUNDATION_EXPORT void TIODesignFitTitle(UIViewController *page);
+FOUNDATION_EXPORT void TIODesignFitLargeTitle(UIViewController *page);
 FOUNDATION_EXPORT void TIODesignStyleRow(UITableViewCell *cell);
 /* Section header and footer text: footnote in label-secondary. */
 FOUNDATION_EXPORT void TIODesignStyleHeaderLabel(UILabel *label);

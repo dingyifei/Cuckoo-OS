@@ -987,8 +987,7 @@ BAR_TITLE_SCREENS={'push-dashboardEditor':('Dashboard cards','仪表盘卡片',[
 def check_bar_title(screen,report,lang,stem,size):
     tag=' in '+str(stem);en,zh,bar=BAR_TITLE_SCREENS[screen];title=report.get('barTitle') or {}
     assert [f['id'] for f in report['kit'] if f.get('bar')]==bar and all(f['label'].strip() for f in report['kit'] if f.get('bar')),'Close, then the labelled buttons'+tag
-    # At the usual text size (the bar's title does not grow with the text size the accessibility pass sets).
-    if size==STANDARD_SIZE:assert title.get('title')==(zh if lang=='zh-Hans' else en) and title.get('shown') and title.get('whole'),'the bar shows the whole title'+tag+': '+str(title)
+    assert title.get('title')==(zh if lang=='zh-Hans' else en) and title.get('shown') and title.get('whole'),'the bar shows the whole title'+tag+': '+str(title)
     # A user page names no feature code (they belong on Developer pages): the footer says what it means instead.
     footers=[s.get('footer') or '' for s in report['sections']];assert (any(footers) or screen=='push-board') and not any(re.search(r'\bT[A-Z]{2}[0-9]\b',f) for f in footers),'no feature code in a footer'+tag+': '+str(footers)
 def check_info(screen,report,lang,stem):
@@ -1360,6 +1359,7 @@ def check(root,screens):
             if screen in INFO_SCREENS:check_info(screen,report,lang,stem)
             if screen in CONFIRM_ANSWERS:check_confirm_answer(screen,report,lang,stem)
             if screen in BAR_TITLE_SCREENS:check_bar_title(screen,report,lang,stem,size)
+            if screen=='ota':title=report.get('barTitle') or {};assert title.get('shown') and title.get('whole'),'the update page shows its whole title in '+str(stem)+': '+str(title)
             sha=hashlib.sha256(png.read_bytes()).hexdigest();shas[(lang,look,size)]=sha
             receipts.append({'screen':screen,'language':lang,'appearance':look,'contentSize':size,'sha256':sha,'sections':len(report['sections'])})
         if ONE_PASS:continue
