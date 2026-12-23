@@ -210,6 +210,16 @@ static void Losses(void){
   Later();
  }
 }
+/* How long the phone waits before it sends again, or after a RESET asks what became of it: a save may take the glasses longer. */
+static void Waits(void){
+ static const struct{int op,then;double wait;}row[]={{TB_OP_QUERY,TB_OP_QUERY,3},{TB_OP_BEGIN,TB_OP_BEGIN,3},{TB_OP_CHUNK,TB_OP_CHUNK,3},{TB_OP_COMMIT,TB_OP_COMMIT,5},{TB_OP_RESET,TB_OP_QUERY,5}};
+ for(unsigned i=0;i<sizeof row/sizeof *row;i++){
+  int op=row[i].op;Case=[NSString stringWithFormat:@"wait after op %d",op];Ready(Sized(46,1),Sized(206,2));LoseReply=^BOOL(const TBCfgPacket *q,int k){return q->op==op&&k==1;};
+  CHECK(op==TB_OP_RESET?[Link reset]:[Link sendDraft:NO]);int n=0;while(!Count[op]){Step();CHECK(++n<99);}
+  double sent=T;int then=Count[row[i].then];while(Count[row[i].then]==then){Step();CHECK(++n<99);}
+  CHECK(T-sent>=row[i].wait&&T-sent<=row[i].wait+.25,"%.2f s",T-sent);Run();Truth();
+ }
+}
 /* Every result at every step, given by glasses that did not do what they were asked. */
 static void Refusals(void){
  enum{N=TIOBoardOutcomeNone,OK=TIOBoardOutcomeSaved,PF=TIOBoardOutcomePhoneFault,FA=TIOBoardOutcomeFailed,BU=TIOBoardOutcomeBusy,DA=TIOBoardOutcomeDamaged,ST=TIOBoardOutcomeStorage,BL=TIOBoardOutcomeBlocked,OFF=TIOBoardOutcomeBoardOff,RE=TIOBoardOutcomeRefused,NS=TIOBoardOutcomeNotSaved,RD=TIOBoardOutcomeResetDone};
@@ -499,6 +509,6 @@ int main(void){@autoreleasepool{
  NSString *own=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"tio-board-link-%d",getpid()]];Suite=[own stringByAppendingPathComponent:@"settings"];Folder=[NSURL fileURLWithPath:[own stringByAppendingPathComponent:@"drafts"] isDirectory:YES];
  [NSFileManager.defaultManager removeItemAtPath:own error:nil];CHECK([NSFileManager.defaultManager createDirectoryAtPath:own withIntermediateDirectories:YES attributes:nil error:nil]);atexit(Tidy);
  Defaults=[[NSUserDefaults alloc]initWithSuiteName:Suite];
- RoundTrips();Losses();Refusals();Storage();PendingNotWritten();Sessions();Leaving();NothingGoesOut();Unreadable();Guards();Cuts();Forms();Storm();Forget();
+ RoundTrips();Losses();Waits();Refusals();Storage();PendingNotWritten();Sessions();Leaving();NothingGoesOut();Unreadable();Guards();Cuts();Forms();Storm();Forget();
  printf("board-link: %u checks\n",Checks);
 }return 0;}

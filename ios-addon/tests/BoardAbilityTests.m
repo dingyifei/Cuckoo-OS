@@ -84,7 +84,8 @@ static void Ready(void){
  Finish();CHECK(TIOBoardIdleForOTA()&&!Clock&&Link.outcome==TIOBoardOutcomeNone&&TIOBoardDraftShared().builtIn);
  T+=301;CHECK(!TDGlassesCapsAfter(0)&&TIOBoardAbilityNow()==TIOBoardAbilityReady);   /* the status is too old, the glasses are the same */
  TIOBoardLayout l=TIOBoardDraftShared().draft;l.soon=l.soon==5?15:5;[Drafts setDraft:&l];
- CHECK([Link sendDraft:NO]);Finish();CHECK(Link.outcome==TIOBoardOutcomeSaved&&LastOp()==TB_OP_COMMIT);
+ CHECK([Link sendDraft:NO]);NSTimer *clock=Clock;CHECK(clock.valid);Answer();Answer();CHECK(Link.busy&&Clock==clock);   /* one timer for the whole send */
+ Finish();CHECK(!clock.valid&&!Clock&&Link.outcome==TIOBoardOutcomeSaved&&LastOp()==TB_OP_COMMIT);
  /* silence: the timer brings the second QUERY and the end */
  NSUInteger calls=Calls.count;CHECK([Link read]);Wait(3);CHECK(Calls.count==calls+2&&Link.busy);Wait(3);CHECK(!Link.busy&&Link.outcome==TIOBoardOutcomeNoAnswer&&!Clock&&TIOBoardIdleForOTA());
  /* the widget list without an answer */
@@ -121,6 +122,10 @@ static void Losses(void){
  TIOProtocolObserveCall(Plugin,@"rayneonet_sendMessage",@{@"deviceId":@"glasses-2",@"businessId":@20});CHECK(TIOBoardAbilityNow()==TIOBoardAbilityNotKnown);Spin(.02);CHECK(!Link.busy);
  TIOBoardLayout theirs=TIOBoardDraftShared().draft;CHECK(!memcmp(&theirs,&built,sizeof built));Shut();
  TIOProtocolObserveCall(Plugin,@"rayneonet_sendMessage",@{@"deviceId":Peer,@"businessId":@20});Spin(.02);theirs=TIOBoardDraftShared().draft;CHECK(!memcmp(&theirs,&mine,sizeof mine)&&TIOBoardAbilityNow()==TIOBoardAbilityNotKnown);Shut();
+ Status(New);CHECK(TIOBoardAbilityNow()==TIOBoardAbilityReady);
+ /* both pairs are lost, one after the other: the first one's status from before says nothing either when it comes back */
+ T+=1;TIOProtocolObserveLink(LinkEvent(NO));T+=1;TIOProtocolObserveLink(@{@"eventType":@"bleStateChanged",@"device":@{@"id":@"glasses-2",@"isConnected":@NO}});CHECK(Lost[@"glasses-2"].doubleValue==T);
+ T+=1;TIOProtocolObserveLink(LinkEvent(YES));CHECK(TDGlassesCapsAfter(0)==New&&TIOBoardAbilityNow()==TIOBoardAbilityNotKnown);Shut();
  Status(New);CHECK(TIOBoardAbilityNow()==TIOBoardAbilityReady);
 }
 static void Background(void){
