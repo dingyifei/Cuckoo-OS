@@ -14,7 +14,8 @@ typedef NS_ENUM(NSInteger,TIOBoardMet){TIOBoardMetTaken,TIOBoardMetKept,TIOBoard
 @property(nonatomic,readonly) TIOBoardLayout draft;
 /* Kept in memory at once and written shortly afterwards. */
 - (void)setDraft:(const TIOBoardLayout *)layout;
-/* Writes what is not written yet: on leaving the page and in the background. NO: it could not be written. */
+/* Writes what is not written yet, also of the pairs that were open before: on leaving the page and in the background. NO: the open draft
+ * could not be written. */
 - (BOOL)flush;
 /* Goes up when the draft of another pair of glasses is opened. The draft arranged before any pair was connected becomes the first pair's
  * and stays the same one. */
