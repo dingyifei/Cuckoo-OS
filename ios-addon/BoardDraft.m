@@ -46,7 +46,8 @@ static BOOL IsPending(id p){
 /* ---- files ---- */
 - (NSURL *)file:(NSString *)name{return [_folder URLByAppendingPathComponent:[name stringByAppendingPathExtension:@"plist"]];}
 - (BOOL)exists:(NSString *)name{return _unwritten[name]||[NSFileManager.defaultManager fileExistsAtPath:[self file:name].path];}
-/* nil: no file, or one that this app can't use; that one is kept beside as .old. */
+/* nil: no file, or one that this app can't use; that one is kept beside as .old. v is the file's version. A record that this app can't read is
+ * dropped from a file with v 1 without a copy, so an app that writes drafts in a newer kind of record has to raise v, or use another folder. */
 - (NSDictionary *)contents:(NSString *)name{
  if(_unwritten[name])return _unwritten[name];
  NSURL *file=[self file:name];NSFileManager *fm=NSFileManager.defaultManager;if(![fm fileExistsAtPath:file.path])return nil;
