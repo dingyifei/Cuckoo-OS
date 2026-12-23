@@ -209,6 +209,7 @@ static BOOL FeedNotUpdating(void){
 NSDictionary *TIOMediaSwitchStatus(void){
  NSMutableDictionary *s=[Link().status mutableCopy];
  s[@"notUpdating"]=@(FeedNotUpdating());
+ s[@"noSong"]=@(Feed().track&&!FeedNotUpdating()&&!TIOMediaNowPlaying());
  return s;
 }
 void TIOMediaRefresh(void){

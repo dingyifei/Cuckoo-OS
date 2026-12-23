@@ -75,6 +75,7 @@ The dashboard on the glasses is a board of six pages. The stock dashboard keeps 
 ### Music
 
 - **From any app.** The glasses read the playing song from the iPhone themselves, over the Bluetooth link they use for notifications. No sign-in is needed, and there is no off switch. It starts about 30 s after the glasses start; until then the Music page says that it is waiting.
+- **When it opens.** The Music page comes up by itself when a song starts to play, unless you closed it or turned off "Show on glasses". A paused song doesn't open it. Opening Music on the glasses always shows the page.
 - **Controls.** On the glasses' Music page, press the knob to pause or play, and turn it for the next or the previous song. The phone's Music page has the same buttons. The app that is playing decides which commands it accepts. The knob's commands go through the RayNeo app, so it must be running and connected; they may not work while the phone is locked and that app is in the background.
 - **Synced lyrics** come from lrclib.net. "Lyrics lead" shows them up to 3 s earlier (0.5 s unless you change it).
 - **Album covers** come from Apple's iTunes Search. A song with no sure match gets none, and neither does a podcast.

@@ -50,7 +50,8 @@ BOOL TIOMediaSupported(void);
 NSString *TIOMediaUnsupportedReason(void);
 /* The glasses' stored switch: the current glasses' last reply, else on. The phone keeps no copy. */
 BOOL TIOMediaSwitchOn(void);
-/* The link's status (TIOMediaSwitchLink.status) plus @"notUpdating": the glasses marked the feed stopped. */
+/* The link's status (TIOMediaSwitchLink.status) plus @"notUpdating": the glasses marked the feed stopped, and @"noSong": their last set has no text,
+ * so nothing plays (NO while the feed is stopped or has no set yet). */
 NSDictionary *TIOMediaSwitchStatus(void);
 /* The Music page opening: when supported, queries the switch (and, until this link's first reply, again on the back-off);
  * while no status of this link is known, starts asking for one (MediaRuntime.m, the asking). */

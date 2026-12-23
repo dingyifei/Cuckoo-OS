@@ -42,7 +42,8 @@ static NSUInteger OTAStage;
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(OTAStage)};}
 static id Plugin;
 #import "ProtocolContext.h"
-TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;}
+static TIOProtocolLink Link=TIOProtocolLinkUp;
+TIOProtocolLink TIOProtocolLinkState(void){return Link;}
 NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
 id TIOProtocolPlugin(TIOFeature feature){return Plugin;}
 NSString *TIOProtocolDevice(void){return @"peer";}
@@ -50,9 +51,9 @@ void TDPDiagConfigure(NSURL *url){(void)url;}
 // Music from any app (MediaRuntime.m) is not linked here: the feed is faked by FeedTrack below, the player's only song source.
 static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
-static NSDictionary *FeedTrack;
-BOOL TIOMediaSourceAvailable(void){return FeedTrack!=nil;}
-NSDictionary *TIOMediaSwitchStatus(void){return @{};}
+static NSDictionary *FeedTrack;static BOOL FeedEmpty;   // the song; the glasses say that nothing plays
+BOOL TIOMediaSourceAvailable(void){return FeedTrack||FeedEmpty;}
+NSDictionary *TIOMediaSwitchStatus(void){return @{@"noSong":@(FeedEmpty)};}
 BOOL TIOMediaSupported(void){return NO;}
 static unsigned RemoteAsked;   // TMG25 op 3 (MediaRemote.h): the empty page and the demo song never ask for one
 BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){RemoteAsked++;return YES;}
@@ -454,6 +455,38 @@ static void SongOnTrip(void){
  assert(GM->active);[p closeForTrip];assert(SpinUntil(3,^BOOL{return MusicGone();})&&TNVCanStart());
  p.glasses=NO;ResetGlasses();FeedTrack=nil;
 }
+// 5. Which songs bring the page up, with the player, the real bridge and the glasses model: link and feed go and come back.
+static void Feed(NSString *title,BOOL playing){
+ FeedEmpty=!title;FeedTrack=title?@{@"title":title,@"artist":@"",@"album":@"",@"duration_ms":@42000,@"progress_ms":@0,@"playing":@(playing),@"rate":@(playing?1:0)}:nil;
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
+}
+static void LinkTo(TIOProtocolLink state){   // MediaRuntime.m clears the feed when the link is lost; the glasses close their page (music_service.c tick)
+ Link=state;if(state==TIOProtocolLinkDown){FeedTrack=nil;FeedEmpty=NO;}
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
+}
+static void ByItself(void){
+ TMPlayer *p=TMPlayer.shared;ResetGlasses();TB=nil;p.glasses=YES;Feed(@"Page song",YES);assert(SpinUntil(3,^BOOL{return MusicShows("Page song");}));
+ // The link is lost with the song's page open, and comes back: no OPEN, and none for the same song paused. It plays: the page opens.
+ for(int told=0;told<2;told++){   // told: the glasses say after the reconnect that their page has closed; without it the bridge still believes it is up
+  unsigned opens=MusicOps[TM_OPEN];LinkTo(TIOProtocolLinkDown);GM->active=GM->awake=false;Spin(.5);assert(MusicOps[TM_OPEN]==opens&&!p.song);
+  LinkTo(TIOProtocolLinkUp);if(told)Route(MusicReply(TM_VIEW_CLOSED,TM_BUSY,0,GM->sid,GM->generation,GM->sequence,500));
+  Spin(.4);assert(MusicOps[TM_OPEN]==opens);Feed(@"Page song",NO);Spin(.8);
+  printf("L1 link lost and back%s: OPEN %u, the paused song after it: page %s\n",told?", close told":"",MusicOps[TM_OPEN]-opens,GM->active?"up":"closed");
+  assert(MusicOps[TM_OPEN]==opens&&!GM->active&&[p.song[@"name"] isEqual:@"Page song"]);
+  Feed(@"Page song",YES);assert(SpinUntil(3,^BOOL{return MusicShows("Page song");})&&MusicOps[TM_OPEN]==opens+1);
+ }
+ // A song that is not playing follows on a lit page, and leaves a dark one dark until it plays.
+ Feed(@"Next, paused",NO);assert(SpinUntil(3,^BOOL{return MusicShows("Next, paused");})&&!GM->playing);
+ GM->awake=false;unsigned opens=MusicOps[TM_OPEN];Feed(@"In the dark",NO);Spin(.8);assert(MusicOps[TM_OPEN]==opens&&GM->active&&!GM->awake);
+ Feed(@"In the dark",YES);assert(SpinUntil(3,^BOOL{return MusicShows("In the dark");})&&GM->awake);
+ // The song is gone: the card on a lit page. A dark page stays dark, and the wearer's press on it shows the card.
+ const char *card=TIOGlassesText(@"music.anyApp.idleTitle").UTF8String;Feed(nil,NO);assert(SpinUntil(3,^BOOL{return MusicShows(card);}));
+ Feed(@"One more",YES);assert(SpinUntil(3,^BOOL{return MusicShows("One more");}));
+ GM->awake=false;opens=MusicOps[TM_OPEN];Feed(nil,NO);Spin(.8);assert(MusicOps[TM_OPEN]==opens&&!GM->awake);
+ Route(MusicReply(TM_RESUME,TM_OK,3,GM->sid,GM->generation,0,501));assert(SpinUntil(3,^BOOL{return MusicShows(card);})&&MusicOps[TM_OPEN]==opens+1&&GM->awake);
+ puts("  a page comes up by itself only for a song that plays; a lit page follows paused songs and shows the empty card");
+ p.glasses=NO;assert(SpinUntil(3,^BOOL{return MusicGone();}));FeedEmpty=NO;ResetGlasses();
+}
 int main(int argc,char **argv){@autoreleasepool{
  Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"music-nav-%d",getpid()]];
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
@@ -468,6 +501,7 @@ int main(int argc,char **argv){@autoreleasepool{
  puts("navigation + music end to end");EndToEnd();
  puts("glasses test bench demo song");BenchTests();EmptyPageKeys();ExplicitRecovery();
  puts("song changes on a trip");SongOnTrip();
+ puts("which songs open the page");ByItself();
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music while navigating: showOnGlasses with an active session, BUSY/NO_SESSION rest, one file in flight, STOP and urgent UPDATE never yield, a song change opens no music page during a trip");

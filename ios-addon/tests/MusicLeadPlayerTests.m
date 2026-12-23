@@ -67,6 +67,7 @@ static NSDictionary *Packet;                 // what the last OPEN or CLOCK said
 - (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{Opens++;Active=YES;Packet=self.snapshot();}
 - (void)reopen{Reopens++;Active=YES;Packet=self.snapshot();}
 - (void)changed{Clocks++;Packet=self.snapshot();}
+- (void)whenAwake:(void(^)(void))then{if(Active)then();}   // a page that is up is lit here
 - (void)assetsCover:(NSData *)cover lyrics:(NSArray *)lyrics{Rows+=lyrics.count>0;}
 - (void)close{Active=NO;}
 - (void)closeForTrip{Active=NO;}
@@ -159,6 +160,11 @@ int main(void){@autoreleasepool{
  closed(TM_BUSY);at=Count();Publish(@"Song A4",1000,200000,YES);CHECK(Opens==at.opens+1);
  // "Show on glasses" turned on opens the page, and the next song does again.
  closed(TM_OK);at=Count();player.glasses=YES;CHECK(Only(at,1,0));Active=NO;at=Count();Publish(@"Song A5",1000,200000,YES);CHECK(Opens==at.opens+1);
+
+ // A new song that does not play is taken without a packet while the page is closed, and opens it once, where it then is, when it starts to play.
+ Active=NO;at=Count();Publish(@"Song A6",3000,200000,NO);CHECK(Opens==at.opens&&Reopens==at.reopens&&[player.song[@"name"] isEqual:@"Song A6"]);
+ Publish(@"Song A6",4000,200000,YES);CHECK(Opens==at.opens+1&&Reopens==at.reopens&&Sent()==5000);
+ at=Count();Publish(@"Song A6",4000,200000,NO);Publish(@"Song A6",4000,200000,YES);CHECK(Opens==at.opens&&Reopens==at.reopens&&Clocks==at.clocks+2);
 
  // A song change while a tap on the stepper still waits: the new song opens once, with the lead as it was, and the settled tap
  // is one clock packet after it.
