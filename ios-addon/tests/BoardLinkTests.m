@@ -385,8 +385,9 @@ static void Unreadable(void){
  Case=@"a newer layout, reset";Ready(a,b);newer=YES;Read(TIOBoardOutcomeNone);ResetIt(TIOBoardOutcomeResetDone);
 }
 /* Bit 19 of b in the answer to a QUERY says that Main can show the iPhone's song (TB_CFG_SONG); bits 20 to 23 have no meaning yet. Older
- * glasses set none of them, later ones may set more, and the length, the guard and the layout are read the same with and without them. Every state of the glasses is read, and a layout sent and reset, with each bit alone and with all five; what the
- * link says and shows, the draft, the packets and what the glasses hold are the same. */
+ * glasses set none of them, later ones may set more, and the length, the guard and the layout are read the same with and without them.
+ * Every state of the glasses is read, and a layout sent and reset, with each bit alone and with all five; what the link says of the layout
+ * and shows, the draft, the packets and what the glasses hold are the same. */
 static NSString *Picture(void){
  TIOBoardGuard g=Link.guard;TIOBoardLayout d=Drafts.draft;NSMutableString *s=[NSMutableString new];
  [s appendFormat:@"outcome %ld question %ld result %u code %u at %zu step %lu/%lu guard %ld %u %u %u %u",(long)Link.outcome,(long)Link.question,Link.result,Link.code,Link.offset,(unsigned long)Link.step,(unsigned long)Link.steps,(long)g.state,g.off,g.count,g.cleanOff,g.retries];
@@ -413,6 +414,24 @@ static void BitsToCome(void){
    if(!i)plain=now;else CHECK([now isEqual:plain],"\n%s\nwithout the bits:\n%s",[now componentsJoinedByString:@"\n"].UTF8String,[plain componentsJoinedByString:@"\n"].UTF8String);
   }
  }
+}
+/* Whether Main can show the iPhone's song: what the last good answer to a QUERY said, for as long as the glasses are the same pair. */
+static void Song(void){
+ TIOBoardLayout a=Sized(206,1),b=Sized(302,2);__block BOOL older=NO;
+ void(^firmware)(void)=^{Change=^(const TBCfgPacket *q,int k,TBCfgPacket *r,uint8_t *d){(void)k;(void)d;if(older&&q->op==TB_OP_QUERY)r->b&=~TB_CFG_SONG;};};
+ #define SONG(s) CHECK(Link.song==(s),"song %ld",(long)Link.song)
+ Case=@"song, yes";Ready(a,b);SONG(TIOBoardSongNotKnown);Read(TIOBoardOutcomeNone);SONG(TIOBoardSongYes);
+ Case=@"song, other firmware on the same glasses";firmware();older=YES;Read(TIOBoardOutcomeNone);SONG(TIOBoardSongNo);older=NO;Read(TIOBoardOutcomeNone);SONG(TIOBoardSongYes);
+ Case=@"song, told by a send and by a reset";older=YES;Press(TIOBoardOutcomeSaved);SONG(TIOBoardSongNo);older=NO;ResetIt(TIOBoardOutcomeResetDone);SONG(TIOBoardSongYes);
+ for(int was=0;was<2;was++){
+  TIOBoardSong known=was?TIOBoardSongYes:TIOBoardSongNo;
+  Case=[NSString stringWithFormat:@"song %d, no answer and a refusal say nothing",was];Ready(a,b);firmware();older=!was;Read(TIOBoardOutcomeNone);SONG(known);
+  LoseReply=^BOOL(const TBCfgPacket *q,int k){(void)q;(void)k;return YES;};Read(TIOBoardOutcomeNoAnswer);SONG(known);LoseReply=nil;
+  Change=^(const TBCfgPacket *q,int k,TBCfgPacket *r,uint8_t *d){(void)q;(void)k;(void)d;r->b^=TB_CFG_SONG;};Gate=NO;Read(TIOBoardOutcomeBlocked);SONG(known);Gate=YES;firmware();
+  Case=[NSString stringWithFormat:@"song %d, out of range, then another pair",was];Peer=nil;[Link tick];SONG(known);Peer=PairA;[Link tick];SONG(known);
+  Peer=PairB;[Link tick];SONG(TIOBoardSongNotKnown);Peer=PairA;[Link tick];SONG(TIOBoardSongNotKnown);Read(TIOBoardOutcomeNone);SONG(known);
+ }
+ #undef SONG
 }
 static void Guards(void){
  /* the glasses' word for every decision and record, read by the phone */
@@ -539,6 +558,6 @@ int main(void){@autoreleasepool{
  NSString *own=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"tio-board-link-%d",getpid()]];Suite=[own stringByAppendingPathComponent:@"settings"];Folder=[NSURL fileURLWithPath:[own stringByAppendingPathComponent:@"drafts"] isDirectory:YES];
  [NSFileManager.defaultManager removeItemAtPath:own error:nil];CHECK([NSFileManager.defaultManager createDirectoryAtPath:own withIntermediateDirectories:YES attributes:nil error:nil]);atexit(Tidy);
  Defaults=[[NSUserDefaults alloc]initWithSuiteName:Suite];
- RoundTrips();Losses();Waits();Refusals();Storage();PendingNotWritten();Sessions();Leaving();NothingGoesOut();Unreadable();BitsToCome();Guards();Cuts();Forms();Storm();Forget();
+ RoundTrips();Losses();Waits();Refusals();Storage();PendingNotWritten();Sessions();Leaving();NothingGoesOut();Unreadable();BitsToCome();Song();Guards();Cuts();Forms();Storm();Forget();
  printf("board-link: %u checks\n",Checks);
 }return 0;}

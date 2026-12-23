@@ -39,7 +39,7 @@ _Static_assert(TokenLife*1000u<TB_CFG_TOKEN_MS,"the phone gives a token up befor
  BOOL _restarted,_waited;     /* each only once */
  BOOL _committed;             /* this press's COMMIT or RESET went out and its outcome is being asked for */
  BOOL _left;                  /* the app went to the background meanwhile */
- NSUInteger _step,_steps;unsigned _result,_code;size_t _offset;TIOBoardGuard _guard;
+ NSUInteger _step,_steps;unsigned _result,_code;size_t _offset;TIOBoardGuard _guard;TIOBoardSong _song;
  uint32_t _askedGeneration;NSData *_askedBase;   /* what a question was about */
  /* the packet that is out */
  NSData *_wire,*_early;TBCfgPacket _out;BOOL _sending,_repeated;double _deadline,_waitUntil;
@@ -63,6 +63,7 @@ _Static_assert(TokenLife*1000u<TB_CFG_TOKEN_MS,"the phone gives a token up befor
 - (unsigned)code{return _code;}
 - (size_t)offset{return _offset;}
 - (TIOBoardGuard)guard{return _guard;}
+- (TIOBoardSong)song{return _song;}
 /* A question is open for as long as it still stands: the draft store answers it, a changed draft or a good reading ends it. */
 - (TIOBoardQuestion)question{
  BOOL open=NO;
@@ -84,7 +85,7 @@ _Static_assert(TokenLife*1000u<TB_CFG_TOKEN_MS,"the phone gives a token up befor
  NSString *now=_peer();if(!now.length||[now isEqual:_pair])return YES;
  if(_busy)[self finish:TIOBoardOutcomeLinkLost];
  _pair=[now copy];[_drafts usePair:_pair];
- _work=TIOBoardWorkNone;_outcome=TIOBoardOutcomeNone;_question=TIOBoardQuestionNone;_guard=(TIOBoardGuard){0};_result=_code=0;_offset=_step=_steps=0;return NO;
+ _work=TIOBoardWorkNone;_outcome=TIOBoardOutcomeNone;_question=TIOBoardQuestionNone;_guard=(TIOBoardGuard){0};_song=TIOBoardSongNotKnown;_result=_code=0;_offset=_step=_steps=0;return NO;
 }
 /* Why nothing can go out now; None: it can. */
 - (TIOBoardOutcome)obstacle{
@@ -266,6 +267,7 @@ _Static_assert(TokenLife*1000u<TB_CFG_TOKEN_MS,"the phone gives a token up befor
   case TB_OP_QUERY:{
    if(ok){
     _token=q->sid;_tokenAt=_clock();_generation=q->a;_length=q->b&0xffff;_cap=q->c&0xffff;_version=q->c>>16&0xff;_guard=TIOBoardGuardOf(q->b,q->c);
+    _song=q->b&TB_CFG_SONG?TIOBoardSongYes:TIOBoardSongNo;
     [self proceed];
    }else if(q->result==TB_R_STORAGE&&!_waited){_waited=YES;_waitUntil=_clock()+StoreWait;}
    else [self finish:q->result==TB_R_STORAGE?TIOBoardOutcomeStorage:q->result==TB_R_BUSY?TIOBoardOutcomeBusy:q->result==TB_R_BLOCKED?TIOBoardOutcomeBlocked:q->result==TB_R_INVALID?TIOBoardOutcomePhoneFault:TIOBoardOutcomeFailed];
