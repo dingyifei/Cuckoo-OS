@@ -160,7 +160,7 @@ static NSArray *Shape(NSArray<TIOBoardGroup *> *groups){
   if(turned||![a.shown isEqual:b.shown])[old addObject:p];
  }
  if(old.count)[UIView performWithoutAnimation:^{[self.tableView reconfigureRowsAtIndexPaths:old];}];
- if(_taller)[self measure];
+ if(_taller||old.count)[self measure];   /* also a longer value can take one more line */
 }
 - (void)measure{_taller=NO;if(self.tableView.window)[UIView performWithoutAnimation:^{[self.tableView performBatchUpdates:nil completion:nil];}];}
 - (BOOL)edit:(BOOL(^)(TIOBoardLayout *))change{BOOL done=[_desk edit:_turn by:change];[self refresh];return done;}
