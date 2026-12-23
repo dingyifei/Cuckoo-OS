@@ -1084,6 +1084,23 @@ test('turbo-package.sh: packages the full build with the release\'s two checked 
 // The release configuration (releases.json, firmware/tools/phone_pins.py): C41, TMG27 first and RayNeo's own 1.0.7.22 second. A released
 // entry stays as it is, whatever other release is listed beside it.
 const packageOptions=(out,extra={})=>({app:'/a/Runner.app',addon:'/a/x.dylib',profile:'/a/p',out:'/a/new-out-'+out+'-'+Date.now(),identity:'a'.repeat(40),device:'device-1234',bundle:'com.rayneo.venus.pub',firmware:'/a/f.zip','stock-firmware':'/a/s.zip',host:'ios1037',release:'c41',...extra});
+// A phone build refuses the whole status of glasses that set a bit it doesn't know. Its wizard then has no answer about the recovery
+// backup, and the only way on is to go on unchecked. So a release text that sends the reader back over such a build says, in the app's
+// own words and in this order: the check in the newer build, no restart after it, the row without an answer, and the button.
+test('a way back over a phone build that cannot read the glasses\' status has the recovery backup checked before that build goes on',()=>{
+ const strings=fs.readFileSync(new URL('./i18n/strings.jsonl',import.meta.url),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l)),en=k=>strings.find(e=>e.key===k).en;
+ for(const k of ['ota.look.silent','ota.look.silentKnown'])assert.match(en(k),/^No answer\b/,k);
+ const steps=[en('hub.row.diagnosticsRuntime')+' must show "'+en('backup.verdict.verified')+'"',"don't restart or update the glasses",'the row '+en('ota.look.title')+' then says "No answer"','"'+en('ota.look.goOn')+'"'];
+ const missing=text=>{
+  const back=text.indexOf('going back starts with installing C');if(back<0||!text.includes('refuse a whole status'))return null;
+  let at=back;return steps.find(step=>(at=text.indexOf(step,at))<0)??'';
+ };
+ const old='C42 and older refuse a whole status that has a bit they don\'t know. C43 can\'t flash TMG28, so going back starts with installing C42. ';
+ assert.equal(missing(old+'Known limit: none.'),steps[0]);assert.equal(missing(old+steps.join('. ')),'');assert.equal(missing(old+[...steps].reverse().join('. ')),steps[1]);
+ assert.equal(missing('C42 can\'t flash TMG27, so going back starts with installing C41.'),null);   // C41 reads TMG28's status
+ const {releases}=JSON.parse(fs.readFileSync(new URL('./releases.json',import.meta.url),'utf8'));
+ for(const [name,{builds}] of Object.entries(releases))assert.ok(!missing(builds),`${name}: its way back lacks: ${missing(builds)}`);
+});
 test('the release C41: its two packages and their pins, its host, the options and the addon release marker',async()=>{
  const m=await import('./package.mjs'),c41=m.releasePins('c41');
  assert.ok(m.releaseNames().includes('c41'));assert.deepEqual(m.releaseHosts('c41'),['1037-full']);
