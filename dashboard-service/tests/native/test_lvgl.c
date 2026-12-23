@@ -29,15 +29,21 @@ void *tio_lv_obj_create_ex(void *p,uint32_t f){assert(!f);return make(p);}
 void *native_label_create(void *p){labels++;return make(p);}
 void *stream_canvas_create(void *p){canvases++;return make(p);}
 void *tft_page_font(int s){assert(s>=14&&s<=32);return font_fail?NULL:(void *)(uintptr_t)s;}
+// The choice of the row's font (font-v1 tft_row_font): its answer is another pointer than the page font, and the label must take the answer.
+struct TFTFont;
+enum {ROW=1000};static unsigned asked;static char asked_text[97];
+const struct TFTFont *tft_row_font(const struct TFTFont *now,const char *s,unsigned width){
+ if(!now)return NULL;
+ uintptr_t size=(uintptr_t)now;assert(size>=14&&size<=32&&s&&strlen(s)<=96&&width&&width<=540);asked=width;strcpy(asked_text,s);return (const void *)(size+ROW);}
 void *stream_add_event(void *p,void (*cb)(void *),uint32_t type,void *user){assert(type==0x24);if(event_fail)return NULL;Node *n=p;n->deleted=cb;n->user=user;return n;}
 void *stream_event_user(void *e){return ((Node *)e)->user;}
 void dc_remove_style(void *o){assert(o);}
 void dc_text_mode(void *o,int mode){assert(o&&mode==4);}
 void tio_lv_obj_remove_flag(void *o,uint32_t flags){assert(o&&flags==18);}
-void tio_lv_obj_set_size(void *o,int w,int h){Node *n=o;assert(w>0&&h>0&&w<=540&&h<=180);n->w=w;n->h=h;}
+void tio_lv_obj_set_size(void *o,int w,int h){Node *n=o;assert(w>0&&h>0&&w<=540&&h<=180);if(n->text[0])assert(asked==(unsigned)w&&!strcmp(asked_text,n->text));n->w=w;n->h=h;}   // a label is placed right after it is made
 void native_align(void *o,int align,int x,int y){Node *n=o;assert(align==1&&x>=0&&y>=0);n->x=x;n->y=y;assert(n->x+n->w<=540&&n->y+n->h<=180);}
 void native_label_text(void *o,const char *s){assert(strlen(s)<=96);strcpy(((Node *)o)->text,s);}
-void menu_text_font(void *o,void *f,uint32_t sel){assert(o&&f&&!sel);}
+void menu_text_font(void *o,void *f,uint32_t sel){assert(o&&(uintptr_t)f>ROW&&!sel);}
 // Labels open lens-full; the view re-tints action labels to the lens ramp (FocusCaret: focused full, idle mid or high).
 void native_text_color(void *o,uint32_t color,uint32_t sel){assert(o&&(color==TIO_LENS_FULL||color==TIO_LENS_HIGH||color==TIO_LENS_MID)&&!sel);}
 void tio_lv_obj_set_style_bg_color(void *o,uint32_t color,uint32_t sel){(void)color;assert(o&&!sel);}

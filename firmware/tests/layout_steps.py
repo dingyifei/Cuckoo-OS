@@ -24,6 +24,7 @@ T = FW / 'tests'
 TOOLS = FW / 'tools'
 STOCK = object()   # placeholder: the stock ZIP of the tree's base
 OUT = object()     # placeholder: this step's own output directory
+SDK = FW.parent / 'dashboard-service'
 BASE = object()    # placeholder (ctest defines): the tree's base flags, tests/host_layout.py flags()
 
 def py(script, *argv):
@@ -95,6 +96,11 @@ STEPS = [
     ('recovery_abi', None, py(FW.parent / 'firmware-research/recovery-10722/verify_abi.py', STOCK)),
     # The recorder list guard against stand-ins, and one broken copy of it per rule, each of which must fail.
     ('rec_guard', None, py(T / 'rec_guard_host_test.py', '--out', OUT)),
+    # The mini-app runtime under the developer SDK's own native drivers (dashboard-service/tests/native), by the two tests of the SDK's
+    # workflow that build them, so a changed signature of the runtime fails here and not first on a push. No network, no uv: pytest,
+    # jsonschema and node of the host.
+    ('sdk_native', None, {'kind': 'cmd', 'argv': ['python3', '-I', '-B', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-c', SDK / 'pyproject.toml', '-o', 'pythonpath=.',
+                                                  '--basetemp', OUT, SDK / 'tests/test_native_app.py', SDK / 'tests/test_app_examples.py']}),
 ]
 NAMES = [name for name, _twin, _step in STEPS]
 TWINS = {twin: (name, step) for name, twin, step in STEPS if twin}

@@ -11,7 +11,7 @@ static bool write_file(void *ctx,unsigned bank,const uint8_t *p,size_t n){Fixtur
 static bool space(void *ctx,size_t n){(void)ctx;(void)n;return true;}
 static bool idle(void *ctx){return ((Fixture *)ctx)->idle;}
 static void *make(void *ctx,void *parent){(void)parent;Fixture *f=ctx;if(f->fail)return NULL;return (void *)(uintptr_t)(++f->objects+100);}
-static void *text(void *ctx,void *p,const char *t,unsigned s){assert(t&&s);return make(ctx,p);}
+static void *text(void *ctx,void *p,const char *t,unsigned s,unsigned width){assert(t&&s&&width&&width<=540);return make(ctx,p);}
 static void *rect(void *ctx,void *p,uint32_t c,bool outline){(void)c;(void)outline;return make(ctx,p);}
 static void *image(void *ctx,void *p,const uint8_t *data,unsigned w,unsigned h){assert(data&&w&&h&&!((uintptr_t)data%64));return make(ctx,p);}
 static void place(void *ctx,void *o,unsigned x,unsigned y,unsigned w,unsigned h){(void)ctx;assert(o&&x+w<=540&&y+h<=180);}
