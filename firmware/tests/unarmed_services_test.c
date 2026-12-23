@@ -460,8 +460,8 @@ static void live_case(enum Shape shape){
 }
 
 /* ---- the armed music page's track row (TMG24) ----------------------------------------------------------------------- */
-/* render draws the track row (title, " · ", artist) as one line of its 412 px label: a wrapped second line showed a 1 px strip
- * under the row in turbo-px16. Opened by the phone on an armed menu with a 31 hanzi title and a 20 hanzi artist (157 bytes,
+/* render draws the track row (title, " · ", artist) as one line of its 412 px label, which would cut a longer one off
+ * without a sign. Opened by the phone on an armed menu with a 31 hanzi title and a 20 hanzi artist (157 bytes,
  * about 800 px), drawn again by the page's timer once the control hint has gone; the text the track label (the third label
  * enter makes, TM_LABEL_TRACK) last got must be one row that fits at turbo-px16's real widths (ASCII 8, other 16) and ends in the
  * ellipsis. */

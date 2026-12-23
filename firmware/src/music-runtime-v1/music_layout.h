@@ -96,11 +96,12 @@ static inline bool tm_text_px16(const char *s,TMCovers covers){
 }
 /* The music page's 16 px rows (the next lyric and the current lyric's last step) draw in turbo-px16 when the card font exists, or in
  * stock's 16 px font. turbo-px16's advances, read from font-v1/font16_tables.inc (adv_w / 16): all 95 ASCII and 164 other glyphs 8 px,
- * 4,035 glyphs 16 px. tm_advance at 16 px puts 15 narrow ASCII glyphs (space ! ' , . : ; I f i j l r t |) at 7, one pixel short, so a row
- * of mostly narrow glyphs could pass the estimate and then wrap inside the label, which clips the extra row. The lyric estimate keeps
- * every ASCII glyph at 16 px at no less than 8; every other estimate is tm_advance's and already covers both fonts (stock's narrow glyphs
+ * 4,035 glyphs 16 px. The current lyric's 24 px rows draw in the 12 px table doubled (tft_page_font), where every ASCII glyph is 12 px.
+ * tm_advance puts 15 narrow ASCII glyphs (space ! ' , . : ; I f i j l r t |) at 7 and 10, short of both, so a row of mostly narrow
+ * glyphs could pass the estimate and then run past the label's edge, where its last letters are cut off. The lyric estimate keeps every
+ * ASCII glyph at no less than half the size; every other estimate is tm_advance's and already covers these fonts (stock's narrow glyphs
  * are narrower, other turbo-px16 glyphs are 8 or 16 px against 16). */
-static inline unsigned tm_advance_lyric(uint32_t c,unsigned font){unsigned a=tm_advance(c,font);return font==TIO_FONT_MIN&&c<128&&a<font/2?font/2:a;}
+static inline unsigned tm_advance_lyric(uint32_t c,unsigned font){unsigned a=tm_advance(c,font);return c<128&&a<font/2?font/2:a;}
 /* The current lyric's fit. `step` is 1..3 (see the header); `next` says whether the next lyric's row is shown, which is exactly when the
  * lyric fits band B (step 1, at most two lines). */
 typedef struct {unsigned step,font,lines;bool next;} TMFit;
@@ -132,8 +133,8 @@ static inline void tm_one_line_with(const char *raw,unsigned width,unsigned font
 }
 static inline void tm_one_line(const char *raw,unsigned width,unsigned font,char *out,size_t cap){tm_one_line_with(raw,width,font,out,cap,tm_advance_lyric);}
 /* The track row (band T: the title, " · " and the artist, or the control hint) is one line of its label, cut like the next lyric.
- * The label clips but still wraps, and its 20 px box under turbo-px16's 18 px line showed a 1 px strip of a wrapped second line (the
- * glyph tops at line offset 1). `raw` is cleaned in place first, as the lyric rows are: a refused unit would otherwise end the line there. */
+ * The label starts a new row only at a line feed and cuts a longer row off at its edge without a sign, so the ellipsis is put in here.
+ * `raw` is cleaned in place first, as the lyric rows are: a refused unit would otherwise end the line there. */
 static inline void tm_track_line(char *raw,char *out,size_t cap){tm_clean(raw);
  {size_t o=0;for(size_t i=0;raw[i];i++)if(raw[i]!=' '||(o&&raw[o-1]!=' '))raw[o++]=raw[i];raw[o]=0;}   /* one space where a dropped unit or a line break left two; no leading space */
  tm_one_line(raw,(unsigned)tm_track_rect().w,TM_TRACK_FONT,out,cap);}
