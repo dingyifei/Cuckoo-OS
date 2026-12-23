@@ -121,6 +121,9 @@ static TIOBoardGroup *Group(NSString *header,NSArray<TIOBoardRow *> *rows,NSStri
 - (void)measure;
 - (void)refresh;                                       /* only what changed is drawn again, so VoiceOver keeps its place */
 - (void)words;                                         /* the texts that stay: on opening, and when the language changes */
+/* What this page is about is no longer there: another draft took its place, or its page was deleted. It then keeps the rows that it had, does
+ * nothing any more, and leaves; also when UIKit shows it after all, because the way back was asked for while it was still coming. */
+- (BOOL)gone;
 - (BOOL)edit:(BOOL(^)(TIOBoardLayout *layout))change;  /* and shows it */
 /* Asks; without a question it goes on at once. The answer counts for the draft that was asked about. */
 - (void)ask:(TIOBoardAsk *)ask then:(void(^)(NSInteger option))chosen;
@@ -140,6 +143,11 @@ static TIOBoardGroup *Group(NSString *header,NSArray<TIOBoardRow *> *rows,NSStri
 - (void)languageChanged{[self words];[self refresh];[self.tableView reloadData];}
 - (NSArray<TIOBoardGroup *> *)groups{return @[];}
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self refresh];}
+- (void)viewDidAppear:(BOOL)animated{
+ [super viewDidAppear:animated];UINavigationController *nav=self.navigationController;
+ if(self.gone&&nav.topViewController==self)[nav popViewControllerAnimated:YES];   /* a page under it that is gone too does the same */
+}
+- (BOOL)gone{return _turn!=_desk.turn;}
 - (void)traitCollectionDidChange:(UITraitCollection *)previous{[super traitCollectionDidChange:previous];if(LargeText(previous)!=LargeText(self.traitCollection))[self refresh];}
 /* Which rows there are and the words around them. */
 static NSArray *Shape(NSArray<TIOBoardGroup *> *groups){
@@ -148,8 +156,8 @@ static NSArray *Shape(NSArray<TIOBoardGroup *> *groups){
  return all;
 }
 - (void)refresh{
- if(!self.isViewLoaded)return;
- NSArray<TIOBoardGroup *> *was=_drawn;_drawn=[self groups];
+ if(!self.isViewLoaded||self.gone)return;
+ TIOKitReadRows(self.tableView);NSArray<TIOBoardGroup *> *was=_drawn;_drawn=[self groups];
  if(![Shape(was) isEqual:Shape(_drawn)]){_taller=NO;[self.tableView reloadData];return;}
  NSMutableArray<NSIndexPath *> *old=[NSMutableArray new];
  for(NSUInteger s=0;s<_drawn.count;s++)for(NSUInteger i=0;i<_drawn[s].rows.count;i++){
@@ -186,7 +194,7 @@ static NSArray *Shape(NSArray<TIOBoardGroup *> *groups){
  c.accessibilityIdentifier=[@"board-" stringByAppendingString:r.key];return c;
 }
 - (BOOL)tableView:(UITableView *)t shouldHighlightRowAtIndexPath:(NSIndexPath *)p{return [self rowAt:p].tap!=nil;}
-- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];void(^tap)(void)=[self rowAt:p].tap;if(tap)tap();}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];void(^tap)(void)=[self rowAt:p].tap;if(tap&&!self.gone)tap();}
 @end
 
 #pragma mark The picture in a page
@@ -221,8 +229,9 @@ static NSArray *Shape(NSArray<TIOBoardGroup *> *groups){
 @interface TIOBoardPageList:TIOBoardList   /* a page about one of the side pages */
 - (instancetype)initWithDesk:(TIOBoardDesk *)desk side:(int)side index:(int)index;
 @property(nonatomic,readonly) int side,index;
-/* NULL when the draft was replaced by one without it; this page is then on its way out. */
+/* NULL when it is gone. */
 - (const TIOBoardPage *)page;
+@property(nonatomic) BOOL deleted;
 - (BOOL)editPage:(BOOL(^)(TIOBoardPage *page))change;
 @end
 static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
@@ -230,7 +239,8 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
 }
 @implementation TIOBoardPageList
 - (instancetype)initWithDesk:(TIOBoardDesk *)desk side:(int)side index:(int)index{if((self=[super initWithDesk:desk])){_side=side;_index=index;}return self;}
-- (const TIOBoardPage *)page{return self.turn==self.desk.turn?PageIn((TIOBoardLayout *)self.desk.layout,_side,_index):NULL;}
+- (const TIOBoardPage *)page{return self.turn==self.desk.turn&&!_deleted?PageIn((TIOBoardLayout *)self.desk.layout,_side,_index):NULL;}
+- (BOOL)gone{return !self.page;}
 - (BOOL)editPage:(BOOL(^)(TIOBoardPage *))change{
  int side=_side,i=_index;return [self edit:^BOOL(TIOBoardLayout *l){TIOBoardPage *p=PageIn(l,side,i);return p&&change(p);}];
 }
@@ -387,6 +397,7 @@ static BOOL Whole(NSString *name,UIFont *font,CGFloat room){
  [super viewDidLoad];
 }
 - (void)openRow:(unsigned)row col:(unsigned)col{
+ if(self.gone)return;
  TIOBoardChooser *c=[[TIOBoardChooser alloc]initWithDesk:self.desk side:self.side index:self.index];c.turn=self.turn;c.row=row;c.col=col;[self.navigationController pushViewController:c animated:YES];
 }
 - (NSArray<TIOBoardGroup *> *)groups{
@@ -435,7 +446,7 @@ static BOOL Whole(NSString *name,UIFont *font,CGFloat room){
  int side=self.side,i=self.index;__weak typeof(self) weak=self;
  [self ask:TIOBoardAskDelete(self.position,p->n) then:^(NSInteger yes){
   (void)yes;TIOBoardSideEditor *s=weak;   /* not through edit:, which would show the next page in this one's place */
-  if([s.desk edit:s.turn by:^BOOL(TIOBoardLayout *l){return tio_board_page_remove(l,side,i);}])[s.navigationController popViewControllerAnimated:YES];
+  if([s.desk edit:s.turn by:^BOOL(TIOBoardLayout *l){return tio_board_page_remove(l,side,i);}]){s.deleted=YES;[s.navigationController popViewControllerAnimated:YES];}
  }];
 }
 @end
@@ -458,7 +469,7 @@ static NSString *const SceneKeys[]={@"board.example.idle",@"board.example.busy",
  [super viewDidLoad];
 }
 - (NSArray<TIOBoardGroup *> *)groups{
- if(self.turn!=self.desk.turn)return @[];
+ if(self.gone)return @[];
  const TIOBoardLayout *l=self.desk.layout;__weak typeof(self) weak=self;
  if([_picture showPage:0 scene:(unsigned)MAX(_scene.selectedSegmentIndex,0)])self.taller=YES;
  TIOBoardLensResult drawn=_picture.lens.result;unsigned without=TIOBoardItemsWithoutRoom(drawn.shown,drawn.wanted);
@@ -629,6 +640,7 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
  return all;
 }
 - (void)refresh{[super refresh];if(_drew)_drew();}
+- (BOOL)gone{return NO;}   /* it is about whatever draft there is */
 
 /* ---- pages ---- */
 - (void)openMain{_shown=0;TIOBoardMainEditor *c=[[TIOBoardMainEditor alloc]initWithDesk:self.desk];c.turn=self.turn;[self.navigationController pushViewController:c animated:YES];}

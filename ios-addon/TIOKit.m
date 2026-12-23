@@ -687,6 +687,7 @@ static UITableView *KitTable(UIView *view){
  return nil;
 }
 /* A line that appears or goes changes a row's height: the table measures again without reloading the cell. */
+void TIOKitReadRows(UITableView *table){NSInteger n=table.numberOfSections;if(n>0)(void)[table rectForSection:n-1];}
 static void KitRemeasureTable(UITableView *table){
  if(!table.window)return;
  [UIView performWithoutAnimation:^{[table performBatchUpdates:nil completion:nil];}];

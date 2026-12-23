@@ -101,6 +101,9 @@ FOUNDATION_EXPORT void TIOKitRowSetDetail(UITableViewCell *cell, NSString *_Null
 /* What VoiceOver can do with a row besides opening it ("Move left"). A row is one element, so actions set on the cell are not heard, nor are
  * the controls of a table that is being edited. Call it after the row helper, which clears them. */
 FOUNDATION_EXPORT void TIOKitRowSetActions(UITableViewCell *cell, NSArray<UIAccessibilityCustomAction *> *_Nullable actions);
+/* Before a page's sections change, while its data source still answers for the old ones. A table counts its sections early, as when its page is
+ * pushed, and asks for their headers and rows only when it needs them; reloadData in between asks for the old ones, which are then no longer there. */
+FOUNDATION_EXPORT void TIOKitReadRows(UITableView *table);
 /* The status line under the title of a setting stored on the glasses: Sending…, Saved on the glasses, or Not saved with
  * a Retry button (and a Retry VoiceOver action) that calls retry. TIOKitSaveNone removes the line. */
 FOUNDATION_EXPORT void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveState state, void (^_Nullable retry)(void));
