@@ -47,6 +47,7 @@
  *      -DTIO_BOARD=1 -DTIO_EMU_ONLY=1 -DTIO_RELEASE_LABEL='"EMU-ONLY-TEST"' -I firmware/src firmware/tests/board_v2_test.c \
  *      firmware/src/common-v1/tio_text.c -o <scratch>/board_v2_test
  *   <scratch>/board_v2_test [<scratch>/renders]
+ *   <scratch>/board_v2_test --render-record REC.bin|builtin FACTS.txt OUTDIR     (board_v2_test_render.inc)
  * and the same with -DTB_TEST_CLOCKS=1 and -DTB_TEST_CLOCKS=2 added to the cc line. A device tree (TMG23) is the same cc
  * line with only -DTIO_BOARD=1 (no TIO_EMU_ONLY, no label): TB_TRACE 0, no notice, no test strip. */
 #include <stdio.h>
@@ -698,6 +699,14 @@ static void draw_obj(const Obj *o, int ox, int oy) {
   } else draw_label(o, ox, oy);
   for (uint16_t i = 0; i < o->n; i++) draw_obj(o->kids[i], ox + o->x, oy + o->y);
 }
+static bool write_frame(const char *dir, const char *name) {
+  char path[512];
+  snprintf(path, sizeof path, "%s/%s.pgm", dir, name);
+  FILE *f = fopen(path, "wb");
+  if (!f) return false;
+  bool ok = fprintf(f, "P5\n%d %d\n255\n", TB_W, TB_H) > 0 && fwrite(frame, 1, sizeof frame, f) == sizeof frame;
+  return fclose(f) == 0 && ok;
+}
 static double render(Obj *root, const char *dir, const char *name) {
   LBMetrics m;
   memset(frame, 0, sizeof frame);
@@ -707,12 +716,7 @@ static double render(Obj *root, const char *dir, const char *name) {
   CHECK(lit_outside == 0);
   lb_metrics(&frame[0][0], TB_W, TB_H, &m);
   printf("render %-8s peak %.3f at (%d, %d)  lit %.2f %%\n", name, m.peak, m.peak_x, m.peak_y, m.lit_pct);
-  if (dir) {
-    char path[512];
-    snprintf(path, sizeof path, "%s/%s.pgm", dir, name);
-    FILE *f = fopen(path, "wb");
-    if (f) { fprintf(f, "P5\n%d %d\n255\n", TB_W, TB_H); fwrite(frame, 1, sizeof frame, f); fclose(f); }
-  }
+  if (dir) (void)write_frame(dir, name);
   return m.peak;
 }
 /* The ink box of a label's glyphs (for the clock check). */
@@ -2159,6 +2163,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
 #include "board_v2_test_tmg23.inc"   /* TMG23: the failure events 161 to 166, once per boot */
 #include "board_v2_test_tmg24.inc"   /* TMG24: the day marker before a tomorrow event's title */
 #include "board_v2_test_knob.inc"    /* fast knob turns in a long selection and in the schedule list */
+#include "board_v2_test_render.inc"  /* --render-record: the pages of a given record as pictures */
 
 /* ---- stage 3b, in the TB_TEST_CLOCKS builds ---- */
 /* The ink of one clock (its objects alone) as x0, y0, x1, y1 (inclusive); false when nothing is lit. */
@@ -2511,6 +2516,10 @@ int main(int argc, char **argv) {
   font24[0].fallback = &font24[1];
   memset(&font48, 0, sizeof font48);
   font48.line_height = 56;
+  if (argc > 1 && !strcmp(argv[1], "--render-record")) {
+    if (argc != 5) { fprintf(stderr, "usage: board_v2_test --render-record REC.bin|builtin FACTS.txt OUTDIR\n"); return 2; }
+    return render_record(argv[2], argv[3], argv[4]);
+  }
   readers();
   if (TB_TEST_CLOCKS) return clocks_main(dir);   /* the clock test strips (the default strip's tests need it) */
 
