@@ -259,9 +259,12 @@ static void tile_shapes(void)
         CHECK(!s.named || s.kind != TB_SHAPE_TILE || (s.icon.y + s.icon.h <= s.name.y && s.caret.y == s.name.y + 26));
       }
   }
-  /* The 2x4 cell and Main's 66 px slot have the same shape; a lower cell has its own. */
+  /* The 2x4 cell and Main's tiles (66 px in a slot of one row, 65 px two by two) have the same shape, so on Main the names
+   * stand level with the text rows beside them; the 3x3 cell has its own. */
+  static const int16_t same[] = {74, 66, 65};
   TBRect c = {40, 56, 106, 74};
-  for (c.h = 74; c.h >= 66; c.h -= 8) {
+  for (unsigned i = 0; i < sizeof same / sizeof same[0]; i++) {
+    c.h = same[i];
     TBTileShape s = tb_tile_shape(c);
     CHECK(s.icon.y == 63 && s.name.y == 93 && s.caret.y == 119);
   }

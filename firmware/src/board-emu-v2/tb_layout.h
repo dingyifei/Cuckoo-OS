@@ -193,8 +193,9 @@ static inline int tb_frame_label_y(unsigned frame)
   return frame == TB_FRAME_FULL ? -1 : frame == TB_FRAME_NAME ? TB_NAME_Y : TB_STATUS_Y;
 }
 /* Tile shapes, by cell size. 106 x 74 (2x4): the plain tile, name centred under the icon. 224 wide (2x2, 4x2): icon at
- * the left, name after it, both centred in the cell's height. 144 x 56 (3x3): the plain tile, tighter. 106 x 36 (4x4): the icon only (the name goes to the name
- * row). The caret (24 x 3) sits under the name, or under the icon when there is no name. */
+ * the left, name after it, both centred in the cell's height. 144 x 56 (3x3): the plain tile, tighter. 106 x 65 or 66
+ * (Main's slots): the plain tile as in 2x4. 106 x 36 (4x4): the icon only (the name goes to the name row). The caret
+ * (24 x 3) sits under the name, or under the icon when there is no name. */
 #define TB_CARET_W 24
 #define TB_CARET_H 3
 #define TB_WIDE_MIN 200                  /* a cell this wide takes the wide shape */
@@ -204,7 +205,7 @@ static inline int tb_frame_label_y(unsigned frame)
 #define TB_ICON_ONLY_DY 3
 #define TB_ICON_ONLY_CARET_DY 30
 #define TB_TILE_CARET_DY 63
-#define TB_TILE_LOW_H 66                 /* a named tile in a cell lower than this (3x3: 56 px) is drawn tighter: */
+#define TB_TILE_LOW_H 65                 /* a named tile in a cell lower than this (3x3: 56 px; Main's are 65 or more) is drawn tighter: */
 #define TB_TILE_LOW_ICON_UP 6            /* its icon this much higher, */
 #define TB_TILE_LOW_NAME_UP 11           /* its name and its caret this much */
 #define TB_GROUP_BAR_DY 6                /* a column's bar: 6 px above its top cell */
