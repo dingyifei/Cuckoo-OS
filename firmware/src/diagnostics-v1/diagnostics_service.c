@@ -39,6 +39,9 @@ extern int stock_stat(const char *,void *),*tap_fs_errno(void),tap_fs_ferror(voi
 extern void *tap_fs_fopen(const char *,const char *);
 extern size_t tap_fs_fread(void *,size_t,size_t,void *);
 extern const char *nav_top_app(void);
+#if TIO_BOARD
+extern bool tb_guard_off(void);   /* board-emu-v2/tb_guard.c: this boot's guard decision exists and is off */
+#endif
 static void *ptr(void *p,unsigned off){return p?*(void **)((uint8_t *)p+off):NULL;}
 static void *manager(void){return tio_view_manager();}
 static bool paired(void){void *m=nav_monitors(),*l=m?nav_link(m):NULL;return l&&nav_bonded(l)&&nav_connection(TIO_STOCK_LINK_CONNECTED)!=0;}
@@ -87,6 +90,9 @@ static void enrich(TDSample *s,const Control *c){
  memcpy(s->build_sha,build_sha,32);tgr_runtime_snapshot(s);
  /* Drop caps this image does not carry; the detent then follows the caps the way td_decode checks it. */
  s->caps&=TD_CAPS_BUILT;if(!(s->caps&TD_CAP_KNOB_DETENT))s->detent=(s->caps&TD_CAP_MENU_CAROUSEL)?TK_DETENT_RAW:TK_DETENT_LEGACY;
+#if TIO_BOARD
+ if(tb_guard_off())s->caps&=~TD_CAP_BOARD;   /* not !tb_guard_on(): before the decision the board counts as there */
+#endif
 #if TD_STOCK_10611
  if(btcfb_in_use())s->caps|=TD_STATE_OWN_BTC;
 #endif
