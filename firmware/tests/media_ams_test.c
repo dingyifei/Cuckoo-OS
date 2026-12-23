@@ -262,6 +262,8 @@ int main(void) {
       ancs_connect(A); oracle(false);
       assert(st.cnt.link_fails == 1 && st.cnt.link_site == bad[k].site && st.cnt.link_phase == bad[k].phase && st.cnt.link_status == (bad[k].ret ? bad[k].ret : bad[k].status));
       assert(!st.pending && !st.pause_from && link_seen && !st.cnt.ready);
+      /* What the iPhone still sends on the Entity Update handle stays ours, and is dropped: ANCS never sees it. */
+      if (bad[k].at != FIND) { track(A, 2, "late"); run(); oracle(false); assert(st.eu == EU && st.cnt.notify_dropped == 1 && !st.cnt.applied); }
       /* The rest of this link: ANCS's good completions, a Service Changed and its good completions start nothing. A chosen
        * limit of this release: a later one may start again after a Service Changed that comes after the failure. */
       const unsigned refused_calls = gatt_calls;
@@ -304,13 +306,16 @@ int main(void) {
   push(ev(EV_DISCONNECT, A)); run(); push(note(B, ANCS_NS, "2", 1, false)); push(wr_done(B, ANCS_CP, 0, false)); run(); oracle(false);
   assert(st.conn == B && st.phase == TMA_READY && st.cnt.searches == 2);
 
-  // LF5: a step that waits when a Service Changed pauses AMS, and then ends with 1: absorbed, no failure of the link, and the
-  // pause still resumes.
-  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "b", 1, false)); run();
-  our_status[0] = 1; hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE && have_held);
-  busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(held); have_held = false; run();
-  assert(!st.cnt.link_fails && st.phase == TMA_STOPPED && st.pause_from == TMA_SUBSCRIBE);
-  push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false); assert(st.phase == TMA_READY && st.cnt.resumes == 1 && st.cnt.resumed_ready == 1 && !st.cnt.link_fails);
+  // LF5: a step that waits when a Service Changed pauses AMS, and then ends with 1, 3 or 4: absorbed (ANCS would start pairing
+  // on 3 and 4), no failure of the link, and the pause still resumes.
+  static const uint8_t late[] = {1, 3, 4};
+  for (unsigned k = 0; k < sizeof late; k++) {
+    reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "b", 1, false)); run();
+    our_status[0] = late[k]; hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE && have_held);
+    busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(held); have_held = false; run();
+    oracle(false); assert(!st.cnt.link_fails && st.phase == TMA_STOPPED && st.pause_from == TMA_SUBSCRIBE);
+    push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false); assert(st.phase == TMA_READY && st.cnt.resumes == 1 && st.cnt.resumed_ready == 1 && !st.cnt.link_fails);
+  }
 
   // LF6: a completion on our handle that no step waits for is our own bookkeeping gone wrong: still off for the boot.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY);
