@@ -1,6 +1,6 @@
 /* Host test of the boot guard's glue (src/board-emu-v2/tb_guard.c): the timer walk that finds this
  * boot's state, tb_guard_on and tb_guard_off before and after the decision, a second constructor in the same boot, the K
- * trip, the off boots and probation, a mark that can't be written, a failed clear and its retry, the clear across a 32-bit
+ * trip, the off boots and probation, a mark that can't be written, flushed or synced, a failed clear and its retry, the clear across a 32-bit
  * tick wrap, the files, the stored layout's state (tb_guard_layout, _layout_put, _reset, _report) on every kind of boot and
  * under a later clear, and the failure events' latch. Built by board_guard_glue_test.py, which copies tb_guard.c and
  * tb_guard.h beside a host stock_layout.h (this file's timer layout) and a small board.h, so the glue compiles unchanged.
@@ -27,6 +27,9 @@ static char dir[512];
 static int fail_write, fail_read;   /* fail_read: a bank mask (bit b fails reads of bank b) */
 static int heal_read;               /* a bank mask; a write to a bank in it ends that bank's read failures */
 static int unmounted, fail_alloc, fail_timer;
+static int fail_end;                /* a written file whose bytes all went in fails at 1 the flush, 2 the sync, 3 the close */
+static unsigned synced;
+static void *written;               /* the file open for writing */
 static unsigned bank_of(const char *p) { const char *u = strrchr(p, '_'); return u && u[1] == '1' ? 1u : 0u; }
 static unsigned writes, logs;
 static const char *mp(const char *p) { static char b[1024]; const char *n = strrchr(p, '/'); snprintf(b, sizeof b, "%s%s", dir, n); return b; }
@@ -34,16 +37,23 @@ void *tap_fs_fopen(const char *p, const char *m) {
   unsigned b = bank_of(p);
   if (m[0] == 'w') { writes++; if (fail_write) return NULL; if (heal_read >> b & 1) fail_read &= ~(1 << b); }
   else if (fail_read >> b & 1) { errno = EIO; return NULL; }
-  return fopen(mp(p), m);
+  void *f = fopen(mp(p), m);
+  if (m[0] == 'w') written = f;
+  return f;
 }
 size_t tap_fs_fread(void *p, size_t a, size_t b, void *f) { return fread(p, a, b, f); }
 size_t tap_fs_fwrite(const void *p, size_t a, size_t b, void *f) { return fwrite(p, a, b, f); }
 int tap_fs_ferror(void *f) { return ferror(f); }
 int tap_fs_feof(void *f) { return feof(f); }
-int tap_fs_fflush(void *f) { return fflush(f); }
+int tap_fs_fflush(void *f) { int r = fflush(f); return f == written && fail_end == 1 ? -1 : r; }
 int tap_fs_fileno(void *f) { return fileno(f); }
-int tap_fs_fclose(void *f) { return fclose(f); }
-int tap_fs_fsync(int fd) { return fsync(fd); }
+int tap_fs_fclose(void *f) {
+  bool w = f == written;
+  int r = fclose(f);
+  if (w) written = NULL;
+  return w && fail_end == 3 ? -1 : r;
+}
+int tap_fs_fsync(int fd) { (void)fd; synced++; return fail_end == 2 ? -1 : 0; }
 int *tap_fs_errno(void) { return &errno; }
 int tap_fs_statfs(const char *p, void *w) { (void)p; uint32_t *x = w; if (unmounted) return -1; x[0] = 0x0a732923u; x[2] = 4096; x[4] = 100; return 0; }
 void *stream_memalign(size_t a, size_t n) { (void)a; return fail_alloc ? NULL : malloc(n); }
@@ -106,6 +116,34 @@ static bool layout_unknown(void) {
   unsigned w = writes;
   return tb_guard_layout() == TBG_LAY_SUSPENDED && !tb_guard_layout_put(TBG_LAY_USED) && !tb_guard_layout_put(TBG_LAY_NONE) &&
          !tb_guard_reset() && tb_guard_report() == 0x60000u && writes == w;
+}
+/* The storage takes the bytes and then fails: the mark of this start is not known to be stored, so the board stays off. */
+static void storage_cases(void) {
+  for (fail_end = 1; fail_end <= 3; fail_end++) {
+    seed(0, 0, 0, 0, TBG_LAY_NONE);
+    new_boot(28000);
+    CHECK(!tb_guard_allow() && !tb_guard_on() && tb_guard_off());
+  }
+  fail_end = 0; synced = 0;
+  seed(0, 0, 0, 0, TBG_LAY_NONE);
+  new_boot(28000);
+  CHECK(tb_guard_allow() && synced == 1);   /* a good mark is synced, once */
+  /* Two empty files (the power went between the open and the sync) are damaged, not missing: one start, no fresh count. */
+  for (unsigned b = 0; b < 2; b++) {
+    char path[600]; snprintf(path, sizeof path, "%s/turbo_board_guard_v1_%u.cfg", dir, b);
+    FILE *f = fopen(path, "wb"); CHECK(f && !fclose(f));
+  }
+  new_boot(28000);
+  CHECK(tb_guard_allow() && stored().count == TBG_K);
+  /* A clear that fails is tried again once a minute, not every second. */
+  seed(0, 0, 0, 0, TBG_LAY_NONE);
+  new_boot(28000);
+  CHECK(tb_guard_allow());
+  fail_write = 1;
+  unsigned w = writes;
+  run_for(N_MS + 120000u);
+  CHECK(writes > w && writes - w <= 4);
+  fail_write = 0;
 }
 static void layout_cases(void) {
   /* Before the decision; then a boot without a layout, on which the phone stores one: one write, and none for a second one.
@@ -198,6 +236,8 @@ int main(int argc, char **argv) {
   new_boot(28000);
   CHECK(!tb_guard_off());   /* the last boots crashed, but this one has not decided yet */
   CHECK(!tb_guard_allow() && !tb_guard_on() && tb_guard_off() && stored().off == 1);
+  w = writes;
+  CHECK(!tb_guard_allow() && writes == w && !tb_guard_on() && tb_guard_off());   /* and off for a second constructor too */
   CHECK(tio_board_log_first(7) && !tio_board_log_first(7));   /* a tripped boot still has its block */
   /* Off boots with the link up count clean_off; after TBG_CLEAN_OFF of them the next boot is a probation boot. */
   for (unsigned k = 1; k <= TBG_CLEAN_OFF; k++) {
@@ -264,15 +304,17 @@ int main(int argc, char **argv) {
   CHECK(!tb_guard_allow() && writes == w && !tb_guard_on());
   fail_alloc = 0;
   CHECK(tb_guard_allow() && writes == w + 1 && tb_guard_on() && stored().count == 1);
+  storage_cases();
   layout_cases();
   (void)logs;
   if (failures) { printf("%d failures\n", failures); return 1; }
   printf("PASS board_guard_glue_test: no decision before the first constructor; one write, and none at a second "
-         "constructor; counts 1..%u then a trip; %u clean off boots then probation; a failed clear retried; the clear across "
+         "constructor, on or off; counts 1..%u then a trip; %u clean off boots then probation; a failed clear retried once a minute; the clear across "
          "a tick wrap; both banks unreadable: off with no write and the latch in its block; one bank unreadable: a trip "
          "written to it (repaired: the trip stands; not: off with one attempt and no more writes); unmounted with no bank: "
          "off with no write; tb_guard_off true on every off boot that has a block, false before the decision; no timer or no "
-         "block: off-notimer, then a later constructor decides afresh; the stored layout's "
+         "block: off-notimer, then a later constructor decides afresh; a mark whose flush, sync or close fails: off; two empty "
+         "files: one start; the stored layout's "
          "state read, written and reported on every kind of boot, kept by the clear; the failure-event "
          "latch only 161/1 before the decision, then one line per pair per boot\n", TBG_K, TBG_CLEAN_OFF);
   return 0;
