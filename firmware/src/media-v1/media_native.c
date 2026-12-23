@@ -4,6 +4,7 @@
 #include "media_native.h"
 #include "media_ams.h"
 #include "media_codec.h"
+#include "media_song.h"
 #include "media_store.h"
 #include "media_uplink.h"
 #include "media_stock.h"
@@ -12,7 +13,7 @@
 extern void *stream_memalign(size_t, size_t);
 extern uint32_t stream_tick(void);
 extern bool tb_guard_on(void);
-extern void *lock_media_any(void);
+extern void *lock_media_any(void), *lock_media_ui(void);   /* any thread; the LVGL thread */
 extern void *nav_monitors(void), *nav_link(void *);
 extern bool nav_bonded(void *);
 extern int nav_connection(unsigned), tdp_rnlink_send(unsigned, const uint8_t *, unsigned, void *);
@@ -29,6 +30,7 @@ struct TMedia {
   TMSStored sw;
   TMAAddr addr;
   uint8_t guard_seen, refused, was_linked;
+  TSGSong song;                       /* what media_song answered last, LVGL thread only */
   /* Per-boot counters for the phone's read (TMQ1 op 2, media_codec.h TMC_W_*), LVGL thread only. The client thread's
    * are in ams.cnt; their times are stamped here when this tick first sees them. */
   struct {
@@ -139,6 +141,18 @@ void media_tick(TMedia *m, bool anchor_present) {
   }
 }
 
+/* One read of the snapshot per call, as media_tick makes it, and the state is brought up to date here and not in media_tick:
+ * after a stall of the loop the board's tick can run before the lock's, and would show the song from before the stall.
+ * The app's link (linked()) is not asked: AMS needs only the iPhone's Bluetooth link, whose loss clears the state.
+ * noinline keeps the snapshot out of the callers' frames. The title is never logged. */
+__attribute__((noinline)) const char *media_song(void) {
+  TMedia *m = lock_media_ui(); TMPSnapshot s; bool stopped = false;
+  if (!m || m->magic != MEDIA_MAGIC) return NULL;
+  const bool ok = tma_read(&m->ams, &s, &stopped);
+  tsg_step(&m->song, ok ? &s : NULL, stopped, stream_tick());
+  return m->song.on ? m->song.title : NULL;
+}
+
 /* Never TMR_LIVE_OFF (always on); TMG24 and older still answer it. */
 static uint8_t live(const TMedia *m) {
   if (m->refused) return TMR_LIVE_REFUSED;
@@ -183,6 +197,7 @@ static uint32_t counter(const TMedia *m, unsigned w) {
   case TMC_W_BAD_FIRST: return a->cnt.bad_first;
   case TMC_W_BAD_LAST: return a->cnt.bad_last;
   case TMC_W_BAD_LAST_MS: return a->cnt.bad_last_ms;
+  case TMC_W_LINK_FAIL: return b4(a->cnt.link_site, a->cnt.link_phase, a->cnt.link_status, a->cnt.link_fails);
   case TMC_W_RESUMES: return sat16(a->cnt.resumes) | sat16(a->cnt.resumed_ready) << 16;
   case TMC_W_RESUME_MS: return a->cnt.resume_ms;
   case TMC_W_PAUSE_MS: return a->cnt.pause_ms;
