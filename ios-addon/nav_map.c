@@ -73,6 +73,8 @@ static uint32_t motion_limit(const TNRState *s){
  while(hi-lo>1){uint32_t mid=lo+(hi-lo)/2;if(fine_inside(s,mid))lo=mid;else hi=mid;}
  return lo;
 }
+/* How long the arrow takes to turn to the last position's heading. */
+static uint32_t turn_time(const TNRState *s){uint32_t turn=(uint32_t)ab(angle(s->from.heading,s->target.heading))*1000/90;return turn<TNR_SMOOTH_MS?TNR_SMOOTH_MS:turn;}
 bool tnr_position(const TNRState *s,uint32_t now,TNRPose *p){
  if(!s||!p||!s->valid||!s->located)return false;
  uint32_t elapsed=now-s->pose_at,tp=elapsed>TNR_PREDICT_MS?TNR_PREDICT_MS:elapsed;
@@ -84,8 +86,7 @@ bool tnr_position(const TNRState *s,uint32_t now,TNRPose *p){
   /* Output may alias s->from; finish every source-state read first. */
   TNRPose result=s->target;result.precise=true;fine_position(s,tp,&result.fine_x,&result.fine_y);
   result.p.x=(int16_t)(result.fine_x/16384);result.p.y=(int16_t)(result.fine_y/16384);
-  uint32_t turn=(uint32_t)ab(angle(s->from.heading,s->target.heading))*1000/90;if(turn<TNR_SMOOTH_MS)turn=TNR_SMOOTH_MS;
-  uint32_t ht=elapsed<turn?elapsed:turn;result.heading=(uint16_t)((s->from.heading+angle(s->from.heading,s->target.heading)*(int)ht/(int)turn+360)%360);
+  uint32_t turn=turn_time(s),ht=elapsed<turn?elapsed:turn;result.heading=(uint16_t)((s->from.heading+angle(s->from.heading,s->target.heading)*(int)ht/(int)turn+360)%360);
   int sn=sine(result.heading),cs=sine(result.heading+90);
   result.rotated_x=(int32_t)(((int64_t)result.fine_x*cs-(int64_t)result.fine_y*sn)/16384);
   result.rotated_y=(int32_t)(((int64_t)result.fine_x*sn+(int64_t)result.fine_y*cs)/16384);*p=result;return true;
@@ -131,7 +132,10 @@ bool tnr_receive(TNRState *s,unsigned op,const uint8_t *p,size_t n,uint32_t now)
  }else if(ab(q.p.x-s->from.p.x)+ab(q.p.y-s->from.p.y)>400)s->from=q;
  s->target=q;if(s->smooth)s->motion_ms=motion_limit(s);s->pose_at=now;s->located=true;s->dirty=true;return true;
 }
-bool tnr_needs_draw(const TNRState *s,uint32_t now){return s&&(s->dirty||s->was_stale!=tnr_stale(s,now)||(s->valid&&s->located&&(uint32_t)(now-s->pose_at)<(s->smooth?TNR_PREDICT_MS:TNR_BLEND_MS+40)&&(uint32_t)(now-s->last_draw)>=33)||(s->valid&&s->located&&s->target.speed&&(uint32_t)(now-s->pose_at)<TNR_PREDICT_MS&&(uint32_t)(now-s->last_draw)>=100));}
+/* Whether the arrow still moves on the smooth map: always with a speed; standing still, until its correction and its turn are over. The last draw decides, not
+ * the clock, so that a late tick or a busy display still gets the picture of the end. */
+static bool still_moving(const TNRState *s){uint32_t turn=turn_time(s);return s->target.speed||(uint32_t)(s->last_draw-s->pose_at)<(s->blend_ms>turn?s->blend_ms:turn);}
+bool tnr_needs_draw(const TNRState *s,uint32_t now){return s&&(s->dirty||s->was_stale!=tnr_stale(s,now)||(s->valid&&s->located&&(uint32_t)(now-s->pose_at)<(s->smooth?TNR_PREDICT_MS:TNR_BLEND_MS+40)&&(!s->smooth||still_moving(s))&&(uint32_t)(now-s->last_draw)>=33)||(s->valid&&s->located&&s->target.speed&&(uint32_t)(now-s->pose_at)<TNR_PREDICT_MS&&(uint32_t)(now-s->last_draw)>=100));}
 void tnr_presented(TNRState *s,uint32_t now){if(s){s->dirty=false;s->last_draw=now;s->was_stale=tnr_stale(s,now);}}
 /* Q14 sine table; no libm, heap allocation or FP ABI assumptions in renderer. */
 static const int16_t sin5[]={0,1428,2845,4240,5604,6924,8192,9397,10531,11585,12551,13421,14189,14849,15396,15826,16135,16322,16384};

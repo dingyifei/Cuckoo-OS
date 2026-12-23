@@ -15,12 +15,13 @@ static char *clock_hm(char *p,int64_t epoch){unsigned min=((uint32_t)epoch%86400
  *p++=(char)('0'+min%60/10);*p++=(char)('0'+min%10);*p=0;return p;
 }
 /* ETA tail of the LensNav trip line ("1.2 km, 10 min, 10:10"): the arrival clock time, or why it is
- * missing. The wall clock itself is not shown; `now` only anchors the day. */
+ * missing. The wall clock itself is not shown; `now` only anchors the day. An arrival time up to TN_IDLE_MS in the
+ * past still shows: on arrival the phone sends 0 s left, and the trip's end some seconds later. */
 void tn_clock_text(char out[64],int64_t now,int64_t eta,bool stale){
  unsigned lang=tio_lang();memset(out,0,64);
  if(stale){append(out,tio_text(TT_NAV_STALE,lang));return;}
- if(now<946684800||now>4102444800LL||eta<now||eta-now>604800){append(out,tio_text(TT_NAV_ETA_PENDING,lang));return;}
- char *p=out;unsigned days=(uint32_t)eta/86400-(uint32_t)now/86400;
+ if(now<946684800||now>4102444800LL||eta<now-(int64_t)(TN_IDLE_MS/1000)||eta-now>604800){append(out,tio_text(TT_NAV_ETA_PENDING,lang));return;}
+ char *p=out;unsigned days=eta<now?0:(uint32_t)eta/86400-(uint32_t)now/86400;
  if(days==1)p=append(p,tio_text(TT_NAV_TOMORROW,lang));else if(days){if(!lang)*p++='+';p=decimal(p,days);p=append(p,tio_text(TT_NAV_DAYS,lang));}
  clock_hm(p,eta);
 }

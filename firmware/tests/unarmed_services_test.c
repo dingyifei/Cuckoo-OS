@@ -125,6 +125,8 @@ void *nav_link(void *m){assert(m==&monitors);return &link_object;}
 void *nav_input(void *m){assert(m==&monitors);return &input_object;}
 bool nav_bonded(void *l){assert(l==&link_object);return true;}
 static bool link_lost,folded,hold_refused;   /* closed_case */
+static bool pin_locked;   /* lock_case */
+bool lock_native_locked(void){return pin_locked;}
 int nav_connection(unsigned which){(void)which;return link_lost?0:1;}
 bool nav_folded(void *i){assert(i==&input_object);return folded;}
 static bool screen_on=true;
@@ -184,12 +186,14 @@ static void r_delete(void *o){(void)o;n.widgets++;}
 static void r_hidden(void *o,bool h){(void)o;(void)h;n.widgets++;}
 static bool r_configure(void *o,void *parent){(void)o;(void)parent;n.widgets++;return true;}
 const M8RenderAPI m8_native_api={.create_root=r_create,.delete_root=r_delete,.hidden=r_hidden,.configure_root=r_configure};
-bool tf_view_open(TFView *v,const TNWidgets *api,void *a,void *b){(void)v;(void)api;(void)a;(void)b;n.widgets++;return false;}
+static bool focus_opens;   /* the armed focus cases: the page can come up */
+bool tf_view_open(TFView *v,const TNWidgets *api,void *a,void *b){(void)api;(void)a;(void)b;n.widgets++;if(!focus_opens)return false;v->root=&widget_objects[3];v->open=true;return true;}
 void tf_view_enter(TFView *v,uint32_t now){(void)v;(void)now;n.widgets++;}
 void tf_view_input(TFView *v,uint32_t now){(void)v;(void)now;n.widgets++;}
 bool tf_view_hint(const TFView *v,uint32_t now){(void)v;(void)now;return false;}
 bool tf_view_due(const TFView *v,uint32_t now,bool compact){(void)v;(void)now;(void)compact;return false;}
-bool tf_view_draw(TFView *v,const TFocus *s,bool compact,uint32_t now){(void)v;(void)s;(void)compact;(void)now;n.widgets++;return false;}
+static TFocus focus_drawn;   /* what the page last showed */
+bool tf_view_draw(TFView *v,const TFocus *s,bool compact,uint32_t now){(void)v;(void)compact;(void)now;n.widgets++;focus_drawn=*s;return focus_opens;}
 bool tf_view_close(TFView *v){(void)v;n.widgets++;return true;}
 
 /* ---- the app runtime below the service: one installed app in slot 0 ---------------------------------------------- */
@@ -456,8 +460,8 @@ static void live_case(enum Shape shape){
 }
 
 /* ---- the armed music page's track row (TMG24) ----------------------------------------------------------------------- */
-/* render draws the track row (title, " · ", artist) as one line of its 412 px label: a wrapped second line showed a 1 px strip
- * under the row in turbo-px16. Opened by the phone on an armed menu with a 31 hanzi title and a 20 hanzi artist (157 bytes,
+/* render draws the track row (title, " · ", artist) as one line of its 412 px label, which would cut a longer one off
+ * without a sign. Opened by the phone on an armed menu with a 31 hanzi title and a 20 hanzi artist (157 bytes,
  * about 800 px), drawn again by the page's timer once the control hint has gone; the text the track label (the third label
  * enter makes, TM_LABEL_TRACK) last got must be one row that fits at turbo-px16's real widths (ASCII 8, other 16) and ends in the
  * ellipsis. */
@@ -647,8 +651,11 @@ static void closed_case(void){
 /* ---- the music page and Do Not Disturb ---------------------------------------------------------------------------------------- */
 /* Stock hides the menu, and the page with it, when Do Not Disturb comes up. The phone's next song must not open the page under the overlay: BUSY, no
  * hold, no lit panel, no change of the launcher. Once the overlay is hidden the next OPEN opens it. */
+static void overlay(bool up){
+  void *p=dnd_view;memcpy(dnd_manager+TIO_STOCK_FOCUS_MGR_OVERLAY,&p,sizeof p);p=dnd_root;memcpy(dnd_view+TIO_STOCK_FOCUS_OVERLAY_ROOT,&p,sizeof p);
+  tio_focus_manager=dnd_manager;dnd_hidden=!up;}
 static void dnd_case(void){
-  {void *p=dnd_view;memcpy(dnd_manager+TIO_STOCK_FOCUS_MGR_OVERLAY,&p,sizeof p);p=dnd_root;memcpy(dnd_view+TIO_STOCK_FOCUS_OVERLAY_ROOT,&p,sizeof p);}
+  overlay(false);tio_focus_manager=NULL;
   armed();dispatch_ok(music_state(TM_OPEN,1,true));tm_slot_hidden(&stale_music);(void)closed_copies(TM_BUSY,1);assert(!tm_slot_visible(&stale_music));
   tio_focus_manager=dnd_manager;dnd_hidden=false;const Counts c=n;
   {TIONativeMessage m=music_song(TM_OPEN,2,2,true);tm_message_dispatch(&m);uint8_t r[32];assert(reply_data(r,sizeof r)==32&&r[5]==TM_ACK&&r[6]==TM_BUSY);}
@@ -659,6 +666,82 @@ static void dnd_case(void){
   clock_ms+=5000;run_timers();assert(tm_slot_visible(&stale_music)&&n.releases==c.releases);
   dnd_hidden=false;clock_ms+=1000;run_timers();assert(!tm_slot_visible(&stale_music)&&n.releases==c.releases+1);
   assert(closed_copies(TM_BUSY,2)&&n.holds==c.holds+1);tio_focus_manager=NULL;
+}
+
+/* ---- the music page and the PIN lock ------------------------------------------------------------------------------------------------- */
+/* Behind the lock the launcher is still on top. A new song opens no page there: BUSY, no hold, no lit panel. A page that is up when the glasses lock
+ * goes within a second, tells the phone, and never turns the PIN screen dark. */
+static void lock_case(void){
+  armed();pin_locked=true;const Counts c=n;
+  {TIONativeMessage m=music_song(TM_OPEN,1,1,true);tm_message_dispatch(&m);uint8_t r[32];assert(reply_data(r,sizeof r)==32&&r[5]==TM_ACK&&r[6]==TM_BUSY);}
+  for(unsigned i=0;i<30;i++){clock_ms+=100;run_timers();}
+  assert(!tm_slot_visible(&stale_music)&&n.holds==c.holds&&n.screen==c.screen&&n.set_state==c.set_state&&n.widgets==c.widgets);
+  pin_locked=false;dispatch_ok(music_song(TM_OPEN,2,2,true));assert(tm_slot_visible(&stale_music)&&n.holds==c.holds+1);clock_ms+=5000;run_timers();assert(tm_slot_visible(&stale_music));
+  pin_locked=true;clock_ms+=1000;run_timers();assert(!tm_slot_visible(&stale_music)&&n.releases==c.releases+1);
+  assert(closed_copies(TM_BUSY,2));clock_ms+=60000;run_timers();assert(n.force_off==c.force_off&&n.holds==c.holds+1);pin_locked=false;
+}
+
+/* ---- the camera page and Do Not Disturb ---------------------------------------------------------------------------------------------- */
+/* The phone's OPEN gets BUSY under the overlay, which takes the shutter and Back. A session that runs stays when the overlay comes up: holding the crown
+ * ends Do Not Disturb, and the viewfinder is there again. */
+static uint8_t camera_open(uint32_t sid,uint32_t seq){TIONativeMessage m=camera_message(TC_OPEN,sid,seq,clock_ms);tc_native_message(&m);TCPacket q=camera_reply();assert(q.op==TC_OPEN&&q.sid==sid);return q.result;}
+static void camera_dnd_case(void){
+  armed();overlay(true);const Counts c=n;
+  assert(camera_open(3,1)==TC_BUSY&&!tc_native_visible(menu)&&n.holds==c.holds&&n.screen==c.screen&&n.set_state==c.set_state&&n.widgets==c.widgets);
+  overlay(false);assert(camera_open(3,2)==TC_OK&&tc_native_visible(menu)&&n.holds==c.holds+1);
+  overlay(true);for(unsigned i=0;i<30;i++){clock_ms+=100;run_timers();}
+  assert(tc_native_visible(menu)&&n.releases==c.releases&&camera_open(3,3)==TC_OK);tio_focus_manager=NULL;
+}
+
+/* ---- the armed focus page ------------------------------------------------------------------------------------------------------ */
+/* `seconds` of the focus timer's tick, one a second; returns how many records went to the phone. */
+static unsigned focus_seconds(unsigned seconds){const unsigned replies=n.replies;for(unsigned i=0;i<seconds;i++){clock_ms+=1000;run_timers();}return n.replies-replies;}
+static void focus_start(uint32_t sid,uint32_t revision){
+  uint8_t r[TF_BYTES];TIONativeMessage m=focus_message(TF_START,sid,1,revision);tf_message_dispatch(&m);assert(reply_data(r,sizeof r)==TF_BYTES&&r[5]==TF_OK&&r[6]==TF_RUNNING);}
+/* A round that ended and that nobody answers: the phone hears of it every 5 s for the five minutes in which the reminder can still come, then no
+ * more, whether the page was left alone or closed. */
+static void focus_done_case(void){
+  focus_opens=true;
+  for(int closed=0;closed<2;closed++){
+    armed();focus_start(5,0);assert(tf_slot_visible(&stale_focus));(void)focus_seconds(1500);
+    uint8_t r[TF_BYTES];(void)focus_seconds(10);assert(reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_DONE&&(r[7]&1));
+    if(closed){tf_slot_hidden(&stale_focus);(void)focus_seconds(2);assert(!tf_slot_visible(&stale_focus));}
+    assert(focus_seconds(270)>=50);(void)focus_seconds(30);assert(!focus_seconds(600));}
+  focus_opens=false;
+}
+/* Under Do Not Disturb's overlay the page would only keep the panel lit: the timer runs, but no page comes, at the start, at a wake or at the end. The
+ * reminder is not used up: it comes once the overlay is gone, within its five minutes. */
+static void focus_dnd_case(void){
+  focus_opens=true;armed();overlay(true);const Counts c=n;focus_start(5,0);
+  screen_on=false;(void)focus_seconds(3);screen_on=true;(void)focus_seconds(3);screen_on=false;(void)focus_seconds(1500);
+  assert(!tf_slot_visible(&stale_focus)&&n.holds==c.holds&&n.screen==c.screen&&n.set_state==c.set_state);
+  uint8_t r[TF_BYTES];assert(reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_DONE&&(r[7]&1));   /* the phone knows */
+  overlay(false);(void)focus_seconds(1);assert(tf_slot_visible(&stale_focus)&&n.holds==c.holds+1&&n.screen==c.screen+1);
+  tf_slot_hidden(&stale_focus);screen_on=true;(void)focus_seconds(3);assert(!tf_slot_visible(&stale_focus)&&n.holds==c.holds+1);   /* once */
+  tio_focus_manager=NULL;focus_opens=false;
+}
+/* The length on the page that is ready is the one a press starts, and it starts a focus round: after a stopped round, a stopped break and a turn of the knob
+ * on a finished round. A press on a finished round starts what comes next, as before. */
+static void focus_press(unsigned key_code){clock_ms+=1000;HostEvent e=key(key_code);assert(tf_handle_event(&e));clock_ms+=1000;run_timers();}
+static void focus_turn(int delta){clock_ms+=1000;tf_slot_wheel(&stale_focus,delta);clock_ms+=1000;run_timers();}
+static void focus_ready(unsigned seconds){   /* ready with this length, and the phone hears the same */
+  assert(tf_slot_open(&stale_focus)&&focus_drawn.status==TF_STOPPED&&!focus_drawn.phase&&focus_drawn.duration_s==seconds&&focus_drawn.remaining_ms==seconds*1000);
+  const unsigned done=focus_drawn.completed;focus_press(TIO_STOCK_KEY_CONFIRM);uint8_t r[TF_BYTES];assert(reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_RUNNING&&word_at(r+24)==seconds&&!word_at(r+28));
+  assert(focus_drawn.status==TF_RUNNING&&!focus_drawn.phase&&focus_drawn.duration_s==seconds&&focus_drawn.completed==done);}
+static void focus_stop(void){focus_press(TIO_STOCK_KEY_BACK);uint8_t r[TF_BYTES];assert(reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_STOPPED&&word_at(r+20)==word_at(r+24)*1000&&!word_at(r+28)&&!tf_slot_visible(&stale_focus));}
+static void focus_length_case(void){
+  focus_opens=true;uint8_t r[TF_BYTES];
+  armed();focus_start(5,0);(void)focus_seconds(700);assert(tf_slot_open(&stale_focus));focus_stop();focus_ready(1500);   /* a round stopped half way */
+  (void)focus_seconds(1500);assert(focus_drawn.status==TF_DONE&&!focus_drawn.phase);
+  focus_press(TIO_STOCK_KEY_CONFIRM);assert(focus_drawn.status==TF_RUNNING&&focus_drawn.phase==1&&focus_drawn.duration_s==300);   /* the break after it */
+  (void)focus_seconds(60);assert(tf_slot_open(&stale_focus));focus_stop();focus_ready(1500);                                /* stopped */
+  (void)focus_seconds(1500);focus_turn(400);                                                                              /* the knob on the finished round */
+  assert(focus_drawn.status==TF_STOPPED&&focus_drawn.duration_s==2700&&reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_STOPPED&&word_at(r+24)==2700);focus_ready(2700);
+  (void)focus_seconds(2700);focus_press(TIO_STOCK_KEY_CONFIRM);(void)focus_seconds(300);assert(focus_drawn.status==TF_DONE&&focus_drawn.phase==1);
+  focus_turn(-400);focus_ready(900);                                                                                      /* and on the finished break */
+  {TIONativeMessage m=focus_message(TF_STOP,word_at((reply_data(r,sizeof r),r+8)),9,word_at(r+16));tf_message_dispatch(&m);}   /* the phone's stop */
+  assert(reply_data(r,sizeof r)==TF_BYTES&&r[5]==TF_OK&&r[6]==TF_STOPPED&&word_at(r+20)==900000);clock_ms+=1000;run_timers();focus_ready(900);
+  focus_opens=false;
 }
 
 int main(void){
@@ -676,6 +759,11 @@ int main(void){
   event_case();
   closed_case();
   dnd_case();
+  lock_case();
+  camera_dnd_case();
+  focus_done_case();
+  focus_dnd_case();
+  focus_length_case();
   reset(FILL,false);
   printf("PASS unarmed services: app, camera, focus and music on %u unarmed menus (fill intact or canary smashed with stale slots, "
          "menu held or made by stock, and canary smashed under an open music or camera page): menu and stale slots byte-identical, "
@@ -686,6 +774,8 @@ int main(void){
          "TMG25 feedback on the armed page: a lens press, a wheel step, a phone command and a CLOCK flip show their glyph and word for 1000 ms, "
          "the press's own CLOCK is not shown again, also after a skip in between, nothing when asleep, on the wake press (nor what showed at the sleep), on back or on the waiting card, never a wake; "
          "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press; "
-         "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN; an OPEN under Do Not Disturb's overlay is BUSY and lights nothing, and an open page goes when the overlay comes up\n",runs);
+         "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN; an OPEN under Do Not Disturb's overlay is BUSY and lights nothing, and an open page goes when the overlay comes up; "
+         "behind the PIN lock an OPEN is BUSY too and an open page goes; the camera's OPEN is BUSY under the overlay, and a running session stays; "
+         "under the overlay the focus timer brings no page, and its reminder waits; a focus round nobody answers is told to the phone for five minutes, and after a stop or a turn on a finished round the length shown is the one that starts\n",runs);
   return 0;
 }

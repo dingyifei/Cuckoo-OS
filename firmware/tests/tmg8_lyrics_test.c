@@ -14,9 +14,12 @@ static const unsigned kRows[4]={0,2,4,5};
 static const unsigned kFont[4]={0,TIO_FONT_TITLE,TIO_FONT_TITLE,TIO_FONT_MIN};
 static void strip(const char *in,char *out){   /* the text without row breaks and spaces: what must survive a wrap */
  size_t o=0;for(;*in;in++)if(*in!='\n'&&*in!=' ')out[o++]=*in;out[o]=0;}
-static unsigned rows_ok(const char *out,unsigned font){   /* every row fits the 460 px core by the firmware's own estimate; returns the row count */
+/* A row as the page's fonts draw it: ASCII is half the font's size wide, 12 px at 24 px (font-v1's 12 px table doubled) and 8 px at 16 px (turbo-px16), and
+ * anything else is counted at the full size, so this errs wide. */
+static unsigned drawn(const char *s,size_t n,unsigned font){unsigned w=0;for(size_t i=0;i<n;){uint32_t c;unsigned k=tn_text_unit(s+i,n-i,&c);assert(k);w+=c<128?font/2:font;i+=k;}return w;}
+static unsigned rows_ok(const char *out,unsigned font){   /* every row fits the 460 px core, by the estimate and as it is drawn; returns the row count */
  unsigned rows=0;const char *row=out;for(;;){const char *e=strchr(row,'\n');size_t n=e?(size_t)(e-row):strlen(row);
-  assert(n>0&&row[0]!=' '&&row[n-1]!=' ');assert(tm_width(row,n,font)<=TIO_CORE_W);rows++;if(!e)break;row=e+1;}
+  assert(n>0&&row[0]!=' '&&row[n-1]!=' ');assert(tm_width(row,n,font)<=TIO_CORE_W&&drawn(row,n,font)<=TIO_CORE_W);rows++;if(!e)break;row=e+1;}
  return rows;}
 /* One case: every invariant of the contract. `expect` is the step the caller knows it lands in, or 0 to only check the contract. */
 #define A(c) do{if(!(c)){printf("line %d: %s\n",line,#c);assert(0);}}while(0)
@@ -29,7 +32,7 @@ static TMFit check_at(int line,const char *raw,unsigned expect,bool over){
  A(out[0]&&out[strlen(out)-1]!='\n');
  unsigned rows=rows_ok(out,f.font);A(rows==f.lines&&rows<=kRows[f.step]);
  /* The step is the first that holds the text: every earlier step wrapped to more rows than it allows. */
- for(unsigned s=1;s<f.step;s++){char t[TM_CUR_CAP];A(!tm_rows_with(buf,TIO_CORE_W,kFont[s],kRows[s],false,t,sizeof t,tm_advance));}
+ for(unsigned s=1;s<f.step;s++){char t[TM_CUR_CAP];A(!tm_rows_with(buf,TIO_CORE_W,kFont[s],kRows[s],false,t,sizeof t,tm_advance_lyric));}
  if(!ell){char a[TM_CUR_RAW],b[TM_CUR_CAP];strip(buf,a);strip(out,b);A(!strcmp(a,b));}   /* nothing lost, nothing added */
  else {char a[TM_CUR_RAW],b[TM_CUR_CAP];strip(buf,a);strip(out,b);size_t n=strlen(b)-3;A(!strcmp(b+n,ELL)&&!strncmp(a,b,n));}   /* a clean prefix */
  /* The next row is hidden exactly when the lyric needs more than two lines. */
@@ -113,7 +116,11 @@ int main(void){
   assert(oldwide>TIO_CORE_W);
   char one[244];tm_one_line(big,TIO_CORE_W,TM_NEXT_FONT,one,sizeof one);unsigned w=0;for(size_t i=0,n=strlen(one);i<n;){uint32_t c;unsigned k=tn_text_unit(one+i,n-i,&c);w+=c<128?8u:16u;i+=k;}
   assert(w<=TIO_CORE_W);
-  for(uint32_t c=32;c<127;c++)assert(tm_advance_lyric(c,TIO_FONT_MIN)>=8&&tm_advance_lyric(c,TIO_FONT_TITLE)==tm_advance(c,TIO_FONT_TITLE));}
+  for(uint32_t c=32;c<127;c++)assert(tm_advance_lyric(c,TIO_FONT_MIN)>=8&&tm_advance_lyric(c,TIO_FONT_TITLE)>=12&&tm_advance_lyric(c,TIO_FONT_TITLE)>=tm_advance(c,TIO_FONT_TITLE));}
+ /* The same at 24 px: lines of narrow letters, whose first row the estimate alone would let run past the label's edge. */
+ {static const char *const narrow[3]={"It's all right, it's all right, it's all right, little girl","I'll still feel it if I fall, let it fall, still","Let it all fall, let it all fall, fall, fall, fall"};
+  for(unsigned i=0;i<3;i++){char old[TM_CUR_CAP];assert(tm_rows_with(narrow[i],TIO_CORE_W,TIO_FONT_TITLE,2,false,old,sizeof old,tm_advance)&&drawn(old,strcspn(old,"\n"),TIO_FONT_TITLE)>TIO_CORE_W);
+   check(narrow[i],1,false);}}
  /* TMG24 (option b): a row's font. Units tn_text_unit refuses decide stock 16 (the old loop skipped them and kept turbo-px16): a track
   * title with U+FFFD or U+200B, a C1 control, bad UTF-8. Covered text stays turbo-px16; an uncovered hanzi is stock 16. */
  {assert(tm_text_px16("Morning Light \xc2\xb7 \xe5\x9f\x8e\xe5\xb8\x82",test_covers));                /* ASCII, middle dot, 城市 */
@@ -130,8 +137,7 @@ int main(void){
   f=tm_fit_current(zh,out,sizeof out);assert(f.step==3&&f.lines==4&&strchr(out,'\n')&&tm_text_px16(out,test_covers));
   assert(tm_text_px16("a\nb",test_covers)&&!tm_text_px16("a\n\xe5\x80\x91",test_covers)&&!tm_text_px16("a\n\xef\xbf\xbd",test_covers));
   assert(!tm_text_px16("a\rb",test_covers)&&!tm_text_px16("a\tb",test_covers));}                          /* only the row break is skipped */
- /* TMG24: the track row is one line of its 412 px label (music_service.c render). A wrapped second line put a 1 px strip of glyph tops
-  * under the row in turbo-px16 (line 18 in a 20 px box). Each case's track must be one row whose real turbo-px16 width (ASCII 8, other
+ /* TMG24: the track row is one line of its 412 px label (music_service.c render), which would cut a longer one off without a sign. Each case's track must be one row whose real turbo-px16 width (ASCII 8, other
   * 16) fits the label; a short track is left as it is; a refused unit or a line break never ends the track early. */
  {const unsigned w=(unsigned)tm_track_rect().w;assert(w==412);char raw[184],out[184];
   size_t o=0;for(unsigned i=0;i<20;i++){memcpy(raw+o,"\xe5\x9f\x8e\xe5\xb8\x82",6);o+=6;}memcpy(raw+o," \xc2\xb7 ",4);o+=4;   /* 40 hanzi, then " · " */
@@ -151,7 +157,7 @@ int main(void){
  check("The morning light   ",1,false);assert(lines_of("The morning light      ")==1);check("   leading",1,false);
  {char sp[300];memset(sp,'a',40);memset(sp+40,' ',60);memcpy(sp+100,"tail",5);check(sp,0,false);}
  /* A trailing space (an untrimmed CR or LF turns into one) never changes the fit: it is not text, so it adds no row, no step and does not hide the next lyric. */
- {const char *base="so on love we are baby hold stars my love in never stars lights on is";
+ {const char *base="so on love we are baby hold stars my love in never stars day";   /* the second row is 450 px: a space more would not fit */
   char b0[TM_CUR_RAW],b1[TM_CUR_RAW],o0[TM_CUR_CAP],o1[TM_CUR_CAP];strcpy(b0,base);strcpy(b1,base);strcat(b1," ");
   TMFit f0=tm_fit_current(b0,o0,sizeof o0),f1=tm_fit_current(b1,o1,sizeof o1);
   assert(f0.step==1&&f0.lines==2&&f0.next&&f1.step==f0.step&&f1.lines==f0.lines&&f1.next==f0.next&&!strcmp(o0,o1));}

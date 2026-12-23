@@ -10,6 +10,7 @@
 #include "../navigation-runtime-v1/menu9.h"
 #include "../music-runtime-v1/music_service.h"
 #include "../common-v1/wheel_input.h"
+#include "../dnd-v1/dnd_up.h"
 #include "../menu8-renderer.h"
 #include <string.h>
 #define TF_MESSAGE 0x54465031u
@@ -54,18 +55,21 @@ static bool enter(TFControl *c,TFSlot *s,uint32_t now){if(!c||c->closing||!avail
  return tf_view_draw(c->view,&c->state,false,now);
 }
 static void emit(TFControl *c,unsigned result,const TFCommand *cmd){uint8_t raw[64],out[256];tf_reply(raw,sizeof raw,&c->state,result,cmd);static const char p[]="{\"cmd\":\"turbo_focus_v1\",\"payload\":{\"data\":\"",s[]="\"}}",hex[]="0123456789abcdef";unsigned len=sizeof p-1+128+sizeof s-1,at=0;out[at++]=8;out[at++]=1;out[at++]=16;out[at++]=6;out[at++]=26;out[at++]=(uint8_t)((len&127)|128);out[at++]=(uint8_t)(len>>7);memcpy(out+at,p,sizeof p-1);at+=sizeof p-1;for(unsigned i=0;i<64;i++){out[at++]=hex[raw[i]>>4];out[at++]=hex[raw[i]&15];}memcpy(out+at,s,sizeof s-1);at+=sizeof s-1;(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,at,NULL);}
-static bool auto_enter(TFControl *c,uint32_t now,bool explicit){if(!home())return false;void *vm=manager(),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);if(!vm)return false;
+/* Not under Do Not Disturb's overlay: it covers the page, and the page's hold would keep the panel lit under it. A due reminder waits (tick). */
+static bool auto_enter(TFControl *c,uint32_t now,bool explicit){if(!home()||dnd_overlay_up())return false;void *vm=manager(),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);if(!vm)return false;
  /* Head-up must not steal an open menu. An explicit phone request or a due
   * reminder may briefly replace the idle menu, never another business/page. */
  if(!explicit&&!c->view&&*(uint32_t *)((uint8_t *)vm+TIO_STOCK_MANAGER_STATE)!=0)return false;
  if(!app)app=nav_ensure_menu(vm);TNNavSlot *n=navslot(app);return n&&enter(c,n->focus,now);
 }
+/* The five minutes after the end of a round. */
+static bool reminds(const TFControl *c,uint32_t now){return (uint32_t)(now-c->completion_time)<300000;}
 static void tick(void *t){TFControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(!c||c->magic!=TF_MAGIC)return;uint32_t now=stream_tick();tf_tick(&c->state,now);bool screen=focus_screen_on();
  if(c->view&&!owns(c))hide(c);
  if(c->closing&&tn_lvgl_widgets().idle(NULL)&&(!c->view||tf_view_close(c->view))){if(c->view){stream_free(c->view);c->view=NULL;}c->closing=false;c->slot=NULL;c->app=NULL;}
  if(!c->closing){
   if(c->state.pending&&c->completion_seen!=c->state.completion_id){c->completion_seen=c->state.completion_id;c->completion_time=now;}
-  if(c->state.pending&&c->state.notified_id!=c->state.completion_id&&(uint32_t)(now-c->completion_time)<300000&&auto_enter(c,now,true)){c->state.notified_id=c->state.completion_id;}
+  if(c->state.pending&&c->state.notified_id!=c->state.completion_id&&reminds(c,now)&&auto_enter(c,now,true)){c->state.notified_id=c->state.completion_id;}
   if(screen&&!c->screen&&(c->state.status==TF_RUNNING||c->state.status==TF_PAUSED)){(void)auto_enter(c,now,false);}
   if(c->view){bool compact=c->state.status==TF_RUNNING&&(uint32_t)(now-c->shown)>=3000&&!tf_view_hint(c->view,now);   /* a wheel turn or press lights the hint, so the full page shows for it */
    if(screen&&(c->state.dirty||compact!=c->compact||tf_view_due(c->view,now,compact))&&tf_view_draw(c->view,&c->state,compact,now)){c->state.dirty=false;c->compact=compact;}
@@ -74,7 +78,8 @@ static void tick(void *t){TFControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(!c||c->mag
  }
  c->screen=focus_screen_on();
  stream_timer_period(t,c->view&&c->screen?(tf_view_hint(c->view,now)?50:250):1000);   /* 50 ms while the hint fades: gone at 3000 ms, not at the next 250 ms tick */
- if(paired()&&(c->state.status==TF_RUNNING||c->state.status==TF_PAUSED||c->state.pending)&&(uint32_t)(now-c->last_emit)>=5000){c->last_emit=now;emit(c,TF_OK,NULL);}
+ /* A finished round is told only while its reminder can still come: nothing but the wearer's next step ends `pending`, and that may never come. */
+ if(paired()&&(c->state.status==TF_RUNNING||c->state.status==TF_PAUSED||(c->state.pending&&reminds(c,now)))&&(uint32_t)(now-c->last_emit)>=5000){c->last_emit=now;emit(c,TF_OK,NULL);}
 }
 TFSlot *tf_slot_create(void *app){TFSlot *s=stream_memalign(8,sizeof *s);if(s){memset(s,0,sizeof *s);s->app=app;}return s;}
 void tf_slot_hidden(TFSlot *s){TFControl *c=control(false);if(c&&c->slot==s&&!c->transitioning)hide(c);}
@@ -88,11 +93,16 @@ void tf_live(uint32_t now,TSLive *out){TFControl *c=control(false);if(!c||!out)r
  out->pomodoro_paused=!running;   /* for the board: paused, the time standing still */
 #endif
 }
+/* After a stop the page is ready, and its press starts a focus round: it shows that round's length, not what was left. After a break that is the usual 25 minutes. */
+static void ready(TFControl *c){TFocus *s=&c->state;if(s->phase)s->duration_s=1500;s->phase=0;s->remaining_ms=s->duration_s*1000;s->dirty=true;}
 bool tf_slot_open(TFSlot *s){return enter(control(true),s,stream_tick());}
 void tf_slot_wheel(TFSlot *s,int delta){TFControl *c=control(false);if(!c||c->slot!=s||!c->view||c->closing)return;int step=wr_input_wheel(&c->input,delta,stream_tick());if(!step)return;tf_view_input(c->view,stream_tick());stream_timer_period(c->timer,50);   /* any wheel step re-lights the control hint (TransientHint) */
- if(c->state.status==TF_RUNNING||c->state.status==TF_PAUSED)return;unsigned secs=c->state.duration_s;c->state.duration_s=step>0?(secs<1500?1500:secs<2700?2700:900):(secs>1500?1500:secs>900?900:2700);c->state.remaining_ms=c->state.duration_s*1000;c->state.dirty=true;}
+ if(c->state.status==TF_RUNNING||c->state.status==TF_PAUSED)return;
+ /* On a finished round the press starts what comes next, whatever length shows. A turn chooses a length, so it leaves the finished round. */
+ const bool left=c->state.status==TF_DONE&&tf_local(&c->state,TF_STOP,stream_tick(),0,0);if(left)ready(c);
+ unsigned secs=c->state.duration_s;c->state.duration_s=step>0?(secs<1500?1500:secs<2700?2700:900):(secs>1500?1500:secs>900?900:2700);c->state.remaining_ms=c->state.duration_s*1000;c->state.dirty=true;if(left)emit(c,TF_OK,NULL);}
 bool tf_handle_event(void *e){TFControl *c=control(false);if(!c||!c->view||c->closing||!owns(c)||native_event_code(e)!=TIO_STOCK_EVENT_KEY)return false;unsigned key=native_event_key(e);uint32_t now=stream_tick();
- if(key==TIO_STOCK_KEY_BACK){TNNavSlot *n=navslot(c->app);if(n)n->back_until=now+700;c->backed=true;c->last_back=now;if(tf_local(&c->state,TF_STOP,now,0,0))emit(c,TF_OK,NULL);hide(c);}
+ if(key==TIO_STOCK_KEY_BACK){TNNavSlot *n=navslot(c->app);if(n)n->back_until=now+700;c->backed=true;c->last_back=now;if(tf_local(&c->state,TF_STOP,now,0,0)){ready(c);emit(c,TF_OK,NULL);}hide(c);}
  else if(key==TIO_STOCK_KEY_CONFIRM){if(c->backed&&(uint32_t)(now-c->last_back)<700){nav_stop_event(e);return true;}if(!focus_screen_on()||!c->state.peek){(void)enter(c,c->slot,now);}else if(wr_input_press(&c->input,now)){unsigned op=c->state.status==TF_RUNNING?TF_PAUSE:c->state.status==TF_PAUSED?TF_RESUME:TF_START;unsigned phase=0,seconds=c->state.duration_s;if(c->state.status==TF_DONE){phase=c->state.phase?0:(c->state.completed%4==0?2:1);seconds=phase==2?900:phase==1?300:1500;}tf_local(&c->state,op,now,seconds,phase);c->shown=now;(void)enter(c,c->slot,now);emit(c,TF_OK,NULL);}}
  else return false;nav_stop_event(e);return true;
 }
@@ -102,7 +112,7 @@ void tf_message_dispatch(const TIONativeMessage *m){TFCommand cmd;if(!tf_message
  bool duplicate=c->state.have_command&&c->state.command_sid==cmd.sid&&c->state.command_seq==cmd.seq&&c->state.command_crc==cmd.crc;
  enum TFResult result=tf_apply(&c->state,&cmd,now);
  if(!duplicate&&result==TF_OK&&(cmd.op==TF_START||cmd.op==TF_PEEK)){/* Time may run even if another activity owns display. */(void)auto_enter(c,now,true);}
- if(!duplicate&&result==TF_OK&&cmd.op==TF_STOP)hide(c);
+ if(!duplicate&&result==TF_OK&&cmd.op==TF_STOP){ready(c);hide(c);}
  if(cmd.op!=TF_QUERY)native_log(1,0,0,0,"[TurboFocus] op=%u result=%u state=%u rev=%u duplicate=%u",cmd.op,(unsigned)result,c->state.status,c->state.revision,(unsigned)duplicate);
  emit(c,result,&cmd);
 }

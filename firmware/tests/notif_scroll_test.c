@@ -707,6 +707,33 @@ static void fitting_dots(void)
   CHECK(n_malloc == 0 && n_set == 0 && n_mode == 0);
 }
 
+/* The dots can cover exactly the text's last three bytes: stock drops the line feed at the end of the last visible line and writes the dots there, so the cut
+   text of a body that ends in a line feed and two letters is as long as the body. The rest is on page 2 all the same. */
+static long last_three(const char *text, size_t n)
+{
+  return n > 3 && !strncmp(text, "one\n", 4) ? (long)n - 3 : -1;
+}
+static void short_rest(void)
+{
+  static const char *const body[2] = {"one\ntwo\nthree\nfour\nfive\nok", "one\ntwo\nthree\nfour\nfive\n:)"};
+  static const char *const page2[2] = {"2\xc2\xbb ok", "2\xc2\xbb :)"};
+  for (int i = 0; i < 2; i++) {
+    reset_world();
+    force_cut = last_three;
+    stock_fill(&L1, body[i]);
+    CHECK(!strcmp(L1.text, "one\ntwo\nthree\nfour\nfive..."));
+    key(TIO_STOCK_KEY_RIGHT, 1);
+    CHECK(ctl && ctl->idx == 1 && !strcmp(L1.text, page2[i]));
+    key(TIO_STOCK_KEY_RIGHT, 1);
+    CHECK(ctl && ctl->idx == 1);                          /* the last page */
+    key(TIO_STOCK_KEY_LEFT, 1);
+    CHECK(ctl && ctl->idx == 0 && !strcmp(L1.text, "one\ntwo\nthree\nfour\nfive..."));
+    key(TIO_STOCK_KEY_RIGHT, 1);
+    CHECK(ctl && ctl->idx == 1);
+  }
+  force_cut = NULL;
+}
+
 /* The timer guards and the second card mid-paging. */
 static void timer_and_second_card(void)
 {
@@ -1157,7 +1184,7 @@ static void guard_off(void)
 static const struct { const char *name; void (*fn)(void); } CASES[] = {
   {"registration", registration}, {"gate", gate}, {"step_record", step_record}, {"slot_and_alloc", slot_and_alloc},
   {"rebuild", rebuild}, {"cut_cases", cut_cases}, {"mark_page", mark_page}, {"own_page1", own_page1},
-  {"fitting_dots", fitting_dots}, {"timer_and_second_card", timer_and_second_card}, {"layout_pass", layout_pass},
+  {"fitting_dots", fitting_dots}, {"short_rest", short_rest}, {"timer_and_second_card", timer_and_second_card}, {"layout_pass", layout_pass},
   {"prefix_pages", prefix_pages}, {"first_word", first_word}, {"cjk_first", cjk_first}, {"fallback_emoji", fallback_emoji},
   {"off_one", off_one}, {"refusal", refusal}, {"cap_boundary", cap_boundary}, {"guard_off", guard_off},
   {"remainder_step", remainder_step},

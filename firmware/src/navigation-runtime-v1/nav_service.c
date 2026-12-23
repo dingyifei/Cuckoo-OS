@@ -24,6 +24,7 @@ typedef struct {
  bool waiting,retired,pending,sent,cap_reply;
  bool kept_closed;   /* nav(13): the wearer closed the page (the Back key, going home, Do Not Disturb) and hasn't opened it since: a resume START (TN_FLAG_RESUME) starts with it closed. Set by close_page and the Back key, cleared by every page that opens (enter). It outlives the session; it goes with the menu object, as the kept route does (the module has no RAM of its own) */
  bool by_wearer,unfold;uint8_t back;uint32_t back_at;   /* a kept route's page (come_back): the wearer closed it, so it stays closed; opening it again may light the panel; the tries left, and when one last opened it */
+ uint32_t covered_at;bool covered;   /* when Do Not Disturb's overlay last closed the page (tick): turning the mode on shows the overlay and then goes home (tn_slot_hidden) */
  TNReply reply;
  int64_t eta_local;
  TNRState *stash;   /* the map's data while the page is closed and the route goes on (non-NULL exactly while runtime.hidden) */
@@ -221,6 +222,9 @@ static void tick(void *timer){
   if(c->runtime.active&&stock_navigation()){bool kept=c->runtime.hidden;retire(c);trace(42,kept?1:2);}
   else if(c->runtime.hidden){if(!paired())tn_disconnect(&c->runtime,&u);else come_back(c);}   /* a background route has no page to own; it ends with its phone link */
   else if(taken(c))close_page(c,false);
+  /* Do Not Disturb's overlay covers the page and takes its keys, and the page's hold would keep the panel lit under it (stock leaves the launcher on top). The
+   * route goes on without its page, which comes back once the overlay is gone (come_back). */
+  else if(dnd_overlay_up()){close_page(c,false);c->covered=true;c->covered_at=now;}
   else if(!paired())tn_disconnect(&c->runtime,&u);
  }
  if(c->runtime.active)tn_tick(&c->runtime,&u,now);
@@ -247,7 +251,10 @@ TNNavSlot *tn_slot_create(void *app){TNNavSlot *s=stream_memalign(8,sizeof *s);i
  * nothing in the way: the wearer went home (the double press set to Home) or turned Do Not Disturb on, which goes home too and then takes the Back key.
  * That closes the page as the Back key does. Not just after it came back: the app that ended then may still be sending the launcher home. */
 static bool went_home(Control *c){return word(manager(),TIO_STOCK_MANAGER_STATE)==0&&safe_home()&&focus_screen_on()&&!(c->back_at&&(uint32_t)(stream_tick()-c->back_at)<2000);}
-void tn_slot_hidden(TNNavSlot *s){if(s&&s->control)close_page(s->control,went_home(s->control));}
+/* When the one-second check ran between the overlay and the way home, the overlay has closed the page already: it is the wearer's close all the same. */
+void tn_slot_hidden(TNNavSlot *s){Control *c=s?s->control:NULL;if(!c)return;const bool home=went_home(c);close_page(c,home);
+ if(home&&c->covered&&(uint32_t)(stream_tick()-c->covered_at)<1000)c->kept_closed=c->by_wearer=true;
+}
 void tn_slot_destroy(TNNavSlot *s){if(!s)return;Control *c=s->control;if(c){retire(c);c->retired=true;c->slot=NULL;c->app=NULL;}stream_free(s);}
 bool tn_slot_visible(TNNavSlot *s){Control *c=s?s->control:NULL;return c&&c->view;}
 /* Tile state and the menu's navigation title (nav_live.h): read only, plain state, valid with the page closed. */

@@ -118,18 +118,19 @@ void media_tick(TMedia *m, bool anchor_present) {
   if (m->ams.cnt.fail_site && !m->cnt.fail_ms) m->cnt.fail_ms = now;
   rc_poll(m, now);                                    /* the reply of a remote command in flight */
   bool up = linked();
-  if (up && !m->was_linked) tmu_query(&m->up);        /* a new link: the phone cleared its feed, so send the whole set again */
+  if (up && !m->was_linked) { m->up.sending = 0; tmu_query(&m->up); }   /* a new link: the phone cleared its feed, so send the whole set again, from its first record */
   m->was_linked = up;
   if (!up) return;
   bool burst = false;
   for (unsigned k = 0; k < TMU_PER_TICK; k++) {
     TMPSnapshot snap; bool stopped; TMNRecord r; uint8_t raw[32], pb[128];
     if (!tma_read(&m->ams, &snap, &stopped)) { m->cnt.snapshot_busy++; return; }   /* a write in progress: next tick */
+    const TMUState before = m->up;
     if (!tmu_next(&m->up, &snap, now, stopped, &r) || !tmn_encode(raw, &r)) return;
     size_t n = tmn_uplink(pb, sizeof pb, raw);
     if (n) {
       /* Stock returns the u16 sequence id (0 included) on success and a negative errno on failure. */
-      if (tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, pb, (unsigned)n, NULL) < 0) m->cnt.send_fails++;
+      if (tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS, pb, (unsigned)n, NULL) < 0) { m->cnt.send_fails++; m->up = before; return; }   /* not sent: the same record again at the next tick */
       else {
         if (!burst) { burst = true; uplink_burst(m, now); }      /* once per tick: the records of one tick go out together */
         if (r.kind >= TMN_STATE && r.kind <= TMN_TRACK) m->cnt.sent[r.kind - TMN_STATE]++;
