@@ -270,16 +270,28 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_default();
   }
 
-  /* C9.7: now playing (its item is not in M1): the lowest line, the row of the lowest priority split; 30 s after the last
-   * word it leaves. */
+  /* C9.7: now playing (its item is not in M1): the lowest line, the row of the lowest priority split. It stays for as
+   * long as the song plays, a new title changes in place, and it goes with one rebuild. */
   {
     c4_use((uint16_t)(c4_m1 | TB_ITEM_PLAY), 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0, 0x0c, NULL);
-    host_live.music_playing = true; host_live.music_age_ms = 1000; host_live.music_title = "Blue in Green"; c4_tick();
+    host_live.music_playing = true; host_live.music_title = "Blue in Green"; c4_tick();
     CHECK(label_at(TB_ICON_MUSIC_U8, 276, 64, TIO_LENS_MID) && label_at("Blue in Green", 308, 62, TIO_LENS_HIGH) &&
           label_at("14:30", 40, 100, TIO_LENS_MID) && box_at(kid(t->dyn), 44, 74, 4, 4, TIO_LENS_MID));
     c4_render(dir, "c4-music-en");
-    host_live.music_age_ms = 30000; c4_tick();
-    CHECK(!find_text(view(), "Blue in Green") && view()->n == 18);
+    { void *root = t->root; int objs = npool, s0 = sets_total(view());
+      for (int i = 0; i < 600; i++) { tick_ms += 1000; c4_tick(); }   /* ten minutes without a word from the iPhone */
+      CHECK(label_at("Blue in Green", 308, 62, TIO_LENS_HIGH) && t->root == root && npool == objs && sets_total(view()) == s0);
+      host_live.music_title = "So What"; c4_tick();
+      CHECK(label_at("So What", 308, 62, TIO_LENS_HIGH) && !find_text(view(), "Blue in Green") && t->root == root && npool == objs);
+      /* A title may fill all its 96 bytes; the row shows what fits, whole characters only. */
+      static char full[97]; for (int i = 0; i < 32; i++) memcpy(full + 3 * i, "\xe7\x95\x8c", 3);
+      host_live.music_title = full; c4_tick();
+      Obj *row = NULL; for (int i = 0; i < view()->n; i++) if (kid(i)->x == 308 && kid(i)->y == 62) row = kid(i);
+      CHECK(row && !strncmp(row->text, full, 9) && strlen(row->text) % 3 == 0 && t->root == root && npool == objs);
+      host_live.music_playing = false; host_live.music_title = NULL; c4_tick();
+      CHECK(t->root != root && !find_text(view(), TB_ICON_MUSIC_U8) && view()->n == 18);
+      root = t->root; objs = npool; c4_tick(); c4_tick();
+      CHECK(t->root == root && npool == objs); }
     host_live = (TSLive){.phone = true};
     c4_default();
   }
@@ -312,6 +324,44 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_render(dir, "c4-countdown-chip-en");
     now_value = local(2026, 12, 4, 13, 47) + 5;
     c4_default();
+  }
+
+  /* Two adjoining meetings: the one that runs keeps its line until 15 minutes before the next, which then counts down; at its
+   * start it has its own line. The same as a chip, and beside a whole-day event. */
+  {
+    Ev e[2] = {{"Standup", local(2026, 12, 4, 9, 0), local(2026, 12, 4, 10, 0), 8 * 3600, 0},
+               {"Design review", local(2026, 12, 4, 10, 0), local(2026, 12, 4, 11, 0), 8 * 3600, 0}};
+    uint8_t r[12];
+    now_value = local(2026, 12, 4, 9, 45);
+    heap_at = 20000; snap_sched = make_events(1100, 8000, e, 2);
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2); c4_tick();
+    CHECK(label_at("09:00", 40, 100, TIO_LENS_MID) && label_at("Standup", 112, 100, TIO_LENS_HIGH) && !find_text(view(), "in 15 min"));
+    now_value += 1; c4_tick();
+    CHECK(label_at("in 15 min", 40, 100, TIO_LENS_FULL) && label_at("Design review", 160, 100, TIO_LENS_HIGH) &&
+          !find_text(view(), "Standup") && !find_text(view(), "09:00"));
+    { void *root = t->root; int objs = npool, s0 = sets_total(view());
+      for (int i = 0; i < 5; i++) { now_value += 1; c4_tick(); }
+      CHECK(t->root == root && npool == objs && sets_total(view()) == s0);
+      now_value = local(2026, 12, 4, 9, 59); c4_tick();
+      CHECK(label_at("in 1 min", 40, 100, TIO_LENS_FULL) && t->root == root && npool == objs); }
+    now_value = local(2026, 12, 4, 10, 0); c4_tick();
+    CHECK(label_at("10:00", 40, 100, TIO_LENS_MID) && label_at("Design review", 112, 100, TIO_LENS_HIGH) && !find_text(view(), "in 1 min"));
+    now_value = local(2026, 12, 4, 9, 48);
+    const uint8_t *lists = slot2(TB_SLOT_LEFT_HALF, TB_BLK_TODO_LIST, 0, 0, 0, 0, TB_SLOT_RIGHT_HALF, TB_BLK_SCHED_LIST, 0, 0, 0, 0);
+    c4_use((uint16_t)(c4_m1 | TB_ITEM_CLOCK_HIDDEN), 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_TOP, TB_FMT_NO_DATE, 0x0c, lists);
+    CHECK(label_at(TB_ICON_CALENDAR_U8, 436, 20, TIO_LENS_HIGH) && label_at("12", 464, 18, TIO_LENS_HIGH));
+    e[0] = (Ev){"Holiday", local(2026, 12, 4, 0, 0), local(2026, 12, 5, 0, 0), 8 * 3600, 0};
+    e[1].local_start = local(2026, 12, 4, 14, 0); e[1].local_end = local(2026, 12, 4, 15, 0);
+    now_value = local(2026, 12, 4, 13, 50);
+    heap_at = 20000; snap_sched = make_events(1100, 8000, e, 2);
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+    c4_default();
+    CHECK(label_at("in 10 min", 40, 100, TIO_LENS_FULL) && label_at("Design review", 160, 100, TIO_LENS_HIGH) && !find_text(view(), "Holiday"));
+    now_value = local(2026, 12, 4, 13, 47) + 5;
+    sample_data(false, true);
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+    c4_default();
+    CHECK(label_at("14:30", 40, 100, TIO_LENS_MID) && view()->n == 18);
   }
 
   /* C9.6 at module level: the weather copy (the apply hook and a build), the unit with it, never from the tick. */

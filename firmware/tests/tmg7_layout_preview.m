@@ -616,12 +616,12 @@ static void Focus(NSString *dir,NSString *board,bool zh){
 // ---- Menu (LensMenu): the real FMView on mock widgets -------------------------------------------------------------
 static bool attach_ok(void *o,void *owner){return o&&owner;}
 // TMG8 live tile state fixtures: the board's three scenarios (LensMenuCarousel.dc.html / LensMenuGrid2.dc.html STATUS), through the production ts_state.
-static const TSLive kLive={.phone=true,.pomodoro=true,.pomodoro_ms=18*60000+42000,.music_playing=true,.music_age_ms=1000,.music_title="Blinding Lights",.nav_active=true,.nav_remaining_m=1200};
+static const TSLive kLive={.phone=true,.pomodoro=true,.pomodoro_ms=18*60000+42000,.music_playing=true,.music_title="Blinding Lights",.nav_active=true,.nav_remaining_m=1200};
 static const TSLive kIdle={.phone=true};
 static const TSLive kOffline={.phone=false,.pomodoro=true,.pomodoro_ms=18*60000+42000};
 static const TSLive kCamera={.phone=true,.camera=true};
 // TMG8 navigation title fixtures (OptionANavTitle.dc.html): the production nt_title over a stubbed nav_service turn. Same running state as kLive plus the next turn.
-#define ROUTE_BASE .phone=true,.pomodoro=true,.pomodoro_ms=18*60000+42000,.music_playing=true,.music_age_ms=1000,.music_title="Blinding Lights",.nav_active=true,.nav_remaining_m=1200,.nav_turn=true
+#define ROUTE_BASE .phone=true,.pomodoro=true,.pomodoro_ms=18*60000+42000,.music_playing=true,.music_title="Blinding Lights",.nav_active=true,.nav_remaining_m=1200,.nav_turn=true
 static const TSLive kRoute={ROUTE_BASE,.nav_icon=TN_RIGHT,.nav_turn_m=200,.nav_road="Market St"};                                                   // the board
 static const TSLive kRouteLong={ROUTE_BASE,.nav_icon=TN_LEFT,.nav_turn_m=1500,.nav_road="Martin Luther King Jr. Boulevard South Extension"};       // cut at a word boundary
 static const TSLive kRouteWord={ROUTE_BASE,.nav_icon=TN_UTURN,.nav_turn_m=80,.nav_road="Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch"};   // one long word: cut at a character

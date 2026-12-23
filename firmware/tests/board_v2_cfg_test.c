@@ -185,6 +185,9 @@ static unsigned op(unsigned o, uint32_t sid, uint32_t a, uint32_t b, uint32_t c,
   const uint8_t *gp = tb_cfg_record(blk, &gl, &gs, def, dl);
   static uint8_t before[TB_REC_MAX]; memcpy(before, gp, gl);
   tb_cfg_handle(blk, &d, &e, &io, &reply);
+  /* b of every good QUERY answer: the stored length, the guard's three bits and bit 19 (this firmware shows the song on Main),
+   * nothing else; of a refused one: nothing. */
+  if (o == TB_OP_QUERY) CHECK(reply.b == (reply.result ? 0u : (uint32_t)tb_cfg_active_len(blk) | (guard->report & 7u << 16) | 1u << 19));
   if (o == TB_OP_CHUNK) {
     size_t gl2; uint32_t gs2; const uint8_t *gp2 = tb_cfg_record(blk, &gl2, &gs2, def, dl);
     CHECK(gp2 == gp && gl2 == gl && gs2 == gs && !memcmp(gp2, before, gl));
@@ -444,7 +447,7 @@ static void session(void)
   /* GET with the default in use: b = 0, no data; offset 1 is past the length */
   CHECK(op(TB_OP_GET, sid, 0, 0, 0, NULL, 0) == TB_R_OK && reply.b == 0 && !reply.length);
   CHECK(op(TB_OP_GET, sid, 1, 0, 0, NULL, 0) == TB_R_INVALID);
-  CHECK(query() == TB_R_OK && reply.b == 0 && reply.a == blk->file_gen && reply.c == (1024u | 2u << 16));
+  CHECK(query() == TB_R_OK && reply.b == TB_CFG_SONG && reply.a == blk->file_gen && reply.c == (1024u | 2u << 16));
   /* GET at every offset, at the length, past it */
   CHECK(transfer(&r, TB_CFG_DATA_MAX) == TB_R_OK);
   sid = token();

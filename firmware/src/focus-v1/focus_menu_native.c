@@ -12,6 +12,7 @@
 #include "../navigation-runtime-v1/nav_lvgl.h"
 #include "../navigation-runtime-v1/menu9.h"
 #include "../music-runtime-v1/music_service.h"
+#include "../media-v1/media_native.h"
 #include "../menu8-renderer.h"
 #include "../common-v1/menu_wheel.h"
 #include <string.h>
@@ -95,19 +96,24 @@ static bool room(void){void *t=NULL;for(unsigned i=0;i<512;i++){t=stream_timer_n
 /* Live tile state (read only). One snapshot of what the services already keep, then the text for the focused tile (carousel line) and the
  * mask of tiles with a running state (grid dots). Runs on the 1 Hz refresh and whenever the focus moves, never per frame. */
 static bool phone_linked(void){void *m=nav_monitors(),*l=m?nav_link(m):NULL;return l&&nav_bonded(l)&&nav_connection(TIO_STOCK_LINK_CONNECTED)!=0;}
+/* What needs no menu object: the phone link, the focus timer and the song that plays on the iPhone. The song comes over the iPhone's
+ * Bluetooth link (media-v1), so it needs neither the Music page's session nor RayNeo's app link. */
+static void live_base(uint32_t now,TSLive *live){
+ memset(live,0,sizeof *live);live->phone=phone_linked();tf_live(now,live);live->music_title=media_song();live->music_playing=live->music_title!=NULL;
+}
 static void tile_live(void *app,uint32_t now,TSLive *live){
- memset(live,0,sizeof *live);live->phone=phone_linked();tf_live(now,live);
+ live_base(now,live);
  TNNavSlot *s=slot(app);if(!s)return;
- tm_slot_live(s->music,now,live);tn_slot_live(s,live);tc_slot_live(s->camera,live);
+ tn_slot_live(s,live);tc_slot_live(s->camera,live);
 }
 #if TIO_BOARD
 /* The live status for the board's automatic Main, read only. With the menu
- * object (the launcher view manager's menu) it is tile_live; without one only the phone link and the focus timer, which
- * need no menu object. The board calls it from its tick and its build, on the launcher's loop. */
+ * object (the launcher view manager's menu) it is tile_live; without one only the phone link, the focus timer
+ * and the song (live_base). The board calls it from its tick and its build, on the launcher's loop. */
 bool fm_board_live(uint32_t now,TSLive *out){
  void *app=ptr(tio_view_manager(),TIO_STOCK_MANAGER_MENU);
  if(app){tile_live(app,now,out);return true;}
- memset(out,0,sizeof *out);out->phone=phone_linked();tf_live(now,out);return false;
+ live_base(now,out);return false;
 }
 #endif
 static bool live_sync(FMControl *c,void *app,int index,uint32_t now){

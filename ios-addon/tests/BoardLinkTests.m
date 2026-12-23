@@ -384,8 +384,8 @@ static void Unreadable(void){
  Case=@"a newer layout goes away";Ready(a,b);newer=YES;Change=^(const TBCfgPacket *q,int k,TBCfgPacket *r,uint8_t *d){(void)k;(void)r;if(newer&&q->op==TB_OP_GET)d[4]=3;};Read(TIOBoardOutcomeForeign);newer=NO;Read(TIOBoardOutcomeNone);CHECK(!Drafts.foreign&&Link.question==TIOBoardQuestionNone);Press(TIOBoardOutcomeSaved);
  Case=@"a newer layout, reset";Ready(a,b);newer=YES;Read(TIOBoardOutcomeNone);ResetIt(TIOBoardOutcomeResetDone);
 }
-/* Bits 19 to 23 of b in the answer to a QUERY have no meaning yet: later glasses may set them, and this app reads such an answer as it
- * does one without them. Every state of the glasses is read, and a layout sent and reset, with each bit alone and with all five; what the
+/* Bit 19 of b in the answer to a QUERY says that Main can show the iPhone's song (TB_CFG_SONG); bits 20 to 23 have no meaning yet. Older
+ * glasses set none of them, later ones may set more, and the length, the guard and the layout are read the same with and without them. Every state of the glasses is read, and a layout sent and reset, with each bit alone and with all five; what the
  * link says and shows, the draft, the packets and what the glasses hold are the same. */
 static NSString *Picture(void){
  TIOBoardGuard g=Link.guard;TIOBoardLayout d=Drafts.draft;NSMutableString *s=[NSMutableString new];
@@ -396,7 +396,7 @@ static NSString *Picture(void){
 }
 static void BitsToCome(void){
  static const uint32_t bits[]={0,1u<<19,1u<<20,1u<<21,1u<<22,1u<<23,31u<<19};enum{IN_USE,BUILT_IN,SET_ASIDE,OFF,NOT_KNOWN,STATES};
- _Static_assert(!((31u<<19)&(0xffffu|TBG_REP_SUSPENDED|TBG_REP_NOT_ON|TBG_REP_UNKNOWN)),"bits that no firmware uses yet");
+ _Static_assert(!((31u<<19)&(0xffffu|TBG_REP_SUSPENDED|TBG_REP_NOT_ON|TBG_REP_UNKNOWN)),"clear of the length and of the guard's bits");
  static const TIOBoardGuardState says[STATES]={TIOBoardGuardNormal,TIOBoardGuardNormal,TIOBoardGuardSetAside,TIOBoardGuardOff,TIOBoardGuardNotKnown};
  TIOBoardLayout a=Sized(206,1),b=Sized(302,2);
  for(int state=0;state<STATES;state++)for(int work=0;work<3;work++){
@@ -406,7 +406,7 @@ static void BitsToCome(void){
    if(state==BUILT_IN){Fresh();Draft(b);CHECK([Drafts flush]);App();}else Ready(a,b);
    if(state==SET_ASIDE)SetAside();if(state==OFF)SwitchOff();if(state==NOT_KNOWN)Early();
    __block int seen=0;uint32_t more=bits[i];
-   Change=^(const TBCfgPacket *q,int k,TBCfgPacket *r,uint8_t *d){(void)k;(void)d;if(q->op!=TB_OP_QUERY||r->result)return;CHECK(!(r->b&31u<<19));r->b|=more;seen++;};
+   Change=^(const TBCfgPacket *q,int k,TBCfgPacket *r,uint8_t *d){(void)k;(void)d;if(q->op!=TB_OP_QUERY||r->result)return;CHECK((r->b&31u<<19)==TB_CFG_SONG);r->b=(r->b&~(31u<<19))|more;seen++;};
    NSMutableArray *now=[NSMutableArray new];CHECK([Link read]);Run();[now addObject:Picture()];
    CHECK(seen&&Link.outcome==TIOBoardOutcomeNone&&Link.guard.state==says[state],"outcome %ld guard %ld",(long)Link.outcome,(long)Link.guard.state);
    if(work){CHECK(work==1?[Link sendDraft:NO]:[Link reset]);Run();[now addObject:Picture()];}

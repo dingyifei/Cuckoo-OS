@@ -78,7 +78,7 @@ static int rr_facts(const char *path)
         host_live.nav_turn_m = (uint32_t)a; host_live.nav_icon = (uint8_t)b; strcpy(host_live.nav_road, rest + at);
       }
     } else if (!strcmp(line, "music")) {
-      host_live.music_playing = true; host_live.music_age_ms = 1000;
+      host_live.music_playing = true;
       if (!(host_live.music_title = rr_keep(rest))) rc = rr_bad("music", rest);
     } else rc = rr_bad("unknown fact", line);
   }

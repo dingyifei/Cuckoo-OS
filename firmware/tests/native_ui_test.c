@@ -60,7 +60,7 @@ static void *ptr(void *p,unsigned off){assert(p==app);
  if(off==TIO_STOCK_MENU_ROOT)return &root;if(off==TIO_STOCK_MENU_LOTTIE)return &lottie;if(off==TIO_STOCK_MENU_DOTS_PARENT)return &dots_parent;
  for(unsigned i=0;i<=TIO_STOCK_MENU_TILES;i++)if(off==TIO_STOCK_MENU_ROWS+sizeof(uint32_t)*i)return &rows[i];   /* one past stock's rows too: never hidden */
  return NULL;}
-void *volatile tio_view_manager_global;   /* read by fm_board_live through firmware_profile.h's tio_view_manager(); the test never calls fm_board_live */
+void *volatile tio_view_manager_global;   /* read by fm_board_live through firmware_profile.h's tio_view_manager(); only the 1.0.7.22 test calls that */
 static TNWidgets tn_lvgl_widgets(void){return widgets;}
 static bool native_has_flag(void *p,uint32_t flags){(void)p;(void)flags;return false;}
 static bool focus_screen_on(void){return true;}
@@ -78,7 +78,7 @@ static void *nav_link(void *m){return m;}
 static bool nav_bonded(void *l){(void)l;return link_up;}
 static int nav_connection(unsigned which){assert(which==0x80);return link_up?1:0;}
 static void tf_live(uint32_t t,TSLive *o){(void)t;o->pomodoro=fixture.pomodoro;o->pomodoro_ms=fixture.pomodoro_ms;}
-static void tm_slot_live(void *s,uint32_t t,TSLive *o){assert(s==&music_slot);(void)t;o->music_playing=fixture.music_playing;o->music_age_ms=fixture.music_age_ms;o->music_title=fixture.music_title;}
+static unsigned song_asks;const char *media_song(void){song_asks++;return fixture.music_title;}   /* media-v1: the title of the song that plays, or NULL */
 static void tn_slot_live(TNNavSlot *s,TSLive *o){assert(s==&nav);o->nav_active=fixture.nav_active;o->nav_stale=fixture.nav_stale;o->nav_remaining_m=fixture.nav_remaining_m;o->nav_turn=fixture.nav_turn;o->nav_icon=fixture.nav_icon;o->nav_turn_m=fixture.nav_turn_m;memcpy(o->nav_road,fixture.nav_road,sizeof o->nav_road);}
 static void tc_slot_live(void *s,TSLive *o){assert(s==&camera_slot);o->camera=fixture.camera;}
 static void *fm_system(void *p){return p;}
@@ -134,7 +134,7 @@ int main(void){
   #define GO(tile) do{*(uint32_t *)(app+TIO_STOCK_MENU_SELECTED)=rank[tile];now+=1100;fm_sync(app);(void)fm_view_step(&control.view,now+400);assert(control.view.selected==(int)rank[tile]);}while(0)
   #define LINE(want) do{if(*(want)){assert(shown[line]&&!strcmp(texts[line],want));}else assert(!shown[line]||!*texts[line]);}while(0)
   /* the board's "something running": navigation 1.2 km, music playing, pomodoro 18:42 */
-  link_up=true;fixture=(TSLive){.pomodoro=true,.pomodoro_ms=18*60000+42000,.music_playing=true,.music_age_ms=1000,.music_title=song,.nav_active=true,.nav_remaining_m=1200};
+  link_up=true;fixture=(TSLive){.pomodoro=true,.pomodoro_ms=18*60000+42000,.music_title=song,.nav_active=true,.nav_remaining_m=1200};
   GO(TIO_TILE_NAVIGATION);LINE("1.2 km to go");GO(TIO_TILE_MUSIC);LINE("Playing \xc2\xb7 Blinding Lights");GO(TIO_TILE_FOCUS);LINE("18:42 left");
   GO(TIO_TILE_CAMERA);LINE("");GO(TIO_TILE_APPS);LINE("");GO(TIO_TILE_DISPLAY);LINE("");GO(0);LINE("");
   /* updates while the focus stays: the 1 Hz refresh rewrites the line, an unchanged line is not rewritten */
@@ -149,7 +149,7 @@ int main(void){
   GO(TIO_TILE_NAVIGATION);LINE("Phone not connected");GO(TIO_TILE_MUSIC);LINE("Phone not connected");GO(TIO_TILE_FOCUS);LINE("18:42 left");GO(TIO_TILE_CAMERA);LINE("");GO(TIO_TILE_APPS);LINE("");
   /* the grid: a dot on the tiles with a running state, none for "Phone not connected" and none for stock apps */
   #define DOTS() ({unsigned m=0;for(unsigned i=0;i<9;i++)if(shown[(uintptr_t)control.view.dots[i]]){unsigned at=(unsigned)control.view.selected/6*6+i;assert(at<TT_ITEMS);m|=1u<<active.ids[at];}m;})
-  control.desired_rows=2;link_up=true;fixture=(TSLive){.pomodoro=true,.pomodoro_ms=60000,.music_playing=true,.music_age_ms=1000,.music_title=song,.nav_active=true,.nav_remaining_m=300,.camera=true};
+  control.desired_rows=2;link_up=true;fixture=(TSLive){.pomodoro=true,.pomodoro_ms=60000,.music_title=song,.nav_active=true,.nav_remaining_m=300,.camera=true};
   GO(TIO_TILE_FOCUS);assert(control.view.rows==2&&control.view.live_mask==((1u<<TIO_TILE_NAVIGATION)|(1u<<TIO_TILE_MUSIC)|(1u<<TIO_TILE_FOCUS)|(1u<<TIO_TILE_CAMERA)));
   GO(TIO_TILE_NAVIGATION);assert(DOTS()==((1u<<TIO_TILE_NAVIGATION)|(1u<<TIO_TILE_MUSIC)|(1u<<TIO_TILE_FOCUS)));   /* page 2 of 3: navigation, music, pomodoro; camera is on the next page */
   GO(TIO_TILE_CAMERA);assert(DOTS()==((1u<<TIO_TILE_CAMERA)));
@@ -286,7 +286,7 @@ static void *nav_link(void *m){return m;}
 static bool nav_bonded(void *l){(void)l;return link_up;}
 static int nav_connection(unsigned which){assert(which==TIO_STOCK_LINK_CONNECTED);return link_up?1:0;}
 static void tf_live(uint32_t t,TSLive *o){(void)t;o->pomodoro=fixture.pomodoro;o->pomodoro_ms=fixture.pomodoro_ms;}
-static void tm_slot_live(void *s,uint32_t t,TSLive *o){assert(s==&music_slot);(void)t;o->music_playing=fixture.music_playing;o->music_age_ms=fixture.music_age_ms;o->music_title=fixture.music_title;}
+static unsigned song_asks;const char *media_song(void){song_asks++;return fixture.music_title;}   /* media-v1: the title of the song that plays, or NULL */
 static void tn_slot_live(TNNavSlot *s,TSLive *o){assert(s==&nav);o->nav_active=fixture.nav_active;o->nav_remaining_m=fixture.nav_remaining_m;}
 static void tc_slot_live(void *s,TSLive *o){assert(s==&camera_slot);o->camera=fixture.camera;}
 static void *fm_system(void *p){return p;}
@@ -412,10 +412,23 @@ int main(void){
  {static const uint8_t three[]={5,0,3};adopted.count=3;memcpy(adopted.ids,three,3);build(9,three,3,2);good(11);assert(want.count==14&&want.records==12&&want.id[9]==5&&want.id[12]==FM_LIST_STOCK);
   adopted.count=6;memcpy(adopted.ids,ids,6);build(9,ids,6,2);good(11);}
  /* Live state (read only): dots on module items with a running state, never on stock's items. */
- c->desired_rows=2;link_up=true;fixture=(TSLive){.pomodoro=true,.pomodoro_ms=60000,.music_playing=true,.music_age_ms=1000,.music_title="x",.nav_active=true,.nav_remaining_m=300,.camera=true};
+ c->desired_rows=2;link_up=true;fixture=(TSLive){.pomodoro=true,.pomodoro_ms=60000,.music_title="x",.nav_active=true,.nav_remaining_m=300,.camera=true};
  for(unsigned sel=0;sel<17;sel+=6){good(sel);assert(c->view.live_mask==((1u<<TIO_TILE_NAVIGATION)|(1u<<TIO_TILE_MUSIC)|(1u<<TIO_TILE_FOCUS)|(1u<<TIO_TILE_CAMERA)));
   for(unsigned i=0;i<6;i++){unsigned at=sel/6*6+i;bool dot=at<17&&want.id[at]!=FM_LIST_STOCK&&(c->view.live_mask>>want.id[at]&1);assert(shown[(uintptr_t)c->view.dots[i]]==dot);}}
  fixture=(TSLive){0};good(0);assert(c->view.live_mask==0);
+ /* The dashboard's live status (fm_board_live) and the menu's have the song from media_song, asked once at each call and never kept: on a page
+  * without the Music page's session, in a menu object without its slot block, and without a menu object, where only the link, the timer and
+  * the song are known. It doesn't need RayNeo's app link either. */
+ {TSLive l;static const struct {bool menu,slot;} way[]={{true,true},{true,false},{false,true}};void *music=nav.music;nav.music=NULL;
+  for(unsigned w=0;w<3;w++)for(unsigned linked=0;linked<2;linked++){const bool all=way[w].menu&&way[w].slot;link_up=linked;
+   put(vm,TIO_STOCK_MANAGER_MENU,way[w].menu?app:NULL);tail_storage.navigation=way[w].slot?&nav:NULL;
+   fixture=(TSLive){.pomodoro=true,.pomodoro_ms=60000,.music_title="Blue in Green",.nav_active=true,.camera=true};
+   memset(&l,0x5a,sizeof l);unsigned asks=song_asks;assert(fm_board_live(now,&l)==way[w].menu&&song_asks==asks+1);
+   assert(l.music_playing&&!strcmp(l.music_title,"Blue in Green")&&l.phone==linked&&l.pomodoro&&l.pomodoro_ms==60000&&l.nav_active==all&&l.camera==all);
+   now+=60000;fixture.music_title="So What";   /* the timers stood still for a minute: the first call after it has the present song */
+   assert(fm_board_live(now,&l)==way[w].menu&&song_asks==asks+2&&l.music_playing&&!strcmp(l.music_title,"So What"));
+   fixture.music_title=NULL;assert(fm_board_live(now,&l)==way[w].menu&&song_asks==asks+3&&!l.music_playing&&!l.music_title);}
+  nav.music=music;put(vm,TIO_STOCK_MANAGER_MENU,app);tail_storage.navigation=&nav;link_up=true;fixture=(TSLive){0};good(0);}
  /* Language: the relabel flag redraws; module names follow the module language, stock's names stay stock's text. */
  lang_now=1;c->relabel=true;good(9);assert(!c->relabel);lang_now=0;c->relabel=true;good(9);
  /* fm_list_changing (the records hook, before stock's rebuild cleans its tiles): every cell's source to NULL, the view suspended and
@@ -454,6 +467,6 @@ int main(void){
  /* stock deletes the root (the menu goes): the deleted event unlinks the controller, the next tick frees it. */
  {Timer *t=timer_of(c->timer);delete_cb(&delete_cb);assert(!ctl()&&c->closing&&!c->app&&!c->view.root);run_timer(t);assert(!t->live&&frees==5);}
  assert(allocs==frees);free(records()->begin);
- puts("PASS native fm_sync 1.0.7.22: the grid over stock's own list through the stock offsets: P2 parent (manager menu, 540x220, trace 160), no controller in the carousel layout, stock names copied, stock pictures shrunk into the canvas and plug-in icons bound, fitted and dimmed per item, the strict list rule and the index check stand down and recover, fm_list_changing and fm_destroy detach first, layout switches at once, one controller, deferred retirement");
+ puts("PASS native fm_sync 1.0.7.22: the grid over stock's own list through the stock offsets: P2 parent (manager menu, 540x220, trace 160), no controller in the carousel layout, stock names copied, stock pictures shrunk into the canvas and plug-in icons bound, fitted and dimmed per item, the strict list rule and the index check stand down and recover, fm_list_changing and fm_destroy detach first, layout switches at once, one controller, deferred retirement; the dashboard has the song with and without a menu object");
 }
 #endif

@@ -367,7 +367,7 @@ static void what_the_phone_hears(void)
 {
   Rec a; rec_of_len(&a, 302, 1, 1);
   const uint32_t c = 1024u | 2u << 16;
-  /* {count, off, clean_off, retries, layout} in the file, and the QUERY's b above the length and c above the version */
+  /* {count, off, clean_off, retries, layout} in the file, and the guard's part of the QUERY's b above the length and of c above the version */
   static const struct { uint8_t count, off, clean_off, retries, layout; unsigned d; uint32_t b, c; } t[] = {
     {0, 0, 0, 0, TBG_LAY_USED, TBG_ON, 0, 1u << 26},
     {1, 0, 0, 2, TBG_LAY_USED, TBG_ON, 0, 2u << 26 | 2u << 30},
@@ -380,7 +380,7 @@ static void what_the_phone_hears(void)
     fake_reset(); seed_bank(0, a.b, a.n, 5);
     guard_seed(t[i].count, t[i].off, t[i].clean_off, t[i].retries, t[i].layout);
     start_undecided(); CHECK(decide() == t[i].d); (void)open_store(NULL); guard = real_guard();
-    CHECK(query() == TB_R_OK && reply.a == 5 && reply.b == (a.n | t[i].b) && reply.c == (c | t[i].c));
+    CHECK(query() == TB_R_OK && reply.a == 5 && reply.b == (a.n | t[i].b | TB_CFG_SONG) && reply.c == (c | t[i].c));
     const uint32_t sid = reply.sid;
     const bool on = tbg_on(t[i].d);
     /* With the board off no layout is taken; it can be read and removed. */
@@ -393,7 +393,7 @@ static void what_the_phone_hears(void)
     ota = true; CHECK(op(TB_OP_BEGIN, sid, (uint32_t)a.n, 0, 5, NULL, 0) == TB_R_BLOCKED && reply.a == 0); ota = false;
     gate = false; CHECK(op(TB_OP_BEGIN, sid, (uint32_t)a.n, 0, 5, NULL, 0) == TB_R_BLOCKED && reply.a == 0); gate = true;
     CHECK(op(TB_OP_RESET, sid, 0, 0, 5, NULL, 0) == TB_R_OK && query() == TB_R_OK);
-    CHECK(reply.b == (on ? 0 : 1u << 17) && reply.c == (c | (on ? gs.rec.count : TBG_K - 1) << 26 | (uint32_t)t[i].retries << 30));
+    CHECK(reply.b == ((on ? 0 : 1u << 17) | TB_CFG_SONG) && reply.c == (c | (on ? gs.rec.count : TBG_K - 1) << 26 | (uint32_t)t[i].retries << 30));
   }
   /* The guard's record is not known: before the decision, and after a mark that could not be written. Nothing is written. */
   for (unsigned k = 0; k < 2; k++) {
@@ -401,7 +401,7 @@ static void what_the_phone_hears(void)
     start_undecided();
     if (k) { gk.refuse = true; CHECK(decide() == TBG_OFF_WRITE); gk.refuse = false; }
     (void)open_store(NULL); guard = real_guard();
-    CHECK(query() == TB_R_OK && reply.b == (a.n | 1u << 17 | 1u << 18) && reply.c == c);
+    CHECK(query() == TB_R_OK && reply.b == (a.n | 1u << 17 | 1u << 18 | TB_CFG_SONG) && reply.c == c);
     const uint32_t sid = reply.sid;
     CHECK(op(TB_OP_GET, sid, 0, 0, 0, NULL, 0) == TB_R_OK && reply.length == 208);
     CHECK(op(TB_OP_BEGIN, sid, (uint32_t)a.n, 0, 5, NULL, 0) == TB_R_BLOCKED && reply.a == 1);

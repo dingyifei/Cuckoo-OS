@@ -463,7 +463,7 @@ int main(int argc, char **argv)
   CHECK(LOG("record serial=1 len=") && LOG("fgen=4"));
 
   /* A transfer through tb_cfg_message (test token off: tap_random 77), the reply built in the block's area. */
-  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.sid == TOK && a.a == 4 && a.b == n1);
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.sid == TOK && a.a == 4 && a.b == (n1 | TB_CFG_SONG));
   CHECK(a.c == (1024u | 2u << 16 | 1u << 26));   /* the most a record may have, the record version, and the guard's count: this start's mark */
   CHECK(reply_from == find()->board->reply + TB_CFG_RAW_MAX && host_boots == 1);
   uint32_t crc = tb_cfg_crc32(r2, n2);
@@ -579,14 +579,14 @@ int main(int argc, char **argv)
     CHECK(!find()->board->ready);
     timer.callback(&timer);
     p = getrec(&n, &s); CHECK(find()->board->ready && n == n2 && !memcmp(p, r2, n2) && s == 2);
-    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 7 && a.b == n2);
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 7 && a.b == (n2 | TB_CFG_SONG));
   }
   /* The mount finishes right after the open that found no file: the stored layout is read, not taken for "nothing stored". */
   for (unsigned bank = 0; bank < 2; bank++) {
     reset(); mounted = false; mount_finishes = 1; seed(bank, r1, n1, 6);
     tio_board_record_prepare();
     p = getrec(&n, &s); CHECK(mounted && find()->board->ready && n == n1 && !memcmp(p, r1, n1) && s == 1);
-    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 6 && a.b == n1);
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 6 && a.b == (n1 | TB_CFG_SONG));
   }
   reset(); mounted = false; mount_finishes = 2; seed(0, r1, n1, 6);   /* and one that can't be read then is not "nothing stored" */
   tio_board_record_prepare();
@@ -597,7 +597,7 @@ int main(int argc, char **argv)
     reset(); statfs_fail = k == 1 || k == 3; lstat_fail = k >= 2;
     tio_board_record_prepare();
     CHECK(find()->board->ready == (k < 3) && lstats == 2 && statfss == (k < 2 ? 0u : 2u));
-    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == (k < 3 ? TB_R_OK : TB_R_STORAGE) && a.a == 0 && a.b == 0);
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == (k < 3 ? TB_R_OK : TB_R_STORAGE) && a.a == 0 && a.b == (k < 3 ? TB_CFG_SONG : 0u));
     CHECK(getrec(&n, &s) == def && s == 1 && board_writes == 0);
   }
 
@@ -605,7 +605,7 @@ int main(int argc, char **argv)
   /* A random number 0 gives token 1, and it is accepted: 0 would be "no token". */
   reset(); host_random = 0;
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.sid == 1);
-  CHECK(a.a == 0 && a.b == 0 && a.c == (1024u | 2u << 16 | 1u << 26));
+  CHECK(a.a == 0 && a.b == TB_CFG_SONG && a.c == (1024u | 2u << 16 | 1u << 26));
   CHECK(send(TB_OP_GET, 1, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.b == 0);
   CHECK(send(TB_OP_GET, 0, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_SESSION);
 #endif
@@ -657,7 +657,7 @@ int main(int argc, char **argv)
   reset_undecided(); seed_guard(TBG_K, TBG_OFF_CRASH, 0, 0, TBG_LAY_SUSPENDED); seed(0, r1, n1, 3); CHECK(!decide());
   crc = tb_cfg_crc32(r2, n2);
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 3);
-  CHECK(a.b == (n1 | 1u << 16 | 1u << 17) && a.c == (1024u | 2u << 16 | 1u << 24 | 3u << 26));   /* set aside, not on; off after crashes, count 3 */
+  CHECK(a.b == (n1 | 1u << 16 | 1u << 17 | TB_CFG_SONG) && a.c == (1024u | 2u << 16 | 1u << 24 | 3u << 26));   /* set aside, not on; off after crashes, count 3 */
   CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && a.result == TB_R_BLOCKED && a.a == 1);
   CHECK(send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a) && a.result == TB_R_ORDER);
   CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && a.a == 1);
@@ -666,7 +666,7 @@ int main(int argc, char **argv)
   CHECK(send(TB_OP_RESET, TOK, 0, 0, 3, NULL, 0, &a) && a.result == TB_R_OK && a.a == 4);
   CHECK(board_writes == 1 && guard_writes == 1 && board_kills == 1 && memcmp(files[3][0].bytes, "TBF1", 4));
   CHECK(records_checked == 0 && getrec(&n, &s) == def && s == 0);
-  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.b == 1u << 17 && a.c == (1024u | 2u << 16 | 2u << 26));   /* back at the next start */
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.b == (1u << 17 | TB_CFG_SONG) && a.c == (1024u | 2u << 16 | 2u << 26));   /* back at the next start */
   CHECK(starts_are(NO_FAULT, "BB"));
 
   /* Without anyone at the phone. A layout that ends each start it is drawn or checked on: three starts, then the built-in layout
@@ -677,7 +677,7 @@ int main(int argc, char **argv)
     TBGRecord g = guard_file();
     CHECK(g.layout == TBG_LAY_SUSPENDED && g.count == 0 && !g.off && files[3][0].len == (int)(n1 + 16) && !memcmp(files[3][0].bytes + 12, r1, n1));
     /* The phone hears it, sends another layout, and that one is in use from now on. The bad one is not even checked again. */
-    CHECK(one_start(fault) == 'B' && send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.b == (n1 | 1u << 16) && getrec(&n, &s) == def);
+    CHECK(one_start(fault) == 'B' && send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.b == (n1 | 1u << 16 | TB_CFG_SONG) && getrec(&n, &s) == def);
     CHECK(send_layout(r2, n2, &a) && a.result == TB_R_OK && a.a == 4);
     p = getrec(&n, &s); CHECK(n == n2 && !memcmp(p, r2, n2) && s != 0);
     CHECK(memcmp(files[3][0].bytes, "TBF1", 4) && starts_are(NO_FAULT, "SSS") && records_checked == 1);

@@ -15,7 +15,7 @@ static void expect(unsigned tile,const TSLive *in,unsigned lang,const char *line
 int main(void){
  /* The three board scenarios. */
  static const char title[]="Blinding Lights";
- const TSLive live={.phone=true,.pomodoro=true,.pomodoro_ms=18*60000+42000,.music_playing=true,.music_age_ms=2000,.music_title=title,.nav_active=true,.nav_remaining_m=1200};
+ const TSLive live={.phone=true,.pomodoro=true,.pomodoro_ms=18*60000+42000,.music_playing=true,.music_title=title,.nav_active=true,.nav_remaining_m=1200};
  const TSLive idle={.phone=true};
  const TSLive off={.phone=false,.pomodoro=true,.pomodoro_ms=18*60000+42000};
  expect(TIO_TILE_NAVIGATION,&live,0,"1.2 km to go",true,false);
@@ -48,11 +48,10 @@ int main(void){
   for(unsigned i=0;i<sizeof t/sizeof *t;i++){TSLive l={.phone=true,.nav_active=true,.nav_remaining_m=t[i].m};expect(TIO_TILE_NAVIGATION,&l,0,t[i].en,true,false);if(t[i].zh)expect(TIO_TILE_NAVIGATION,&l,1,t[i].zh,true,false);}
   TSLive stale={.phone=true,.nav_active=true,.nav_stale=true,.nav_remaining_m=1200},ended={.phone=true,.nav_remaining_m=1200},arrived={.phone=true,.nav_active=true};
   expect(TIO_TILE_NAVIGATION,&stale,0,"",false,false);expect(TIO_TILE_NAVIGATION,&ended,0,"",false,false);expect(TIO_TILE_NAVIGATION,&arrived,0,"",false,false);}
- /* Music: playing and the phone spoke within 30 s (the tm_expired window); paused, silent or stale shows nothing; the link down beats everything. */
+ /* Music: the song that plays (media_song decides that, without an age); no song shows nothing; the link down beats everything. */
  {TSLive l={.phone=true,.music_playing=true,.music_title=title};
-  l.music_age_ms=0;expect(TIO_TILE_MUSIC,&l,0,"Playing \xc2\xb7 Blinding Lights",true,false);l.music_age_ms=30000;expect(TIO_TILE_MUSIC,&l,0,"Playing \xc2\xb7 Blinding Lights",true,false);
-  l.music_age_ms=30001;expect(TIO_TILE_MUSIC,&l,0,"",false,false);l.music_age_ms=UINT32_MAX;expect(TIO_TILE_MUSIC,&l,0,"",false,false);
-  l.music_age_ms=1;l.music_playing=false;expect(TIO_TILE_MUSIC,&l,0,"",false,false);
+  expect(TIO_TILE_MUSIC,&l,0,"Playing \xc2\xb7 Blinding Lights",true,false);
+  l.music_playing=false;expect(TIO_TILE_MUSIC,&l,0,"",false,false);
   l.music_playing=true;l.phone=false;expect(TIO_TILE_MUSIC,&l,0,"Phone not connected",false,true);
   l.phone=true;l.music_title="";expect(TIO_TILE_MUSIC,&l,0,"Playing",true,false);expect(TIO_TILE_MUSIC,&l,1,"\xe6\xad\xa3\xe5\x9c\xa8\xe6\x92\xad\xe6\x94\xbe",true,false);
   l.music_title=NULL;expect(TIO_TILE_MUSIC,&l,0,"Playing",true,false);}
