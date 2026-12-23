@@ -44,7 +44,7 @@ The glasses pictures are drawn on a Mac by the firmware's own layout code, with 
 In the RayNeo app, the floating Cuckoo button opens Cuckoo OS. It has three places:
 
 - **Home** shows the glasses' status, a strip for anything running (a trip, the focus timer) and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions and Recordings.
-- **Glasses**, opened by tapping the status card, holds the battery and charge limit, the firmware, the menu and wheel, your mini-apps, Reminders, the text size on the glasses, and the lock.
+- **Glasses**, opened by tapping the status card, holds the battery and charge limit, the firmware, the menu and wheel, the dashboard (from C43 on), your mini-apps, Reminders, the text size on the glasses, and the lock.
 - **Settings**, behind the gear, holds the assistant, voice, privacy and data, and the app's own language. Its last row opens **Developer**: logs, status pages, tests and labs.
 
 A path such as Cuckoo › Glasses › Glasses lock starts on Home.
@@ -55,12 +55,12 @@ A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
 ### Dashboard board
 
-The dashboard on the glasses is a board of six pages. The stock dashboard keeps running underneath it.
+The dashboard on the glasses is a board of pages. The built-in layout, described here, has six. The stock dashboard keeps running underneath it. How to arrange a layout of your own is in the [Dashboard guide](docs/dashboard.md).
 
 - **Main**, the middle page, lays itself out from what applies now: a large pixel clock, the date and the glasses battery, then the next event, the top to-do, the next turn, a running timer or an event countdown, and small marks when the phone link is lost or a recording runs. An entry for tomorrow has "tmrw" before its title. The data comes from the phone's normal dashboard sync.
 - **The side pages.** Turn the knob one detent per page. To the left: eight tools, then four quick tiles. To the right: the to-do and schedule lists, eight row tiles, then the apps page. At the ends, one more step turns the brightness down (left) or up (right).
 - **Click** a tile to open it. **Hold** the knob 1 s to close a Cuckoo OS page you opened from the board and come back to it. Waking the glasses always lands on Main.
-- The layout is built in; nothing on the phone changes it.
+- The layout is built in. From C43 and firmware 1.0.7.22.1 on, you can change it on the phone under Cuckoo › Glasses › Dashboard.
 
 <a id="notification-card-16px"></a>
 
@@ -116,7 +116,7 @@ The rules and the limits are in the [battery design](docs/battery-design.md).
 - **Your own model.** Settings › Answer with lets your own model or a [Hermes agent](docs/hermes-setup.md) answer ordinary questions. Commands such as adding a to-do stay with the RayNeo app. Each time the RayNeo app starts, the choice goes back to the RayNeo assistant.
 - **Pause music** (Settings › Voice, on by default). A glasses wake pauses your music and resumes it after the answer, so the car doesn't switch to its call-quality voice path. After live captions or a recording the next answer can still make it switch.
 - **Live captions** with translation run on the iPhone. They need iOS 26 and a module you build yourself ([how](ios-addon/local-translation/README.md)).
-- **Recordings** shares the audio files that the RayNeo app prepares, and turns a transcript into Markdown. From C43 on, the copies of Lifelog audio made for sharing stay out of the phone's backups, so a new or restored phone won't have them.
+- **Recordings** shares the audio files that the RayNeo app prepares, and turns a transcript into Markdown. From C43 on, the copies of Lifelog audio made for sharing, exported Lifelog texts and transcripts saved as Markdown stay out of the phone's backups, so a new or restored phone won't have them.
 
 ### Mini-apps
 
@@ -148,7 +148,7 @@ All of these are under Cuckoo › Settings › Developer.
 
 ### If something goes wrong
 
-A boot guard watches the board, the notification card's look and paging, music from any app and our Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns these off and RayNeo's own pages take their place; they get a try back later. You can also bring this about by hand: follow the [exact steps](ios-addon/RELEASE.md#turning-our-pages-off-by-hand), because five presses and a hold is the factory reset. The guard doesn't cover the first 30 seconds or so after a start. What the glasses do when an update fails is in [recovery.md](docs/recovery.md).
+A boot guard watches the board, the notification card's look and paging, music from any app and our Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns these off and RayNeo's own pages take their place; they get a try back later. From 1.0.7.22.1 on, a dashboard layout that you sent goes first: after three such starts the glasses set it aside and use the built-in one, and only if the next start ends as early too do they turn the rest off ([details](docs/dashboard.md#after-repeated-restarts)). You can also bring this about by hand: follow the [exact steps](ios-addon/RELEASE.md#turning-our-pages-off-by-hand), because five presses and a hold is the factory reset. The guard doesn't cover the first 30 seconds or so after a start. What the glasses do when an update fails is in [recovery.md](docs/recovery.md).
 
 ## Before you flash
 

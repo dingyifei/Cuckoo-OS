@@ -174,6 +174,22 @@ Then flash as in [Flash](#flash), points 2 to 12, with the offer naming stock 1.
 
 What the glasses do when an update fails, and what survives, is in [When a firmware update goes wrong](../docs/recovery.md).
 
+### From 1.0.7.22.1 back to TMG28
+
+The way back from 1.0.7.22.1 (the firmware of C43) is C42 + TMG28. C43 can't flash TMG28, so C42 goes on the phone first. C42 can't read the status of glasses that run 1.0.7.22.1, so it can't tell whether their recovery backup is whole. **Check that in C43, before you install C42.**
+
+1. **In C43,** with the glasses connected and unlocked: Glasses runtime › **Refresh status**. It must name "Cuckoo OS 1.0.7.22.1" and say **"Backup complete"** ("备份完整"). **If it says anything else, don't go back:** if TMG28 then fails to start, the glasses may have nothing whole to fall back to. Go by [Let the backup refresh](#let-the-backup-refresh) first.
+2. If you save Lifelog texts, export them now (Cuckoo › Recordings › Lifelog). C42 may show only the newest of them. None is deleted, and C43 shows them all again.
+3. **From here until TMG28 has been sent, don't restart or update the glasses.**
+4. Install C42 over C43. Never delete the app.
+5. In C42 open Cuckoo › **Glasses firmware**. **Firmware to install** must say **TMG28**. Go through [Flash](#flash), points 2 to 12, with the offer "Cuckoo OS TMG28 PRIVATE EXPERIMENT".
+6. At the row **Recovery backup**, **Check glasses** says "No answer, although these glasses answered before. Check again.", also when you check again. That is expected here. Tap **Go on without checking**, then **Go on without checking** again in the sheet. This holds only after step 1 said "Backup complete".
+7. After the restart, [rule 2](#rule-2-after-every-flash) and [Let the backup refresh](#let-the-backup-refresh) hold for TMG28 as well.
+
+If TMG28 fails to start, the glasses return to 1.0.7.22.1 from the backup. TMG28 shows the built-in dashboard. A layout that you sent stays on the glasses and is used again when 1.0.7.22.1 is back.
+
+Going from 1.0.7.22.1 to stock 1.0.7.22 works in C43 as described above, with 1.0.7.22.1 in the place of TMG27.
+
 ### If the glasses fell back to TMG26
 
 TMG26 runs, and nothing is urgent. The menu looks stuck: the selection stays on Recorder, because TMG26 runs with 1.0.7.22's picture files. That is known. Don't open Recorder; if it opens, leave it and it goes back to the menu.

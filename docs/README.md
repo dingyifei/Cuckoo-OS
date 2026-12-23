@@ -6,6 +6,7 @@ The docs are in English. Four reader-facing READMEs also have a Chinese copy, `R
 
 Status column:
 - **Current**: describes the build as it is today.
+- **From C43 and firmware 1.0.7.22.1 on**: describes what that pair adds.
 - **Historical**: kept as a record of an older release or a removed feature.
 
 ## Guides
@@ -15,6 +16,7 @@ Status column:
 | [AI setup](AI_SETUP.md) | Current | Pick a platform and have an assistant walk you through setup |
 | [Developer ecosystem](DEVELOPER_ECOSYSTEM.md) | Current | Dashboard and mini-app SDKs: your server, your glasses apps |
 | [Porting flow](porting-flow.md) | Current | How Cuckoo OS moves to a new RayNeo firmware or app release |
+| [Dashboard](dashboard.md) | From C43 and firmware 1.0.7.22.1 on | Arranging the glasses' home page on the phone: pages, blocks, sending, reset, and what happens after repeated restarts |
 | [Glasses PIN lock](lock-design.md) | Current | The lock's design: what it protects against, the PIN screen, the firmware hooks and the phone side |
 | [Apple Reminders on the glasses](reminders.md) | Current | How to use it, what goes to the glasses and the limits |
 | [Battery readout](battery-design.md) | Current | The Battery page and Battery lab: the rules, the chip reads, the wire format, the scaling, the hold, the log and the charge limit |

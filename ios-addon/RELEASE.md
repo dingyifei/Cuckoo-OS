@@ -8,6 +8,109 @@ The current pair is described in full. An older release is one line under [Earli
 
 **A release changes only these docs:** this file, [releases.json](releases.json), and the one line in each README (`README.md` and `README-zh.md` together) that names the current pair and links here. The flash guide changes when its steps do. No other doc repeats the hashes.
 
+## C43 + 1.0.7.22.1: a dashboard you arrange on the phone
+
+**Not released yet.** The values in angle brackets come from the build that is released.
+
+The tags `app/c43` and `fw/1.0.7.22.1` are on the build commit `<commit>`.
+
+C43 is RayNeo AI 1.0.37 (557) with the features of C42, a page that arranges the home page of the glasses, and fixes. 1.0.7.22.1 is TMG28 with a dashboard that takes a layout from the phone, and fixes, on stock Strix OS 1.0.7.22. It is the first firmware named after its stock base; the glasses still report RayNeo's version, 1.0.7.22, and the app calls it "Cuckoo OS 1.0.7.22.1". C43 carries two packages: 1.0.7.22.1, for glasses on 1.0.7.22, selected at every launch; and RayNeo's unchanged stock 1.0.7.22, for glasses on 1.0.6.11 with TMG26 or on 1.0.7.22 (the way back to stock).
+
+**Install C43 before its firmware.** The status of 1.0.7.22.1 has two new bits, and C42 and older refuse a whole status that has a bit they don't know. C43 also works with TMG28: the Dashboard page then says "Needs newer firmware" and can't send.
+
+This section names what is new against C42 + TMG28.
+
+### New features (C43 + 1.0.7.22.1)
+
+| Feature | What it does |
+|---|---|
+| Dashboard | Cuckoo › Glasses › Dashboard arranges the home page: Main, up to three pages on each side, the ends and the long press. The glasses store the layout ([guide](../docs/dashboard.md)) |
+| Lifelog tile | The dashboard's tile Memory is called Lifelog (全天智记), because a click on it switches Lifelog on or off. On the dashboard Assist and Lifelog open with a click only, like Recorder and Captions |
+| Notice of wrong PINs | It comes back at every unlock until you dismiss it, and says "while locked" (锁定期间) ([below](#glasses-lock-c43)) |
+| Never on the Music page | With "Screen timeout" on Never the page goes dark after 1 min with nothing playing and lights up when a song plays |
+| Fewer lookups | A song's lyrics and cover are looked up only while a page can show them |
+| Private copies stay out of backups | [Below](#backups-c43) |
+| Font licenses | Cuckoo › Settings › Font licenses |
+
+The editor for the old dashboard cards is still switched off. Its row is now called Dashboard cards and stands under Developer.
+
+### Fixes (C43 + 1.0.7.22.1)
+
+- **Our pages and Do Not Disturb.** Our pages no longer open or stay under Do Not Disturb's overlay, and the Music page no longer opens or stays behind the PIN lock.
+- **Texts.** Notifications page to their last letters, and lyric rows keep theirs. The 16 and 18 px text of our own pages is in the pixel letters.
+- **Navigation.** On arrival the glasses show the arrival time. The map is no longer redrawn while you stand still. A U-turn on the same street stays the next turn until it is made. Streets load again when the signal is back. With Precise Location off, a trip doesn't start, and the page says what to turn on.
+- **Focus timer.** A finished round that nobody answers is told to the phone for five minutes, no longer without end.
+- **Music.** The first song after a start of the app opens the Music page. A page closed with the back key stays closed when iOS has ended the app and started it again.
+- **Camera remote.** The shutter works again after a photo that could not be saved.
+- **Charge limit.** A setting that did not reach the glasses is sent again when the link comes back, also when it is off.
+- **Glasses lock.** Turning the lock on also switches head motion on when "Stay unlocked while worn" is on. The page no longer ends the app when the glasses disconnect while it is open.
+- **Lifelog texts.** Saving goes on when a file is full.
+- **Firmware page.** A copy of the firmware that was cut off is replaced and no longer blocks the page. A failed self-test of the local download source is repeated once by itself.
+- **Wire log.** It stops and says why when the phone's storage is full.
+
+### Glasses lock (C43)
+
+After wrong PINs the glasses show at the next unlock how many there were. From 1.0.7.22.1 on:
+
+- The notice comes back at every unlock until somebody dismisses it: with a press on the glasses, or with **Dismiss** ("知道了") in Cuckoo › Glasses › Glasses lock. Locking again, folding and an unlock from the phone don't end it, and later wrong tries are added to the count.
+- A restart of the glasses drops a notice from an earlier unlock. Turning the lock off ends it too.
+- The phone has its own count, "3 wrong tries while locked" ("锁定期间输错 3 次"). It goes on until Dismiss there; a press on the glasses leaves it.
+- The waits after wrong PINs have not changed.
+
+### Backups (C43)
+
+These copies no longer go into the phone's backups. A new or restored phone won't have them:
+
+- the copies of Lifelog audio that are made when you share it;
+- exported Lifelog texts, and transcripts saved as Markdown;
+- a full Lifelog text file that was set aside.
+
+This holds for copies from earlier versions too: for audio once C43 has started, for texts once the next one is exported or saved.
+
+Saved Lifelog audio itself lies in RayNeo's own folder and is left as it is. The dashboard layouts on the phone are not in backups either; the glasses keep the one that you sent.
+
+### Files (C43 + 1.0.7.22.1)
+
+| | |
+|---|---|
+| Phone build | C43: RayNeo AI 1.0.37 (557), full host (`--host 1037-full`), with the wire log |
+| Source app | RayNeo AI 1.0.37 (557), IPA SHA-256 `20cc18914be5948bc6e617872589bcc420359fda4119b4807250c99f7486faa5` |
+| C43 IPA | `TurboIO-local-only.ipa`, `<bytes>` bytes, SHA-256 `<sha256>` |
+| Addon in the IPA | `TurboIOPrivateAddon.dylib`, SHA-256 `<sha256>` |
+| 1.0.7.22.1 ZIP | `StrixOS-1.0.7.22-CuckooOS-1.0.7.22.1-CANDIDATE-NOT-APPROVED.zip`, `<bytes>` bytes, SHA-256 `<sha256>`, MD5 `<md5>` |
+| 1.0.7.22.1 AP (`nuttx_ap.bin`) | `<bytes>` bytes, SHA-256 `<sha256>` |
+| 1.0.7.22.1 Bluetooth core (`nuttx_bth.bin`) | `<bytes>` bytes, SHA-256 `<sha256>` |
+| 1.0.7.22.1 build identity | `<sha256>` (Glasses runtime shows "Cuckoo OS 1.0.7.22.1" for it) |
+| Stock package | `TurboStockFirmware.zip` = Strix OS 1.0.7.22, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` |
+| Glasses it accepts | 1.0.7.22.1: 1.0.7.22 only. Stock 1.0.7.22: 1.0.6.11 (with TMG26 only) and 1.0.7.22 |
+| Build commit | `<commit>` |
+
+### Known limits (C43 + 1.0.7.22.1)
+
+The limits of the dashboard page and of the layouts are in the [guide](../docs/dashboard.md#limits).
+
+- **Letters after a start.** The home page can first appear in RayNeo's smooth letters. About a second after the pixel fonts are ready it is drawn again in pixel letters; nothing else changes.
+- **The countdown on Main** doesn't start while an earlier event still runs, a whole-day one included.
+- **Music from any app.** If the Bluetooth link drops in the few seconds in which it starts, it can stay off until the glasses restart.
+- **Camera remote.** If the phone doesn't get or answer a press, the glasses' page stays on "Taking photo". Hold the knob to close it and open it again.
+- **A damaged layout file.** If a layout file on the glasses can never be read again, they take no layout and no reset any more; the built-in layout, or the last one that can be read, stays.
+- The floating Cuckoo button lies over RayNeo's photo picker and share sheet and takes a tap there.
+
+### Way back (C43 + 1.0.7.22.1)
+
+- **To TMG28:** C42 + TMG28 (`app/c42` and `fw/tmg28`). C43 can't flash TMG28, so C42 goes on the phone first. **Glasses runtime must say "Backup complete" in C43 before that,** because C42 can't read the status of these glasses. The steps are in [OTA.md](OTA.md#from-107221-back-to-tmg28).
+- **To stock:** stock 1.0.7.22 from C43, while Glasses runtime shows "Backup complete" ([OTA.md](OTA.md#going-back)).
+
+A layout that you sent stays on the glasses. TMG28 and stock don't read it, and 1.0.7.22.1 uses it again if it goes back on.
+
+### The boot guard with a layout from the phone
+
+What the guard does, and how to bring it about by hand, is [below](#turning-our-pages-off-by-hand). With a layout from the phone in use there is one step more: the start after three early restarts only sets the layout aside and draws the built-in one, and all else stays on. If that start ends within 15 minutes too, the next one turns our pages off. By hand it therefore takes five restarts instead of four. The way out for the dashboard alone is **Reset layout** on the phone's Dashboard page ([guide](../docs/dashboard.md#after-repeated-restarts)).
+
+### Build (C43 + 1.0.7.22.1)
+
+As [below](#build-c41--tmg27), with `--release c43`.
+
 ## C41 + TMG27: Cuckoo OS on Strix OS 1.0.7.22
 
 Released on 2026-12-19. The tags `app/c41` and `fw/tmg27` are on the build commit `2ef45175`.
