@@ -1456,6 +1456,65 @@ static void TestOtherBusinesses(void) {
 }
 // Texts that take another way: the main plugin's event channel (captions, proactive AI), the app's log lines on the shared bridge, and the
 // monitoring channel, which sends the question along.
+// The heading channel (business 88) stays in full both ways, but only a whole message of that channel: motion and compass values, and the
+// glasses' own lines about their calibration. Anything else under 88, and such a message under another number, stays hidden.
+static NSData *Heading(uint8_t type, NSUInteger length) {
+    NSMutableData *d = [NSMutableData dataWithLength:16 + length]; uint8_t *p = d.mutableBytes; memcpy(p, "NV\x01", 3); p[3] = type;
+    p[4] = 7; p[8] = 9; p[12] = (uint8_t)length; p[13] = (uint8_t)(length >> 8);
+    if (type < 0x80) p[16] = 9; else if (type == 0x85) { p[26] = (uint8_t)(length - 12); for (NSUInteger i = 28; i < d.length; i++) p[i] = 'q'; } else for (NSUInteger i = 16; i < d.length; i++) p[i] = (uint8_t)(i * 7);
+    return d;
+}
+static NSData *Changed(NSData *d, NSUInteger at, uint8_t value) { NSMutableData *m = [d mutableCopy]; ((uint8_t *)m.mutableBytes)[at] = value; return m; }
+static void TestHeadingFrames(void) {
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart(); int failures = 0;
+    NSString *link = @"com.rayneo/sdk/rayneonet"; NSData *start = Heading(1, 12), *value = Heading(0x83, 39), *line = Heading(0x85, 12 + 140);
+    void (^from)(id, id) = ^(id business, id payload) { TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": business, @"deviceId": @"AA:BB:CC:DD:EE:FF", @"payload": payload}})); };
+    FlutterMethodCall *(^to)(id, id) = ^(id business, id payload) { FlutterMethodCall *c = Send(payload); c.arguments = @{@"businessId": business, @"payload": payload}; return c; };
+    // In full: all seven types of the glasses, and both commands as bytes, as typed bytes and as a list, and on the way that the bridge hook doesn't see.
+    NSArray *known = @[Heading(0x81, 12), Heading(0x82, 60), value, Heading(0x84, 255), line, Heading(0x86, 20), Heading(0x87, 102)];
+    for (NSData *d in known) from(@88, d);
+    for (id d in @[start, Typed(start), Numbers(start), Heading(2, 12)]) (void)TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", to(@88, d), nil);
+    TIOWireLogNativeToDart(link, MethodCall(@"rayneonet_sendMessage", @{@"businessId": @88, @"payload": start}));
+    // Hidden: a wrong letter, version, type, length, rest or session; what is not of this channel; two numbers that differ; other numbers.
+    NSMutableData *longer = [value mutableCopy]; [longer appendBytes:"quince" length:6]; NSMutableData *named = [value mutableCopy]; [named replaceBytesInRange:NSMakeRange(0, 6) withBytes:"quince"];
+    NSArray *foreign = @[Changed(value, 0, 'n'), Changed(value, 1, 'M'), Changed(value, 2, 2), Changed(value, 3, 0x88), Changed(value, 3, 0x84), Changed(value, 3, 1), Changed(value, 12, 38), Changed(value, 14, 1), Changed(value, 4, 0), longer, named, [value subdataWithRange:NSMakeRange(0, 54)],
+        Changed(line, 26, 141), Changed(start, 20, 1), Changed(start, 3, 3), [value subdataWithRange:NSMakeRange(0, 16)], [@"quince" dataUsingEncoding:NSUTF8StringEncoding], NSData.data];
+    for (NSData *d in foreign) from(@88, d);
+    NSArray *others = @[@13, @20, @32, @87, @89, @99, @344]; for (NSNumber *n in others) from(n, value);
+    TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"messageReceived", @"businessId": @88, @"message": @{@"businessId": @21, @"payload": value}}));
+    TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"messageReceived", @"message": @{@"payload": value}}));
+    // Beside such a message everything stays as hidden as beside any other.
+    TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"messageReceived", @"message": @{@"businessId": @88, @"payload": value, @"title": @"quince", @"extra": value}}));
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray<NSDictionary *> *r = Records(dir); NSUInteger at = 0; assert(r.count == known.count + 5 + foreign.count + others.count + 3);
+    for (NSData *d in known) { NSDictionary *m = r[at++][@"value"][@"message"]; if (!IsFull(m[@"payload"], d) || ![m[@"deviceId"] isEqual:Len(17)]) { fprintf(stderr, "heading type %02x not in full\n", ((const uint8_t *)d.bytes)[3]); failures++; } }
+    for (NSUInteger i = 0; i < 4; i++) if (!IsFull(r[at++][@"arguments"][@"payload"], i < 3 ? start : Heading(2, 12))) { fprintf(stderr, "heading command %lu not in full\n", (unsigned long)i); failures++; }
+    if (!IsFull(r[at++][@"arguments"][@"payload"], start)) { fprintf(stderr, "heading command on the channel not in full\n"); failures++; }
+    for (NSUInteger i = 0; i < foreign.count + others.count; i++) failures += Differs([NSString stringWithFormat:@"hidden heading %lu", (unsigned long)i], r[at++][@"value"][@"message"][@"payload"], @{@"$hidden": @"bytes", @"len": @(i < foreign.count ? [foreign[i] length] : value.length)});
+    for (NSUInteger i = 0; i < 2; i++) failures += Differs(@"heading, no clear number", r[at++][@"value"][@"message"][@"payload"], @{@"$hidden": @"bytes", @"len": @(value.length)});
+    failures += Differs(@"beside a heading value", r[at][@"value"][@"message"][@"extra"], @{@"$hidden": @"bytes", @"len": @(value.length)}); failures += Differs(@"a text beside it", r[at][@"value"][@"message"][@"title"], Len(6)); if (!IsFull(r[at][@"value"][@"message"][@"payload"], value)) failures++;
+    for (NSString *t in @[@"quince", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding])]) if ([FileText() containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    // The same the other way round, with 88 inside: in an event, a level deeper, and in the reply to a call with another number. And beside it,
+    // the reply to a call with 88, which stays in full.
+    Fresh(dir = TempDir(), 0, 0); TIOWireLogStart();
+    TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"messageReceived", @"businessId": @21, @"message": @{@"businessId": @88, @"payload": value}}));
+    TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"messageReceived", @"businessId": @88, @"payload": value, @"message": @{@"businessId": @21, @"message": @{@"businessId": @88, @"payload": value}}}));
+    void (^answer)(id, NSDictionary *) = ^(id business, NSDictionary *reply) { ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", to(business, start), ^(id r) { (void)r; }))(reply); };
+    NSArray *replies = @[@{@"businessId": @88, @"payload": value}, @{@"message": @{@"businessId": @88, @"payload": value}}, @{@"businessId": @88, @"message": @{@"payload": value}}];
+    for (NSDictionary *reply in replies) answer(@13, reply);
+    TIOWireLogDrainForTest(); if ([FileText() containsString:HexOf(value)] || Records(dir).count != 8) { fprintf(stderr, "a heading value where the numbers differ, or %lu records\n", (unsigned long)Records(dir).count); failures++; }
+    for (NSDictionary *reply in replies) answer(@88, reply);
+    TIOWireLogStop(); TIOWireLogDrainForTest(); if ([FileText() componentsSeparatedByString:HexOf(value)].count != 4) { fprintf(stderr, "replies to a heading command not in full\n"); failures++; }
+    if (failures) { fprintf(stderr, "heading frames: %d faults\n", failures); abort(); }
+    // Two minutes of a test as the glasses send it: 13 values a second, after every 12 the two long messages, and about one log line a second.
+    // The file limits hold with these records as with any other.
+    void (^run)(void) = ^{ TIOWireLogStart(); for (int i = 0; i < 1560; i++) { @autoreleasepool { from(@88, value); if (i % 12 == 11) { from(@88, Heading(0x84, 255)); from(@88, Heading(0x87, 102)); from(@88, line); } } } TIOWireLogStop(); TIOWireLogDrainForTest(); };
+    NSMutableArray<NSNumber *> *sizes = [NSMutableArray new]; unsigned long long total = 0;
+    Fresh(dir = TempDir(), 0, 0); run(); (void)ReadAll(dir, sizes); assert(sizes.count == 1 && Records(dir).count == 1950 && [TIOWireLogStatus()[@"dropped"] isEqual:@0]);
+    printf("heading test of two minutes: %.2f MB in the log\n", sizes[0].doubleValue / 1e6); assert(sizes[0].unsignedLongLongValue < 3000000);
+    [sizes removeAllObjects]; Fresh(dir = TempDir(), 100000, 400000); run(); (void)ReadAll(dir, sizes);
+    for (NSNumber *n in sizes) { assert(n.unsignedLongLongValue <= 100000); total += n.unsignedLongLongValue; } assert(sizes.count > 1 && total <= 400000);
+}
 // RayNeo's fixed words for why an update stopped stay beside the length of a hidden text; a closed list, whole tokens.
 static void TestUpdateStopWords(void) {
     assert([TIOWireLogUpdateStopWords(@"[FotaService] stop reason=start_ack_timeout") isEqual:@[@"start_ack_timeout"]]);
@@ -2710,7 +2769,7 @@ int main(void) {
         TestPassivity();
         TestOrigin(); TestFlashCopySkipped();
         TestSizeOnly();
-        TestTextNames(); TestTextTraffic(); TestUpdateStopWords(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestShellCanary(); TestUnreadableFrames(); TestLinkMessages(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
+        TestTextNames(); TestTextTraffic(); TestUpdateStopWords(); TestHeadingFrames(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestShellCanary(); TestUnreadableFrames(); TestLinkMessages(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
         TestNaming();
         TestBacklogBound();
         TestUnreadObjects();

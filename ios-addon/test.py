@@ -604,7 +604,7 @@ if selected('shell-codec-phone'):
 else:skip('shell-codec-phone',unselected('shell-codec-phone'))
 seen.add('heading-codec')
 if selected('heading-codec'):
-    with collect('heading-codec'):ctest('heading-codec',[P/'tests/heading_codec_test.c',P/'heading_codec.c'],P)   # stock's heading channel: the bytes of START and STOP, and answers that are short, long, of another type or session, or hold a NaN
+    with collect('heading-codec'):ctest('heading-codec',[P/'tests/heading_codec_test.c',P/'heading_codec.c'],P)   # stock's heading channel: the bytes of START and STOP, answers that are short, long, of another type or session, or hold a NaN, each field of DIAGNOSTICS, SENSOR_SNAPSHOT and LOG, and what the wire log may keep in full
 else:skip('heading-codec',unselected('heading-codec'))
 seen.add('bench-layout')
 if selected('bench-layout'):
@@ -699,9 +699,9 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     feed_test,feed_argv='tests/Tmg1722FeedTests.m',[args.firmware,stock_package]
     test('feed',[feed_test,*gate,'ExperimentalOTAFeed.m'],feed_argv,['-lz','-DTIO_OTA_FEED_ARMING_ENABLED=1',*package_define])
     # The same feed test in a wire-log build: every update check and our reply reach the recorder by route, field names and sizes.
-    test('feed-wirelog',[feed_test,*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','DownloadOnlySafety.m'],feed_argv,['-lz','-fmodules','-DTIO_OTA_FEED_ARMING_ENABLED=1','-DTIO_WIRE_LOG=1',*package_define])
+    test('feed-wirelog',[feed_test,*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','heading_codec.c','DownloadOnlySafety.m'],feed_argv,['-lz','-fmodules','-DTIO_OTA_FEED_ARMING_ENABLED=1','-DTIO_WIRE_LOG=1',*package_define])
     # The note about RayNeo's download folder, through the real recorder.
-    test('folder-note-wirelog',['tests/FolderNoteLogTests.m','OTAWizardModel.m',*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','DownloadOnlySafety.m'],[],['-lz','-fmodules','-DTIO_WIRE_LOG=1'])
+    test('folder-note-wirelog',['tests/FolderNoteLogTests.m','OTAWizardModel.m',*gate,'ExperimentalOTAFeed.m','WireLog.m','lock_codec.c','heading_codec.c','DownloadOnlySafety.m'],[],['-lz','-fmodules','-DTIO_WIRE_LOG=1'])
     test('feed-restart',['tests/OTAFeedRestartTests.m',*gate,'ExperimentalOTAFeed.m'],[],['-lz'])
     test('wizard',['OTAWizardModelTests.m','OTAWizardModel.m',*gate,'ExperimentalOTAFeed.m'],[],['-lz'])
     def adapted_policy(name,file,substitutions):
@@ -769,7 +769,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     # Whose call it is, through the real hook, gate and wire log, without features and with them.
     if selected('features-off-origin'):
         origin_policy=adapted_policy('features-off-origin-policy.m','ExperimentalOTAFlash.m',{**flash_seams,'TIOHostMainImage()':'TMG4MainImage()'})
-        catalyst_test('features-off-origin',['tests/FeaturesOffOriginTests.m','GlassesChannelHook.m','GlassesVersion.m','ProtocolContext.m','GlassesKnown.m','WireLog.m','lock_codec.c','WireLogUI.m','OwnWindow.m','EntryButton.m','GlassesLogContract.m','A2UIProtocol.m','DownloadOnlySafety.m','ExperimentalOTA.m','ExperimentalOTAGuard.m',origin_policy,'TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=[*release_define,'-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'],runs=[['off'],['on']],library='tests/StockReply.m',load_file=True)
+        catalyst_test('features-off-origin',['tests/FeaturesOffOriginTests.m','GlassesChannelHook.m','GlassesVersion.m','ProtocolContext.m','GlassesKnown.m','WireLog.m','lock_codec.c','heading_codec.c','WireLogUI.m','OwnWindow.m','EntryButton.m','GlassesLogContract.m','A2UIProtocol.m','DownloadOnlySafety.m','ExperimentalOTA.m','ExperimentalOTAGuard.m',origin_policy,'TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=[*release_define,'-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'],runs=[['off'],['on']],library='tests/StockReply.m',load_file=True)
     else:skip('features-off-origin',unselected('features-off-origin'))
     # Authorize asks every page of ours whether it is idle and makes none whose feature is off: the real gate, the real
     # TDPPhonePauseForOTA (its text from DisplayPhoneUI.m, which needs UIKit as a whole), music player, focus bridge and app bridge.
@@ -871,7 +871,7 @@ with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
         'flash':(['-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1'],[],True),
         'noflags':([],[],False),
         # Wire log on (tests/WireLogGuardHarness.h runs a fixed sample of the guard calls through the recorder): same digest required.
-        'wire-full':(['-DTIO_DISPLAY_PHONE=1','-DTIO_DISPLAY_DIAGNOSTICS=1','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-DTIO_WIRE_LOG=1'],phone_sources+[P/'WireLog.m',P/'lock_codec.c'],True),
+        'wire-full':(['-DTIO_DISPLAY_PHONE=1','-DTIO_DISPLAY_DIAGNOSTICS=1','-DTIO_DISPLAY_FLASH=1','-DTIO_OTA_FLASH_ENABLED=1','-DTIO_WIRE_LOG=1'],phone_sources+[P/'WireLog.m',P/'lock_codec.c',P/'heading_codec.c'],True),
     }
     # The pinned sweep digests. They hash only the allow/refuse verdicts (no host names): a change here is a change in
     # what the phone lets through, so a new digest needs a review of the verdicts that changed. In full-edge the duplicate-key
@@ -1089,13 +1089,13 @@ test('screen-hold',['tests/ScreenHoldTests.m','TIOScreenHold.m'],argv=[P])   # o
 test('notif-report',['tests/NotifReportTests.m','NotifReport.m','NotifLedger.m'],argv=[P],extra=['-fmodules'])   # the rows, the latest lines and the copied text of Developer > Notification counts; installing the channel hook starts the counting
 test('notif-ledger',['NotifLedgerTests.m', 'NotifLedger.m'],argv=[],extra=['-fmodules'])   # Future directions 2: the business 21 type 1 mirror ledger (lengths, scripts, delay, repeats; no text kept)
 catalyst_test('glasses-shell-page',['tests/GlassesShellPageTests.m','GlassesShellUI.m','GlassesShellSend.m','GlassesShell.m','shell_codec.c','AppPresence.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'])   # Developer > Glasses shell with the real UIKit: the row's reason, the switch off until confirmed and stored, greyed commands without caps bit 22, a tap through the one sender under the feature's name, the output group, Save's 0600 file, the sender's stage 0 and TSQ: rules, other glasses' answers dropped, CLOSE when switched off
-catalyst_test('heading-probe-page',['tests/HeadingProbePageTests.m','HeadingProbeUI.m','HeadingProbeSend.m','HeadingProbe.m','heading_codec.c','AppPresence.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],extra=['-DTIO_MAPKIT_ENABLED=1','-framework','MapKit','-framework','CoreLocation'])   # Developer > Heading test with the real UIKit: Start greyed with the reason, one START from a tap under the feature's name on business 0x58, both directions and the difference, Mark and Copy, the STOP on leaving, in the background and beside a trip, the sender's rules
-test('heading-probe',['tests/HeadingProbeTests.m','HeadingProbe.m','heading_codec.c'],argv=[],extra=['-fmodules'])   # its model against made-up glasses: every refusal, one STOP for each START however the session ends, never to other glasses, no answer in 5 s, foreign and broken answers, the pair, the marks and the copied text
+catalyst_test('heading-probe-page',['tests/HeadingProbePageTests.m','HeadingProbeUI.m','HeadingProbeSend.m','HeadingProbe.m','heading_codec.c','AppPresence.m','TIOScreenHold.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],extra=['-DTIO_MAPKIT_ENABLED=1','-framework','MapKit','-framework','CoreLocation'])   # Developer > Heading test with the real UIKit: Start greyed with the reason, one START from a tap under the feature's name on business 0x58, both directions and the difference, Mark and Copy, the STOP on leaving, in the background and beside a trip, the sender's rules
+test('heading-probe',['tests/HeadingProbeTests.m','HeadingProbe.m','heading_codec.c'],argv=[],extra=['-fmodules'])   # its model against made-up glasses: every refusal, one STOP for each START however the session ends, never to other glasses, no answer in 5 s, foreign and broken answers, a refused calibration only on the glasses' word, the pair, the marks with the sensors' readings and the copied text
 test('syslog-pull',['SyslogPullTests.m', 'SyslogPull.m'],argv=[],extra=['-fmodules'])
 test('glasses-shell',['tests/GlassesShellTests.m','GlassesShell.m','shell_codec.c'],argv=[],extra=['-fmodules'])   # Developer > Glasses shell's model against made-up glasses on the shared codec: the stored switch off by default, every refusal before sending, OPEN/PATH/RUN paging to the last page or the cap, rising sequence numbers, 10 s per answer, other glasses' and stale answers dropped, SESSION once more, gate refusals, CLOSE after the open answer, log and peek32, the saved file's modes
-test('wire-log',['WireLogTests.m', 'WireLog.m', 'lock_codec.c'],argv=[],extra=['-fmodules'])
-test('wire-log-hook',['tests/WireLogHookTests.m','WireLog.m','lock_codec.c'],extra=['-fmodules','-DTIO_WIRE_LOG=1'],runs=[['both'],['plain'],['queue'],['none']])   # The handler hook whole, in part and not at all: the automatic start still records, the REC pill and the Wire log page say incomplete unless both setters are replaced, and which handlers go unwrapped
-catalyst_test('wire-log-flash-copy',['tests/WireLogFlashCopyTests.m','WireLogUI.m','OwnWindow.m','EntryButton.m','WireLog.m','lock_codec.c','TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'])   # No recording starts while a flash copy runs
+test('wire-log',['WireLogTests.m', 'WireLog.m', 'lock_codec.c', 'heading_codec.c'],argv=[],extra=['-fmodules'])
+test('wire-log-hook',['tests/WireLogHookTests.m','WireLog.m','lock_codec.c','heading_codec.c'],extra=['-fmodules','-DTIO_WIRE_LOG=1'],runs=[['both'],['plain'],['queue'],['none']])   # The handler hook whole, in part and not at all: the automatic start still records, the REC pill and the Wire log page say incomplete unless both setters are replaced, and which handlers go unwrapped
+catalyst_test('wire-log-flash-copy',['tests/WireLogFlashCopyTests.m','WireLogUI.m','OwnWindow.m','EntryButton.m','WireLog.m','lock_codec.c','heading_codec.c','TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-DTIO_WIRE_LOG=1','-lz','-framework','NaturalLanguage'])   # No recording starts while a flash copy runs
 test('image-upload',['ImageUploadTests.m', 'ImageUpload.m'],argv=[],extra=['-fmodules', '-DTIO_IMAGE_RX_LAB=1', '-DTIO_IMAGE_RX_WIDE=1', '-framework', 'ImageIO', '-framework', 'CoreGraphics'])
 
 # More phone groups.

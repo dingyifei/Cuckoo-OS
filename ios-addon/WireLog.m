@@ -1,6 +1,7 @@
 #import "WireLog.h"
 #import "DownloadOnlySafety.h"
 #import "lock_codec.h"
+#import "heading_codec.h"
 #import "TIOLanguage.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -718,7 +719,8 @@ static id JVRecord(id v) { return JV(WithoutFirmware(v, nil, WLUpdateUnknown, 0)
 // ---- what stays in full, and what is opened ----
 // The rule is closed. Four business numbers stay in full: 6 capabilities (JSON without an envelope: names of functions and their versions,
 // such as app.aisubtitle.segment, both ways), 9 update (its firmware is taken out above), 11 the glasses' log and 16 pairing, which the log
-// export uses. The launcher (15) stays in full for the commands listed in LauncherFrame. Any other frame, also one with a
+// export uses. The launcher (15) stays in full for the commands listed in LauncherFrame, and the heading channel (88) for the messages that
+// thd_known (heading_codec.h) knows: motion and compass values, and the glasses' own lines about their calibration. Any other frame, also one with a
 // number nobody knows, is written as its envelope, and one that cannot be read as its length.
 static BOOL IsDeviceBusiness(id number) {
     if (![number isKindOfClass:NSNumber.class]) return NO;
@@ -840,8 +842,10 @@ static NSDictionary *LauncherFrame(NSData *frame) {
 }
 // What stands under payload or data of a message with such a frame.
 static id FrameValue(id value, id business) {
-    NSData *bytes = [business isKindOfClass:NSNumber.class] && (uint8_t)[business integerValue] == 15 ? FrameBytes(value) : nil;
-    if (!bytes) return TextSafe(value, nil, ShowOf(business), 0);
+    BOOL heading = [business isEqual:@(THD_BUSINESS)];
+    NSData *bytes = heading || ([business isKindOfClass:NSNumber.class] && (uint8_t)[business integerValue] == 15) ? FrameBytes(value) : nil;
+    if (heading && bytes && thd_known(bytes.bytes, bytes.length)) return ProtocolBytes([value isKindOfClass:NSArray.class] ? bytes : value);
+    if (!bytes || heading) return TextSafe(value, nil, ShowOf(business), 0);
     return LauncherFrame(bytes) ?: ProtocolBytes([value isKindOfClass:NSArray.class] ? bytes : value);
 }
 // A message whose frame is opened: everything goes through TextSafe. Only what the link itself says stays, why something was not sent: a
@@ -856,11 +860,13 @@ static id FrameSafe(id v, id business, BOOL link, int depth) {
     id safe = TextSafe(v, nil, show, depth);
     if (![v isKindOfClass:NSDictionary.class] || ![safe isKindOfClass:NSMutableDictionary.class] || IsOwnMark(v)) return safe;
     NSDictionary *map = v; NSMutableDictionary *out = safe;
-    id own = BusinessOf(map);
-    for (NSString *k in ProtocolByteKeys()) if (map[k]) out[k] = FrameValue(map[k], own ?: business);
+    id own = BusinessOf(map), number = own ?: business;
+    // The heading channel's bytes stay only when no number above names another channel.
+    if (business && [number isEqual:@(THD_BUSINESS)]) number = OneBusiness(business, number);
+    for (NSString *k in ProtocolByteKeys()) if (map[k]) out[k] = FrameValue(map[k], number);
     link = link && !own;
     id message = map[@"message"], why = map[@"errorMessage"];
-    if ([message isKindOfClass:NSDictionary.class] || (link && [message isKindOfClass:NSString.class])) out[@"message"] = FrameSafe(message, own ?: business, link, depth + 1);
+    if ([message isKindOfClass:NSDictionary.class] || (link && [message isKindOfClass:NSString.class])) out[@"message"] = FrameSafe(message, number, link, depth + 1);
     if ([why isKindOfClass:NSString.class]) out[@"errorMessage"] = JV(why, depth + 1);
     return out;
 }

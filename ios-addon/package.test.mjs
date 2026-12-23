@@ -865,7 +865,7 @@ test('wirelog-absent.sh fails on a TIO_WIRE_LOG=1 build',()=>{
   const cc=(out,extra)=>{const r=spawnSync('xcrun',['clang','-dynamiclib','-O0','-fobjc-arc','-framework','Foundation','-o',out,filler,...extra],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);};
   // The recorder asks DownloadOnlySafety.m whose call it is; every build has that file, so the plain one gets it too.
   const shared=['-fmodules','-framework','NaturalLanguage','-I',packageTestDirectory,...['DownloadOnlySafety.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'].map(f=>path.join(packageTestDirectory,f))];
-  cc(wire,['-DTIO_WIRE_LOG=1',...shared,path.join(packageTestDirectory,'WireLog.m'),path.join(packageTestDirectory,'lock_codec.c')]);
+  cc(wire,['-DTIO_WIRE_LOG=1',...shared,path.join(packageTestDirectory,'WireLog.m'),path.join(packageTestDirectory,'lock_codec.c'),path.join(packageTestDirectory,'heading_codec.c')]);
   cc(plain,shared);
   const check=f=>spawnSync('bash',[path.join(packageTestDirectory,'../scripts/wirelog-absent.sh'),f],{encoding:'utf8'});
   const hit=check(wire);assert.equal(hit.status,1,hit.stdout+hit.stderr);assert.match(hit.stderr,/Unexpected wire log symbol/);
