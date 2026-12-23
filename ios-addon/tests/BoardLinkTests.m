@@ -5,6 +5,7 @@
 #import "BoardLink.h"
 #include "board/tb_cfg.h"
 #include <sys/stat.h>
+#include <unistd.h>
 
 static unsigned Checks;static NSString *Case=@"";
 #define CHECK(c,...) do{Checks++;if(!(c)){fprintf(stderr,"%s:%d: [%s] CHECK(%s) ",__FILE__,__LINE__,Case.UTF8String,#c);fprintf(stderr,"" __VA_ARGS__);fprintf(stderr,"\n");exit(1);}}while(0)
@@ -99,7 +100,9 @@ static BOOL Send(NSData *wire){
  if(Change)Change(&q,k,&a,data);
  NSDictionary *e=ReplyEvent(PairA,&a);if(Inside)CHECK([Link consume:e]);else [Air addObject:e];return YES;
 }
-static NSURL *Folder;static NSUserDefaults *Defaults;static NSString *const Suite=@"tio.board.link.tests";
+/* The settings of this run alone, in a file beside the drafts: two runs at once must not meet, and nothing stays behind. */
+static NSURL *Folder;static NSUserDefaults *Defaults;static NSString *Suite;
+static void Tidy(void){@autoreleasepool{chmod(Folder.path.fileSystemRepresentation,0700);[Defaults removePersistentDomainForName:Suite];[NSFileManager.defaultManager removeItemAtPath:Suite.stringByDeletingLastPathComponent error:nil];}}
 static void Quiet(void){LoseRequest=LoseReply=nil;Before=nil;Instead=nil;Change=nil;Refuse=Inside=NO;Gate=Can=Allowed=YES;Update=NO;Peer=PairA;Disk.unreadable=Disk.writeFails=Disk.killFails=Mark.unreadable=Mark.writeFails=NO;CutAt=0;if(Dead||!Start.decided||!tbg_known(Start.d))Power();}
 /* A new start of the app: nothing is left but the files. */
 static void App(void){
@@ -493,7 +496,8 @@ static void Storm(void){
  }
 }
 int main(void){@autoreleasepool{
- Folder=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[@"tio-board-link-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];
+ NSString *own=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"tio-board-link-%d",getpid()]];Suite=[own stringByAppendingPathComponent:@"settings"];Folder=[NSURL fileURLWithPath:[own stringByAppendingPathComponent:@"drafts"] isDirectory:YES];
+ [NSFileManager.defaultManager removeItemAtPath:own error:nil];CHECK([NSFileManager.defaultManager createDirectoryAtPath:own withIntermediateDirectories:YES attributes:nil error:nil]);atexit(Tidy);
  Defaults=[[NSUserDefaults alloc]initWithSuiteName:Suite];
  RoundTrips();Losses();Refusals();Storage();PendingNotWritten();Sessions();Leaving();NothingGoesOut();Unreadable();Guards();Cuts();Forms();Storm();Forget();
  printf("board-link: %u checks\n",Checks);

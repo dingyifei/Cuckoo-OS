@@ -5,12 +5,15 @@
 #import "BoardDraft.h"
 #include "board/tb_cfg.h"
 #include <sys/stat.h>
+#include <unistd.h>
 
 static unsigned Checks;
 #define CHECK(c,...) do{Checks++;if(!(c)){fprintf(stderr,"%s:%d: CHECK(%s) ",__FILE__,__LINE__,#c);fprintf(stderr,"" __VA_ARGS__);fprintf(stderr,"\n");exit(1);}}while(0)
 static NSString *const PairA=@"AA:BB:CC:00:11:22",*const PairB=@"RayNeo-iO-7788";
 
-static NSURL *Folder;static NSUserDefaults *Defaults;static NSString *const Suite=@"tio.board.draft.tests";
+/* The settings of this run alone, in a file beside the drafts: two runs at once must not meet, and nothing stays behind. */
+static NSURL *Folder;static NSUserDefaults *Defaults;static NSString *Suite;
+static void Tidy(void){@autoreleasepool{chmod(Folder.path.fileSystemRepresentation,0700);[Defaults removePersistentDomainForName:Suite];[NSFileManager.defaultManager removeItemAtPath:Suite.stringByDeletingLastPathComponent error:nil];}}
 static NSFileManager *FM(void){return NSFileManager.defaultManager;}
 static void Clean(void){
  chmod(Folder.path.fileSystemRepresentation,0700);[FM() removeItemAtURL:Folder error:nil];
@@ -167,7 +170,8 @@ static void FailedWrites(void){
  Clean();
 }
 int main(void){@autoreleasepool{
- Folder=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[@"tio-board-drafts-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];
+ NSString *own=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"tio-board-drafts-%d",getpid()]];Suite=[own stringByAppendingPathComponent:@"settings"];Folder=[NSURL fileURLWithPath:[own stringByAppendingPathComponent:@"drafts"] isDirectory:YES];
+ [NSFileManager.defaultManager removeItemAtPath:own error:nil];CHECK([NSFileManager.defaultManager createDirectoryAtPath:own withIntermediateDirectories:YES attributes:nil error:nil]);atexit(Tidy);
  Defaults=[[NSUserDefaults alloc]initWithSuiteName:Suite];
  Pairs();Damage();Readings();Sending();FailedWrites();
  printf("board-draft: %u checks\n",Checks);

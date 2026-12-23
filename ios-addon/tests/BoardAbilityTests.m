@@ -8,6 +8,15 @@
 
 /* ---- the app around it ---- */
 static NSString *Home;NSString *TIOTestHome(void){return Home;}
+/* BoardSend.m's settings are in a file of this run alone: two runs at once must not meet, and the app's own on this Mac stay as they are. */
+static NSString *Settings;
+static void OwnSettings(void){
+ [NSFileManager.defaultManager removeItemAtPath:Home error:nil];CHECK([NSFileManager.defaultManager createDirectoryAtPath:Home withIntermediateDirectories:YES attributes:nil error:nil]);
+ Settings=[Home stringByAppendingPathComponent:@"settings"];Method m=class_getInstanceMethod(NSUserDefaults.class,@selector(initWithSuiteName:));
+ id(*real)(id,SEL,NSString *)=(id(*)(id,SEL,NSString *))method_getImplementation(m);
+ method_setImplementation(m,imp_implementationWithBlock(^id(id self,NSString *name){return real(self,@selector(initWithSuiteName:),[name isEqual:@"org.turboio.addon.board"]?Settings:name);}));
+ NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.board"];[d setObject:@1 forKey:@"mine"];CHECK([d persistentDomainForName:Settings].count==1);[d removeObjectForKey:@"mine"];
+}
 static double T=1000;static NSTimeInterval FakeUptime(id self,SEL cmd){(void)self;(void)cmd;return T;}
 static UIApplicationState State;
 @implementation UIApplication
@@ -135,11 +144,11 @@ static void Late(void){
  TIOBoardLayout d=TIOBoardDraftShared().draft;CHECK(!memcmp(&d,&l,sizeof l)&&!Calls.count);
 }
 int main(int argc,char **argv){(void)argv;@autoreleasepool{
- Features=YES;Stage=@0;Calls=[NSMutableArray new];Payloads=[NSMutableArray new];NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:@"org.turboio.addon.board"];[d removePersistentDomainForName:@"org.turboio.addon.board"];
- Home=[NSTemporaryDirectory() stringByAppendingPathComponent:[@"tio-board-ability-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+ Features=YES;Stage=@0;Calls=[NSMutableArray new];Payloads=[NSMutableArray new];
+ Home=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"tio-board-ability-%d",getpid()]];OwnSettings();
  method_setImplementation(class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo),@selector(systemUptime)),(IMP)FakeUptime);
  [NSNotificationCenter.defaultCenter addObserverForName:TIOBoardDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;CHECK(NSThread.isMainThread);Notes++;}];
  if(argc>1)Late();else{Rule();Asking_();Ready();Bytes();Losses();Background();}
- [NSFileManager.defaultManager removeItemAtPath:Home error:nil];[d removePersistentDomainForName:@"org.turboio.addon.board"];
+ [[NSUserDefaults new] removePersistentDomainForName:Settings];[NSFileManager.defaultManager removeItemAtPath:Home error:nil];
  printf("board-ability: %u checks, %lu calls\n",Checks,(unsigned long)Calls.count);
 }return 0;}
