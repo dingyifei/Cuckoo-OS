@@ -4,7 +4,7 @@
  * strip switch, in one place so that board.c, the pure headers (tb_strip.h, tb_select.h, tb_clock.h) and the
  * host tests all see the same defaults. A few more switches are in board.h. Each switch below is one #ifndef default:
  * flipping it means changing that one line (build.py's only extra-define input is --inject-twin, for TB_INJECT below), then
- * a new build. board.h's TB_TRACE is 1 in an emuOnly tree and 0 in a device tree; the plain zero for clock digits only is
+ * a new build. TB_TRACE at the end is 1 in an emuOnly tree and 0 in a device tree; the plain zero for clock digits only is
  * CLOCK_PLAIN_ZERO in tools/font_tables.py. */
 
 /* The test strip, a second built-in record with the Missing and Late test tiles and the open / click-only edge stops.
@@ -158,6 +158,20 @@
 #endif
 #if TB_HOLD_ON_RELEASE != 0 && TB_HOLD_ON_RELEASE != 1
 #error "TB_HOLD_ON_RELEASE is 0 or 1"
+#endif
+
+/* Trace lines ([TurboBoard] in the native log): 1 logs the click hook, holds, releases, selection steps, launches,
+ * the probe, the back-to-board step and event 160 (the tail armed); 0 logs only the failure events (161 to 166). The default
+ * is 1 in an emuOnly tree and 0 in a device tree, which refuses 1. */
+#ifndef TB_TRACE
+#if TIO_EMU_ONLY
+#define TB_TRACE 1
+#else
+#define TB_TRACE 0
+#endif
+#endif
+#if TB_TRACE && !TIO_EMU_ONLY
+#error "TB_TRACE 1 is for an EMU-ONLY tree only: a device tree logs no board trace line"
 #endif
 
 #endif

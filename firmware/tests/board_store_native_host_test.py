@@ -73,11 +73,12 @@ def main():
             assert got == (board, store), ('firmware_profile.h', name, got)
             print('firmware_profile.h %s: TIO_BOARD %d, TIO_BOARD_STORE %d' % (name, board, store))
         flags = {name: extra + ['-DTIO_BOARD=%d' % board, '-DTIO_BOARD_STORE=%d' % store] for name, extra, board, store in CONFIGS}
-        # The store (emuOnly tree), with the switch variant's defines.
-        exe = out / 'board-store-native-test'
-        subprocess.run(cc + ['-D' + d for d in args.defines] + san + flags['emuOnly'] + ['-DTIO_RELEASE_LABEL="EMU-ONLY-TEST"',
-                       str(FW / 'tests/board_store_native_test.c'), *deps, '-o', str(exe)], check=True)
-        subprocess.run([str(exe)], check=True)
+        # The store (emuOnly tree), with the switch variant's defines: with the trace lines, and without any.
+        for form, trace in (('trace', []), ('no-trace', ['-DTB_TRACE=0'])):
+            exe = out / ('board-store-native-test-' + form)
+            subprocess.run(cc + ['-D' + d for d in args.defines] + trace + san + flags['emuOnly'] + ['-DTIO_RELEASE_LABEL="EMU-ONLY-TEST"',
+                           str(FW / 'tests/board_store_native_test.c'), *deps, '-o', str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
         # The device tree: what is left of the record system, and a TBS: message gets no answer.
         exe = out / 'board-device-native-test'
         subprocess.run(cc + san + flags['device'] + [str(FW / 'tests/board_device_native_test.c'), *deps, '-o', str(exe)], check=True)

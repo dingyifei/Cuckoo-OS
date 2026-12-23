@@ -47,6 +47,10 @@ void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, .
   log_n++;
 }
 static bool logged(const char *s) { for (int i = 0; i < 64 && i < log_n; i++) if (strstr(log_text[i], s)) return true; return false; }
+/* A trace line that must be there, or must not. Without the trace (TB_TRACE 0) no line of any kind may be: reset() looks too,
+ * and main() ends with one. */
+#define LOG(s) (TB_TRACE ? logged(s) : log_n == 0)
+#define NOLOG(s) (TB_TRACE ? !logged(s) : log_n == 0)
 int td_gettid(void) { return 3; }
 static void (*host_timer_callback(void *p))(void *) { return ((HostTimer *)p)->callback; }
 static void *host_timer_user(void *p) { return ((HostTimer *)p)->user; }
@@ -182,6 +186,7 @@ int *tap_fs_errno(void) { return &file_error; }
 
 static void reset(void)
 {
+  CHECK(TB_TRACE || log_n == 0);
   if (timer.user) { Control *c = timer.user; if (c->board) stream_free(c->board); stream_free(c); }
   timer = (HostTimer){0};
   memset(app, 0, sizeof app);
@@ -313,24 +318,24 @@ int main(int argc, char **argv)
   reset();
   CHECK(getrec(&n, &s) == def && n == dn && s == 0 && allocations == 0 && board_reads == 0);
   /* A controller made by another path (a settings family): no block, the default with serial 0, the trace says "other". */
-  CHECK(control() && allocations == 1 && logged("control made by=other"));
+  CHECK(control() && allocations == 1 && LOG("control made by=other"));
   CHECK(getrec(&n, &s) == def && s == 0 && board_reads == 0 && allocations == 1 && !find()->board);
   timer.callback(&timer);   /* the controller's tick with no block: nothing */
   CHECK(board_reads == 0 && allocations == 1);
   /* prepare: the block and the first load (two reads), serial 1, the default (nothing stored) */
   tio_board_record_prepare();
   CHECK(find()->board && allocations == 3 && frees == 1 && board_reads == 2 && live_blocks == 2);   /* the controller, the block, a scratch made and freed */
-  CHECK(getrec(&n, &s) == def && s == 1 && logged("store load by=prepare bank0=0 bank1=0 ready=1"));
+  CHECK(getrec(&n, &s) == def && s == 1 && LOG("store load by=prepare bank0=0 bank1=0 ready=1"));
   tio_board_record_prepare();   /* once only */
   CHECK(board_reads == 2 && live_blocks == 2);
 
   /* prepare from the board with nothing made yet: "control made by=board"; a stored record is served at once */
   reset(); seed(1, r1, n1, 4);
   tio_board_record_prepare();
-  CHECK(logged("control made by=board") && !logged("control made by=other"));
+  CHECK(LOG("control made by=board") && NOLOG("control made by=other"));
   const uint8_t *p = getrec(&n, &s);
   CHECK(n == n1 && !memcmp(p, r1, n1) && s == 1 && p == find()->board->slot[1] + TB_FILE_HEAD);
-  CHECK(logged("record serial=1 len=") && logged("fgen=4"));
+  CHECK(LOG("record serial=1 len=") && LOG("fgen=4"));
 
   /* A transfer through tb_cfg_message (test token off: tap_random 77), the reply built in the block's area. */
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.sid == TOK && a.a == 4 && a.b == n1);
@@ -343,10 +348,10 @@ int main(int argc, char **argv)
   p = getrec(&n, &s);
   CHECK(n == n2 && !memcmp(p, r2, n2) && s == 2 && find()->board->active == 0);
   CHECK(files[3][0].len == (int)(n2 + 16) && !memcmp(files[3][0].bytes + 12, r2, n2) && files[3][1].len == (int)(n1 + 16));
-  CHECK(logged("record serial=2") && logged("by=message"));
+  CHECK(LOG("record serial=2") && LOG("by=message"));
   /* GET: the bytes in the reply and in the trace */
   CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.b == n2 && a.length == n2 && !memcmp(a.data, r2, n2));
-  CHECK(logged("cfg get off=0 data="));
+  CHECK(LOG("cfg get off=0 data="));
   /* the OTA byte: BEGIN, COMMIT and RESET BLOCKED */
   stock_pref_force_sync = 1;
   CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n1, 0, 5, NULL, 0, &a) && a.result == TB_R_BLOCKED);
@@ -360,7 +365,7 @@ int main(int argc, char **argv)
   CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == GATED(TB_R_OK));
   host_locked = false;
   /* The gate's trace line names the first failing condition, in gate_top()'s order (harness request; TB_TRACE). */
-#if TB_CFG_GATE && (!defined(TB_TRACE) || TB_TRACE)
+#if TB_CFG_GATE && TB_TRACE
   {
     static const char *const want[] = {"refused=ota gate_ota=1 ota_byte=0 top=- op=5", "refused=bonded", "refused=connection", "refused=folded", "refused=pin",
                                        "refused=top gate_ota=0 ota_byte=0 top=com.rayneo.liteos.ota op=5",
@@ -369,14 +374,14 @@ int main(int argc, char **argv)
       blocked = k == 0; host_unbonded = k <= 1; host_unconnected = k <= 2; host_folded = k <= 3; host_locked = k <= 4;
       host_top = k == 5 ? "com.rayneo.liteos.ota" : k == 6 ? NULL : "com.rayneo.liteos.launcher";
       log_n = 0;
-      CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && logged(want[k]) && logged("tid=3"));
+      CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && LOG(want[k]) && LOG("tid=3"));
     }
     blocked = true; stock_pref_force_sync = 1; log_n = 0;   /* both OTA readings, told apart */
-    CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && logged("refused=ota gate_ota=1 ota_byte=1"));
+    CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && LOG("refused=ota gate_ota=1 ota_byte=1"));
     stock_pref_force_sync = 0;
     blocked = host_unbonded = host_unconnected = host_folded = host_locked = false; host_top = "com.rayneo.liteos.launcher";
     log_n = 0;
-    CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && !logged("cfg gate"));
+    CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && NOLOG("cfg gate"));
   }
 #endif
   /* RESET: the default with the block's serial */
@@ -410,10 +415,10 @@ int main(int argc, char **argv)
   files[3][1].len = 1041; memset(files[3][1].bytes + n2 + 16, 0, 1041 - (n2 + 16));
   chunk = 7;
   tio_board_record_prepare();
-  p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1) && find()->board->file_gen == 3 && logged("bank0=3 bank1=2"));
+  p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1) && find()->board->file_gen == 3 && LOG("bank0=3 bank1=2"));
   reset(); seed(0, r1, n1, 3); seed(1, r2, n2, 9); open_fail_board = 2;
   tio_board_record_prepare();
-  CHECK(!find()->board->ready && logged("bank1=1"));
+  CHECK(!find()->board->ready && LOG("bank1=1"));
   p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1) && s == 1);   /* what it has */
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE);
   open_fail_board = 0;
@@ -421,12 +426,12 @@ int main(int argc, char **argv)
   for (int i = 0; i < 9; i++) timer.callback(&timer);
   CHECK(board_reads == rd && !find()->board->ready);
   timer.callback(&timer);
-  CHECK(board_reads == rd + 2 && find()->board->ready && logged("store load by=retry"));
+  CHECK(board_reads == rd + 2 && find()->board->ready && LOG("store load by=retry"));
   p = getrec(&n, &s); CHECK(n == n2 && !memcmp(p, r2, n2) && s == 2);   /* the retry swapped to the newer bank */
 
   /* No heap for the block: no block, STORAGE on the stack; the getter still serves the default. */
   reset(); fail_alloc_at_size = true; fail_size = sizeof(TBCfgBlock);
-  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE && find() && !find()->board && logged("store block none=heap"));
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE && find() && !find()->board && LOG("store block none=heap"));
   CHECK(getrec(&n, &s) == def && s == 0);
   /* The gate shut before any block exists: BLOCKED from the stack, nothing made (no gate: the controller, the block, OK). */
   reset(); blocked = true;
@@ -452,7 +457,7 @@ int main(int argc, char **argv)
     m.id = TIO_STOCK_MESSAGE_RNLINK; wire[20] ^= 1;   /* a hex digit changed: the CRC fails after the tag matched */
     if (wire[20] < '0' || (wire[20] > '9' && wire[20] < 'a') || wire[20] > 'f') wire[20] = '0';
     tb_cfg_message(&m);
-    CHECK(host_boots == 1 && sends == 0 && allocations == 0 && logged("cfg refused=codec"));
+    CHECK(host_boots == 1 && sends == 0 && allocations == 0 && LOG("cfg refused=codec"));
   }
   reset();
   CHECK(live_blocks == 0);

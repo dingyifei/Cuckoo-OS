@@ -150,19 +150,6 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
 #ifndef TB_BACK_TO_BOARD
 #define TB_BACK_TO_BOARD 1
 #endif
-/* Trace lines ([TurboBoard] in the native log): 1 logs the click hook, holds, releases, selection steps, launches,
- * the probe, the back-to-board step and event 160 (the tail armed); 0 logs only the failure events (161 to 166). The default
- * is 1 in an emuOnly tree and 0 in a device tree, which refuses 1. */
-#ifndef TB_TRACE
-#if TIO_EMU_ONLY
-#define TB_TRACE 1
-#else
-#define TB_TRACE 0
-#endif
-#endif
-#if TB_TRACE && !TIO_EMU_ONLY
-#error "TB_TRACE 1 is for an EMU-ONLY tree only: a device tree logs no board trace line"
-#endif
 #define TB_STOCK_MANAGER_STATE_LIST 1u   /* view manager state while the app list (and every TurboIO page in it) is up */
 
 /* The module's tail behind the stock BoardView (the module has no RAM of its own: link.ld refuses .data and .bss). As in
