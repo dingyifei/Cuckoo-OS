@@ -39,7 +39,7 @@ static NSArray *OwnLine(NSString *key){return @[@{@"ms":@0,@"text":TIOGlassesTex
  BOOL _resumePending,_lyricsEnabled,_coverLoading,_lyricsLoading;
  BOOL _demo;   // the test bench's fake song is up: the feed is not followed
  BOOL _fromGlasses;   // the song on the page is the glasses' feed
- BOOL _closedByWearer;   // closed with the glasses' back key, and not opened again there or with "Show on glasses" since
+ BOOL _closedByWearer;   // closed with the glasses' back key, and not opened again there or with "Show on glasses" since; stored (noteClosed:), iOS ends and starts the app by itself
  BOOL _unshown,_offered;   // the song (or the empty card) has not gone to the glasses yet; it was offered to the page that is up (offerToPage)
  NSDictionary *_held;NSTimeInterval _heldAt;double _heldRate;   // what the page on the glasses still shows while _state is another song or none (beginTrack)
  NSArray *_feedIdentity;BOOL _stateDue;   // _stateDue: the feed has a new song without its own position yet (syncGlassesSource)
@@ -57,6 +57,7 @@ NSString *const TMMusicCoversKey=@"TurboMusicCoversV1";   // Album covers for so
 NSString *const TMMusicLyricsLeadKey=@"TurboMusicLyricsLeadMsV1";
 NSString *const TMMusicSpotifyCleanedKey=@"TurboMusicSpotifyCleanedV1";
 NSNotificationName const TMPlayerControlDidChangeNotification=@"TMPlayerControlDidChange";
+static NSString *const ClosedKey=@"TurboMusicClosedByWearerV1";
 static TMPlayer *Live;   // set once the player exists; the navigation pump asks without creating it
 + (instancetype)shared{static TMPlayer *p;static dispatch_once_t once;dispatch_once(&once,^{p=[self new];Live=p;});return p;}
 - (instancetype)init{
@@ -81,7 +82,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   _bridge=[TMMusicBridge new];_bridge.peerFileInFlight=^{return TNVFileInFlight();};
   _bridge.glassesMusic=^TMGlassesMusic{return TMGlassesMusicFor(TDGlassesCaps(),TIOMediaSupported());};_ticket=1;_revision=1;
   _mode=MAX(0,MIN(2,[defaults integerForKey:@"TurboMusicDisplayModeV1"]));
-  _glasses=[defaults boolForKey:@"TurboMusicGlassesV1"];
+  _glasses=[defaults boolForKey:@"TurboMusicGlassesV1"];_closedByWearer=[defaults boolForKey:ClosedKey];
   _lyricsEnabled=[defaults boolForKey:@"TurboSpotifyLyricsV1"];_coversEnabled=[defaults boolForKey:TMMusicCoversKey];
   __weak typeof(self) weak=self;
   _bridge.snapshot=^NSDictionary *{
@@ -95,7 +96,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    TMPlayer *s=weak;if(!s)return;
    unsigned event=[q[@"event"] unsignedIntValue];s->_request=[q[@"request"] unsignedIntValue];
    // A page that closes by itself (folded glasses, another page on top) sends no event today; firmware that tells gives another result.
-   s->_closedByWearer=event==TM_VIEW_CLOSED&&[q[@"result"] unsignedIntValue]==TM_OK;
+   [s noteClosed:event==TM_VIEW_CLOSED&&[q[@"result"] unsignedIntValue]==TM_OK];
    if(event==TM_VIEW_CLOSED){++s->_viewRevision;s->_resumePending=NO;return;}
    // Where a lens key goes: the test bench's demo song; RESUME opens the page; a song from the glasses (any app) goes back to the
    // glasses as an AMS Remote Command; on the empty page PLAY shows the page again and the other keys do nothing.
@@ -171,7 +172,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (NSInteger)mode{return _mode;}
 - (void)setMode:(NSInteger)value{_mode=MAX(0,MIN(2,value));[NSUserDefaults.standardUserDefaults setInteger:_mode forKey:@"TurboMusicDisplayModeV1"];}
 - (BOOL)glasses{return _glasses;}
-- (void)setGlasses:(BOOL)value{_glasses=value;_closedByWearer=NO;[NSUserDefaults.standardUserDefaults setBool:value forKey:@"TurboMusicGlassesV1"];if(value){[_bridge recover];[self showOnGlasses];}else [self hideGlasses];}
+- (void)setGlasses:(BOOL)value{_glasses=value;[self noteClosed:NO];[NSUserDefaults.standardUserDefaults setBool:value forKey:@"TurboMusicGlassesV1"];if(value){[_bridge recover];[self showOnGlasses];}else [self hideGlasses];}
+- (void)noteClosed:(BOOL)closed{if(closed==_closedByWearer)return;_closedByWearer=closed;[NSUserDefaults.standardUserDefaults setBool:closed forKey:ClosedKey];}
 - (BOOL)panelVisible{return _panelVisible;}
 - (void)setPanelVisible:(BOOL)value{_panelVisible=value;if(value)[self refreshNow];}
 - (BOOL)covers{return [NSUserDefaults.standardUserDefaults boolForKey:TMMusicCoversKey];}
