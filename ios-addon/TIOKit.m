@@ -691,7 +691,13 @@ static void KitRemeasureTable(UITableView *table){
  if(!table.window)return;
  [UIView performWithoutAnimation:^{[table performBatchUpdates:nil completion:nil];}];
 }
-static void KitRemeasure(UIView *inside){KitRemeasureTable(KitTable(inside));}
+/* Not at once: the table may be filling this row (its data source, reconfigureRowsAtIndexPaths:), and UIKit can end the app when it is asked to
+ * measure then. A moment later, and once for all the rows that asked. */
+static void KitRemeasure(UIView *inside){
+ static NSHashTable<UITableView *> *waiting;UITableView *table=KitTable(inside);if(!table.window||[waiting containsObject:table])return;
+ if(!waiting)waiting=[NSHashTable weakObjectsHashTable];[waiting addObject:table];
+ dispatch_async(dispatch_get_main_queue(),^{[waiting removeObject:table];KitRemeasureTable(table);});
+}
 void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveState state, void (^retry)(void)){
  TIOKitRowView *row=KitFindRow(cell);if(!row)return;
  BOOL shown=row.statusShown,failed=row.state==TIOKitSaveFailed;

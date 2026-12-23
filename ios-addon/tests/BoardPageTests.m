@@ -19,6 +19,8 @@ static NSMutableArray<NSString *> *Told;   /* what VoiceOver was told */
 static void Tell(UIAccessibilityNotifications what,id words){(void)what;[Told addObject:[words description]];}
 #define UIAccessibilityPostNotification Tell
 /* Mac Catalyst draws every text size as the default one, so the text sizes below the accessibility ones are made here. */
+#import <dlfcn.h>
+#import <objc/runtime.h>
 #import "../TIODesign.h"
 static double Larger=1;
 static UIFont *Enlarged(UIFont *f){return Larger==1?f:[f fontWithSize:f.pointSize*Larger];}
@@ -158,15 +160,23 @@ static void Readable(void){
  }
 }
 
+/* The contrast of two colors as WCAG counts it. */
+static double Light(UIColor *color,UIUserInterfaceStyle look){
+ CGFloat c[4];[[color resolvedColorWithTraitCollection:[UITraitCollection traitCollectionWithUserInterfaceStyle:look]] getRed:c green:c+1 blue:c+2 alpha:c+3];
+ double sum=0;for(int i=0;i<3;i++)sum+=(double[]){.2126,.7152,.0722}[i]*(c[i]<=.04045?c[i]/12.92:pow((c[i]+.055)/1.055,2.4));return sum;
+}
+static double Contrast(UIColor *a,UIColor *b,UIUserInterfaceStyle look){double x=Light(a,look),y=Light(b,look);return (MAX(x,y)+.05)/(MIN(x,y)+.05);}
 static void FirstPage(void){
  Open(NULL);
  CHECK([Home.title isEqual:@"Dashboard"]&&[InfoTitle isEqual:@"Dashboard"]&&[InfoBody containsString:@"The ends\n"]&&[InfoBody containsString:@"If there is only one to pick, the click opens it."]);
  CHECK([Keys() isEqual:(@[@"preview",@"page-left-2",@"page-left-1",@"page-main",@"page-right-1",@"page-right-2",@"page-right-3",@"add",@"leftEnd",@"rightEnd",@"hold",@"reset"])]);
- CHECK([Label(@"page-left-2") isEqual:@"Left 2, 2 × 2, 4 blocks"]&&[Value(@"page-left-2") isEqual:@"Quick"]&&[Label(@"page-main") isEqual:@"Main"]&&[Value(@"page-main") isEqual:@"Pixel"]);
+ CHECK([Label(@"page-left-2") isEqual:@"Left 2, 2 × 2, 4 blocks"]&&[Value(@"page-left-2") isEqual:@"Quick"]&&[Label(@"page-main") isEqual:@"Main"]&&[Value(@"page-main") isEqual:@"Pixel clock"]);
  CHECK([Label(@"page-right-2") isEqual:@"Right 2, 4 × 2, 8 blocks"]&&[Value(@"page-right-2") isEqual:@""]&&!Off(@"add"));
  CHECK([Header(1) isEqual:@"Pages"]&&!Footer(1)&&[Value(@"leftEnd") isEqual:@"Dimmer"]&&[Value(@"rightEnd") isEqual:@"Brighter"]&&[Value(@"hold") isEqual:@"Back to Main"]);
  // The picture: Main first, then by the pager, a swipe and VoiceOver, never past an end.
  TIOBoardLensView *lens=Lens();UIPageControl *pager=(UIPageControl *)Named(Cell(At(0,0)),@"board-pager");
+ /* Each dot is seen on the row, 3 to 1 or better. */
+ for(NSNumber *look in @[@(UIUserInterfaceStyleLight),@(UIUserInterfaceStyleDark)])for(UIColor *dot in @[pager.pageIndicatorTintColor,pager.currentPageIndicatorTintColor])CHECK(Contrast(dot,TIODesignColor(TIODesignColorBgRaised),look.integerValue)>=3);
  CHECK(lens.pos==0&&pager.numberOfPages==6&&pager.currentPage==2&&pager.accessibilityElementsHidden&&[Caption() isEqual:@"Main · example data"]);
  CHECK(lens.isAccessibilityElement&&(lens.accessibilityTraits&UIAccessibilityTraitAdjustable)&&[lens.accessibilityLabel isEqual:@"Glasses preview"]&&[lens.accessibilityValue hasPrefix:@"Main, Pixel clock, Bottom, Date, "]);
  [lens accessibilityIncrement];CHECK(lens.pos==1&&pager.currentPage==3&&[Caption() isEqual:@"Right 1 · example data"]&&[lens.accessibilityValue isEqual:@"Right 1, Today, 1 row, 2 columns, To-do list, Schedule"]);
@@ -267,7 +277,7 @@ static void Grid(void){
  static const char *const names[]={"1 × 2","2 × 1","2 × 2","2 × 4","4 × 2","3 × 3","4 × 4"};
  Open(NULL);Tap(@"page-left-1");Tap(@"gridSize");CHECK(Titles().count==7&&List().model.current==3&&[List().model.choices[4].detail isEqual:@"4 rows, 2 columns, no name or time"]);
  // Four of eight go: asked, and Cancel leaves all as it was.
- Choose(@"2 × 2");CHECK(Questions==1&&[AskedTitle isEqual:@"Change to a 2 × 2 grid?"]&&[AskedMessage isEqual:@"4 blocks don't fit and are removed."]&&[AskedOptions isEqual:@[@"Change grid"]]&&Same(Now(),BuiltIn()));
+ Choose(@"2 × 2");CHECK(Questions==1&&[AskedTitle isEqual:@"Change to a 2\u00a0×\u00a02 grid?"]&&[AskedMessage isEqual:@"4 blocks don't fit and are removed."]&&[AskedOptions isEqual:@[@"Change grid"]]&&Same(Now(),BuiltIn()));
  Reply(0);CHECK(Now().left[1].grid==TB_GRID_2X2&&Now().left[1].n==4&&[Value(@"gridSize") isEqual:@"2 × 2"]&&((TIOBoardCanvas *)Square(0,0).superview).accessibilityElements.count==4);
  Tap(@"gridSize");Choose(@"4 × 2");CHECK(Questions==1&&Now().left[1].grid==TB_GRID_4X2&&Off(@"name")&&[Value(@"name") isEqual:@"Not shown in this grid"]);Readable();   /* all fit: no question */
  // A page with two lists to every grid.
@@ -291,7 +301,7 @@ static void Main(void){
  TIOBoardLayout want=BuiltIn();
  Turn(@"item-8",NO);want.items&=(uint16_t)~TB_ITEM_TODO;CHECK(Same(Now(),want));
  Turn(@"24h",NO);want.clock[3]|=TB_FMT_12H;CHECK(Same(Now(),want));
- Tap(@"countdown");CHECK([Titles() isEqual:(@[@"Off",@"5 min",@"15 min",@"30 min"])]&&List().model.current==2);Choose(@"Off");want.items&=(uint16_t)~TB_ITEM_SOON;CHECK(Same(Now(),want)&&[Value(@"countdown") isEqual:@"Off"]);
+ CHECK([Label(@"countdown") hasPrefix:@"Event countdown"]);Tap(@"countdown");CHECK([Titles() isEqual:(@[@"Off",@"5 min",@"15 min",@"30 min"])]&&List().model.current==2);Choose(@"Off");want.items&=(uint16_t)~TB_ITEM_SOON;CHECK(Same(Now(),want)&&[Value(@"countdown") isEqual:@"Off"]);
  // A size that another style or place can't take changes with it, and the row says so until a size is chosen.
  Tap(@"size");CHECK([Titles() isEqual:(@[@"Medium",@"Large",@"Extra large"])]&&List().model.current==1);Choose(@"Extra large");CHECK([Value(@"size") isEqual:@"Extra large"]&&[Label(@"size") isEqual:@"Size"]);
  Tap(@"position");CHECK(Titles().count==8);Choose(@"Left");CHECK([Value(@"size") isEqual:@"Large"]&&[Label(@"size") isEqual:@"Size, Changed to fit"]);
@@ -301,7 +311,7 @@ static void Main(void){
  Tap(@"size");CHECK(!List().model.choices[0].available&&[List().model.choices[0].detail isEqual:@"Not in this style"]);Back();
  Back();Tap(@"page-main");CHECK([Label(@"size") isEqual:@"Size"]);   /* left and opened again */
  // At the top the style and the size rest.
- want=Now();Tap(@"position");Choose(@"Top, small");want.clock[2]=TB_POS_TOP;CHECK(Same(Now(),want)&&Off(@"style")&&[Value(@"style") isEqual:@"Fixed at the top"]&&Off(@"size")&&!Off(@"position"));
+ want=Now();Tap(@"position");Choose(@"Top, small");want.clock[2]=TB_POS_TOP;CHECK(Same(Now(),want)&&Off(@"style")&&[Value(@"style") isEqual:@"Set by position"]&&Off(@"size")&&!Off(@"position"));
  // No clock, no rows for it.
  Turn(@"clock",NO);want.items|=TB_ITEM_CLOCK_HIDDEN;CHECK(Same(Now(),want)&&!Find(@"style")&&!Find(@"position")&&!Find(@"24h")&&[Lens().accessibilityValue hasPrefix:@"Main, No clock"]);Back();CHECK([Value(@"page-main") isEqual:@"No clock"]);
  // The example changes the picture and nothing else; what it has no room for says so.
@@ -383,7 +393,7 @@ static TIOBoardLayout Replaced(void){TIOBoardLayout l=BuiltIn();l.soon=30;while(
 static void SomebodyElse(void){
  TIOBoardLayout l;
  // A switch on a page that is about the old one, a cell, a list of choices, the grid.
- Open(NULL);Tap(@"page-main");UISwitch *old=(UISwitch *)Cell(Find(@"item-8")).accessoryView;l=Replaced();old.on=NO;Fire(old,UIControlEventValueChanged);CHECK(Same(Now(),l)&&Hub.topViewController==Home&&!Find(@"page-left-1")&&[Value(@"page-main") isEqual:@"Pixel"]);
+ Open(NULL);Tap(@"page-main");UISwitch *old=(UISwitch *)Cell(Find(@"item-8")).accessoryView;l=Replaced();old.on=NO;Fire(old,UIControlEventValueChanged);CHECK(Same(Now(),l)&&Hub.topViewController==Home&&!Find(@"page-left-1")&&[Value(@"page-main") isEqual:@"Pixel clock"]);
  Open(NULL);Tap(@"page-left-1");Press(0,0);TIOBoardChooser *chooser=(TIOBoardChooser *)Top();NSIndexPath *p=Find(@"block-9-9");l=Replaced();[chooser tableView:chooser.tableView didSelectRowAtIndexPath:p];CHECK(Same(Now(),l)&&Hub.topViewController==Home);
  Open(NULL);Tap(@"hold");l=Replaced();Choose(@"Last app");CHECK(Same(Now(),l)&&[Value(@"hold") isEqual:@"Back to Main"]);
  Open(NULL);Tap(@"page-left-1");Tap(@"gridSize");l=Replaced();Choose(@"2 × 2");CHECK(Same(Now(),l)&&!Questions&&Hub.topViewController==Home);
@@ -653,10 +663,37 @@ static void InPlace(void){
  Tap(@"style");Choose(@"Dots");[t.view layoutIfNeeded];CHECK([t.tableView cellForRowAtIndexPath:style]==clock&&[[Row1(clock) accessibilityValue] isEqual:@"Dots"]);
 }
 
+/* The first page's table as on screen, where a row that changes asks for its new height. The app's code is told that there is a window; UIKit
+ * gets the truth. */
+static BOOL Refilling;static unsigned Measured,Nested;
+@interface ShownTable:UITableView
+@end
+@implementation ShownTable
+- (UIWindow *)window{
+ Dl_info from,here;BOOL page=dladdr(__builtin_return_address(0),&from)&&dladdr(&Measured,&here)&&from.dli_fbase==here.dli_fbase;return page?(UIWindow *)self:super.window;
+}
+- (void)reconfigureRowsAtIndexPaths:(NSArray<NSIndexPath *> *)paths{Refilling=YES;[super reconfigureRowsAtIndexPaths:paths];Refilling=NO;}
+- (void)performBatchUpdates:(void(NS_NOESCAPE ^)(void))updates completion:(void(^)(BOOL))completion{if(Refilling)Nested++;else Measured++;[super performBatchUpdates:updates completion:completion];}
+@end
+/* Rows on screen that change together are measured once, after all of them have their new words. UIKit ends the app when a row asks for a
+ * measurement while it is being filled and the table then needs one more row. */
+static void OnScreen(void){
+ TIOBoardLayout own=BuiltIn();CHECK(tio_board_choose(&own.left[1],0,3,TB_BLK_SHORTCUT,TB_APP_TODO));
+ OpenOn(&own,^{});Settled();UITableView *t=Home.table.tableView;object_setClass(t,ShownTable.class);Home.view.frame=CGRectMake(0,0,390,2400);[t reloadData];[Home.view layoutIfNeeded];
+ NSIndexPath *at=Find(@"page-left-1");CHECK([t cellForRowAtIndexPath:at]!=nil);
+ Measured=Nested=0;CHECK(Do(@"page-left-1",@"Move left"));CHECK(!Nested&&!Measured&&Comes(^BOOL{return Measured>0;})&&Measured==1&&!Nested);CHECK([[Row1([t cellForRowAtIndexPath:at]) accessibilityLabel] isEqual:@"Left 1, 2 × 2, 4 blocks"]);
+ /* The glasses refuse the page. */
+ Toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){
+  if(q->op==TB_OP_COMMIT){uint8_t rec[TB_REC_MAX];TIOBoardLayout l=Now();size_t n=tio_board_encode(&l,1,rec,NULL,NULL);a->result=TB_R_RECORD;a->a=TB_CHK_SIZE;for(size_t o=0;o<n&&!a->b;o++){TIOBoardPlace p=tio_board_place(rec,n,o);if(p.at==TIO_AT_LEFT&&p.page==1)a->b=(uint32_t)o;}}
+  return YES;
+ };
+ Measured=Nested=0;PressBar();Settled();CHECK(!Nested&&Comes(^BOOL{return Measured>0;})&&!Nested&&[[Row1([t cellForRowAtIndexPath:at]) accessibilityLabel] isEqual:@"Left 1, The glasses can't use this"]);
+}
+
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();Kept();
+ FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();OnScreen();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}

@@ -263,9 +263,9 @@ static void Names(void) {
     TIOBoardPage p = l.left[1]; p.n = 1; SAYS(TIOBoardPageDetail(&p), @"2 × 4, 1 block", @"2 × 4，1 项内容");
     p.n = 0; SAYS(TIOBoardPageDetail(&p), @"2 × 4, empty", @"2 × 4，空");
     p.grid = TB_GRID_4X2; assert(!TIOBoardPageTitle(&p).length);   // named, but this grid has no row for it
-    SAYS(TIOBoardMainValue(&l), @"Pixel", @"像素");
-    l.clock[0] = TB_STYLE_HOLLOW; SAYS(TIOBoardMainValue(&l), @"Hollow", @"空心");
-    l.clock[2] = TB_POS_TOP; SAYS(TIOBoardMainValue(&l), @"Pixel", @"像素");
+    SAYS(TIOBoardMainValue(&l), @"Pixel clock", @"像素时钟");
+    l.clock[0] = TB_STYLE_HOLLOW; SAYS(TIOBoardMainValue(&l), @"Hollow clock", @"空心时钟");
+    l.clock[2] = TB_POS_TOP; SAYS(TIOBoardMainValue(&l), @"Pixel clock", @"像素时钟");
     tio_board_set_clock_shown(&l, false); SAYS(TIOBoardMainValue(&l), @"No clock", @"无时钟");
     l.main_mode = 1; SAYS(TIOBoardMainValue(&l), @"Can't be changed here", @"无法在此更改");
     // The row on the Glasses page.
@@ -318,7 +318,7 @@ static void Questions(void) {
     SAYS(a.title, @"Delete Left 2?", @"删除“左 2”？"); SAYS(a.message, @"Its 4 blocks are removed.", @"其中的 4 项内容会一并移除。"); assert(a.destructive && a.options.count == 1);
     SAYS(TIOBoardAskDelete(1, 1).message, @"Its block is removed.", @"其中的内容会一并移除。");
     a = TIOBoardAskGrid(TB_GRID_2X2, 3);
-    SAYS(a.title, @"Change to a 2 × 2 grid?", @"更改为 2 × 2 网格？"); SAYS(a.message, @"3 blocks don't fit and are removed.", @"有 3 项内容放不下，会被移除。");
+    SAYS(a.title, @"Change to a 2\u00a0×\u00a02 grid?", @"更改为 2\u00a0×\u00a02 网格？"); SAYS(a.message, @"3 blocks don't fit and are removed.", @"有 3 项内容放不下，会被移除。");
     SAYS(TIOBoardAskGrid(TB_GRID_2X2, 1).message, @"1 block doesn't fit and is removed.", @"有 1 项内容放不下，会被移除。");
     SAYS(TIOBoardAskReset(ok).message, @"Your layout is removed from the glasses and from this phone.", @"你的布局将从眼镜和手机上删除。");
     SAYS(TIOBoardAskReset(off).message, @"Your layout is removed from the glasses and from this phone. This dashboard comes back when the glasses next start.", @"你的布局将从眼镜和手机上删除。眼镜下次启动后会恢复此仪表盘。");

@@ -395,6 +395,7 @@
 {"key":"board.blocks.one","en":"%@, 1 block","zh":"%@，1 项内容"}
 {"key":"board.blocks.none","en":"%@, empty","zh":"%@，空"}
 {"key":"board.page.refused","en":"The glasses can't use this","zh":"眼镜无法使用"}
+{"key":"board.main.clock","en":"%@ clock","zh":"%@时钟"}
 {"key":"board.main.fixed","en":"Can't be changed here","zh":"无法在此更改"}
 {"key":"board.add","en":"Add page","zh":"添加页面"}
 {"key":"board.add.full","en":"3 on each side","zh":"两侧各 3 页"}
@@ -454,7 +455,7 @@
 {"key":"board.clock.position","en":"Position","zh":"位置"}
 {"key":"board.clock.24h","en":"24-hour time","zh":"24 小时制"}
 {"key":"board.clock.resized","en":"Changed to fit","zh":"已自动调整"}
-{"key":"board.clock.top","en":"Fixed at the top","zh":"顶部样式固定"}
+{"key":"board.clock.top","en":"Set by position","zh":"由位置决定"}
 {"key":"board.clock.noSize","en":"Not in this style","zh":"此样式无此大小"}
 {"key":"board.clock.tooWide","en":"Too wide for this position","zh":"此位置放不下"}
 {"key":"board.style.1","en":"Solid","zh":"实心"}
@@ -488,7 +489,7 @@
 {"key":"board.item.playing","en":"Now playing","zh":"正在播放"}
 {"key":"board.item.weather","en":"Weather","zh":"天气"}
 {"key":"board.item.link","en":"Phone not connected","zh":"手机未连接"}
-{"key":"board.countdown","en":"Countdown","zh":"日程倒计时"}
+{"key":"board.countdown","en":"Event countdown","zh":"日程倒计时"}
 {"key":"board.countdown.minutes","en":"%ld min","zh":"%ld 分钟"}
 {"key":"board.grid","en":"Grid","zh":"网格"}
 {"key":"board.grid.unnamed","en":"%@, no name or time","zh":"%@，不显示名称和时间"}

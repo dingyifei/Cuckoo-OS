@@ -560,7 +560,7 @@ static NSString *const SceneKeys[]={@"board.example.idle",@"board.example.busy",
 @implementation TIOBoardTable{TIOBoardPictureCell *_picture;UIPageControl *_pager;}
 - (void)viewDidLoad{
  _pager=[UIPageControl new];_pager.hidesForSinglePage=YES;_pager.accessibilityElementsHidden=YES;_pager.accessibilityIdentifier=@"board-pager";   /* VoiceOver steps in the picture */
- _pager.pageIndicatorTintColor=TIODesignColor(TIODesignColorSeparator);_pager.currentPageIndicatorTintColor=TIODesignColor(TIODesignColorAccent);
+ _pager.pageIndicatorTintColor=TIODesignColor(TIODesignColorLabelTertiary);_pager.currentPageIndicatorTintColor=TIODesignColor(TIODesignColorAccent);
  [_pager addTarget:self action:@selector(paged) forControlEvents:UIControlEventValueChanged];
  _picture=[[TIOBoardPictureCell alloc]initWithDesk:self.desk below:_pager];
  __weak typeof(self) weak=self;_picture.lens.step=^(int by){[weak turnTo:weak.shown+by];};
