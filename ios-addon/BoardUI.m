@@ -723,10 +723,11 @@ static const double Settle=.6;
 - (void)dealloc{[_again invalidate];}
 - (void)viewDidLoad{
  [super viewDidLoad];self.view.backgroundColor=TIODesignColor(TIODesignColorBg);
- [self addChildViewController:_table];UIView *list=_table.view;_foot=[UIView new];for(UIView *v in @[list,_foot]){v.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:v];}
+ [self addChildViewController:_table];UIView *list=_table.view;_foot=[UIView new];UIView *line=[UIView new];line.backgroundColor=TIODesignColor(TIODesignColorSeparator);line.translatesAutoresizingMaskIntoConstraints=NO;[_foot addSubview:line];for(UIView *v in @[list,_foot]){v.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:v];}
  _above=[list.bottomAnchor constraintEqualToAnchor:_foot.topAnchor];_whole=[list.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor];
  [NSLayoutConstraint activateConstraints:@[[list.topAnchor constraintEqualToAnchor:self.view.topAnchor],[list.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[list.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-  [_foot.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_foot.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],[_foot.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]]];
+  [_foot.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],[_foot.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],[_foot.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+  [line.topAnchor constraintEqualToAnchor:_foot.topAnchor],[line.leadingAnchor constraintEqualToAnchor:_foot.leadingAnchor],[line.trailingAnchor constraintEqualToAnchor:_foot.trailingAnchor],[line.heightAnchor constraintEqualToConstant:1/MAX(1,self.traitCollection.displayScale)]]];
  [_table didMoveToParentViewController:self];[self setContentScrollView:_table.tableView forEdge:NSDirectionalRectEdgeTop];
  _edit=[[UIBarButtonItem alloc]initWithTitle:nil style:UIBarButtonItemStylePlain target:self action:@selector(toggleEdit)];_edit.accessibilityIdentifier=@"board-edit";
  [self words];[self placeBar];[_table refresh];
@@ -742,9 +743,9 @@ static const double Settle=.6;
  [_bar removeFromSuperview];_bar.translatesAutoresizingMaskIntoConstraints=NO;_foot.hidden=inList;
  UITableViewCell *cell=nil;if(inList){cell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];cell.selectionStyle=UITableViewCellSelectionStyleNone;}
  UIView *in=cell.contentView?:_foot;[in addSubview:_bar];
- UILayoutGuide *sides=cell?nil:self.view.layoutMarginsGuide;CGFloat pad=cell?TIOSpace3:TIOSpace2,side=cell?TIOSpace3:0;
- NSLayoutConstraint *bottom=[_bar.bottomAnchor constraintEqualToAnchor:cell?in.bottomAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-pad];if(cell)bottom.priority=UILayoutPriorityRequired-1;
- [NSLayoutConstraint activateConstraints:@[[_bar.topAnchor constraintEqualToAnchor:in.topAnchor constant:pad],bottom,
+ UILayoutGuide *sides=cell?nil:self.view.layoutMarginsGuide;CGFloat side=cell?TIOSpace3:0;
+ NSLayoutConstraint *bottom=[_bar.bottomAnchor constraintEqualToAnchor:cell?in.bottomAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:cell?-TIOSpace3:-TIOSpace2];if(cell)bottom.priority=UILayoutPriorityRequired-1;
+ [NSLayoutConstraint activateConstraints:@[[_bar.topAnchor constraintEqualToAnchor:in.topAnchor constant:TIOSpace3],bottom,
   [_bar.leadingAnchor constraintEqualToAnchor:sides?sides.leadingAnchor:in.leadingAnchor constant:side],[_bar.trailingAnchor constraintEqualToAnchor:sides?sides.trailingAnchor:in.trailingAnchor constant:-side]]];
  _above.active=_whole.active=NO;(cell?_whole:_above).active=YES;_table.bar=cell;
 }

@@ -30,10 +30,13 @@ menu10722=(layout-10722 layout-10722-rows layout-unknown)
 # The Hermes page without and with a connection, its form, made-up tasks, a permission question, and the page's (i).
 hermes=(push-hermes push-hermes-saved hermes-connection hermes-tasks hermes-permission info-hermes)
 [[ $# -gt 0 ]] || screens+=("${hermes[@]}")
+# Glasses › Dashboard in the states of its first page, the pages under it, its (i), and the font licenses in Settings.
+board=(board board-changed board-sending board-failed board-firmware push-board board-conflict board-aside board-off board-kept board-edit board-main board-main-busy board-page board-page-list board-block board-ends push-fontLicenses info-board board-reset)
+[[ $# -gt 0 ]] || screens+=("${board[@]}")
 for screen in "${screens[@]}"; do
   case "$screen" in knob-fast|knob-fast-saved|knob-fast-late) continue;; esac   # fast knob turns on Menu and wheel
   case "$screen" in reminders-ask|reminders-off|reminders-lists|reminders-on|reminders-clearing|reminders-failed) continue ;; esac
-  [[ " ${menu10722[*]} ${hermes[*]} " == *" $screen "* ]] && continue
+  [[ " ${menu10722[*]} ${hermes[*]} ${board[*]} " == *" $screen "* ]] && continue
   case "$screen" in hub|hub-running|glasses|settings|settings-unset|settings-nokey|developer|ota|music|music-timeout|music-controls|tiles|tiles-v2|tiles-v3|tiles-v4|tiles-unread|tiles-kept|tiles-leave|tiles-restore|focus-custom|focus-minutes|focus-shortened|focus-paused|layout|layout-tmg7|layout-failed|layout-unread|runtime|runtime-*|flashcopy-*|shell-idle|shell-refused|shell-result|shell-error|heading-idle|heading-running|heading-marks|heading-uncalibrated|heading-rejected|heading-details|heading-neutral|heading-silent|heading-refused|heading-trip|knob|knob-tmg9|knob-tmg9-confirmed|knob-tmg9-failed|knob-tmg9-sending|knob-tmg9-left|knob-tmg8|lock-off|lock-unlocked|lock-locked|lock-wrong|lock-saved|lock-failed|lock-unread|lock-update|lock-nomotion|lock-unsupported|lock-none|battery-ok|battery-tmg18|battery-holding|battery-recording|battery-limit|battery-right-unreadable|battery-unsupported|battery-none|battery-lab-none|battery-lab|battery-readings|battery-limit-choice|battery-limit-off|battery-lab-tmg18|battery-lab-right-unreadable|battery-readings-right-unreadable|battery-closed|battery-closed-background|voice|nav|nav-active|captions|knowledge-agent|knowledge-legacy|tokens|push-*|recordings-*|camera-running|camera-stopped|camera-linklost|camera-quality|editor-*|bench-*|kit-home|kit-settings|kit-choice|kit-form|confirm-capture|confirm-capture-answered|confirm-capture-cancelled|info-settings|info-clenchLab|info-knowledge|info-menuLayout|info-flashDump|info-diagnosticsRuntime) ;; *) echo "Unknown preview screen: $screen" >&2; exit 2;; esac
 done
 
