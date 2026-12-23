@@ -48,6 +48,8 @@ typedef NS_ENUM(NSInteger,TIOBoardGuardState){
 typedef struct {TIOBoardGuardState state;uint8_t off,count,cleanOff,retries;} TIOBoardGuard;
 /* From b and c of a QUERY that was answered OK. The one reader of these bits. */
 TIOBoardGuard TIOBoardGuardOf(uint32_t b,uint32_t c);
+/* Whether Main can show the title of the song that plays on the iPhone. */
+typedef NS_ENUM(NSInteger,TIOBoardSong){TIOBoardSongNotKnown,TIOBoardSongNo,TIOBoardSongYes};
 
 @interface TIOBoardLink:NSObject
 /* can: the connected glasses say that they take a layout. Without that, without a pair or while allowed says NO nothing is sent. */
@@ -70,6 +72,7 @@ TIOBoardGuard TIOBoardGuardOf(uint32_t b,uint32_t c);
 @property(nonatomic,readonly) unsigned result,code;    /* the glasses' last result, and for Refused the checker's reason */
 @property(nonatomic,readonly) size_t offset;           /* for Refused: the byte, for tio_board_place */
 @property(nonatomic,readonly) TIOBoardGuard guard;
+@property(nonatomic,readonly) TIOBoardSong song;       /* from the last QUERY that was answered OK; not known until then, and for another pair */
 @end
 /* A reply of this family by its form alone. Any thread; touches no state. */
 BOOL TIOBoardIsReply(NSDictionary *event);

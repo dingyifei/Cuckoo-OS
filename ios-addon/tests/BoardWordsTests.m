@@ -92,13 +92,26 @@ static void Rows(void) {
 
     // Glasses that were never asked are "not connected" for the link, and still have their own line and button. From here each state wins over the ones after it.
     s = Ended(TIOBoardWorkSend, TIOBoardOutcomeStorage);
-    s.guard = (TIOBoardGuard){.state = TIOBoardGuardOff, .off = 1}; s.phase = TIOBoardPhaseSending; s.canCancel = YES; s.updating = YES; s.unasked = YES; s.ability = TIOBoardAbilityNotConnected;
+    s.guard = (TIOBoardGuard){.state = TIOBoardGuardOff, .off = 1}; s.phase = TIOBoardPhaseSending; s.canCancel = YES; s.updating = TDInstallConfirmed; s.unasked = YES; s.refused = YES; s.ability = TIOBoardAbilityNotConnected;
     BAR(s, @"Cuckoo OS hasn't asked these glasses yet", @"咕咕OS 尚未询问过这副眼镜", @"Ask these glasses", @"询问这副眼镜", TIOBoardDoFirstAsk, YES, TIOBoardToneQuiet);
+    // The authorization of an install forgets the glasses, so a started or stopped one comes with unasked glasses, and they are gone while they restart. No question goes out then.
+    s.updating = TDInstallStarted;
+    BAR(s, @"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.", @"安装已开始。请保持 RayNeo 打开，直到眼镜重启并重新连接，然后完全关闭并重新打开它。", SEND, NO, TIOBoardToneQuiet);
+    SAYS(TIOBoardResetReason(&s), @"Updating firmware", @"正在更新固件");
+    s.updating = TDInstallStopped;
+    BAR(s, @"The install stopped. Close RayNeo completely and open it again.", @"安装已停止。请完全关闭并重新打开 RayNeo。", SEND, NO, TIOBoardToneWarn);
+    SAYS(TIOBoardResetReason(&s), @"Install stopped", @"安装已停止");
+    s.updating = TDInstallConfirmed;   // the question's answer says how to go on
+    SAYS(TIOBoardResetReason(&s), @"Not asked yet", @"尚未询问");
     s.unasked = NO;
     BAR(s, @"Glasses not connected", @"眼镜未连接", SEND, NO, TIOBoardToneQuiet);
     s.ability = TIOBoardAbilityAsking;
     BAR(s, @"Not while a firmware update is under way", @"固件更新期间不可用", SEND, NO, TIOBoardToneQuiet);
-    s.updating = NO;
+    s.updating = TDInstallStarted;
+    BAR(s, @"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.", @"安装已开始。请保持 RayNeo 打开，直到眼镜重启并重新连接，然后完全关闭并重新打开它。", SEND, NO, TIOBoardToneQuiet);
+    s.updating = TDInstallStopped;
+    BAR(s, @"The install stopped. Close RayNeo completely and open it again.", @"安装已停止。请完全关闭并重新打开 RayNeo。", SEND, NO, TIOBoardToneWarn);
+    s.updating = TDInstallNone;
     BAR(s, @"Sending… 2 of 5", @"正在发送… 2/5", CANCEL, YES, TIOBoardToneQuiet);
     s.phase = TIOBoardPhaseChecking; s.canCancel = NO;
     BAR(s, @"Checking that it was saved…", @"正在确认是否已保存…", CANCEL, NO, TIOBoardToneQuiet);
@@ -106,7 +119,9 @@ static void Rows(void) {
     BAR(s, @"Going back to the built-in layout…", @"正在恢复内置布局…", SEND, NO, TIOBoardToneQuiet);
     s.work = TIOBoardWorkRead; s.phase = TIOBoardPhaseReading;
     BAR(s, @"Asking the glasses…", @"正在询问眼镜…", SEND, NO, TIOBoardToneQuiet);
-    s.ability = TIOBoardAbilityNotKnown;
+    s.ability = TIOBoardAbilityNotKnown;   // they answered, and refused
+    BAR(s, @"Unfold and unlock the glasses, go to their home page, and keep this app open. If that doesn't help, restart the glasses.", @"请展开并解锁眼镜，回到眼镜首页，并保持本应用打开。如仍无效，请重启眼镜。", RETRY, TIOBoardDoAskStatus, YES, TIOBoardToneWarn);
+    s.refused = NO;
     BAR(s, @"The glasses didn't answer", @"眼镜没有回应", RETRY, TIOBoardDoAskStatus, YES, TIOBoardToneWarn);
     s.ability = TIOBoardAbilityNeedsFirmware;
     BAR(s, @"Needs newer firmware", @"需要更新的固件", @"Update firmware", @"更新固件", TIOBoardDoFirmware, YES, TIOBoardToneQuiet);
@@ -134,6 +149,39 @@ static void Rows(void) {
     BAR(s, @"The glasses kept restarting, so they went back to the built-in layout", @"眼镜反复重启，因此改用了内置布局", SEND, YES, TIOBoardToneWarn);
     s.guard.state = TIOBoardGuardNormal;
     BAR(s, @"Changed on this phone, not sent yet", @"已在手机上更改，尚未发送", SEND, YES, TIOBoardToneQuiet);
+}
+
+// The phone's storage is full: that is said wherever the user would otherwise wait for a send that can't come, and nowhere else.
+#define NOTKEPT @"Couldn't save your changes on this phone. Check its free storage.", @"无法在手机上保存你的更改，请检查手机的可用存储空间。", SEND
+static void Full(void) {
+    TIOBoardBarState s = Rest; s.builtIn = NO; s.differs = s.writeFailed = YES;
+    s.ability = TIOBoardAbilityNotConnected;
+    BAR(s, NOTKEPT, NO, TIOBoardToneWarn);
+    s.differs = NO;
+    BAR(s, @"Glasses not connected", @"眼镜未连接", SEND, NO, TIOBoardToneQuiet);
+    s.differs = YES; s.writeFailed = NO;
+    BAR(s, @"Glasses not connected", @"眼镜未连接", SEND, NO, TIOBoardToneQuiet);
+    s.writeFailed = YES; s.ability = TIOBoardAbilityReady; s.updating = TDInstallConfirmed;
+    BAR(s, NOTKEPT, NO, TIOBoardToneWarn);
+    s.phase = TIOBoardPhaseSending; s.work = TIOBoardWorkSend;
+    BAR(s, @"Not while a firmware update is under way", @"固件更新期间不可用", SEND, NO, TIOBoardToneQuiet);
+    s.phase = TIOBoardPhaseIdle; s.work = TIOBoardWorkNone; s.updating = TDInstallStarted;   // what to do about the install comes first
+    BAR(s, @"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.", @"安装已开始。请保持 RayNeo 打开，直到眼镜重启并重新连接，然后完全关闭并重新打开它。", SEND, NO, TIOBoardToneQuiet);
+    s.updating = TDInstallNone; s.ability = TIOBoardAbilityNotKnown;   // the buttons of these two stay
+    BAR(s, @"The glasses didn't answer", @"眼镜没有回应", RETRY, TIOBoardDoAskStatus, YES, TIOBoardToneWarn);
+    s.ability = TIOBoardAbilityNeedsFirmware;
+    BAR(s, @"Needs newer firmware", @"需要更新的固件", @"Update firmware", @"更新固件", TIOBoardDoFirmware, YES, TIOBoardToneQuiet);
+    // A send that the phone itself stopped, also over a layout that this app can't read.
+    s = Ended(TIOBoardWorkSend, TIOBoardOutcomePhoneFault); s.writeFailed = YES;
+    BAR(s, NOTKEPT, YES, TIOBoardToneWarn);
+    s.foreign = YES;
+    BAR(s, NOTKEPT, YES, TIOBoardToneWarn);
+    s.foreign = s.writeFailed = NO;
+    BAR(s, @"Not sent. Something went wrong on this phone.", @"未发送。手机端出现错误。", AGAIN, YES, TIOBoardToneBad);
+    s.writeFailed = YES; s.outcome = TIOBoardOutcomeNoAnswer;
+    BAR(s, @"Not saved. The glasses didn't answer.", @"未保存。眼镜没有回应。", AGAIN, YES, TIOBoardToneBad);
+    s.work = TIOBoardWorkReset; s.outcome = TIOBoardOutcomePhoneFault;
+    BAR(s, @"Not reset. Something went wrong on this phone.", @"未恢复。手机端出现错误。", RESET, YES, TIOBoardToneBad);
 }
 
 static void Stops(void) {
@@ -180,10 +228,11 @@ static void Stops(void) {
 static void AllStates(void) {
     NSMutableDictionary<NSString *, NSString *> *buttonOf = [NSMutableDictionary new];
     NSMutableSet *lines = [NSMutableSet new];
-    for (unsigned head = 0; head < 4; head++) for (int ability = 0; ability <= TIOBoardAbilityReady; ability++) for (int work = 0; work <= TIOBoardWorkReset; work++)
+    for (unsigned head = 0; head < 10; head++) for (int ability = 0; ability <= TIOBoardAbilityReady; ability++) for (int work = 0; work <= TIOBoardWorkReset; work++)
     for (int phase = 0; phase <= TIOBoardPhaseChecking; phase++) for (int outcome = 0; outcome <= TIOBoardOutcomeLinkLost; outcome++) for (int guard = 0; guard <= TIOBoardGuardNotKnown + 1; guard++) for (unsigned bits = 0; bits < 32; bits++) @autoreleasepool {
-        if ((head || ability != TIOBoardAbilityReady || phase) && (bits & 15)) continue;   // these are not looked at then
-        TIOBoardBarState s = {.unasked = head == 1, .updating = head == 2, .canUpdate = head != 3, .ability = ability, .work = work, .phase = phase, .outcome = outcome, .canCancel = phase == TIOBoardPhaseSending, .step = 0, .steps = phase == TIOBoardPhaseReading ? 0 : 3,
+        if ((head || ability != TIOBoardAbilityReady || phase) && (bits & 6)) continue;   // these two are not looked at then
+        static const TDInstall install[10] = {[2] = TDInstallConfirmed, [4] = TDInstallStarted, [5] = TDInstallStopped, [7] = TDInstallConfirmed, [8] = TDInstallStarted, [9] = TDInstallStopped};
+        TIOBoardBarState s = {.unasked = head == 1 || head > 6, .updating = install[head], .canUpdate = head != 3, .refused = head == 6, .ability = ability, .work = work, .phase = phase, .outcome = outcome, .canCancel = phase == TIOBoardPhaseSending, .step = 0, .steps = phase == TIOBoardPhaseReading ? 0 : 3,
             .differs = bits & 1, .builtIn = bits >> 1 & 1, .foreign = bits >> 2 & 1, .writeFailed = bits >> 3 & 1, .edited = bits >> 4 & 1, .place = {TIO_AT_RIGHT, 0, -1}};
         s.guard.state = guard > TIOBoardGuardNotKnown ? TIOBoardGuardOff : guard; s.guard.off = guard > TIOBoardGuardNotKnown ? 2 : guard == TIOBoardGuardOff;
         TIOBoardBarLook *look = TIOBoardBar(&s);
@@ -202,6 +251,9 @@ static void AllStates(void) {
         BOOL can = !s.unasked && !s.updating && ability == TIOBoardAbilityReady && (s.guard.state == TIOBoardGuardOff || (!s.builtIn || s.foreign)) && s.guard.state != TIOBoardGuardNotKnown && s.guard.state != TIOBoardGuardUnread
             && !(phase && work == TIOBoardWorkRead);   // the link takes no reset then
         assert(!reason == can);
+        if (look.action == TIOBoardDoFirstAsk) assert(s.unasked && s.updating != TDInstallStarted && s.updating != TDInstallStopped);
+        if (s.updating == TDInstallStarted || s.updating == TDInstallStopped || (s.updating && !s.unasked && ability == TIOBoardAbilityReady)) SAYS(reason, s.updating == TDInstallStopped ? @"Install stopped" : @"Updating firmware", s.updating == TDInstallStopped ? @"安装已停止" : @"正在更新固件");
+        if (s.refused && ability == TIOBoardAbilityNotKnown) SAYS(reason, @"Not ready yet", @"尚未就绪");
     }
     assert(lines.count > 45);
 }
@@ -356,7 +408,7 @@ int main(int argc, char **argv) {
         assert(argc == 2);
         Licenses(@(argv[1]));
         Texts();
-        for (int zh = 0; zh < 2; zh++) { Speak(zh); Rows(); Stops(); AllStates(); Names(); Spoken(); Questions(); }
+        for (int zh = 0; zh < 2; zh++) { Speak(zh); Rows(); Full(); Stops(); AllStates(); Names(); Spoken(); Questions(); }
         puts("BoardWordsTests: PASS");
     }
     return 0;

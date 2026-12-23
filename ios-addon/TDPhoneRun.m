@@ -190,6 +190,7 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 }
 - (TDStatusEnding)ending{[self poll];return _ending;}
 - (BOOL)unanswered{return self.ending>TDStatusAnswered;}
+- (BOOL)refused{[self poll];return _ending==TDStatusAnswered&&!_linkLost&&[_state isEqual:@"blocked"]&&[_peer isEqual:_peerNow()];}
 - (BOOL)tapped{return _tapped;}
 - (NSString *)peer{return _peer;}
 - (BOOL)fileOverdue{[self poll];return _fileBusy&&_clock()-_fileAt>=TDStatusFileSeconds;}

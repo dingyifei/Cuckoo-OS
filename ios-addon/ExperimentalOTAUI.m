@@ -509,7 +509,7 @@ static NSString *InfoBody(void) {
     // So does another text size, which the 1 s timer finds: measured inside the change itself, the page's header keeps the old size. And at the accessibility sizes a button that comes or goes, because it stands under the text.
     NSString *size=self.traitCollection.preferredContentSizeCategory;
     if ([self largeText]) size=[size stringByAppendingFormat:@":%@:%@:%d",self.snapshot[@"installerTap"],[self look][@"check"],self.actionBusy];
-    return [NSString stringWithFormat:@"%ld|%@|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],size,rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@|%@",[self lookText],self.snapshot[@"installText"],[self.snapshot[@"folderText"] stringByAppendingString:self.snapshot[@"alreadyRuns"]]]];
+    return [NSString stringWithFormat:@"%ld|%@|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],size,rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@|%@",[self lookText],self.snapshot[@"installText"],[self.snapshot[@"folderText"] stringByAppendingFormat:@"%@%@",self.snapshot[@"alreadyRuns"],self.snapshot[@"versionText"]]]];
 }
 
 - (NSString *)keyAt:(NSIndexPath *)path {
@@ -892,8 +892,9 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             // The version read's one action, the same Fix as on the Install step: where to read it.
             title=TIOText(@"ota.check.version");state=[s[@"version"] integerValue];
             detail=[self versionStatus];
-            if ([s[@"alreadyRuns"] length]) whole=YES;   // nothing to fix
-            else if (state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
+            whole=[s[@"alreadyRuns"] length] || [s[@"versionText"] length];
+            // On glasses that run it already there is nothing to fix.
+            if (![s[@"alreadyRuns"] length] && state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
             cell.accessibilityIdentifier=@"ota-check-version";
         } else return;
     } else if (self.step==2) {
@@ -924,8 +925,9 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         if ([key isEqual:@"version"]) {
             title=TIOText(@"ota.check.version");state=[s[@"version"] integerValue];
             detail=[self versionStatus];
-            if ([s[@"alreadyRuns"] length]) whole=YES;   // nothing to fix
-            else if (state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
+            whole=[s[@"alreadyRuns"] length] || [s[@"versionText"] length];
+            // On glasses that run it already there is nothing to fix.
+            if (![s[@"alreadyRuns"] length] && state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
             cell.accessibilityIdentifier=@"ota-install-version";
         } else if ([key isEqual:@"directory"]) {
             title=TIOText(@"ota.download.verify");state=[s[@"directory"] integerValue];
@@ -997,6 +999,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
 - (NSString *)versionStatus {
     NSDictionary *s=self.snapshot;
     if ([s[@"alreadyRuns"] length]) return TIOFormat(@"ota.version.already",s[@"alreadyRuns"]);
+    if ([s[@"versionText"] length]) return s[@"versionText"];
     if ([s[@"version"] integerValue]!=TIOOTACheckOK) return TIOText(@"ota.version.stale");
     // The read counts only when the selected package accepts the version it reported (TIOOTAFlashStatus).
     return TIOFormat(@"ota.version.accepted",FirmwareName());

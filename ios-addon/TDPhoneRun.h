@@ -54,6 +54,8 @@ typedef NS_ENUM(NSInteger,TDStatusEnding){
  TDStatusStuck,        /* no end of the file in time, or RayNeo did not accept it */
  TDStatusInterrupted,  /* the app left the front, the link went down, or nothing was sent */
 };
+/* Where a firmware install stands (TDGlassesInstall). Stopped: no restart comes. */
+typedef NS_ENUM(NSInteger,TDInstall){TDInstallNone,TDInstallConfirmed,TDInstallStarted,TDInstallStopped};
 /* What to do after an ending without an answer; nil for the other two. */
 NSString *TDStatusEndingText(TDStatusEnding ending);
 @interface TDRuntimeSession:NSObject
@@ -129,6 +131,9 @@ NSString *TDStatusEndingText(TDStatusEnding ending);
  * yet (a STOP queued behind it goes out from the native terminal callback while fileBusy is still YES). */
 - (void)fileStarted;
 @property(nonatomic,readonly) BOOL pending,holdsLease;
+/* The connected glasses answered the last status question on this connection that they can't take one now: they are folded or locked, or
+ * show a page they can't leave. NO as soon as another question is out, the link was lost or the app left the front. */
+@property(nonatomic,readonly) BOOL refused;
 /* The last status question got no answer, whatever the ending. NO before the first question, while one is out and after an answer. */
 @property(nonatomic,readonly) BOOL unanswered;
 /* "sample": the last whole answer. "identity": firmware label and build of the last answer, also of one that refused ("blocked"). */

@@ -58,9 +58,10 @@ A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 The dashboard on the glasses is a board of six pages. The stock dashboard keeps running underneath it.
 
 - **Main**, the middle page, lays itself out from what applies now: a large pixel clock, the date and the glasses battery, then the next event, the top to-do, the next turn, a running timer or an event countdown, and small marks when the phone link is lost or a recording runs. An entry for tomorrow has "tmrw" before its title. The data comes from the phone's normal dashboard sync.
+- **The song on Main.** From C44 and firmware 1.0.7.22.2 on, Main can also show the title of the song that plays on your iPhone, in any app, for as long as it plays and there is room. It is off until you turn on "Now playing" for Main under Cuckoo › Glasses › Dashboard. The title comes over the iPhone's Bluetooth link. After a restart of the glasses it appears once the RayNeo app has connected; sometimes, and after a first pairing, only with the next notification.
 - **The side pages.** Turn the knob one detent per page. To the left: eight tools, then four quick tiles. To the right: the to-do and schedule lists, eight row tiles, then the apps page. At the ends, one more step turns the brightness down (left) or up (right).
 - **Click** a tile to open it. **Hold** the knob 1 s to close a Cuckoo OS page you opened from the board and come back to it. Waking the glasses always lands on Main.
-- The layout is built in; nothing on the phone changes it.
+- The layout is built in. From C43 and firmware 1.0.7.22.1 on, you can change it on the phone under Cuckoo › Glasses › Dashboard.
 
 <a id="notification-card-16px"></a>
 

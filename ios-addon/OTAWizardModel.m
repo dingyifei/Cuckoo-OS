@@ -84,6 +84,10 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     // Glasses that run the version already: nothing for the user to fix before an install, and how it should be after one.
     NSString *already = [flash[@"alreadyRuns"] isKindOfClass:NSString.class] ? flash[@"alreadyRuns"] : @"";
     TIOOTACheck version = already.length ? (stage ? TIOOTACheckOK : TIOOTACheckFail) : [flash[@"recentTargetVersionRead"] boolValue] ? TIOOTACheckOK : TIOOTACheckAction;
+    // A version was read, but the chosen package doesn't take it. Said only while another package can be picked.
+    id refusedVersion = flash[@"refusedVersion"];
+    BOOL tellsVersion = !stage && version == TIOOTACheckAction && [refusedVersion isKindOfClass:NSString.class] && [refusedVersion length] && [refusedVersion length] <= 40;
+    NSString *versionText = tellsVersion ? [NSString stringWithFormat:TIOText([flash[@"refusedFitsAnother"] isEqual:@YES] ? @"ota.version.otherPackage" : @"ota.version.noPackage"), refusedVersion] : @"";
     TIOOTACheck directory = source[@"directoryOK"] == nil ? TIOOTACheckPending :
         [source[@"directoryOK"] boolValue] ? TIOOTACheckOK : TIOOTACheckFail;
 
@@ -147,7 +151,7 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     NSInteger suggestedStep = stage >= 1 ? 3 : !canContinue ? 1 : backToInstall ? 3 : downloadRequired || directory != TIOOTACheckOK ? 2 : 3;
     NSMutableDictionary *snapshot = [@{
         @"package": @(package), @"source": @(downloadSource), @"protect": @(protect),
-        @"autoUpdate": @(autoUpdate), @"version": @(version), @"alreadyRuns": already, @"directory": @(directory),
+        @"autoUpdate": @(autoUpdate), @"version": @(version), @"alreadyRuns": already, @"versionText": versionText, @"directory": @(directory),
         @"downloadRequired": @(downloadRequired),
         @"installerNeeded": @(installerNeeded), @"installer": @(installer), @"installerTap": @(installerTap),
         @"installerText": [mark[@"text"] isKindOfClass:NSString.class] ? mark[@"text"] : TIOText(TIOInstallerStandText(stand)),

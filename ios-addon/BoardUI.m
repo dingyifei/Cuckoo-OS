@@ -10,9 +10,8 @@
 #import "BoardWidgets.h"
 #import "BoardWords.h"
 #import "AppPresence.h"
-#import "ExperimentalOTAFlash.h"
 #import "ResearchUI.h"
-#import "TDPhoneRun.h"
+#import "TDPhoneBridge.h"
 #import "TIOConfirm.h"
 #import "TIODesign.h"
 #import "TIOKit.h"
@@ -34,6 +33,7 @@ static NSIndexPath *At(NSInteger row,NSInteger section){return [NSIndexPath inde
 @property(nonatomic,copy) NSDate *(^now)(void);     /* for the pictures; nil: the phone's clock */
 @property(nonatomic,copy) BOOL(^locked)(void);      /* the draft is on its way to the glasses, or about to be reset: no edits */
 @property(nonatomic,copy) void(^edited)(void);
+@property(nonatomic,copy) TIOBoardSong(^song)(void);   /* whether the connected glasses can show the iPhone's song; nil: not known */
 /* Looks whether the draft is still the one of this turn. */
 - (BOOL)stands:(NSUInteger)turn;
 /* Changes the draft of this turn. NO: it was replaced, or change refused. */
@@ -468,13 +468,18 @@ static NSString *const SceneKeys[]={@"board.example.idle",@"board.example.busy",
   [clock addObject:top?UnavailableRow(@"style",style,fixed):ValueRow(@"style",style,TIOBoardStyleName(l->clock[0]),nil,^{[weak chooseStyle];})];
   [clock addObject:top?UnavailableRow(@"size",size,fixed):ValueRow(@"size",size,TIOBoardClockSizeName(tio_board_clock_size(l)),_resized?TIOText(@"board.clock.resized"):nil,^{[weak chooseSize];})];
   [clock addObject:ValueRow(@"position",TIOText(@"board.clock.position"),TIOBoardPositionName(l->clock[2]),nil,^{[weak choosePosition];})];
-  [clock addObject:SwitchRow(@"24h",TIOText(@"board.clock.24h"),nil,tio_board_clock_24h(l),^(BOOL on){[weak edit:^BOOL(TIOBoardLayout *to){tio_board_set_clock_24h(to,on);return YES;}];})];
+  [clock addObject:SwitchRow(@"24h",TIOText(@"board.clock.24h"),TIOText(@"board.clock.24h.detail"),tio_board_clock_24h(l),^(BOOL on){[weak edit:^BOOL(TIOBoardLayout *to){tio_board_set_clock_24h(to,on);return YES;}];})];
  }
- /* The song line is not offered: the glasses know the song only while their Music page is open and for a moment after. A layout that has it keeps it. */
- static const unsigned items[]={TB_ITEM_DATE,TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_REC,TB_ITEM_WEATHER};
+ static const unsigned items[]={TB_ITEM_DATE,TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_PLAY,TB_ITEM_REC,TB_ITEM_WEATHER};
+ BOOL noSong=self.desk.song&&self.desk.song()==TIOBoardSongNo;
  NSMutableArray *rows=[NSMutableArray new];NSString *noRoom=TIOText(@"board.example.noRoom");
  for(unsigned i=0;i<sizeof items/sizeof *items;i++){
   unsigned item=items[i];NSString *detail=without&item?noRoom:item==TB_ITEM_BATTERY?TIOText(@"board.item.battery.detail"):nil;
+  /* Glasses that can't show the song: it can't be turned on for them, but a layout that has it keeps it until it is turned off. */
+  if(item==TB_ITEM_PLAY&&noSong){
+   detail=TIOText(@"kit.unavailable.firmware");
+   if(!tio_board_item(l,item)){[rows addObject:UnavailableRow([NSString stringWithFormat:@"item-%u",item],TIOBoardItemName(item),detail)];continue;}
+  }
   [rows addObject:SwitchRow([NSString stringWithFormat:@"item-%u",item],TIOBoardItemName(item),detail,tio_board_item(l,item),^(BOOL on){[weak edit:^BOOL(TIOBoardLayout *to){tio_board_set_item(to,item,on);return YES;}];})];
  }
  [rows addObject:ValueRow(@"countdown",TIOText(@"board.countdown"),TIOBoardCountdownName(tio_board_countdown(l)),without&TB_ITEM_SOON?noRoom:nil,^{[weak chooseCountdown];})];
@@ -721,16 +726,17 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
 @property(nonatomic,readonly) TIOBoardBarView *bar;
 @property(nonatomic,copy) TIOBoardAbility(^ability)(void);
 @property(nonatomic,copy) void(^askGlasses)(void);          /* what they can do */
-@property(nonatomic,copy) BOOL(^unasked)(void),(^updating)(void);
+@property(nonatomic,copy) BOOL(^unasked)(void),(^refused)(void);
+@property(nonatomic,copy) TDInstall(^updating)(void);
 @end
-static BOOL Updating(void){id stage=TIOOTAFlashStatus()[@"stage"];return [stage isKindOfClass:NSNumber.class]&&[stage doubleValue]!=0;}
 /* A second tap on Send must not hit the Cancel that has taken its place. */
 static const double Settle=.6;
-/* An update state can end by itself, and nobody says so: while the line names it, this page looks again after so many seconds. */
+/* An install can start, stop or end, and nobody says so: while there is one, this page looks again after so many seconds. */
 static const double Recheck=5;
 @implementation TIOBoardHome{
  TIOBoardLink *_link;UIBarButtonItem *_edit;TIOAppPresence *_presence;NSTimer *_again,*_recheck;
  UIView *_foot;NSLayoutConstraint *_above,*_whole;   /* the list ends at the bar, or at the bottom of the page */
+ TDInstall _shown;                /* as the bar and the rows show it */
  BOOL _here,_visiting;            /* on the screen; opened and not left, also while a page above it is open */
  TIOBoardAbility _was;NSUInteger _opened;BOOL _wants;   /* what the glasses could do and whose draft it was when this page last looked; their layout is to be read once that is possible */
  BOOL _busy,_edited,_settling,_pressed,_asked;   /* _edited: since the last work ended. _pressed: Send was, and a question may follow. _asked: the open one */
@@ -738,9 +744,10 @@ static const double Recheck=5;
 - (instancetype)initWithDrafts:(TIOBoardDraft *)drafts link:(TIOBoardLink *)link{
  if(!(self=[super initWithNibName:nil bundle:nil]))return nil;
  _link=link;_desk=[[TIOBoardDesk alloc]initWithDrafts:drafts];_table=[[TIOBoardTable alloc]initWithDesk:_desk];_bar=[TIOBoardBarView new];
- _ability=^{return TIOBoardAbilityNow();};_askGlasses=^{(void)TIOBoardAskGlasses();};_unasked=^{return TIOGlassesUnasked();};_updating=^{return Updating();};
+ _ability=^{return TIOBoardAbilityNow();};_askGlasses=^{(void)TIOBoardAskGlasses();};_unasked=^{return TIOGlassesUnasked();};_updating=^{return TDGlassesInstall();};_refused=^{return TDGlassesRefused();};
  _table.widgets=^{return TIOBoardWidgetsNow();};_table.todos=^{return TIOBoardWidgetsTodosNow();};
  __weak typeof(self) weak=self;_desk.replaced=^{[weak replaced];};_desk.locked=^BOOL{TIOBoardHome *s=weak;return s&&[s sending];};_desk.edited=^{[weak edited];};
+ _desk.song=^TIOBoardSong{TIOBoardHome *s=weak;return s&&s.ability()!=TIOBoardAbilityNotConnected?s->_link.song:TIOBoardSongNotKnown;};
  _table.drew=^{[weak drew];};_table.state=^TIOBoardBarState{TIOBoardHome *s=weak;return s?[s state]:(TIOBoardBarState){0};};_table.reset=^{[weak reset];};
  _table.twoLayouts=^BOOL{TIOBoardHome *s=weak;return s&&s->_link.question==TIOBoardQuestionTwoLayouts;};
  _bar.pressed=^(TIOBoardDo action){[weak pressed:action];};
@@ -780,21 +787,21 @@ static const double Recheck=5;
 - (BOOL)sending{return _link.busy&&_link.work!=TIOBoardWorkRead;}
 - (TIOBoardBarState)state{
  TIOBoardDraft *d=_desk.drafts;
- TIOBoardBarState s={.unasked=_unasked(),.updating=_updating(),.canUpdate=TIOGlassesFirmwareOpener(self)!=nil,.ability=_ability(),.work=_link.work,.phase=_link.phase,.outcome=_link.outcome,.edited=_edited,
+ TIOBoardBarState s={.unasked=_unasked(),.updating=_updating(),.refused=_refused(),.canUpdate=TIOGlassesFirmwareOpener(self)!=nil,.ability=_ability(),.work=_link.work,.phase=_link.phase,.outcome=_link.outcome,.edited=_edited,
   .canCancel=_link.canCancel&&!_settling,.step=_link.step,.steps=_link.steps,.guard=_link.guard,.differs=d.differs,.builtIn=d.builtIn,.foreign=d.foreign,.writeFailed=d.writeFailed,.leftPages=_desk.layout->nl};
  if(s.outcome==TIOBoardOutcomeRefused&&!_edited){NSData *sent=[d nextSend:NULL offset:NULL];s.place=tio_board_place(sent.bytes,sent.length,_link.offset);}   /* only while the draft is what was refused */
  return s;
 }
 /* The list was drawn again: the bar and the buttons follow. */
 - (void)drew{
- TIOBoardBarState s=[self state];if([_bar show:TIOBoardBar(&s)]&&_table.bar){_table.taller=YES;[_table measure];}
+ TIOBoardBarState s=[self state];_shown=s.updating;if([_bar show:TIOBoardBar(&s)]&&_table.bar){_table.taller=YES;[_table measure];}
  BOOL sending=[self sending];_table.locked=sending;if(sending&&self.editing)[self setEditing:NO animated:YES];
  [self showEdit];_edit.enabled=!sending;[self watchUpdate];
 }
 - (void)watchUpdate{
- BOOL wanted=_here&&[_bar.look.line isEqual:TIOText(@"board.bar.updating")];if(wanted==(_recheck!=nil))return;
+ BOOL wanted=_here&&_shown!=TDInstallNone;if(wanted==(_recheck!=nil))return;
  [_recheck invalidate];_recheck=nil;if(!wanted)return;
- __weak typeof(self) weak=self;_recheck=[NSTimer scheduledTimerWithTimeInterval:Recheck repeats:YES block:^(NSTimer *t){(void)t;TIOBoardHome *s=weak;if(s&&!s.updating())[s heard];}];
+ __weak typeof(self) weak=self;_recheck=[NSTimer scheduledTimerWithTimeInterval:Recheck repeats:YES block:^(NSTimer *t){(void)t;TIOBoardHome *s=weak;if(s&&s.updating()!=s->_shown)[s heard];}];
 }
 /* Something changed: the glasses, the link, what they answered, or this page is on the screen again. */
 - (void)heard{
@@ -809,6 +816,7 @@ static const double Recheck=5;
   if(_wants&&_ability()==TIOBoardAbilityReady&&[_link read])_wants=NO;
  }
  [_table refresh];
+ UIViewController *top=self.navigationController.topViewController;if([top isKindOfClass:TIOBoardMainEditor.class])[(TIOBoardMainEditor *)top refresh];   /* its song row is about the glasses */
  if([self ask])return;
  if(ended&&!_link.busy&&_here)UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,_bar.look.line);
 }

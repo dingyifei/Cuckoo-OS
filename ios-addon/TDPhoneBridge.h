@@ -28,7 +28,10 @@ typedef NS_ENUM(NSInteger,TDAsked){
 };
 TDAsked TDGlassesAsk(void);
 BOOL TDGlassesAsking(void);   /* a question is out */
-BOOL TDGlassesInstallStarted(void);   /* since the app was opened: the last answer is of the firmware before it */
+/* The install as the flash gate has it, and its start refused by the glasses as a stop. Asks and changes nothing. */
+TDInstall TDGlassesInstall(void);
+BOOL TDGlassesInstallStarted(void);   /* since the app was opened, a stopped one too: the last answer is of the firmware before it */
+BOOL TDGlassesRefused(void);          /* the connected glasses answered the last status question with a refusal (TDPhoneRun.h) */
 NSString *TDAskedText(TDAsked asked);   /* why no question went out, nil when one did */
 /* Once the question is over: what to tell the user when the glasses still aren't known. nil while it is out and when they are. */
 NSString *TDGlassesAskProblem(void);

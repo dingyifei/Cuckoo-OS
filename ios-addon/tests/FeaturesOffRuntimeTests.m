@@ -26,7 +26,7 @@
 BOOL TIOOTAAutoUpdateDisabled(NSDictionary *prefs){(void)prefs;return YES;}
 static int Backup=-1;   // the state of the recovery backup in the next answer (TDBackupRefresh), -1: none reported
 static BOOL Time;static uint8_t Present=7;   // the next answer's backup ran out of time, after this many of its 7 files
-static int Stage;NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(Stage)};}
+static int Stage,Slices;NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(Stage),@"validatedSlices":@(Slices)};}
 void TDPDiagRecord(NSString *event,NSDictionary *values){(void)event;(void)values;}
 BOOL TMMusicReply(NSDictionary *e,NSDictionary **out){(void)e;(void)out;return NO;}
 BOOL TNVDecodeReply(NSDictionary *e,TNReply *out){(void)e;(void)out;return NO;}
@@ -98,10 +98,10 @@ static void Gates(void){
  // 2. The entry goes: the features see no glasses at once, and calibration and collection go out no more. The page still shows the status.
  Known(NO);CHECK(!TIOGlassesOpen()&&!TDGlassesCaps()&&!TDGlassesBuild()&&TDGlassesBackupLook()&&!TDGlassesCapsRefresh()&&![session() beginCalibration]&&Calls.count==2&&TDDiagnosticsPauseForOTA());
  // 3. "Blocked" opens it: it names the build.
- BuildByte=0x55;CHECK(TDGlassesAsk()==TDAskedOut&&Calls.count==3&&!TDGlassesAskProblem());FileDone();Result=TK_BLOCKED;Answer(0);Result=TK_OK;BuildByte=0x44;CHECK(TIOGlassesOpen()&&InMemory()&&!TDGlassesAskProblem());
+ BuildByte=0x55;CHECK(TDGlassesAsk()==TDAskedOut&&Calls.count==3&&!TDGlassesAskProblem());FileDone();Result=TK_BLOCKED;Answer(0);Result=TK_OK;BuildByte=0x44;CHECK(TIOGlassesOpen()&&InMemory()&&!TDGlassesAskProblem()&&TDGlassesRefused());
  Refresh();CHECK([Cell(0,0).detailTextLabel.text isEqual:TIOText(@"tmg4.runtime.state.blocked")]&&Runs(@"Cuckoo OS, unknown build",Digits(@"5")));
  // 4. A build of zeros is not ours: it closes the gate, and opens none.
- BuildByte=0;CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen()&&!InMemory()&&[TDGlassesAskProblem() isEqual:TIOText(@"hub.ask.other")]&&NotKnown());
+ BuildByte=0;CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TDGlassesRefused()&&!TIOGlassesOpen()&&!InMemory()&&[TDGlassesAskProblem() isEqual:TIOText(@"hub.ask.other")]&&NotKnown());
  CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen());BuildByte=0x44;
  // 5. An answer to an older question opens nothing.
  Asked=Last();CHECK(TDGlassesAsk()==TDAskedOut);FileDone();Answer(0);CHECK(!TIOGlassesOpen()&&session().pending);Asked=(TDCommand){0};Answer(0);CHECK(TIOGlassesOpen());
@@ -121,7 +121,8 @@ static void Gates(void){
  Spin(2.2);CHECK(session().ending==TDStatusSilent&&!TIOGlassesOpen()&&!InMemory());
  // 8. While an install is confirmed, started or stopped no question goes out, and the caller learns which it is.
  calls=Calls.count;const TDAsked stages[]={TDAskedInstallConfirmed,TDAskedInstallStarted,TDAskedInstallStopped};
- for(Stage=1;Stage<=3;Stage++){CHECK(TDGlassesAsk()==stages[Stage-1]&&Calls.count==calls);Tap(0,0);CHECK(Calls.count==calls&&[Intro() isEqual:TDAskedText(stages[Stage-1])]);}Stage=0;
+ CHECK(TDGlassesInstall()==TDInstallNone&&Calls.count==calls);
+ for(Stage=1;Stage<=3;Stage++){CHECK(TDGlassesInstall()==(TDInstall)Stage&&Calls.count==calls&&TDGlassesAsk()==stages[Stage-1]&&Calls.count==calls);Tap(0,0);CHECK(Calls.count==calls&&[Intro() isEqual:TDAskedText(stages[Stage-1])]);}Stage=0;
  // 9. The page was opened with one pair, RayNeo goes on to another: the tap asks the new one, and the page shows its answer.
  TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});CHECK(TDGlassesAsk()==TDAskedNoGlasses);
  Page=(UITableViewController *)TDDiagnosticsController();[Page loadViewIfNeeded];StockConnects();Tap(0,0);CHECK(Calls.count==calls+1&&[Page valueForKey:@"runtime"]==session());
@@ -209,6 +210,9 @@ static void Looks(void){
  // 9. The gate refuses: its text, and the memory stays. It authorizes: every pair is gone, also for a new reader.
  CheckAnswers(TD_RF_VERIFIED);[memory answered:@"glasses-2" build:[@"" stringByPaddingToLength:64 withString:@"5" startingAtIndex:0] tapped:YES linkSeen:YES];CHECK(Stored()==2);
  CHECK([Refused(NO) isEqual:@"the gate"]&&Stored()==2&&TIOGlassesOpen());CHECK(!Refused(YES)&&Stored()==0&&!TIOGlassesOpen());
+ // So all through the install the glasses are connected and count as never asked, and no question can change that: BoardWords.m puts a started and a stopped one first.
+ calls=Calls.count;for(Stage=1;Stage<=3;Stage++)CHECK(TDGlassesInstall()==(TDInstall)Stage&&!TIOGlassesOpen()&&TIOProtocolConnectedDevice().length&&TDGlassesAsk()!=TDAskedOut&&!TDGlassesCapsRefresh()&&Calls.count==calls);
+ Stage=2;memory.startRefused=YES;CHECK(TDGlassesInstall()==TDInstallStopped&&!TIOGlassesOpen());memory.startRefused=NO;Stage=0;
  // 10. Glasses that answered before and are silent now.
  CHECK(!TIOOTALookCheck());FileDone();Spin(4.2);CHECK(Says(@"ota.look.silentKnown"));
  // 11. The file never ends. Once that stands on the page the asked pair is forgotten; nothing can be authorized until the file ends.
@@ -217,7 +221,9 @@ static void Looks(void){
  // 12. Something still ran when the gate closed: that comes before everything, also before a good answer, until RayNeo is opened again.
  CheckAnswers(TD_RF_VERIFIED);CHECK(Can());TIOGlassesSetBusyCheck(^BOOL{return YES;});Known(NO);CHECK(Says(@"ota.look.busy")&&!Can()&&!GoOn()&&[Refused(YES) isEqual:TIOText(@"ota.look.busy")]);
  // The glasses' no to the start, as GlassesVersion.m notes it, reaches the page.
- CHECK([TIOOTALookInputs()[@"startRefused"] isEqual:@NO]);Stage=2;CHECK(TDGlassesAsk()==TDAskedInstallStarted);memory.startRefused=YES;CHECK([TIOOTALookInputs()[@"startRefused"] isEqual:@YES]&&TDGlassesAsk()==TDAskedInstallStopped);memory.startRefused=NO;Stage=0;
+ CHECK([TIOOTALookInputs()[@"startRefused"] isEqual:@NO]);Stage=2;CHECK(TDGlassesInstall()==TDInstallStarted&&TDGlassesAsk()==TDAskedInstallStarted);memory.startRefused=YES;CHECK([TIOOTALookInputs()[@"startRefused"] isEqual:@YES]&&TDGlassesInstall()==TDInstallStopped&&TDGlassesAsk()==TDAskedInstallStopped);
+ // Once a part was sent the refusal is of an earlier start.
+ Slices=1;CHECK(TDGlassesInstall()==TDInstallStarted&&TDGlassesAsk()==TDAskedInstallStarted);Slices=0;memory.startRefused=NO;Stage=0;CHECK(TDGlassesInstall()==TDInstallNone);
  // 13. A build that asks nothing first has no look: the gate alone decides there.
  Gate=NO;asked=Authorized;CHECK([TIOOTALookInputs() isEqual:@{@"lookNeeded":@NO}]&&Can()&&!Wizard()[@"lookView"]&&!Refused(YES)&&Authorized==asked+1);
  printf("PASS: the wizard's look and the one way to authorize (%u checks)\n",Checks);

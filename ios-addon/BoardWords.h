@@ -2,6 +2,7 @@
 #include "BoardEdit.h"
 #import "BoardLink.h"
 #import "BoardSend.h"
+#import "TDPhoneRun.h"
 NS_ASSUME_NONNULL_BEGIN
 /* The words of the Dashboard pages that depend on something: names of pages, blocks and settings, the line and the button at the bottom, the
  * questions, and what VoiceOver reads for the picture. Texts that never change are looked up where they are shown. Nothing here asks or
@@ -71,7 +72,8 @@ typedef NS_ENUM(NSInteger,TIOBoardDo){
 /* Everything the line depends on. */
 typedef struct {
  BOOL unasked;                  /* connected, but never asked by Cuckoo OS */
- BOOL updating;                 /* a firmware update is under way */
+ TDInstall updating;            /* a firmware install, and where it stands */
+ BOOL refused;                  /* the glasses answered what they can do with a refusal: folded, locked or busy with a page */
  BOOL canUpdate;                /* there is a page to update the firmware from */
  TIOBoardAbility ability;
  TIOBoardWork work;

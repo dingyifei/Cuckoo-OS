@@ -40,7 +40,7 @@ void TIOAttachInfo(UIViewController *vc,NSString *title,NSString *body){(void)vc
 void TIOStyleResearchTable(UITableViewController *c){TIODesignStyleTable(c);}
 /* The glasses. Able: what they can do while they are connected. */
 static TIOBoardDraft *Drafts;static TIOBoardLink *Link;static TIOBoardToy *Toy;static TIOBoardAbility Able;static TIOBoardWidgetsState Widgets,TodoWidget;static double Time;
-static unsigned Asked,FirstAsks,FirmwareOpened;static BOOL Unasked,NoFirmwarePage;static id Stage;
+static unsigned Asked,FirstAsks,FirmwareOpened;static BOOL Unasked,NoFirmwarePage,Refuses;static TDInstall Install;
 NSString *const TIOBoardDidChangeNotification=@"TIOBoardDidChange";
 TIOBoardDraft *TIOBoardDraftShared(void){return Drafts;}
 TIOBoardLink *TIOBoardLinkShared(void){return Link;}
@@ -49,7 +49,8 @@ static void Changed(void){[NSNotificationCenter.defaultCenter postNotificationNa
 BOOL TIOBoardAskGlasses(void){Asked++;Changed();return YES;}
 TIOBoardWidgetsState TIOBoardWidgetsNow(void){return Widgets;}
 TIOBoardWidgetsState TIOBoardWidgetsTodosNow(void){return TodoWidget;}
-NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":Stage};}
+TDInstall TDGlassesInstall(void){return Install;}
+BOOL TDGlassesRefused(void){return Refuses;}
 BOOL TIOGlassesUnasked(void){return Unasked;}
 void TIOAskGlasses(UIViewController *page){(void)page;FirstAsks++;}
 dispatch_block_t TIOGlassesFirmwareOpener(UIViewController *page){(void)page;return NoFirmwarePage?nil:^{FirmwareOpened++;};}
@@ -94,9 +95,9 @@ static void OpenOn(const TIOBoardLayout *draft,void(^prepare)(void)){
  if([Hub.viewControllers containsObject:Home]){[Hub popToRootViewControllerAnimated:NO];Vanish(Home);}   /* the page of the test before still listens */
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];Drafts=[[TIOBoardDraft alloc]initWithFolder:Folder defaults:Defaults];NSString *pair=[NSString stringWithFormat:@"pair-%u",Checks];[Drafts usePair:pair];
  if(draft)[Drafts setDraft:draft];
- Toy=[TIOBoardToy new];Toy.peer=nil;Able=TIOBoardAbilityReady;Widgets=TodoWidget=TIOBoardWidgetsNotKnown;Asked=FirstAsks=FirmwareOpened=Questions=0;Unasked=NoFirmwarePage=NO;Stage=@0;Answer=nil;Told=[NSMutableArray new];
+ Toy=[TIOBoardToy new];Toy.peer=nil;Able=TIOBoardAbilityReady;Widgets=TodoWidget=TIOBoardWidgetsNotKnown;Asked=FirstAsks=FirmwareOpened=Questions=0;Unasked=NoFirmwarePage=Refuses=NO;Install=TDInstallNone;Answer=nil;Told=[NSMutableArray new];
  if(prepare){Toy.peer=pair;prepare();}
- TIOBoardToy *toy=Toy;Link=[[TIOBoardLink alloc]initWithPeer:^{return toy.peer;} allowed:^BOOL{return [Stage doubleValue]==0;} can:^BOOL{return Able==TIOBoardAbilityReady;} clock:^{return Time;} send:^BOOL(NSData *wire){return [toy take:wire];} drafts:Drafts];
+ TIOBoardToy *toy=Toy;Link=[[TIOBoardLink alloc]initWithPeer:^{return toy.peer;} allowed:^BOOL{return !Install;} can:^BOOL{return Able==TIOBoardAbilityReady;} clock:^{return Time;} send:^BOOL(NSData *wire){return [toy take:wire];} drafts:Drafts];
  Link.changed=^{Changed();};Visit();
 }
 static void Open(const TIOBoardLayout *draft){OpenOn(draft,nil);}
@@ -296,10 +297,11 @@ static void Grid(void){
 
 static void Main(void){
  Open(NULL);Tap(@"page-main");CHECK([Top().title isEqual:@"Main"]&&[Header(1) isEqual:@"Clock"]&&[Header(2) isEqual:@"Shown when there is something"]);Readable();
- CHECK([Keys() isEqual:(@[@"preview",@"clock",@"style",@"size",@"position",@"24h",@"item-1",@"item-2",@"item-4",@"item-8",@"item-16",@"item-32",@"item-256",@"item-1024",@"countdown"])]);
+ CHECK([Keys() isEqual:(@[@"preview",@"clock",@"style",@"size",@"position",@"24h",@"item-1",@"item-2",@"item-4",@"item-8",@"item-16",@"item-32",@"item-512",@"item-256",@"item-1024",@"countdown"])]);
+ CHECK([Label(@"24h") isEqual:@"24-hour time, Main's clock and the clock blocks. Other times stay in 24 hours."]);
  CHECK([Label(@"item-2") isEqual:@"Battery, Always shown at or below 20%"]&&[Value(@"countdown") isEqual:@"15 min"]&&[Value(@"style") isEqual:@"Pixel"]&&[Value(@"size") isEqual:@"Large"]&&[Value(@"position") isEqual:@"Bottom"]);
  TIOBoardLayout want=BuiltIn();
- Turn(@"item-8",NO);want.items&=(uint16_t)~TB_ITEM_TODO;CHECK(Same(Now(),want));
+ Turn(@"item-8",NO);want.items&=(uint16_t)~TB_ITEM_TODO;CHECK(Same(Now(),want));Turn(@"item-512",YES);want.items|=TB_ITEM_PLAY;CHECK(Same(Now(),want));
  Turn(@"24h",NO);want.clock[3]|=TB_FMT_12H;CHECK(Same(Now(),want));
  CHECK([Label(@"countdown") hasPrefix:@"Event countdown"]);Tap(@"countdown");CHECK([Titles() isEqual:(@[@"Off",@"5 min",@"15 min",@"30 min"])]&&List().model.current==2);Choose(@"Off");want.items&=(uint16_t)~TB_ITEM_SOON;CHECK(Same(Now(),want)&&[Value(@"countdown") isEqual:@"Off"]);
  // A size that another style or place can't take changes with it, and the row says so until a size is chosen.
@@ -317,9 +319,9 @@ static void Main(void){
  // The example changes the picture and nothing else; what it has no room for says so.
  Open(NULL);Tap(@"page-main");UISegmentedControl *scene=(UISegmentedControl *)Named(Cell(At(0,0)),@"board-example");CHECK(scene.numberOfSegments==3&&[Label(@"item-16") isEqual:@"Next turn"]);
  uint16_t idle=Lens().result.shown;scene.selectedSegmentIndex=1;Fire(scene,UIControlEventValueChanged);CHECK(Lens().result.shown!=idle&&Same(Now(),BuiltIn()));
- Turn(@"item-1024",YES);unsigned without=TIOBoardItemsWithoutRoom(Lens().result.shown,Lens().result.wanted);CHECK(without);
- static const unsigned items[]={TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_REC,TB_ITEM_WEATHER};
- for(unsigned i=0;i<7;i++)CHECK([Label([NSString stringWithFormat:@"item-%u",items[i]]) hasSuffix:@"No room in this example"]==((without&items[i])!=0));
+ Turn(@"item-512",YES);Turn(@"item-1024",YES);unsigned without=TIOBoardItemsWithoutRoom(Lens().result.shown,Lens().result.wanted);CHECK(without);
+ static const unsigned items[]={TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_REC,TB_ITEM_PLAY,TB_ITEM_WEATHER};
+ for(unsigned i=0;i<8;i++)CHECK([Label([NSString stringWithFormat:@"item-%u",items[i]]) hasSuffix:@"No room in this example"]==((without&items[i])!=0));
  CHECK([Label(@"countdown") hasSuffix:@"No room in this example"]==((without&TB_ITEM_SOON)!=0));Readable();
  // The date that another setting hides is off, and on again with one tap; a countdown that the list does not have shows its minutes.
  TIOBoardLayout l=BuiltIn();l.clock[3]|=TB_FMT_NO_DATE;l.soon=10;Open(&l);Tap(@"page-main");CHECK([Value(@"item-1") isEqual:@"Off"]&&[Value(@"countdown") isEqual:@"10 min"]);Tap(@"countdown");CHECK(List().model.current==-1);Back();
@@ -494,9 +496,42 @@ static void Sending(void){
  Back();CHECK(!Link.busy&&Link.outcome==TIOBoardOutcomeCancelled&&Drafts.differs);
  // Closing the whole app over this page is leaving, too.
  [Toy.answers removeAllObjects];Visit();Settled();PressBar();CHECK(Link.busy);[Home viewDidDisappear:NO];CHECK(!Link.busy);
- // The song line has no row, and a layout that has it keeps it through a change and a send.
- l=BuiltIn();l.items|=TB_ITEM_PLAY;OpenOn(NULL,^{[Toy store:&l];});Settled();CHECK(Same(Now(),l));Tap(@"page-main");CHECK(!Find(@"item-512"));Turn(@"item-8",NO);Back();l.items&=(uint16_t)~TB_ITEM_TODO;
- PressBar();Settled();CHECK(Same(Held(),l)&&Same(Now(),l)&&(Held().items&TB_ITEM_PLAY));
+ // A layout that has the song line keeps it through a change and a send, also on glasses that can't show it.
+ for(int can=0;can<2;can++){
+  l=BuiltIn();l.items|=TB_ITEM_PLAY;OpenOn(NULL,^{Toy.said=can?TB_CFG_SONG:0;[Toy store:&l];});Settled();CHECK(Same(Now(),l));Tap(@"page-main");Turn(@"item-8",NO);Back();l.items&=(uint16_t)~TB_ITEM_TODO;
+  PressBar();Settled();CHECK(Same(Held(),l)&&Same(Now(),l)&&(Held().items&TB_ITEM_PLAY));
+ }
+}
+
+/* "Now playing" on Main: a switch, unless the connected glasses said that they can't show the song. Then a layout without it can't get it, and one that
+ * has it can lose it. */
+static UISwitch *SongSwitch(void){return (UISwitch *)Cell(Find(@"item-512")).accessoryView;}
+static BOOL SongIs(BOOL on,BOOL older){
+ NSString *words=on&&older?@"Now playing, Needs newer firmware":@"Now playing";CHECK([Label(@"item-512") isEqual:words]);
+ if(older&&!on)return !SongSwitch()&&Off(@"item-512")&&[Value(@"item-512") isEqual:@"Needs newer firmware"];
+ return [SongSwitch() isKindOfClass:UISwitch.class]&&SongSwitch().on==on&&!Off(@"item-512");
+}
+static void NowPlaying(void){
+ for(int on=0;on<2;on++){
+  TIOBoardLayout l=BuiltIn(),other=l;if(on)l.items|=TB_ITEM_PLAY;else other.items|=TB_ITEM_PLAY;
+  // Not known: none connected, and connected but not read yet. The row follows the answer with the page open.
+  Open(&l);Tap(@"page-main");CHECK(SongIs(on,NO));
+  OpenOn(&l,^{[Toy store:&l];});Tap(@"page-main");CHECK(SongIs(on,NO));Settled();CHECK(!Link.busy&&Hub.topViewController!=Home&&SongIs(on,YES));Readable();
+  // Out of range, and back.
+  NSString *pair=Toy.peer;Toy.peer=nil;Changed();CHECK(SongIs(on,NO));Toy.peer=pair;Changed();Settled();CHECK(!Link.busy&&SongIs(on,YES));
+  // The same glasses with newer firmware, and with older again.
+  for(int newer=1;newer>=0;newer--){Toy.said=newer?TB_CFG_SONG:0;Able=TIOBoardAbilityNotKnown;Changed();Able=TIOBoardAbilityReady;Changed();CHECK(Link.busy);Settled();CHECK(Hub.topViewController!=Home&&SongIs(on,!newer)&&Same(Now(),l));}
+  // It can be turned off there, and then not on again.
+  if(on){Turn(@"item-512",NO);CHECK(Same(Now(),other)&&SongIs(NO,YES));}
+  // Glasses that can: a switch both ways, and what it says arrives.
+  OpenOn(&l,^{Toy.said=TB_CFG_SONG;[Toy store:&l];});Settled();Tap(@"page-main");CHECK(SongIs(on,NO));Turn(@"item-512",!on);CHECK(Same(Now(),other)&&SongIs(!on,NO));Back();PressBar();Settled();CHECK(Same(Held(),other));
+ }
+ // No room in the example, and glasses that can't: the glasses are the reason that counts.
+ for(int can=0;can<2;can++){
+  TIOBoardLayout l=BuiltIn();l.clock[1]=TB_SIZE_XL;l.items|=TB_ITEM_PLAY;OpenOn(&l,^{Toy.said=can?TB_CFG_SONG:0;[Toy store:&l];});Settled();Tap(@"page-main");
+  UISegmentedControl *scene=(UISegmentedControl *)Named(Cell(At(0,0)),@"board-example");scene.selectedSegmentIndex=1;Fire(scene,UIControlEventValueChanged);
+  CHECK(TIOBoardItemsWithoutRoom(Lens().result.shown,Lens().result.wanted)&TB_ITEM_PLAY);CHECK([Label(@"item-512") isEqual:can?@"Now playing, No room in this example":@"Now playing, Needs newer firmware"]);
+ }
 }
 
 static void TwoLayouts(void){
@@ -595,11 +630,23 @@ static void Others(void){
  void(^works)(void)=^{Tap(@"hold");NSString *other=List().model.current?@"Back to Main":@"Last app";TIOBoardLayout was=Now();Choose(other);CHECK(!Same(Now(),was)&&!Toy.ops.count&&Off(@"reset"));};
  Open(&l);CHECK(Says(@"Glasses not connected",Send,NO)&&[Value(@"reset") isEqual:@"Not connected"]);works();[Home.bar press];CHECK(!Toy.ops.count);
  OpenOn(&l,^{Unasked=YES;Toy.peer=nil;});CHECK(Says(@"Cuckoo OS hasn't asked these glasses yet",@"Ask these glasses",YES)&&!FirstAsks);PressBar();CHECK(FirstAsks==1);works();
- OpenOn(&l,^{Stage=@3;});CHECK(Says(@"Not while a firmware update is under way",Send,NO));works();Stage=@0;Changed();CHECK(Toy.ops.count==1);
+ OpenOn(&l,^{Install=TDInstallConfirmed;});CHECK(Says(@"Not while a firmware update is under way",Send,NO));works();Install=TDInstallNone;Changed();CHECK(Toy.ops.count==1);
  // An update state that ends without a word from anybody: seen a little later, and then read. Nothing looks again otherwise, nor once the page is left.
  id(^looks)(void)=^{return [Home valueForKey:@"recheck"];};
- OpenOn(&l,^{Stage=@1;});CHECK(Says(@"Not while a firmware update is under way",Send,NO)&&looks()&&!Toy.ops.count);Stage=@0;CHECK(Comes(^BOOL{return Toy.ops.count==1;})&&!looks());Settled();CHECK(Says(ChangedLine,Send,YES));
- Stage=@1;Changed();CHECK(looks());Tap(@"page-main");CHECK(!looks());Changed();CHECK(!looks());Back();CHECK(looks());Toy.peer=nil;Changed();CHECK(Says(@"Glasses not connected",Send,NO)&&!looks());
+ OpenOn(&l,^{Install=TDInstallConfirmed;});CHECK(Says(@"Not while a firmware update is under way",Send,NO)&&looks()&&!Toy.ops.count);Install=TDInstallNone;CHECK(Comes(^BOOL{return Toy.ops.count==1;})&&!looks());Settled();CHECK(Says(ChangedLine,Send,YES));
+ Install=TDInstallConfirmed;Changed();CHECK(looks());Tap(@"page-main");CHECK(!looks());Changed();CHECK(!looks());Back();CHECK(looks());Install=TDInstallNone;Changed();CHECK(!looks());
+ // An install that starts and stops while the page is open: the line and the Reset row follow by themselves. Glasses that go away, as for their restart, change nothing about that.
+ OpenOn(&l,^{Install=TDInstallStarted;});CHECK(Says(@"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Updating firmware"]);works();
+ Install=TDInstallStopped;CHECK(Comes(^BOOL{return Bar().tone==TIOBoardToneWarn;})&&Says(@"The install stopped. Close RayNeo completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Install stopped"]&&looks()&&!Toy.ops.count);
+ Toy.peer=nil;Able=TIOBoardAbilityNotConnected;Changed();CHECK(Says(@"The install stopped. Close RayNeo completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Install stopped"]&&looks());
+ // The same as the app has it: the authorization forgot the glasses, so they count as never asked and as not connected all the while.
+ OpenOn(&l,^{Unasked=YES;Able=TIOBoardAbilityNotConnected;Install=TDInstallConfirmed;});CHECK(Says(@"Cuckoo OS hasn't asked these glasses yet",@"Ask these glasses",YES)&&looks());
+ Install=TDInstallStarted;CHECK(Comes(^BOOL{return !Bar().enabled;})&&Says(@"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Updating firmware"]);works();
+ Install=TDInstallStopped;CHECK(Comes(^BOOL{return Bar().tone==TIOBoardToneWarn;})&&Says(@"The install stopped. Close RayNeo completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Install stopped"]&&looks()&&!Toy.ops.count&&!FirstAsks);
+ // Folded or locked glasses answer that they refuse. A later answer without that, by itself, is enough for the page to read.
+ OpenOn(&l,^{Able=TIOBoardAbilityNotKnown;Refuses=YES;});NSString *unfold=@"Unfold and unlock the glasses, go to their home page, and keep this app open. If that doesn't help, restart the glasses.";
+ CHECK(Says(unfold,@"Try again",YES)&&[Value(@"reset") isEqual:@"Not ready yet"]);works();PressBar();CHECK(Asked==2&&!Toy.ops.count&&Says(unfold,@"Try again",YES));
+ Refuses=NO;Able=TIOBoardAbilityReady;Changed();CHECK(Toy.ops.count==1&&Asked==2);Settled();CHECK(Says(ChangedLine,Send,YES));
  OpenOn(&l,^{Able=TIOBoardAbilityAsking;});CHECK(Says(@"Asking the glasses…",Send,NO));works();
  Able=TIOBoardAbilityNotKnown;Changed();CHECK(Says(@"The glasses didn't answer",@"Try again",YES)&&Asked==1);PressBar();CHECK(Asked==2&&!Toy.ops.count);
  Able=TIOBoardAbilityReady;Changed();CHECK(Toy.ops.count==1);
@@ -613,6 +660,9 @@ static void Others(void){
  [Toy.answers removeAllObjects];[Link leave];[c postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];CHECK(!Link.busy);[c postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];CHECK(Link.busy&&Toy.ops.count==2);Settled();CHECK(Says(BuiltInLine,Send,NO));
  // The draft can't be written: said a moment after the change.
  OpenOn(NULL,^{});Settled();[NSFileManager.defaultManager removeItemAtURL:Folder error:nil];CHECK([NSData.data writeToURL:Folder atomically:YES]);Tap(@"hold");Choose(@"Last app");CHECK(Says(ChangedLine,Send,YES));CHECK(Comes(^BOOL{return Bar().tone==TIOBoardToneWarn;})&&[Bar().line hasPrefix:@"Couldn't save your changes on this phone."]&&Bar().tone==TIOBoardToneWarn);
+ // It stays said after a Send, which the phone stops itself, and when the glasses are gone or an install is confirmed.
+ NSString *full=@"Couldn't save your changes on this phone. Check its free storage.";PressBar();Settled();CHECK(!Link.busy&&Link.outcome==TIOBoardOutcomePhoneFault&&!Count(TB_OP_COMMIT)&&Says(full,Send,YES));
+ Install=TDInstallConfirmed;Changed();CHECK(Says(full,Send,NO));Install=TDInstallNone;Toy.peer=nil;Changed();CHECK(Says(full,Send,NO));
  // In the other language with a page open.
  Open(NULL);TIOSetUILanguageOverride(@"zh");[NSNotificationCenter.defaultCenter postNotificationName:TIOUILanguageDidChangeNotification object:nil];CHECK(Says(@"眼镜未连接",@"发送到眼镜",NO)&&[Value(@"reset") isEqual:@"未连接"]);TIOSetUILanguageOverride(@"en");
 }
@@ -716,7 +766,7 @@ static void OnScreen(void){
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();BitsToCome();Others();LargestText();Picture();InPlace();OnScreen();Kept();
+ FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();NowPlaying();TwoLayouts();Resetting();Guards();BitsToCome();Others();LargestText();Picture();InPlace();OnScreen();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}

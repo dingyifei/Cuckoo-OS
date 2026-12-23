@@ -261,6 +261,12 @@ static void Endings(void){@autoreleasepool{
  r=fresh();assert([r ask]);now=105;[r fileDelivered];now=107.9;assert(r.pending&&[r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&last(r,TDStatusAnswered,hex,YES));
  r=fresh();assert([r ask]);TDSample blocked={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=q.session,.sequence=q.sequence,.caps=TD_CAPS_SENT,.detent=TK_DETENT_DEFAULT,.calibration_result=TK_BLOCKED};memset(blocked.build_sha,0xab,32);
  uint8_t wire[TD_WIRE_BYTES];assert(td_encode(&blocked,wire,sizeof wire)&&[r receive:[NSData dataWithBytes:wire length:sizeof wire] device:peer]&&last(r,TDStatusAnswered,hex,YES)&&[r.status[@"state"] isEqual:@"blocked"]);
+ // `refused` says so while that answer counts: not while the next question is out, after a lost link, for other glasses or once they answer in full.
+ void (^refuse)(void)=^{TDSample s=blocked;s.session=q.session;s.sequence=q.sequence;uint8_t b[TD_WIRE_BYTES];assert(td_encode(&s,b,sizeof b)&&[r receive:[NSData dataWithBytes:b length:sizeof b] device:peer]);};
+ assert(r.refused&&[r ask]&&!r.refused);refuse();assert(r.refused&&[r ask]&&[r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&!r.refused);
+ assert([r ask]);refuse();assert(r.refused);[r linkChanged:YES];assert(!r.refused);[r linkChanged:NO];assert(!r.refused);
+ assert([r ask]);refuse();assert(r.refused);peer=@"other";assert(!r.refused);peer=@"end";
+ assert([r ask]);refuse();assert(r.refused&&[r ask]);[r fileDelivered];now+=3;assert(!r.refused&&r.ending==TDStatusSilent);
  // Silent: the file arrived and 3 s went by. A second word about the file does not give more time, and a late answer counts for nothing.
  r=fresh();assert([r ask]);now=110;[r fileDelivered];now=112;[r fileDelivered];now=113;[r poll];assert(last(r,TDStatusSilent,@"",YES)&&![r receive:Packet(q,TD_STATUS,0,0,0) device:peer]&&ends.count==1);
  // It also takes the firmware's name and code away; a question that failed on our side leaves them, and the next answer brings them back.

@@ -425,6 +425,7 @@
 {"key":"board.reset.unread","en":"Not read yet","zh":"尚未读取"}
 {"key":"board.reset.notYet","en":"Not ready yet","zh":"尚未就绪"}
 {"key":"board.reset.updating","en":"Updating firmware","zh":"正在更新固件"}
+{"key":"board.reset.installStopped","en":"Install stopped","zh":"安装已停止"}
 {"key":"board.controls","en":"Controls","zh":"操作"}
 {"key":"board.leftEnd","en":"Left end","zh":"左端"}
 {"key":"board.rightEnd","en":"Right end","zh":"右端"}
@@ -454,6 +455,7 @@
 {"key":"board.clock.size","en":"Size","zh":"大小"}
 {"key":"board.clock.position","en":"Position","zh":"位置"}
 {"key":"board.clock.24h","en":"24-hour time","zh":"24 小时制"}
+{"key":"board.clock.24h.detail","en":"Main's clock and the clock blocks. Other times stay in 24 hours.","zh":"用于主页面的时钟和时钟内容块，其他时间始终为 24 小时制。"}
 {"key":"board.clock.resized","en":"Changed to fit","zh":"已自动调整"}
 {"key":"board.clock.top","en":"Set by position","zh":"由位置决定"}
 {"key":"board.clock.noSize","en":"Not in this style","zh":"此样式无此大小"}
@@ -541,6 +543,8 @@
 {"key":"board.readNow","en":"Read layout","zh":"读取布局"}
 {"key":"board.bar.unasked","en":"Cuckoo OS hasn't asked these glasses yet","zh":"咕咕OS 尚未询问过这副眼镜"}
 {"key":"board.bar.updating","en":"Not while a firmware update is under way","zh":"固件更新期间不可用"}
+{"key":"board.bar.installStarted","en":"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.","zh":"安装已开始。请保持 RayNeo 打开，直到眼镜重启并重新连接，然后完全关闭并重新打开它。"}
+{"key":"board.bar.installStopped","en":"The install stopped. Close RayNeo completely and open it again.","zh":"安装已停止。请完全关闭并重新打开 RayNeo。"}
 {"key":"board.bar.asking","en":"Asking the glasses…","zh":"正在询问眼镜…"}
 {"key":"board.bar.reading","en":"Reading the glasses' layout…","zh":"正在读取眼镜上的布局…"}
 {"key":"board.bar.unread","en":"The glasses' layout hasn't been read yet","zh":"尚未读取眼镜上的布局"}
@@ -1561,6 +1565,8 @@
 {"key":"ota.title","en":"Glasses firmware","zh":"眼镜固件"}
 {"key":"ota.unavailable","en":"Firmware install isn't in this build.","zh":"此安装包不含固件安装功能。"}
 {"key":"ota.version.already","en":"These glasses already run %@. There is nothing to install.","zh":"眼镜已运行 %@，无需安装。"}
+{"key":"ota.version.otherPackage","en":"Last read: %@. This package doesn't take that version. Pick another package in step 1, or read it again.","zh":"上次读取：%@。此固件包不支持该版本。请在第 1 步选择其他固件包，或重新读取。"}
+{"key":"ota.version.noPackage","en":"Last read: %@. No package here is for that version.","zh":"上次读取：%@。这里没有适用于该版本的固件包。"}
 {"key":"ota.version.changed","en":"The glasses now report something else about their firmware, so the authorization ended. Nothing was installed. Check the rows above, and authorize again only when each one is done.","zh":"眼镜报告的固件信息已变化，授权已失效，未安装任何内容。请检查上方各行，全部完成后再重新授权。"}
 {"key":"ota.version.dropped","en":"The connection to the glasses changed, so the authorization ended. Nothing was installed this time. Keep the glasses near the phone and wait one minute. Then read the version again with Fix in the row above, and authorize again.","zh":"与眼镜的连接已变化，授权已失效，本次未安装任何内容。请将眼镜放在手机旁，等待一分钟，再点上方版本一行的“处理”重新读取版本，然后重新授权。"}
 {"key":"ota.version.stale","en":"Read it on the RayNeo firmware page","zh":"请在官方固件页读取"}

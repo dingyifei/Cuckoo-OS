@@ -44,21 +44,21 @@ UIViewController *TIOBoardPreviewController(NSString *name){
  NSString *is=[name hasPrefix:@"board-"]?[name substringFromIndex:6]:@"";BOOL(^any)(NSArray *)=^(NSArray *names){return [names containsObject:is];};
  NSURL *folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  TIOBoardDraft *drafts=[[TIOBoardDraft alloc]initWithFolder:folder defaults:[[NSUserDefaults alloc]initWithSuiteName:@"io.turboio.preview.board"]];
- TIOBoardToy *toy=[TIOBoardToy new];[drafts usePair:toy.peer];
+ TIOBoardToy *toy=[TIOBoardToy new];toy.said=TB_CFG_SONG;[drafts usePair:toy.peer];
  TIOBoardLayout own;tio_board_default(&own);
  if(any(@[@"changed",@"sending",@"failed",@"conflict",@"firmware"]))(void)tio_board_choose(&own.left[own.nl-1],0,3,TB_BLK_SHORTCUT,TB_APP_TODO);
  if(any(@[@"kept"])){own.n2=1;own.layer2[0].grid=TB_GRID_2X2;own.flags|=TB_FLAG_LAYER2;own.main_mode=1;own.main_page=own.right[0];}
  if(any(@[@"changed",@"sending",@"failed",@"conflict",@"firmware"]))[drafts setDraft:&own];
  if(any(@[@"conflict",@"aside",@"off",@"kept",@"reset"])){TIOBoardLayout theirs=own;if(any(@[@"conflict"])){tio_board_default(&theirs);(void)tio_board_page_remove(&theirs,TIO_SIDE_RIGHT,2);}[toy store:&theirs];if(any(@[@"aside",@"off",@"reset"])){theirs.soon=30;[toy store:&theirs];}}
- if(any(@[@"aside"]))toy.said=1u<<16;
- if(any(@[@"off"])){toy.said=1u<<17;toy.guard=1u<<24;}
+ if(any(@[@"aside"]))toy.said|=1u<<16;
+ if(any(@[@"off"])){toy.said|=1u<<17;toy.guard=1u<<24;}
  toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){if(any(@[@"sending"]))return q->op!=TB_OP_CHUNK;if(any(@[@"failed"])&&q->op==TB_OP_BEGIN)a->result=TB_R_BLOCKED;return YES;};
  TIOBoardLink *link=[[TIOBoardLink alloc]initWithPeer:^{return toy.peer;} allowed:^BOOL{return YES;} can:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *wire){return [toy take:wire];} drafts:drafts];
  link.changed=^{[NSNotificationCenter.defaultCenter postNotificationName:TIOBoardDidChangeNotification object:nil];};
  __weak TIOBoardToy *glasses=toy;__weak TIOBoardLink *answers=link;
  toy.sent=^{dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/50),dispatch_get_main_queue(),^{NSDictionary *a=glasses.answers.firstObject;if(!a)return;[glasses.answers removeObjectAtIndex:0];[answers consume:a];});};
  TIOBoardHome *home=[[TIOBoardHome alloc]initWithDrafts:drafts link:link];TIOBoardAbility can=any(@[@"firmware"])?TIOBoardAbilityNeedsFirmware:TIOBoardAbilityReady;
- home.ability=^{return can;};home.askGlasses=^{};home.unasked=^{return NO;};home.updating=^{return NO;};home.table.widgets=^{return any(@[@"changed"])?TIOBoardWidgetsAbsent:TIOBoardWidgetsPresent;};
+ home.ability=^{return can;};home.askGlasses=^{};home.unasked=^{return NO;};home.refused=^{return NO;};home.updating=^{return TDInstallNone;};home.table.widgets=^{return any(@[@"changed"])?TIOBoardWidgetsAbsent:TIOBoardWidgetsPresent;};
  NSDateComponents *time=[NSDateComponents new];time.year=2026;time.month=12;time.day=4;time.hour=13;time.minute=47;NSDate *now=[[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] dateFromComponents:time];home.desk.now=^{return now;};
  /* As a tap would, once the page is in and the glasses have been read: a press during the reading does nothing. */
  __weak TIOBoardHome *weak=home;CFTimeInterval made=CACurrentMediaTime();
