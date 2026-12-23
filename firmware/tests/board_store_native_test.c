@@ -627,6 +627,8 @@ int main(int argc, char **argv)
     reset_undecided(); seed_guard(0, 0, 0, 0, aside ? TBG_LAY_SUSPENDED : TBG_LAY_USED); seed(0, r1, n1, 3);
     CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && (a.b & 0xffffu) == n1);
     CHECK(board_reads == 3 && records_checked == 0 && getrec(&n, &s) == def && s == 0);
+    /* The guard's record is not known yet, so a RESET is refused before it writes anything. */
+    CHECK(send(TB_OP_RESET, TOK, 0, 0, 3, NULL, 0, &a) && a.result == TB_R_STORAGE && a.b == 0 && board_writes == 0 && board_kills == 0 && guard_writes == 0);
     CHECK(decide());
     tio_board_record_prepare();
     p = getrec(&n, &s);
