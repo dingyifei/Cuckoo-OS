@@ -49,7 +49,8 @@ def states(recorded,tmp,pins_test):
     pins_test.plant_sources(tmp,recorded);(tmp/'RELEASE').write_text('TMG98\n');b=load(tmp/'build.py','release_pins_states');inputs=b.without_outputs(recorded)
     assert b.recorded(recorded) is True and b.recorded(inputs) is False and b.without_outputs(inputs)==inputs
     gone=[k for k in recorded if k not in inputs]+['bth.'+k for k in recorded['bth'] if k not in inputs['bth']]
-    assert gone==['moduleBytes','moduleSHA256','APBytes','archive','APSHA256','bth.moduleBytes','bth.moduleSHA256','bth.BTHBytes','bth.BTHSHA256'],gone
+    # Compared without their order: build.py writes its pins in one order, an older record may hold them in another.
+    assert sorted(gone)==sorted(['moduleBytes','moduleSHA256','APBytes','archive','APSHA256','bth.moduleBytes','bth.moduleSHA256','bth.BTHBytes','bth.BTHSHA256']),gone
     for kept,whole in ((inputs['edits'],recorded['edits']),(inputs['bth']['edits'],recorded['bth']['edits'])):
         for k,w in zip(kept,whole,strict=True):assert k==(w if w['kind']=='raw' else {x:v for x,v in w.items() if x!='after'})
     assert [e['kind'] for e in recorded['bth']['edits']].count('raw')==2   # their after bytes are the patch itself
