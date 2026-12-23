@@ -18,6 +18,7 @@ static bool guard;
 bool tb_guard_on(void) { return guard; }
 static void *block;
 void *lock_media_any(void) { return block; }
+void *lock_media_ui(void) { return block; }   /* the LVGL thread's way to the same block: also there while the lock's anchor is displaced */
 static int monitor;
 void *nav_monitors(void) { return &monitor; }
 void *nav_link(void *m) { return m; }
@@ -381,6 +382,36 @@ static void refused_step(void) {
   puts("a refused setup step: PASS");
 }
 
+// The dashboard's song (media_song): through the iPhone's own notifications, asked as the board asks it.
+static void eu(TMedia *m, uint8_t entity, uint8_t attr, const char *v) {
+  uint8_t b[128] = {entity, attr, 0}; const size_t n = strlen(v); memcpy(b + 3, v, n);
+  assert(tma_on_notify(&m->ams, &refuse_stock, &conn_a, 0x45, b, (uint16_t)(n + 3)) == TMA_CLAIM);
+}
+static bool shows(const char *want) { const char *t = media_song(); return want ? t && !strcmp(t, want) : !t; }
+static void song_line(void) {
+  TMedia *none = block; block = NULL; assert(!media_song()); block = none;                /* no block: no line */
+  TMedia *m = rc_ready(); assert(shows(NULL));
+  eu(m, 2, 2, "Song"); eu(m, 0, 1, "1,1.0,0"); assert(shows("Song"));
+  // Ten minutes in which the iPhone says nothing, with the ticks going on.
+  for (unsigned k = 0; k < 2400; k++) { now_ms += 250; media_tick(m, true); if (k % 4 == 3) assert(shows("Song")); }
+  // RayNeo's app is not logged in on this link (bit 0x80 off): the song comes over the iPhone's Bluetooth link and stays.
+  connected = 0; now_ms += 60000; assert(shows("Song")); eu(m, 2, 2, "Second"); assert(shows("Second")); connected = 1;
+  // 60 s without a tick or a call, as after a sleep of the loop: the first answer is already the present one.
+  eu(m, 2, 2, "Third"); now_ms += 60000; assert(shows("Third")); now_ms += 30000; eu(m, 0, 1, "0,0,9"); now_ms += 30000; assert(shows(NULL));
+  // A pause ends the line after the hold, not at once.
+  eu(m, 0, 1, "1,1.0,9"); assert(shows("Third")); eu(m, 0, 1, "0,0,9"); now_ms += 2000; assert(shows("Third")); now_ms += 1000; assert(shows(NULL));
+  // A snapshot being written: the last answer.
+  eu(m, 0, 1, "1,1.0,9"); assert(shows("Third")); m->ams.seq++; now_ms += 5000; assert(shows("Third")); m->ams.seq++; assert(shows("Third"));
+  // The link goes: at the next call. Asking changes nothing the phone or the feed sees.
+  TMAState ams = m->ams; TMUState up = m->up; const unsigned s0 = sends; assert(shows("Third") && !memcmp(&ams, &m->ams, sizeof ams) && !memcmp(&up, &m->up, sizeof up) && sends == s0);
+  tma_on_disconnect(&m->ams, &refuse_stock, &conn_a); assert(shows(NULL));
+  // Music from any app is off for this boot: the line goes 15 s after the last answer that saw the song play.
+  m = rc_ready(); eu(m, 2, 2, "Last"); eu(m, 0, 1, "1,1.0,0"); assert(shows("Last")); tma_disable(&m->ams);
+  now_ms += TSG_STOP_MS - 1; assert(shows("Last")); now_ms += 1; assert(shows(NULL));
+  m->magic = 0; m->song.on = true; assert(shows(NULL)); m->magic = MEDIA_MAGIC;             /* not our block */
+  puts("the song for the dashboard: PASS");
+}
+
 int main(void) {
   // 0. Default on: no switch file at all. A query before the guard reads the switch: on, live WAITING.
   // The guard's tick installs it (the guard is still the gate) with generation 0, and nothing is written to the disk.
@@ -610,6 +641,8 @@ int main(void) {
   // and its client-thread claim (tma_on_write), with a fake stock world.
   remote_commands();
   refused_step();
+  // 9. The song the dashboard shows.
+  song_line();
 
   puts("PASS media_native: TMG25 remote commands (op 3: probe, gate, one post, write, answer, every refusal, one reply per request, retries, the control thread's re-checks); TMQ1 op 2 counter pages (one reply each, read-only: block, AMS, uplink and switch file unchanged), install and anchor reasons, always on (a SET changes nothing, a stored OFF installs and sends), uplink counts");
   return 0;
