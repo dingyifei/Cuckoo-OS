@@ -44,14 +44,14 @@ UIViewController *TIOBoardPreviewController(NSString *name){
  NSString *is=[name hasPrefix:@"board-"]?[name substringFromIndex:6]:@"";BOOL(^any)(NSArray *)=^(NSArray *names){return [names containsObject:is];};
  NSURL *folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  TIOBoardDraft *drafts=[[TIOBoardDraft alloc]initWithFolder:folder defaults:[[NSUserDefaults alloc]initWithSuiteName:@"io.turboio.preview.board"]];
- TIOBoardToy *toy=[TIOBoardToy new];[drafts usePair:toy.peer];
+ TIOBoardToy *toy=[TIOBoardToy new];toy.said=TB_CFG_SONG;[drafts usePair:toy.peer];
  TIOBoardLayout own;tio_board_default(&own);
  if(any(@[@"changed",@"sending",@"failed",@"conflict",@"firmware"]))(void)tio_board_choose(&own.left[own.nl-1],0,3,TB_BLK_SHORTCUT,TB_APP_TODO);
  if(any(@[@"kept"])){own.n2=1;own.layer2[0].grid=TB_GRID_2X2;own.flags|=TB_FLAG_LAYER2;own.main_mode=1;own.main_page=own.right[0];}
  if(any(@[@"changed",@"sending",@"failed",@"conflict",@"firmware"]))[drafts setDraft:&own];
  if(any(@[@"conflict",@"aside",@"off",@"kept",@"reset"])){TIOBoardLayout theirs=own;if(any(@[@"conflict"])){tio_board_default(&theirs);(void)tio_board_page_remove(&theirs,TIO_SIDE_RIGHT,2);}[toy store:&theirs];if(any(@[@"aside",@"off",@"reset"])){theirs.soon=30;[toy store:&theirs];}}
- if(any(@[@"aside"]))toy.said=1u<<16;
- if(any(@[@"off"])){toy.said=1u<<17;toy.guard=1u<<24;}
+ if(any(@[@"aside"]))toy.said|=1u<<16;
+ if(any(@[@"off"])){toy.said|=1u<<17;toy.guard=1u<<24;}
  toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){if(any(@[@"sending"]))return q->op!=TB_OP_CHUNK;if(any(@[@"failed"])&&q->op==TB_OP_BEGIN)a->result=TB_R_BLOCKED;return YES;};
  TIOBoardLink *link=[[TIOBoardLink alloc]initWithPeer:^{return toy.peer;} allowed:^BOOL{return YES;} can:^BOOL{return YES;} clock:^{return NSProcessInfo.processInfo.systemUptime;} send:^BOOL(NSData *wire){return [toy take:wire];} drafts:drafts];
  link.changed=^{[NSNotificationCenter.defaultCenter postNotificationName:TIOBoardDidChangeNotification object:nil];};

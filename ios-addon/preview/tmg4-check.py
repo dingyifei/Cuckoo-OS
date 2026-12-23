@@ -1305,7 +1305,7 @@ def check_board(screen,report,lang,stem,size):
     cls,title,headers=BOARD_UNDER[screen];assert report['controllerClass']==cls and report['screen']==title[zh],'the page'+tag+': '+report['controllerClass']+' '+report['screen']
     if headers is not None:assert [s['title'] for s in sections]==[h and h[zh] for h in headers],'headers'+tag
     if screen in ('board-main','board-main-busy'):
-        assert ids[1]==['clock','style','size','position','24h'] and ids[2]==['item-%d'%(1<<i) for i in (0,1,2,3,4,5,8,10)]+['countdown'],'rows'+tag+': '+str(ids)
+        assert ids[1]==['clock','style','size','position','24h'] and ids[2]==['item-%d'%(1<<i) for i in (0,1,2,3,4,5,9,8,10)]+['countdown'],'rows'+tag+': '+str(ids)
         example=facts.get('board-example');assert large or screen in BOARD_SCROLLED or example['segments']==[('Idle','空闲')[zh],('Busy','忙碌')[zh],('On route','导航中')[zh]] and example['selected']==int(screen=='board-main-busy'),'the example'+tag
     if screen in BOARD_CELLS:
         cells=['cell-%d-%d'%c for c in BOARD_CELLS[screen]];assert ids==[['preview'],['gridSize','name'],cells if large else ['grid'],['delete']],'rows'+tag+': '+str(ids)

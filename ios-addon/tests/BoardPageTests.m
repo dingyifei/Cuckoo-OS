@@ -297,11 +297,11 @@ static void Grid(void){
 
 static void Main(void){
  Open(NULL);Tap(@"page-main");CHECK([Top().title isEqual:@"Main"]&&[Header(1) isEqual:@"Clock"]&&[Header(2) isEqual:@"Shown when there is something"]);Readable();
- CHECK([Keys() isEqual:(@[@"preview",@"clock",@"style",@"size",@"position",@"24h",@"item-1",@"item-2",@"item-4",@"item-8",@"item-16",@"item-32",@"item-256",@"item-1024",@"countdown"])]);
+ CHECK([Keys() isEqual:(@[@"preview",@"clock",@"style",@"size",@"position",@"24h",@"item-1",@"item-2",@"item-4",@"item-8",@"item-16",@"item-32",@"item-512",@"item-256",@"item-1024",@"countdown"])]);
  CHECK([Label(@"24h") isEqual:@"24-hour time, Main's clock and the clock blocks. Other times stay in 24 hours."]);
  CHECK([Label(@"item-2") isEqual:@"Battery, Always shown at or below 20%"]&&[Value(@"countdown") isEqual:@"15 min"]&&[Value(@"style") isEqual:@"Pixel"]&&[Value(@"size") isEqual:@"Large"]&&[Value(@"position") isEqual:@"Bottom"]);
  TIOBoardLayout want=BuiltIn();
- Turn(@"item-8",NO);want.items&=(uint16_t)~TB_ITEM_TODO;CHECK(Same(Now(),want));
+ Turn(@"item-8",NO);want.items&=(uint16_t)~TB_ITEM_TODO;CHECK(Same(Now(),want));Turn(@"item-512",YES);want.items|=TB_ITEM_PLAY;CHECK(Same(Now(),want));
  Turn(@"24h",NO);want.clock[3]|=TB_FMT_12H;CHECK(Same(Now(),want));
  CHECK([Label(@"countdown") hasPrefix:@"Event countdown"]);Tap(@"countdown");CHECK([Titles() isEqual:(@[@"Off",@"5 min",@"15 min",@"30 min"])]&&List().model.current==2);Choose(@"Off");want.items&=(uint16_t)~TB_ITEM_SOON;CHECK(Same(Now(),want)&&[Value(@"countdown") isEqual:@"Off"]);
  // A size that another style or place can't take changes with it, and the row says so until a size is chosen.
@@ -319,9 +319,9 @@ static void Main(void){
  // The example changes the picture and nothing else; what it has no room for says so.
  Open(NULL);Tap(@"page-main");UISegmentedControl *scene=(UISegmentedControl *)Named(Cell(At(0,0)),@"board-example");CHECK(scene.numberOfSegments==3&&[Label(@"item-16") isEqual:@"Next turn"]);
  uint16_t idle=Lens().result.shown;scene.selectedSegmentIndex=1;Fire(scene,UIControlEventValueChanged);CHECK(Lens().result.shown!=idle&&Same(Now(),BuiltIn()));
- Turn(@"item-1024",YES);unsigned without=TIOBoardItemsWithoutRoom(Lens().result.shown,Lens().result.wanted);CHECK(without);
- static const unsigned items[]={TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_REC,TB_ITEM_WEATHER};
- for(unsigned i=0;i<7;i++)CHECK([Label([NSString stringWithFormat:@"item-%u",items[i]]) hasSuffix:@"No room in this example"]==((without&items[i])!=0));
+ Turn(@"item-512",YES);Turn(@"item-1024",YES);unsigned without=TIOBoardItemsWithoutRoom(Lens().result.shown,Lens().result.wanted);CHECK(without);
+ static const unsigned items[]={TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_REC,TB_ITEM_PLAY,TB_ITEM_WEATHER};
+ for(unsigned i=0;i<8;i++)CHECK([Label([NSString stringWithFormat:@"item-%u",items[i]]) hasSuffix:@"No room in this example"]==((without&items[i])!=0));
  CHECK([Label(@"countdown") hasSuffix:@"No room in this example"]==((without&TB_ITEM_SOON)!=0));Readable();
  // The date that another setting hides is off, and on again with one tap; a countdown that the list does not have shows its minutes.
  TIOBoardLayout l=BuiltIn();l.clock[3]|=TB_FMT_NO_DATE;l.soon=10;Open(&l);Tap(@"page-main");CHECK([Value(@"item-1") isEqual:@"Off"]&&[Value(@"countdown") isEqual:@"10 min"]);Tap(@"countdown");CHECK(List().model.current==-1);Back();
@@ -496,9 +496,42 @@ static void Sending(void){
  Back();CHECK(!Link.busy&&Link.outcome==TIOBoardOutcomeCancelled&&Drafts.differs);
  // Closing the whole app over this page is leaving, too.
  [Toy.answers removeAllObjects];Visit();Settled();PressBar();CHECK(Link.busy);[Home viewDidDisappear:NO];CHECK(!Link.busy);
- // The song line has no row, and a layout that has it keeps it through a change and a send.
- l=BuiltIn();l.items|=TB_ITEM_PLAY;OpenOn(NULL,^{[Toy store:&l];});Settled();CHECK(Same(Now(),l));Tap(@"page-main");CHECK(!Find(@"item-512"));Turn(@"item-8",NO);Back();l.items&=(uint16_t)~TB_ITEM_TODO;
- PressBar();Settled();CHECK(Same(Held(),l)&&Same(Now(),l)&&(Held().items&TB_ITEM_PLAY));
+ // A layout that has the song line keeps it through a change and a send, also on glasses that can't show it.
+ for(int can=0;can<2;can++){
+  l=BuiltIn();l.items|=TB_ITEM_PLAY;OpenOn(NULL,^{Toy.said=can?TB_CFG_SONG:0;[Toy store:&l];});Settled();CHECK(Same(Now(),l));Tap(@"page-main");Turn(@"item-8",NO);Back();l.items&=(uint16_t)~TB_ITEM_TODO;
+  PressBar();Settled();CHECK(Same(Held(),l)&&Same(Now(),l)&&(Held().items&TB_ITEM_PLAY));
+ }
+}
+
+/* "Now playing" on Main: a switch, unless the connected glasses said that they can't show the song. Then a layout without it can't get it, and one that
+ * has it can lose it. */
+static UISwitch *SongSwitch(void){return (UISwitch *)Cell(Find(@"item-512")).accessoryView;}
+static BOOL SongIs(BOOL on,BOOL older){
+ NSString *words=on&&older?@"Now playing, Needs newer firmware":@"Now playing";CHECK([Label(@"item-512") isEqual:words]);
+ if(older&&!on)return !SongSwitch()&&Off(@"item-512")&&[Value(@"item-512") isEqual:@"Needs newer firmware"];
+ return [SongSwitch() isKindOfClass:UISwitch.class]&&SongSwitch().on==on&&!Off(@"item-512");
+}
+static void NowPlaying(void){
+ for(int on=0;on<2;on++){
+  TIOBoardLayout l=BuiltIn(),other=l;if(on)l.items|=TB_ITEM_PLAY;else other.items|=TB_ITEM_PLAY;
+  // Not known: none connected, and connected but not read yet. The row follows the answer with the page open.
+  Open(&l);Tap(@"page-main");CHECK(SongIs(on,NO));
+  OpenOn(&l,^{[Toy store:&l];});Tap(@"page-main");CHECK(SongIs(on,NO));Settled();CHECK(!Link.busy&&Hub.topViewController!=Home&&SongIs(on,YES));Readable();
+  // Out of range, and back.
+  NSString *pair=Toy.peer;Toy.peer=nil;Changed();CHECK(SongIs(on,NO));Toy.peer=pair;Changed();Settled();CHECK(!Link.busy&&SongIs(on,YES));
+  // The same glasses with newer firmware, and with older again.
+  for(int newer=1;newer>=0;newer--){Toy.said=newer?TB_CFG_SONG:0;Able=TIOBoardAbilityNotKnown;Changed();Able=TIOBoardAbilityReady;Changed();CHECK(Link.busy);Settled();CHECK(Hub.topViewController!=Home&&SongIs(on,!newer)&&Same(Now(),l));}
+  // It can be turned off there, and then not on again.
+  if(on){Turn(@"item-512",NO);CHECK(Same(Now(),other)&&SongIs(NO,YES));}
+  // Glasses that can: a switch both ways, and what it says arrives.
+  OpenOn(&l,^{Toy.said=TB_CFG_SONG;[Toy store:&l];});Settled();Tap(@"page-main");CHECK(SongIs(on,NO));Turn(@"item-512",!on);CHECK(Same(Now(),other)&&SongIs(!on,NO));Back();PressBar();Settled();CHECK(Same(Held(),other));
+ }
+ // No room in the example, and glasses that can't: the glasses are the reason that counts.
+ for(int can=0;can<2;can++){
+  TIOBoardLayout l=BuiltIn();l.clock[1]=TB_SIZE_XL;l.items|=TB_ITEM_PLAY;OpenOn(&l,^{Toy.said=can?TB_CFG_SONG:0;[Toy store:&l];});Settled();Tap(@"page-main");
+  UISegmentedControl *scene=(UISegmentedControl *)Named(Cell(At(0,0)),@"board-example");scene.selectedSegmentIndex=1;Fire(scene,UIControlEventValueChanged);
+  CHECK(TIOBoardItemsWithoutRoom(Lens().result.shown,Lens().result.wanted)&TB_ITEM_PLAY);CHECK([Label(@"item-512") isEqual:can?@"Now playing, No room in this example":@"Now playing, Needs newer firmware"]);
+ }
 }
 
 static void TwoLayouts(void){
@@ -729,7 +762,7 @@ static void OnScreen(void){
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();BitsToCome();Others();LargestText();Picture();InPlace();OnScreen();Kept();
+ FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();NowPlaying();TwoLayouts();Resetting();Guards();BitsToCome();Others();LargestText();Picture();InPlace();OnScreen();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}
