@@ -10,3 +10,15 @@ NSNumber *TIOBoardWidgetsHaveSchedule(NSDictionary *event);
 BOOL TIOBoardWidgetsIsOurs(NSDictionary *event);
 /* Learns from the answers to RayNeo's own questions; the message goes on unchanged. Main thread. */
 void TIOBoardObserveEvent(NSDictionary *event);
+
+/* ---- for BoardSend.m, which knows the connected glasses and sends. Main thread. ---- */
+/* peer: the glasses connected now. clock: seconds. changed: the state may be another one now. */
+void TIOBoardWidgetsSetUp(NSString *(^peer)(void),double(^clock)(void),void(^changed)(void));
+/* Asks the connected glasses for their widget list, once; without an answer in time the state is NotKnown. NO: nothing went out. */
+BOOL TIOBoardWidgetsAsk(BOOL(^send)(NSData *question));
+/* The question on its way out now, byte for byte. */
+BOOL TIOBoardWidgetsIsQuestion(NSData *packet);
+/* A question is out and its time is not over. */
+BOOL TIOBoardWidgetsAsking(void);
+/* Takes the answer to our own question, also a late one. */
+BOOL TIOBoardWidgetsConsume(NSDictionary *event);

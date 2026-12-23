@@ -1,0 +1,72 @@
+#import "BoardWidgets.h"
+#import "A2UIProbe.h"
+#import "DashboardCard.h"
+#include <stdatomic.h>
+enum{Answers=19,Schedule=3};   /* the type of the glasses' answers about their dashboard; one of RayNeo's widget kinds, 1 to 6 */
+static const double AnswerTime=5;
+static NSString *(^Peer)(void);static double(^Clock)(void);static void(^Changed)(void);
+static NSMutableDictionary<NSString *,NSNumber *> *Known;   /* pair -> the schedule is in its list; in memory only */
+static NSString *Asked;static NSData *Question;static double Deadline;   /* Asked: the pair a question is out to */
+/* The number of our last question. RayNeo's own numbers can be as high, so only this one is ours, and it stays ours: an answer that
+ * comes too late must not reach the stock app either. */
+static _Atomic(uint32_t) Number;
+
+/* The payload of a message on the launcher's business, nil for anything else. */
+static NSData *Payload(NSDictionary *e){
+ if(![e isKindOfClass:NSDictionary.class]||![e[@"eventType"] isEqual:@"messageReceived"])return nil;
+ NSDictionary *m=e[@"message"];
+ return [m isKindOfClass:NSDictionary.class]&&[m[@"businessId"] isEqual:@15]&&[m[@"payload"] isKindOfClass:NSData.class]?m[@"payload"]:nil;
+}
+static BOOL Kind(id n){return [n isKindOfClass:NSNumber.class]&&CFGetTypeID((__bridge CFTypeRef)n)!=CFBooleanGetTypeID()&&[n doubleValue]>=1&&[n doubleValue]<=6&&[n doubleValue]==[n integerValue];}
+NSNumber *TIOBoardWidgetsHaveSchedule(NSDictionary *event){
+ NSDictionary *p=TIOA2UIDecode(Payload(event)),*j=p[@"json"];
+ if(![p[@"type"] isEqual:@(Answers)]||![j[@"cmd"] isEqual:@"dashboard_config"]||![j[@"payload"] isKindOfClass:NSDictionary.class])return nil;
+ id data=j[@"payload"][@"data"];
+ if([data isKindOfClass:NSString.class])data=[NSJSONSerialization JSONObjectWithData:[data dataUsingEncoding:NSUTF8StringEncoding]?:NSData.data options:0 error:nil];
+ NSArray *list=[data isKindOfClass:NSDictionary.class]?data[@"widgets"]:nil;
+ if(![list isKindOfClass:NSArray.class]||[NSSet setWithArray:list].count!=list.count)return nil;
+ for(id n in list)if(!Kind(n))return nil;
+ return @([list containsObject:@(Schedule)]);
+}
+BOOL TIOBoardWidgetsIsOurs(NSDictionary *event){
+ uint32_t number=atomic_load(&Number);if(!number)return NO;
+ NSDictionary *p=TIOA2UIDecode(Payload(event));
+ return [p[@"type"] isEqual:@(Answers)]&&[p[@"sequence"] isEqual:@(number)]&&[p[@"mode"] isEqual:@2];
+}
+
+void TIOBoardWidgetsSetUp(NSString *(^peer)(void),double(^clock)(void),void(^changed)(void)){Peer=[peer copy];Clock=[clock copy];Changed=[changed copy];}
+static NSString *Connected(void){NSString *now=Peer?Peer():nil;return now.length?now:nil;}
+/* nil: not known */
+static void Learn(NSString *pair,NSNumber *has){
+ NSNumber *was=Known[pair];if(has==was||[has isEqual:was])return;
+ if(!Known)Known=[NSMutableDictionary new];
+ Known[pair]=has;if(Changed)Changed();
+}
+/* A question whose time is over leaves its pair unknown: what was learned before may be old. */
+static void Overdue(void){if(!Asked||Clock()<Deadline)return;NSString *pair=Asked;Asked=nil;Learn(pair,nil);}
+TIOBoardWidgetsState TIOBoardWidgetsNow(void){
+ Overdue();NSString *pair=Connected();NSNumber *has=pair?Known[pair]:nil;
+ return !has?TIOBoardWidgetsNotKnown:has.boolValue?TIOBoardWidgetsPresent:TIOBoardWidgetsAbsent;
+}
+BOOL TIOBoardWidgetsAsking(void){Overdue();return Asked!=nil;}
+BOOL TIOBoardWidgetsAsk(BOOL(^send)(NSData *)){
+ Overdue();NSString *pair=Connected();if(!pair||[Asked isEqual:pair])return NO;
+ uint32_t old=atomic_load(&Number),number;do number=0x40000000+arc4random_uniform(0x3fffffff);while(number==old);
+ NSData *question=TDCRequest(number,@{@"cmd":@"dashboard_config",@"payload":@{@"version":@1,@"value":@0}});if(!question)return NO;
+ Asked=pair;Deadline=Clock()+AnswerTime;atomic_store(&Number,number);   /* before it goes out: the answer comes on another thread */
+ Question=question;BOOL out=send(question);Question=nil;
+ if(!out){Asked=nil;atomic_store(&Number,old);}
+ return out;
+}
+BOOL TIOBoardWidgetsIsQuestion(NSData *packet){return Question&&[packet isEqual:Question];}
+BOOL TIOBoardWidgetsConsume(NSDictionary *event){
+ if(!TIOBoardWidgetsIsOurs(event))return NO;
+ NSString *pair=Connected();if(pair&&[event[@"message"][@"deviceId"] isEqual:pair]){if([Asked isEqual:pair])Asked=nil;Learn(pair,TIOBoardWidgetsHaveSchedule(event));}
+ return YES;
+}
+void TIOBoardObserveEvent(NSDictionary *event){
+ NSString *pair=Connected();if(!pair||![event isKindOfClass:NSDictionary.class]||![event[@"message"] isKindOfClass:NSDictionary.class]||![event[@"message"][@"deviceId"] isEqual:pair])return;
+ NSNumber *has=TIOBoardWidgetsHaveSchedule(event);if(!has)return;
+ if([Asked isEqual:pair])Asked=nil;   /* it says what ours would */
+ Learn(pair,has);
+}

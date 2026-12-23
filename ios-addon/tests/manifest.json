@@ -118,6 +118,10 @@
       "status": "run",
       "group": "board-record"
     },
+    "tests/BoardWidgetsTests.m": {
+      "status": "run",
+      "group": "board-widgets"
+    },
     "NativeNavigationTests.m": {
       "status": "run",
       "group": "session"
