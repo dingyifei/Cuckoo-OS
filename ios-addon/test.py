@@ -547,6 +547,8 @@ test('navigation-trace',['tests/NavigationTraceTests.m','NavigationTrace.m'])
 test('navigation-pause',['tests/NavigationPauseTests.m','NativeNavigationUI.m','NativeNavigation.m','TNVTransport.m','nav_runtime.c','tests/diagnostic_stub.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome'])
 # The same service without a route: who starts the map, the question before the first request, each state's words, its end, a trip in its place.
 test('navigation-nearby',['tests/NavigationNearbyTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','near_roads.c','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
+# The page's destination search with the real UIKit: an older search's answer changes nothing after a newer search, a pin, Start or Apple Maps.
+catalyst_test('navigation-page',['tests/NavigationPageTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','near_roads.c','RoadTiles.m','NativeNavigation.m','nav_runtime.c','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],extra=['-DTIO_MAPKIT_ENABLED=1','-framework','MapKit','-framework','CoreLocation','-framework','NaturalLanguage'])
 test('tiles',['RoadTiles.m','tests/RoadTilesTests.m'])
 # Where am I without a route: the street, the way along it and the next intersection, on drawn corners and on two real city centres.
 test('near-roads',['near_roads.c','tests/near_roads_test.c'])
