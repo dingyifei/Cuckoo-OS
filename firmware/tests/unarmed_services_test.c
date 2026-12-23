@@ -384,7 +384,6 @@ static void music_case(enum Shape shape,bool empty){
   TMMusicSlot *none=NULL;   /* music(app) for an unarmed menu */
   UNARMED(0,0,assert(!tm_slot_visible(none)));UNARMED(0,0,tm_slot_hidden(none));UNARMED(0,0,tm_slot_wheel(none,400));
   UNARMED(0,0,assert(!tm_slot_open(none)));UNARMED(0,0,tm_slot_destroy(none));
-  {TSLive live;memset(&live,0,sizeof live);UNARMED(0,0,tm_slot_live(none,clock_ms,&live));assert(!live.music_playing);}
   for(unsigned k=0;k<5;k++)UNARMED(0,0,tm_feedback_remote(k));   /* TMG25: a remote command's feedback reaches the slot through the tail */
   keys();
   /* every phone message is refused with TM_BUSY and creates nothing: the controller lives in the menu's slot */

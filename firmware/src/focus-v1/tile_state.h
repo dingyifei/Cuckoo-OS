@@ -4,7 +4,7 @@
  * Pure text and decisions over a TSLive snapshot, so the host tests can stub every global. Strings go through tio_text
  * (English and Chinese); the middle dot is added here because tio_text English stays ASCII.
  *   Pomodoro   running or paused      "<mm:ss> left"            (works without the phone: the timer is local)
- *   Music      playing, phone spoke   "Playing · <title>"       (last contact within 30 s, the same window as tm_expired)
+ *   Music      a song plays           "Playing · <title>"       (on the iPhone, in any app: media_song)
  *   Navigation route, not stale       "<n> km to go"            ("<n> m to go" under 950 m)
  *   Camera     session open           "Live view"
  *   Music, Navigation, phone link down "Phone not connected"    (no dot: nothing is running)
@@ -18,7 +18,7 @@
 #include "../common-v1/tio_ui.h"
 #include "../music-runtime-v1/menu_tiles.h"
 #include "../music-runtime-v1/music_layout.h"
-enum { TS_LINE_MAX=96, TS_MUSIC_FRESH_MS=30000, TS_TITLE_MAX=95 };
+enum { TS_LINE_MAX=96, TS_TITLE_MAX=95 };
 typedef struct {bool active,phone_off;char line[TS_LINE_MAX];} TSState;   /* active: live state (dot); phone_off: the "Phone not connected" line, no dot */
 static inline char *ts_u32(char *p,uint32_t n){char v[10];unsigned k=0;do{v[k++]=(char)('0'+n%10);n/=10;}while(n);while(k)*p++=v[--k];return p;}
 /* Replace the first "{}" in `pattern` with `value`; always NUL-terminated within cap. */
@@ -54,7 +54,7 @@ static inline void ts_state(unsigned tile,const TSLive *in,unsigned lang,TSState
   ts_time(value,in->pomodoro_ms);ts_pattern(raw,sizeof raw,tio_text(TT_STATE_TIME_LEFT,lang),value);ts_fit(raw,out->line,sizeof out->line);out->active=true;break;
  case TIO_TILE_MUSIC:
   if(!in->phone){ts_fit(tio_text(TT_STATE_PHONE_OFF,lang),out->line,sizeof out->line);out->phone_off=true;break;}
-  if(in->music_playing&&in->music_age_ms<=TS_MUSIC_FRESH_MS){
+  if(in->music_playing){
    size_t at=0;const char *head=tio_text(TT_STATE_PLAYING,lang);while(head[at]&&at<sizeof raw-1){raw[at]=head[at];at++;}
    size_t n=0;if(in->music_title){while(n<TS_TITLE_MAX&&in->music_title[n])n++;
     if(in->music_title[n])while(n&&((uint8_t)in->music_title[n]&0xc0)==0x80)n--;}   /* cut at a character boundary */

@@ -204,7 +204,7 @@ static void relevant(const uint8_t *strip,const TBData *d,const TBCtx *x,const T
   if(soon)lines|=1u<<TB_LN_SOON;                                        /* It replaces the event's line, a running event's too */
   if((items&TB_ITEM_EVENT)&&next>=0&&!soon)lines|=1u<<TB_LN_EVENT;
   if((items&TB_ITEM_TODO)&&d->todoN>0)lines|=1u<<TB_LN_TODO;
-  if((items&TB_ITEM_PLAY)&&lv->music_playing&&lv->music_age_ms<30000u)lines|=1u<<TB_LN_PLAY;
+  if((items&TB_ITEM_PLAY)&&lv->music_playing)lines|=1u<<TB_LN_PLAY;
   if((items&TB_ITEM_BATTERY)||tb_batt_low(x->level))chips|=1u<<TB_CH_BATT;   /* Low battery with the switch off */
   if((items&TB_ITEM_REC)&&rec)chips|=1u<<TB_CH_REC;
   if(!lv->phone)chips|=1u<<TB_CH_LINK;                                  /* its switch is ignored */
@@ -340,7 +340,7 @@ static const char *turn_icon(unsigned icon){
     TB_ICON_ROUNDABOUT_U8,TB_ICON_ARRIVE_U8};   /* nav_runtime.h TNIcon order (tests/board_v2_test_4c.inc checks it) */
   return icon<sizeof by/sizeof by[0]?by[icon]:TB_ICON_NAVIGATE_U8;
 }
-/* The play title, bounded (the TSLive pointer is NUL-terminated within 96 bytes), never cut inside a sequence. */
+/* The play title, bounded (the TSLive pointer is at most 96 bytes and a NUL), never cut inside a sequence. */
 static void play_title(char *out,size_t cap,const TSLive *lv){
   size_t k=0;
   const char *s=lv->music_title;

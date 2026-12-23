@@ -270,16 +270,28 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_default();
   }
 
-  /* C9.7: now playing (its item is not in M1): the lowest line, the row of the lowest priority split; 30 s after the last
-   * word it leaves. */
+  /* C9.7: now playing (its item is not in M1): the lowest line, the row of the lowest priority split. It stays for as
+   * long as the song plays, a new title changes in place, and it goes with one rebuild. */
   {
     c4_use((uint16_t)(c4_m1 | TB_ITEM_PLAY), 15, TB_STYLE_PIXEL, TB_SIZE_L, TB_POS_BOTTOM, 0, 0x0c, NULL);
-    host_live.music_playing = true; host_live.music_age_ms = 1000; host_live.music_title = "Blue in Green"; c4_tick();
+    host_live.music_playing = true; host_live.music_title = "Blue in Green"; c4_tick();
     CHECK(label_at(TB_ICON_MUSIC_U8, 276, 64, TIO_LENS_MID) && label_at("Blue in Green", 308, 62, TIO_LENS_HIGH) &&
           label_at("14:30", 40, 100, TIO_LENS_MID) && box_at(kid(t->dyn), 44, 74, 4, 4, TIO_LENS_MID));
     c4_render(dir, "c4-music-en");
-    host_live.music_age_ms = 30000; c4_tick();
-    CHECK(!find_text(view(), "Blue in Green") && view()->n == 18);
+    { void *root = t->root; int objs = npool, s0 = sets_total(view());
+      for (int i = 0; i < 600; i++) { tick_ms += 1000; c4_tick(); }   /* ten minutes without a word from the iPhone */
+      CHECK(label_at("Blue in Green", 308, 62, TIO_LENS_HIGH) && t->root == root && npool == objs && sets_total(view()) == s0);
+      host_live.music_title = "So What"; c4_tick();
+      CHECK(label_at("So What", 308, 62, TIO_LENS_HIGH) && !find_text(view(), "Blue in Green") && t->root == root && npool == objs);
+      /* A title may fill all its 96 bytes; the row shows what fits, whole characters only. */
+      static char full[97]; for (int i = 0; i < 32; i++) memcpy(full + 3 * i, "\xe7\x95\x8c", 3);
+      host_live.music_title = full; c4_tick();
+      Obj *row = NULL; for (int i = 0; i < view()->n; i++) if (kid(i)->x == 308 && kid(i)->y == 62) row = kid(i);
+      CHECK(row && !strncmp(row->text, full, 9) && strlen(row->text) % 3 == 0 && t->root == root && npool == objs);
+      host_live.music_playing = false; host_live.music_title = NULL; c4_tick();
+      CHECK(t->root != root && !find_text(view(), TB_ICON_MUSIC_U8) && view()->n == 18);
+      root = t->root; objs = npool; c4_tick(); c4_tick();
+      CHECK(t->root == root && npool == objs); }
     host_live = (TSLive){.phone = true};
     c4_default();
   }
