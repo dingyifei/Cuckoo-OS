@@ -50,6 +50,7 @@ NSString *TIOBoardBlockName(unsigned type,unsigned arg){
   default:return @(tio_board_lens_tile_name(type,arg,Chinese()));
  }
 }
+NSString *TIOBoardBlockShort(unsigned type,unsigned arg){return type==TB_BLK_COUNT?T(@"board.block.count.short"):TIOBoardBlockName(type,arg);}
 NSString *TIOBoardBlockDetail(unsigned type,unsigned arg){
  if(type!=TB_BLK_SHORTCUT)return nil;
  if(tb_click_only(arg))return T(@"board.block.starts");

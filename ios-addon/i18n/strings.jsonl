@@ -391,8 +391,8 @@
 {"key":"board.main","en":"Main","zh":"主页面"}
 {"key":"board.left","en":"Left %ld","zh":"左 %ld"}
 {"key":"board.right","en":"Right %ld","zh":"右 %ld"}
-{"key":"board.blocks","en":"%1$@, %2$ld blocks","zh":"%1$@，%2$ld 个内容"}
-{"key":"board.blocks.one","en":"%@, 1 block","zh":"%@，1 个内容"}
+{"key":"board.blocks","en":"%1$@, %2$ld blocks","zh":"%1$@，%2$ld 项内容"}
+{"key":"board.blocks.one","en":"%@, 1 block","zh":"%@，1 项内容"}
 {"key":"board.blocks.none","en":"%@, empty","zh":"%@，空"}
 {"key":"board.page.refused","en":"The glasses can't use this","zh":"眼镜无法使用"}
 {"key":"board.main.fixed","en":"Can't be changed here","zh":"无法在此更改"}
@@ -406,7 +406,7 @@
 {"key":"board.delete","en":"Delete page","zh":"删除页面"}
 {"key":"board.delete.this","en":"Delete this page","zh":"删除此页面"}
 {"key":"board.delete.title","en":"Delete %@?","zh":"删除“%@”？"}
-{"key":"board.delete.message","en":"Its %ld blocks are removed.","zh":"其中的 %ld 个内容会一并移除。"}
+{"key":"board.delete.message","en":"Its %ld blocks are removed.","zh":"其中的 %ld 项内容会一并移除。"}
 {"key":"board.delete.message.one","en":"Its block is removed.","zh":"其中的内容会一并移除。"}
 {"key":"board.schedule","en":"Events won't show: the schedule widget is off in RayNeo's dashboard settings.","zh":"日程不会显示：RayNeo 的仪表盘设置中未开启日程组件。"}
 {"key":"board.kept","en":"This layout has parts this app can't change. They are kept.","zh":"此布局含有本应用无法更改的部分，会予以保留。"}
@@ -454,7 +454,7 @@
 {"key":"board.clock.24h","en":"24-hour time","zh":"24 小时制"}
 {"key":"board.clock.resized","en":"Changed to fit","zh":"已自动调整"}
 {"key":"board.clock.top","en":"Fixed at the top","zh":"顶部样式固定"}
-{"key":"board.clock.noSize","en":"Not in this style","zh":"此样式没有"}
+{"key":"board.clock.noSize","en":"Not in this style","zh":"此样式无此大小"}
 {"key":"board.clock.tooWide","en":"Too wide for this position","zh":"此位置放不下"}
 {"key":"board.style.1","en":"Solid","zh":"实心"}
 {"key":"board.style.2","en":"Thin","zh":"纤细"}
@@ -497,8 +497,8 @@
 {"key":"board.columns.one","en":"1 column","zh":"1 列"}
 {"key":"board.rowsColumns","en":"%1$@, %2$@","zh":"%1$@ %2$@"}
 {"key":"board.grid.title","en":"Change to a %@ grid?","zh":"更改为 %@ 网格？"}
-{"key":"board.grid.message","en":"%ld blocks don't fit and are removed.","zh":"有 %ld 个内容放不下，会被移除。"}
-{"key":"board.grid.message.one","en":"1 block doesn't fit and is removed.","zh":"有 1 个内容放不下，会被移除。"}
+{"key":"board.grid.message","en":"%ld blocks don't fit and are removed.","zh":"有 %ld 项内容放不下，会被移除。"}
+{"key":"board.grid.message.one","en":"1 block doesn't fit and is removed.","zh":"有 1 项内容放不下，会被移除。"}
 {"key":"board.grid.change","en":"Change grid","zh":"更改网格"}
 {"key":"board.name","en":"Name","zh":"名称"}
 {"key":"board.name.none","en":"None","zh":"无"}
@@ -518,6 +518,7 @@
 {"key":"board.block.list","en":"To-do list","zh":"待办列表"}
 {"key":"board.block.schedule","en":"Schedule","zh":"日程"}
 {"key":"board.block.count","en":"Notifications","zh":"通知"}
+{"key":"board.block.count.short","en":"Alerts","zh":"通知"}
 {"key":"board.block.starts","en":"Starts at once","zh":"打开后立即开始"}
 {"key":"board.block.appList","en":"The app list","zh":"应用列表"}
 {"key":"board.block.clockStyle","en":"Clock style","zh":"时钟样式"}
@@ -568,10 +569,10 @@
 {"key":"board.out.refused","en":"The glasses can't use %@. Change it, then send again.","zh":"眼镜无法使用%@。请修改后再发送。"}
 {"key":"board.out.storage","en":"The glasses couldn't store it.","zh":"眼镜无法存储。"}
 {"key":"board.out.storageRead","en":"The glasses can't get to their storage right now. Try again in a minute.","zh":"眼镜暂时无法访问存储空间，请一分钟后重试。"}
-{"key":"board.out.unknown","en":"The glasses didn't say whether the layout was saved.","zh":"眼镜没有说明布局是否已保存。"}
-{"key":"board.out.unknownReset","en":"The glasses didn't say whether they went back to the built-in layout.","zh":"眼镜没有说明是否已恢复内置布局。"}
-{"key":"board.out.unknownRead","en":"The glasses didn't say whether the last change was saved.","zh":"眼镜没有说明上次更改是否已保存。"}
-{"key":"board.out.foreign","en":"The layout on the glasses comes from a newer version of this app. Sending replaces it.","zh":"眼镜上的布局来自更新版本的本应用。发送会替换它。"}
+{"key":"board.out.unknown","en":"The glasses didn't say whether the layout was saved.","zh":"无法确认布局是否已保存。"}
+{"key":"board.out.unknownReset","en":"The glasses didn't say whether they went back to the built-in layout.","zh":"无法确认是否已恢复内置布局。"}
+{"key":"board.out.unknownRead","en":"The glasses didn't say whether the last change was saved.","zh":"无法确认上次更改是否已保存。"}
+{"key":"board.out.foreign","en":"The layout on the glasses comes from a newer version of this app. Sending replaces it.","zh":"眼镜上的布局由本应用的更新版本创建。发送会替换它。"}
 {"key":"board.out.needsFirmware","en":"The glasses need newer firmware for this layout.","zh":"此布局需要更新的眼镜固件。"}
 {"key":"board.out.notInUse","en":"The layout is stored, but the glasses still use the built-in one. Send it again.","zh":"布局已存到眼镜，但眼镜仍在使用内置布局。请再次发送。"}
 {"key":"board.out.boardOff","en":"The glasses have switched this dashboard off.","zh":"眼镜已关闭此仪表盘。"}

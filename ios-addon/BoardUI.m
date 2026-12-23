@@ -304,7 +304,7 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
 @end
 @interface TIOBoardCanvasCell:UIControl
 @property(nonatomic) TBBlock place;
-/* The name in this font, or a smaller one where one of its words would not fit in a cell of this width and break. */
+/* The name in this font. Where one of its words would not fit in a cell of this width and break: the shorter name, and that smaller if it has to be. */
 - (void)fit:(CGFloat)width font:(UIFont *)font;
 @end
 @implementation TIOBoardCanvasCell{UILabel *_name;}
@@ -325,9 +325,15 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
  self.accessibilityIdentifier=[NSString stringWithFormat:@"board-cell-%u-%u",place.row,place.col];
  return self;
 }
+static BOOL Whole(NSString *name,UIFont *font,CGFloat room){
+ for(NSString *word in [name componentsSeparatedByString:@" "])if([word sizeWithAttributes:@{NSFontAttributeName:font}].width>room)return NO;
+ return YES;
+}
 - (void)fit:(CGFloat)width font:(UIFont *)font{
  CGFloat room=floor(width-2*TIOSpace1),size=font.pointSize;if(!_name||room<=0)return;
- for(NSString *word in [_name.text componentsSeparatedByString:@" "])while(size>1&&[word sizeWithAttributes:@{NSFontAttributeName:font}].width>room){size-=.5;font=[font fontWithSize:size];}
+ NSString *name=TIOBoardBlockName(_place.type,_place.arg);if(!Whole(name,font,room))name=TIOBoardBlockShort(_place.type,_place.arg);
+ while(size>1&&!Whole(name,font,room)){size-=.5;font=[font fontWithSize:size];}
+ if(![_name.text isEqual:name])_name.text=name;
  if(![_name.font isEqual:font])_name.font=font;
 }
 - (void)setHighlighted:(BOOL)highlighted{[super setHighlighted:highlighted];self.backgroundColor=TIODesignColor(highlighted?TIODesignColorAccentSoft:TIODesignColorBgSunken);}
@@ -712,8 +718,10 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
 static BOOL Updating(void){id stage=TIOOTAFlashStatus()[@"stage"];return [stage isKindOfClass:NSNumber.class]&&[stage doubleValue]!=0;}
 /* A second tap on Send must not hit the Cancel that has taken its place. */
 static const double Settle=.6;
+/* An update state can end by itself, and nobody says so: while the line names it, this page looks again after so many seconds. */
+static const double Recheck=5;
 @implementation TIOBoardHome{
- TIOBoardLink *_link;UIBarButtonItem *_edit;TIOAppPresence *_presence;NSTimer *_again;
+ TIOBoardLink *_link;UIBarButtonItem *_edit;TIOAppPresence *_presence;NSTimer *_again,*_recheck;
  UIView *_foot;NSLayoutConstraint *_above,*_whole;   /* the list ends at the bar, or at the bottom of the page */
  BOOL _here,_visiting;            /* on the screen; opened and not left, also while a page above it is open */
  TIOBoardAbility _was;NSUInteger _opened;BOOL _wants;   /* what the glasses could do and whose draft it was when this page last looked; their layout is to be read once that is possible */
@@ -729,7 +737,7 @@ static const double Settle=.6;
  _bar.pressed=^(TIOBoardDo action){[weak pressed:action];};
  return self;
 }
-- (void)dealloc{[_again invalidate];}
+- (void)dealloc{[_again invalidate];[_recheck invalidate];}
 - (void)viewDidLoad{
  [super viewDidLoad];self.view.backgroundColor=TIODesignColor(TIODesignColorBg);
  [self addChildViewController:_table];UIView *list=_table.view;_foot=[UIView new];UIView *line=[UIView new];line.backgroundColor=TIODesignColor(TIODesignColorSeparator);line.translatesAutoresizingMaskIntoConstraints=NO;[_foot addSubview:line];for(UIView *v in @[list,_foot]){v.translatesAutoresizingMaskIntoConstraints=NO;[self.view addSubview:v];}
@@ -772,7 +780,12 @@ static const double Settle=.6;
 - (void)drew{
  TIOBoardBarState s=[self state];if([_bar show:TIOBoardBar(&s)]&&_table.bar){_table.taller=YES;[_table measure];}
  BOOL sending=[self sending];_table.locked=sending;if(sending&&self.editing)[self setEditing:NO animated:YES];
- [self showEdit];_edit.enabled=!sending;
+ [self showEdit];_edit.enabled=!sending;[self watchUpdate];
+}
+- (void)watchUpdate{
+ BOOL wanted=_here&&[_bar.look.line isEqual:TIOText(@"board.bar.updating")];if(wanted==(_recheck!=nil))return;
+ [_recheck invalidate];_recheck=nil;if(!wanted)return;
+ __weak typeof(self) weak=self;_recheck=[NSTimer scheduledTimerWithTimeInterval:Recheck repeats:YES block:^(NSTimer *t){(void)t;TIOBoardHome *s=weak;if(s&&!s.updating())[s heard];}];
 }
 /* Something changed: the glasses, the link, what they answered, or this page is on the screen again. */
 - (void)heard{
@@ -816,7 +829,11 @@ static const double Settle=.6;
  _settling=YES;__weak typeof(self) weak=self;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(Settle*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TIOBoardHome *s=weak;if(!s)return;s->_settling=NO;[s.table refresh];});
  (void)[_link sendDraft:confirmed];
 }
-- (void)reset{__weak typeof(self) weak=self;[_table ask:TIOBoardAskReset(_link.guard) then:^(NSInteger yes){(void)yes;TIOBoardHome *s=weak;if(s){(void)[s->_link reset];[s heard];}}];}
+/* The question says what a reset does in the state that the glasses are in. When a reading finds another state while it is open, the answer does nothing. */
+- (void)reset{
+ TIOBoardGuardState state=_link.guard.state;__weak typeof(self) weak=self;
+ [_table ask:TIOBoardAskReset(_link.guard) then:^(NSInteger yes){(void)yes;TIOBoardHome *s=weak;if(!s||s->_link.guard.state!=state)return;(void)[s->_link reset];[s heard];}];
+}
 /* Which of two layouts to keep is asked when a reading finds both; the others only after a press of Send. One question for each work, and none over
  * another page or another question. YES: one is open or waits. */
 - (BOOL)ask{
@@ -845,7 +862,7 @@ static const double Settle=.6;
 - (void)askAgain{if(_ability()==TIOBoardAbilityNeedsFirmware&&TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState))_askGlasses();}
 /* Not on viewWillDisappear: a swipe back that is let go is no leaving. Nor is a page or a sheet above this one. */
 - (void)viewDidDisappear:(BOOL)animated{
- [super viewDidDisappear:animated];_here=NO;[_again invalidate];_again=nil;[_desk.drafts flush];
+ [super viewDidDisappear:animated];_here=NO;[_again invalidate];_again=nil;[self watchUpdate];[_desk.drafts flush];
  UINavigationController *nav=self.navigationController;
  if(![nav.viewControllers containsObject:self]||nav.isBeingDismissed||(nav.topViewController==self&&!nav.presentedViewController)){_visiting=NO;[_link cancel];}
 }

@@ -129,7 +129,7 @@ static void Rows(void) {
     s = Ended(TIOBoardWorkSend, TIOBoardOutcomeNoAnswer); s.guard.state = TIOBoardGuardSetAside; s.foreign = YES;
     BAR(s, @"Not saved. The glasses didn't answer.", @"未保存。眼镜没有回应。", AGAIN, YES, TIOBoardToneBad);
     s.edited = YES;
-    BAR(s, @"The layout on the glasses comes from a newer version of this app. Sending replaces it.", @"眼镜上的布局来自更新版本的本应用。发送会替换它。", SEND, YES, TIOBoardToneWarn);
+    BAR(s, @"The layout on the glasses comes from a newer version of this app. Sending replaces it.", @"眼镜上的布局由本应用的更新版本创建。发送会替换它。", SEND, YES, TIOBoardToneWarn);
     s.foreign = NO;
     BAR(s, @"The glasses kept restarting, so they went back to the built-in layout", @"眼镜反复重启，因此改用了内置布局", SEND, YES, TIOBoardToneWarn);
     s.guard.state = TIOBoardGuardNormal;
@@ -154,7 +154,7 @@ static void Stops(void) {
     static const TIOBoardOutcome quiet[] = {TIOBoardOutcomeCancelled, TIOBoardOutcomeAppLeft, TIOBoardOutcomeLinkLost};
     for (unsigned i = 0; i < 3; i++) { s = Ended(TIOBoardWorkSend, quiet[i]); BAR(s, @"Not sent. The glasses keep their layout.", @"未发送。眼镜保留原有布局。", SEND, YES, TIOBoardToneQuiet); }
     s = Ended(TIOBoardWorkSend, TIOBoardOutcomeUnknown);
-    BAR(s, @"The glasses didn't say whether the layout was saved.", @"眼镜没有说明布局是否已保存。", @"Check again", @"再次确认", TIOBoardDoRead, YES, TIOBoardToneWarn);
+    BAR(s, @"The glasses didn't say whether the layout was saved.", @"无法确认布局是否已保存。", @"Check again", @"再次确认", TIOBoardDoRead, YES, TIOBoardToneWarn);
     s = Ended(TIOBoardWorkSend, TIOBoardOutcomeNotInUse); s.differs = NO;
     BAR(s, @"The layout is stored, but the glasses still use the built-in one. Send it again.", @"布局已存到眼镜，但眼镜仍在使用内置布局。请再次发送。", AGAIN, YES, TIOBoardToneWarn);
     s = Ended(TIOBoardWorkSend, TIOBoardOutcomeBoardOff);
@@ -220,6 +220,7 @@ static void Names(void) {
     NSMutableSet *names = [NSMutableSet new];
     for (unsigned i = 0; i < TIO_BOARD_INFO_KINDS; i++) { NSString *n = TIOBoardBlockName(tio_board_info_kinds[i], 0); Whole(n); [names addObject:n]; }
     Whole(TIOBoardBlockName(TB_BLK_COUNT, 0)); assert(names.count == TIO_BOARD_INFO_KINDS);
+    SAYS(TIOBoardBlockShort(TB_BLK_COUNT, 0), @"Alerts", @"通知"); Same(TIOBoardBlockShort(TB_BLK_SHORTCUT, TB_APP_PROMPTER), TIOBoardBlockName(TB_BLK_SHORTCUT, TB_APP_PROMPTER), __LINE__);
     SAYS(TIOBoardBlockDetail(TB_BLK_SHORTCUT, TB_APP_RECORDER), @"Starts at once", @"打开后立即开始");
     SAYS(TIOBoardBlockDetail(TB_BLK_SHORTCUT, TB_APP_LIST), @"The app list", @"应用列表");
     assert(!TIOBoardBlockDetail(TB_BLK_SHORTCUT, TB_APP_MUSIC) && !TIOBoardBlockDetail(TB_BLK_ACTION, TB_ACTION_DOWN));
@@ -230,7 +231,7 @@ static void Names(void) {
     for (unsigned i = 0; i <= 10; i++) Whole(TIOBoardItemName(1u << i));
     SAYS(TIOBoardCountdownName(0), @"Off", @"关");
     SAYS(TIOBoardCountdownName(15), @"15 min", @"15 分钟");
-    SAYS(TIOBoardClockReason(tio_board_clock_fit(TB_STYLE_HOLLOW, TB_SIZE_M, TB_POS_BOTTOM)), @"Not in this style", @"此样式没有");
+    SAYS(TIOBoardClockReason(tio_board_clock_fit(TB_STYLE_HOLLOW, TB_SIZE_M, TB_POS_BOTTOM)), @"Not in this style", @"此样式无此大小");
     SAYS(TIOBoardClockReason(tio_board_clock_fit(TB_STYLE_PIXEL, TB_SIZE_XL, TB_POS_LEFT)), @"Too wide for this position", @"此位置放不下");
     assert(!TIOBoardClockReason(TIO_BOARD_CLOCK_OK));
     [names removeAllObjects];
@@ -254,8 +255,8 @@ static void Names(void) {
     SAYS(TIOBoardPageName(TIOBoardPagePosition(TIO_SIDE_RIGHT, 0, 3)), @"Right 1", @"右 1");
     TIOBoardLayout l; tio_board_default(&l);
     SAYS(TIOBoardPageTitle(&l.left[0]), @"Quick", @"常用");
-    SAYS(TIOBoardPageDetail(&l.left[1]), @"2 × 4, 8 blocks", @"2 × 4，8 个内容");
-    TIOBoardPage p = l.left[1]; p.n = 1; SAYS(TIOBoardPageDetail(&p), @"2 × 4, 1 block", @"2 × 4，1 个内容");
+    SAYS(TIOBoardPageDetail(&l.left[1]), @"2 × 4, 8 blocks", @"2 × 4，8 项内容");
+    TIOBoardPage p = l.left[1]; p.n = 1; SAYS(TIOBoardPageDetail(&p), @"2 × 4, 1 block", @"2 × 4，1 项内容");
     p.n = 0; SAYS(TIOBoardPageDetail(&p), @"2 × 4, empty", @"2 × 4，空");
     p.grid = TB_GRID_4X2; assert(!TIOBoardPageTitle(&p).length);   // named, but this grid has no row for it
     SAYS(TIOBoardMainValue(&l), @"Pixel", @"像素");
@@ -310,11 +311,11 @@ static void Questions(void) {
     TIOBoardGuard ok = {.state = TIOBoardGuardNormal}, off = {.state = TIOBoardGuardOff, .off = 1};
     assert(!TIOBoardAskDelete(-1, 0) && !TIOBoardAskGrid(TB_GRID_2X2, 0) && !TIOBoardAskBeforeSend(TIOBoardQuestionNone));
     TIOBoardAsk *a = TIOBoardAskDelete(-2, 4);
-    SAYS(a.title, @"Delete Left 2?", @"删除“左 2”？"); SAYS(a.message, @"Its 4 blocks are removed.", @"其中的 4 个内容会一并移除。"); assert(a.destructive && a.options.count == 1);
+    SAYS(a.title, @"Delete Left 2?", @"删除“左 2”？"); SAYS(a.message, @"Its 4 blocks are removed.", @"其中的 4 项内容会一并移除。"); assert(a.destructive && a.options.count == 1);
     SAYS(TIOBoardAskDelete(1, 1).message, @"Its block is removed.", @"其中的内容会一并移除。");
     a = TIOBoardAskGrid(TB_GRID_2X2, 3);
-    SAYS(a.title, @"Change to a 2 × 2 grid?", @"更改为 2 × 2 网格？"); SAYS(a.message, @"3 blocks don't fit and are removed.", @"有 3 个内容放不下，会被移除。");
-    SAYS(TIOBoardAskGrid(TB_GRID_2X2, 1).message, @"1 block doesn't fit and is removed.", @"有 1 个内容放不下，会被移除。");
+    SAYS(a.title, @"Change to a 2 × 2 grid?", @"更改为 2 × 2 网格？"); SAYS(a.message, @"3 blocks don't fit and are removed.", @"有 3 项内容放不下，会被移除。");
+    SAYS(TIOBoardAskGrid(TB_GRID_2X2, 1).message, @"1 block doesn't fit and is removed.", @"有 1 项内容放不下，会被移除。");
     SAYS(TIOBoardAskReset(ok).message, @"Your layout is removed from the glasses and from this phone.", @"你的布局将从眼镜和手机上删除。");
     SAYS(TIOBoardAskReset(off).message, @"Your layout is removed from the glasses and from this phone. This dashboard comes back when the glasses next start.", @"你的布局将从眼镜和手机上删除。眼镜下次启动后会恢复此仪表盘。");
     SAYS(TIOBoardAskUndo(YES).message, @"This phone goes back to the built-in layout.", @"手机将恢复为内置布局。");

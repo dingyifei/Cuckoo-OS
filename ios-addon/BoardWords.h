@@ -26,6 +26,7 @@ NSString *TIOBoardGridDetail(unsigned grid);         /* "2 rows, 4 columns", and
 NSString *TIOBoardSizeName(unsigned rows,unsigned cols);
 NSString *TIOBoardSizeDetail(unsigned rows,unsigned cols);
 NSString *TIOBoardBlockName(unsigned type,unsigned arg);
+NSString *TIOBoardBlockShort(unsigned type,unsigned arg);   /* for a cell where the name has no room; the name itself when there is no shorter one */
 NSString *_Nullable TIOBoardBlockDetail(unsigned type,unsigned arg);
 /* Why a kind can't be chosen for a cell: "Needs 2 × 2 empty cells". */
 NSString *TIOBoardNoRoom(unsigned grid,unsigned type);

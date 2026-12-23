@@ -5,12 +5,15 @@
 #import "BoardDraft.h"
 #include "board/tb_cfg.h"
 #include <sys/stat.h>
+#include <unistd.h>
 
 static unsigned Checks;
 #define CHECK(c,...) do{Checks++;if(!(c)){fprintf(stderr,"%s:%d: CHECK(%s) ",__FILE__,__LINE__,#c);fprintf(stderr,"" __VA_ARGS__);fprintf(stderr,"\n");exit(1);}}while(0)
 static NSString *const PairA=@"AA:BB:CC:00:11:22",*const PairB=@"RayNeo-iO-7788";
 
-static NSURL *Folder;static NSUserDefaults *Defaults;static NSString *const Suite=@"tio.board.draft.tests";
+/* The settings of this run alone, in a file beside the drafts: two runs at once must not meet, and nothing stays behind. */
+static NSURL *Folder;static NSUserDefaults *Defaults;static NSString *Suite;
+static void Tidy(void){@autoreleasepool{chmod(Folder.path.fileSystemRepresentation,0700);[Defaults removePersistentDomainForName:Suite];[NSFileManager.defaultManager removeItemAtPath:Suite.stringByDeletingLastPathComponent error:nil];}}
 static NSFileManager *FM(void){return NSFileManager.defaultManager;}
 static void Clean(void){
  chmod(Folder.path.fileSystemRepresentation,0700);[FM() removeItemAtURL:Folder error:nil];
@@ -163,11 +166,18 @@ static void FailedWrites(void){
  Writable(YES);CHECK([d flush]&&!d.writeFailed&&Is(Store(),L(2)));[d usePair:PairB];CHECK(d.client==other);
  /* taking over the local draft fails to write: it is neither lost nor gone from the disk */
  Clean();d=Store();Set(d,L(3));CHECK([d flush]);Writable(NO);[d usePair:PairA];CHECK(Is(d,L(3))&&d.writeFailed&&[Files() isEqual:@[@"local.plist"]]);
- Writable(YES);CHECK([d flush]&&Is(Store(),L(3)));
+ Writable(YES);CHECK([d flush]&&Is(Store(),L(3))&&[Files() isEqual:@[[Name(PairA) stringByAppendingString:@".plist"]]],"written later: the local file goes then");
+ /* it is the first pair's from then on: a second new pair doesn't take it too, before and after a restart, and the first one finds it again */
+ for(int restart=0;restart<2;restart++){
+  Clean();d=Store();Set(d,L(3));CHECK([d flush]);Writable(NO);[d usePair:PairA];CHECK(Is(d,L(3))&&d.writeFailed);if(restart){d=Store();CHECK(Is(d,L(3))&&d.writeFailed);}
+  [d usePair:PairB];CHECK(Is(d,Default())&&!d.differs,"restart %d: a second pair took it",restart);if(restart)d=Store();
+  Writable(YES);[d usePair:PairA];CHECK(Is(d,L(3)),"restart %d",restart);CHECK([d flush]&&Is(Store(),L(3))&&![Files() containsObject:@"local.plist"]);[d usePair:PairB];CHECK(Is(d,Default()));
+ }
  Clean();
 }
 int main(void){@autoreleasepool{
- Folder=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[@"tio-board-drafts-" stringByAppendingString:NSUUID.UUID.UUIDString]] isDirectory:YES];
+ NSString *own=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"tio-board-drafts-%d",getpid()]];Suite=[own stringByAppendingPathComponent:@"settings"];Folder=[NSURL fileURLWithPath:[own stringByAppendingPathComponent:@"drafts"] isDirectory:YES];
+ [NSFileManager.defaultManager removeItemAtPath:own error:nil];CHECK([NSFileManager.defaultManager createDirectoryAtPath:own withIntermediateDirectories:YES attributes:nil error:nil]);atexit(Tidy);
  Defaults=[[NSUserDefaults alloc]initWithSuiteName:Suite];
  Pairs();Damage();Readings();Sending();FailedWrites();
  printf("board-draft: %u checks\n",Checks);

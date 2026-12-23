@@ -175,7 +175,7 @@ static void FirstPage(void){
  CHECK(Same(Now(),BuiltIn())&&!Drafts.differs&&!Questions);
  // The language changes with the page open.
  TIOSetUILanguageOverride(@"zh");[NSNotificationCenter.defaultCenter postNotificationName:TIOUILanguageDidChangeNotification object:nil];
- CHECK([Home.title isEqual:@"仪表盘"]&&[Label(@"page-left-1") isEqual:@"左 1, 2 × 4，8 个内容"]&&[Caption() isEqual:@"右 2 · 示例数据"]&&[lens.accessibilityValue hasPrefix:@"右 2"]&&[Header(2) isEqual:@"操作"]);Readable();
+ CHECK([Home.title isEqual:@"仪表盘"]&&[Label(@"page-left-1") isEqual:@"左 1, 2 × 4，8 项内容"]&&[Caption() isEqual:@"右 2 · 示例数据"]&&[lens.accessibilityValue hasPrefix:@"右 2"]&&[Header(2) isEqual:@"操作"]);Readable();
  TIOSetUILanguageOverride(@"en");[NSNotificationCenter.defaultCenter postNotificationName:TIOUILanguageDidChangeNotification object:nil];CHECK([Home.title isEqual:@"Dashboard"]);Readable();
 }
 
@@ -212,7 +212,8 @@ static void SidePage(void){
 }
 
 /* On the narrowest and a common phone, at the default text size and at the two largest ones below the accessibility sizes, no word of a block's
- * name is broken and no name is cut off. */
+ * name is broken and no name is cut off, and none is smaller than 12 pt. A shorter name stands in for a long one only where that has no room, and
+ * VoiceOver says the long one. */
 static void Names(void){
  static const double sizes[]={1,15.9/13,17.3/13};static const int widths[]={311,338};
  for(int zh=0;zh<2;zh++){
@@ -221,11 +222,13 @@ static void Names(void){
    if(!TIOBoardBlockName(type,arg).length||(tio_board_is_info(type)&&arg))continue;
    TIOBoardPage page={.grid=(uint8_t)grid};if(!tio_board_choose(&page,0,0,type,arg))continue;
    Larger=sizes[s];TIOBoardCanvas *canvas=[TIOBoardCanvas new];[canvas showPage:&page];canvas.frame=CGRectMake(0,0,widths[w],canvas.intrinsicContentSize.height);[canvas layoutIfNeeded];
-   TIOBoardCanvasCell *cell=canvas.accessibilityElements.firstObject;UILabel *name=cell.subviews.firstObject;[cell layoutIfNeeded];CHECK([name.text isEqual:TIOBoardBlockName(type,arg)]);
+   TIOBoardCanvasCell *cell=canvas.accessibilityElements.firstObject;UILabel *name=cell.subviews.firstObject;[cell layoutIfNeeded];NSString *whole=TIOBoardBlockName(type,arg);BOOL fits=YES;
+   for(NSString *word in [whole componentsSeparatedByString:@" "])if([word sizeWithAttributes:@{NSFontAttributeName:FontNow(TIODesignTextStyleFootnote)}].width>name.bounds.size.width)fits=NO;
+   CHECK([name.text isEqual:fits||type!=TB_BLK_COUNT||zh?whole:@"Alerts"]&&[cell.accessibilityLabel hasSuffix:whole]);
    NSDictionary *font=@{NSFontAttributeName:name.font};CGSize room=name.bounds.size;
    for(NSString *word in [name.text componentsSeparatedByString:@" "])if([word sizeWithAttributes:font].width>room.width){fprintf(stderr,"%s: %.1f in %.1f, grid %u, %d pt wide, text %.1f\n",word.UTF8String,[word sizeWithAttributes:font].width,room.width,grid,widths[w],13*Larger);CHECK(NO);}
    CGFloat high=[name.text boundingRectWithSize:CGSizeMake(room.width,CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:font context:nil].size.height;CHECK(high<=3*name.font.lineHeight+1&&high<=cell.bounds.size.height);
-   CHECK(name.font.pointSize>=9&&name.font.pointSize<=13*Larger+.1);
+   if(name.font.pointSize<12)fprintf(stderr,"%s: %.1f pt, grid %u, %d pt wide\n",name.text.UTF8String,name.font.pointSize,grid,widths[w]);CHECK(name.font.pointSize>=12&&name.font.pointSize<=13*Larger+.1);
   }
  }
  TIOSetUILanguageOverride(@"en");
@@ -342,7 +345,9 @@ static void AddAndMove(void){
  // VoiceOver: a row moves its page by a step, across Main, and leaves out what can't be done.
  Open(&l);CHECK([[Actions(@"page-left-2") valueForKey:@"name"] isEqual:(@[@"Move right",@"Delete page"])]&&[[Actions(@"page-left-1") valueForKey:@"name"] isEqual:(@[@"Move left",@"Move right",@"Delete page"])]&&!Actions(@"page-main").count&&!Actions(@"add").count);
  CHECK(Do(@"page-left-1",@"Move right")&&Now().nl==1&&Now().nr==3&&[Value(@"page-right-1") isEqual:@"Tools"]&&[[Actions(@"page-left-1") valueForKey:@"name"] isEqual:@[@"Delete page"]]);
- CHECK(Do(@"page-right-1",@"Move left")&&Same(Now(),l));CHECK(Do(@"page-left-2",@"Delete page")&&Questions==1);Reply(0);CHECK(Now().nl==1);
+ CHECK([Told isEqual:@[@"Right 1"]]);   /* where the page is now */
+ CHECK(Do(@"page-right-1",@"Move left")&&Same(Now(),l)&&[Told isEqual:(@[@"Right 1",@"Left 1"])]);CHECK(!Do(@"page-left-2",@"Move left")&&Told.count==2);
+CHECK(Do(@"page-left-2",@"Delete page")&&Questions==1);Reply(0);CHECK(Now().nl==1);
  // A cell that becomes another row does not keep them.
  UITableViewCell *cell=[UITableViewCell new];TIOKitValueRow(cell,@"a",nil);TIOKitRowSetActions(cell,Actions(@"page-left-1"));CHECK([Row1(cell) accessibilityCustomActions].count);TIOKitActionRow(cell,@"b");CHECK(![Row1(cell) accessibilityCustomActions].count);
  // The last side page: no Edit button, one page in the picture.
@@ -467,7 +472,13 @@ static void Resetting(void){
  CHECK(Same(Now(),l)&&[Bar().line hasPrefix:@"Not reset."]&&[Bar().button isEqual:@"Reset layout"]&&!Bar().primary);PressBar();CHECK(Questions==2);
  // The answer comes when other glasses are connected, whose draft looks the same.
  OpenOn(NULL,^{[Toy store:&l];});Settled();NSString *first=Toy.peer;void(^connect)(NSString *)=^(NSString *pair){Toy.peer=pair;[Link tick];Changed();Settled();CHECK(Same(Now(),l)&&!Link.busy);};
- connect(@"yet others");connect(first);Tap(@"reset");connect(@"yet others");Reply(0);CHECK(!Count(TB_OP_RESET)&&!Link.busy);
+ // A reading finds the glasses in another state while the question is open: its words were about the old one, and the answer does nothing.
+ for(int off=0;off<2;off++){
+  OpenOn(NULL,^{[Toy store:&l];Toy.said=off?1u<<17:0;Toy.guard=off?1u<<24:0;});Settled();Tap(@"reset");CHECK([AskedMessage hasSuffix:@"This dashboard comes back when the glasses next start."]==off);
+  Toy.said=off?0:1u<<17;Toy.guard=off?0:1u<<24;CHECK([Link read]);Settled();Reply(0);CHECK(!Count(TB_OP_RESET)&&!Link.busy&&Same(Now(),l));
+  Tap(@"reset");CHECK([AskedMessage hasSuffix:@"This dashboard comes back when the glasses next start."]==!off);CHECK([Link read]);Settled();Reply(0);Settled();CHECK(Count(TB_OP_RESET)==1&&Same(Now(),BuiltIn()));   /* read again, the same state: the answer counts */
+ }
+ OpenOn(NULL,^{[Toy store:&l];});Settled();first=Toy.peer;connect(@"yet others");connect(first);Tap(@"reset");connect(@"yet others");Reply(0);CHECK(!Count(TB_OP_RESET)&&!Link.busy);
 }
 
 static void Guards(void){
@@ -500,6 +511,10 @@ static void Others(void){
  Open(&l);CHECK(Says(@"Glasses not connected",Send,NO)&&[Value(@"reset") isEqual:@"Not connected"]);works();[Home.bar press];CHECK(!Toy.ops.count);
  OpenOn(&l,^{Unasked=YES;Toy.peer=nil;});CHECK(Says(@"Cuckoo OS hasn't asked these glasses yet",@"Ask these glasses",YES)&&!FirstAsks);PressBar();CHECK(FirstAsks==1);works();
  OpenOn(&l,^{Stage=@3;});CHECK(Says(@"Not while a firmware update is under way",Send,NO));works();Stage=@0;Changed();CHECK(Toy.ops.count==1);
+ // An update state that ends without a word from anybody: seen a little later, and then read. Nothing looks again otherwise, nor once the page is left.
+ id(^looks)(void)=^{return [Home valueForKey:@"recheck"];};
+ OpenOn(&l,^{Stage=@1;});CHECK(Says(@"Not while a firmware update is under way",Send,NO)&&looks()&&!Toy.ops.count);Stage=@0;CHECK(Comes(^BOOL{return Toy.ops.count==1;})&&!looks());Settled();CHECK(Says(ChangedLine,Send,YES));
+ Stage=@1;Changed();CHECK(looks());Tap(@"page-main");CHECK(!looks());Changed();CHECK(!looks());Back();CHECK(looks());Toy.peer=nil;Changed();CHECK(Says(@"Glasses not connected",Send,NO)&&!looks());
  OpenOn(&l,^{Able=TIOBoardAbilityAsking;});CHECK(Says(@"Asking the glasses…",Send,NO));works();
  Able=TIOBoardAbilityNotKnown;Changed();CHECK(Says(@"The glasses didn't answer",@"Try again",YES)&&Asked==1);PressBar();CHECK(Asked==2&&!Toy.ops.count);
  Able=TIOBoardAbilityReady;Changed();CHECK(Toy.ops.count==1);

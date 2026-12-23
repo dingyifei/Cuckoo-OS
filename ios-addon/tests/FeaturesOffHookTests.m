@@ -326,6 +326,9 @@ int main(int argc,char **argv){@autoreleasepool{
    Receive(Message(22,@"stock"));CHECK(ToDart.count==1&&[Seen containsObject:@"reminders"]==(Only==TIOFeature_reminders));StockCall(22);CHECK([Seen containsObject:@"reminders call"]==(Only==TIOFeature_reminders));
   }
   Only=-1;
+  // One name off alone: a message in its format still ends here, though every other reader is on.
+  for(NSString *tag in formatOf){Without=[formatOf[tag]integerValue];Receive(Message(15,tag));CHECK(ToDart.count==0&&[Seen containsObject:tag]==([alsoOf[tag]integerValue]>=0));}
+  Without=TIOFeature_display;Receive(Message(15,@"display"));CHECK(ToDart.count==0);Without=-1;
  }
  printf("PASS: features %s: %lu own formats, stock messages, files, calls and the link (%u checks)\n",argv[1],(unsigned long)formats.count,Checks);
 }return 0;}

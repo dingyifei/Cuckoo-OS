@@ -12,7 +12,8 @@ static unsigned Checks;
 static BOOL Features;   // yes: every feature, and nothing is asked first (TIOHostAsksFirst), the control; no: two names only, for the status question
 static BOOL Gate;       // with Features: as on the phone, so glasses that aren't known get nothing (the gate in ProtocolContext.h)
 static NSInteger Only=-1;   // with Features: this one feature and those two, nothing else
-BOOL TIOFeatureOn(TIOFeature f){return f==TIOFeature_base||f==TIOFeature_status||(Features&&(Only<0||f==Only));}
+static NSInteger Without=-1;   // with Features: every feature but this one
+BOOL TIOFeatureOn(TIOFeature f){return f==TIOFeature_base||f==TIOFeature_status||(Features&&(Only<0||f==Only)&&f!=Without);}
 BOOL TIOHostAsksFirst(void){return !Features||Gate;}
 NSString *TIOHostProfile(void){return TIOHostAsksFirst()?@"ios1037":nil;}   // Addon.m's; only a build that is no host asks nothing first
 
