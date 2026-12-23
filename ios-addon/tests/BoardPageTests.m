@@ -556,6 +556,29 @@ static void Guards(void){
  Tap(@"page-left-2");Tap(@"gridSize");Choose(@"4 × 4");Back();CHECK(Says(ChangedLine,Send,YES)&&[Label(@"page-left-2") hasPrefix:@"Left 2, 4 × 4"]);
 }
 
+/* The page in words: the line and its button, the value on the hub, what VoiceOver was told, the questions, and each row and text of the table. */
+static NSString *Page(void){
+ NSMutableString *s=[NSMutableString stringWithFormat:@"%@ [%@] %d %d %ld hub %@ told %@ questions %u ops %@ caption %@\n",Bar().line,Bar().button,Bar().enabled,Bar().primary,(long)Bar().tone,TIOBoardHubValue(),Told,Questions,Toy.ops,Caption()];
+ UITableViewController *t=Top();
+ for(NSInteger g=0;g<[t numberOfSectionsInTableView:t.tableView];g++){
+  [s appendFormat:@"%@ / %@\n",Header(g),Footer(g)];
+  for(NSInteger r=0;r<[t tableView:t.tableView numberOfRowsInSection:g];r++){UITableViewCell *c=Cell(At(r,g));id row=Row1(c);[s appendFormat:@" %@: %@ = %@ (%llx)\n",c.accessibilityIdentifier,[row accessibilityLabel],[row accessibilityValue],(unsigned long long)[row accessibilityTraits]];}
+ }
+ return s;
+}
+/* Bits 19 to 23 of b in the answer to a QUERY have no meaning yet. Glasses that set them get the same page, word for word. */
+static void BitsToCome(void){
+ static const struct{uint32_t said,guard;}state[]={{0,0},{1u<<16,0},{1u<<17,1u<<24},{1u<<17,0},{7u<<16,0}};TIOBoardLayout l=Soon(30);
+ for(unsigned i=0;i<2*sizeof state/sizeof *state;i++){
+  NSString *plain=nil;BOOL stored=i%2;
+  for(unsigned b=0;b<7;b++){
+   uint32_t more=b?b<6?1u<<(18+b):31u<<19:0;OpenOn(NULL,^{if(stored)[Toy store:&l];Toy.said=state[i/2].said|more;Toy.guard=state[i/2].guard;});Settled();
+   NSString *page=Page();CHECK(!Link.busy&&Bar().line.length&&Count(TB_OP_QUERY)==1);
+   if(!b)plain=page;else if(![page isEqual:plain]){fprintf(stderr,"bits %06x, state %u:\n%s\nwithout them:\n%s\n",more,i,page.UTF8String,plain.UTF8String);CHECK(!"the same page");}
+  }
+ }
+}
+
 /* Whatever the glasses are, arranging works, and none that takes no layout gets a byte. */
 static void Others(void){
  TIOBoardLayout l=Soon(30);
@@ -656,7 +679,7 @@ static void InPlace(void){
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();Kept();
+ FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();BitsToCome();Others();LargestText();Picture();InPlace();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}
