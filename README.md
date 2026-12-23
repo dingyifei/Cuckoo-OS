@@ -213,7 +213,7 @@ At the end, report what passed, what failed and what was not run. A passing buil
 
 ## Privacy and license
 
-Your keys stay in your own iPhone keychain. Cloud chat uploads audio or recognized text to the service you configure. The lyrics lookup sends the song's title, artist and duration to lrclib.net, and the cover lookup sends the title, the artist and your phone's region to Apple; each has its own switch, and neither is sent while "Show on glasses" is off and the Music page is closed. Navigation downloads street maps for the area around your route from OpenFreeMap. Releases contain no personal recordings, chats, credentials, logs or signing keys.
+Your keys stay in your own iPhone keychain. Cloud chat uploads audio or recognized text to the service you configure. The lyrics lookup sends the song's title, artist and duration to lrclib.net, and the cover lookup sends the title, the artist and your phone's region to Apple; each has its own switch, and from C43 on neither is sent while "Show on glasses" is off and the Music page is closed. Navigation downloads street maps for the area around your route from OpenFreeMap. Releases contain no personal recordings, chats, credentials, logs or signing keys.
 
 Original code is under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use or paid distribution needs permission. Earlier MIT grants are not revoked; see [docs/LICENSING.md](docs/LICENSING.md). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The pixel font tables in the glasses firmware are made from Fusion Pixel Font and GNU Unifont; both stay under the SIL Open Font License 1.1. RayNeo's own app and firmware stay RayNeo's.
 
