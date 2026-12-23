@@ -9,6 +9,7 @@ extern int stock_dc_text(void *);
 extern int dc_resolve(void *,void *,void *,const char *,char *,size_t);
 extern void dc_hints(void *,void *),dc_weight(void *,void *);
 extern void *tio_lv_obj_create_ex(void *,uint32_t),*native_label_create(void *),*tft_page_font(int);
+extern const void *tft_big_font(const void *,const char *,unsigned); /* font-v1/font_test.h: the pixel letters of a large text */
 extern void tio_lv_obj_delete(void *),tio_lv_obj_remove_flag(void *,uint32_t);
 extern void tio_lv_obj_set_size(void *,int,int),native_align(void *,int,int,int),native_label_text(void *,const char *),menu_text_font(void *,void *,uint32_t),native_text_color(void *,uint32_t,uint32_t);
 extern void dc_text_mode(void *,int),dc_remove_style(void *);
@@ -22,7 +23,7 @@ static void *box(void *parent,int x,int y,int w,int h,uint32_t color,int radius)
 _Static_assert(DC_MID==TIO_LENS_MID&&DC_HIGH==TIO_LENS_HIGH&&DC_FULL==TIO_LENS_FULL&&DC_TRACK==TIO_LENS_TRACK,"card intensities follow the lens ladder");
 static void *root(void *p){return box(p,0,0,DC_W,DC_H,0,0);}
 static bool text(void *p,int x,int y,int w,int h,unsigned sz,unsigned color,const char *s){
- void *f=tft_page_font((int)sz);if(!f)return false;void *o=native_label_create(p);if(!o)return false;
+ void *f=tft_page_font((int)sz);if(sz==TIO_FONT_PRIMARY)f=(void *)(uintptr_t)tft_big_font(f,s,(unsigned)w);if(!f)return false;void *o=native_label_create(p);if(!o)return false;
  dc_remove_style(o);menu_text_font(o,f,0);native_text_color(o,color,0);dc_text_mode(o,4); /* clip, never scroll */
  native_label_text(o,s);place(o,x,y,w,h);return true;
 }

@@ -37,7 +37,7 @@ static const struct {const char *page;int size;int width[2];} large[]={
  /* the messages of the PIN page */
  {"lock",32,{288,224}},
  /* the percentages of the Mac card */
- {"card",32,{0,0}},
+ {"card",32,{64,64}},
  /* the time */
  {"pomodoro",48,{0,0}},
  /* the note */
