@@ -455,6 +455,7 @@
 {"key":"board.clock.size","en":"Size","zh":"大小"}
 {"key":"board.clock.position","en":"Position","zh":"位置"}
 {"key":"board.clock.24h","en":"24-hour time","zh":"24 小时制"}
+{"key":"board.clock.24h.detail","en":"Main's clock and the clock blocks. Other times stay in 24 hours.","zh":"用于主页面的时钟和时钟内容块，其他时间始终为 24 小时制。"}
 {"key":"board.clock.resized","en":"Changed to fit","zh":"已自动调整"}
 {"key":"board.clock.top","en":"Set by position","zh":"由位置决定"}
 {"key":"board.clock.noSize","en":"Not in this style","zh":"此样式无此大小"}

@@ -298,6 +298,7 @@ static void Grid(void){
 static void Main(void){
  Open(NULL);Tap(@"page-main");CHECK([Top().title isEqual:@"Main"]&&[Header(1) isEqual:@"Clock"]&&[Header(2) isEqual:@"Shown when there is something"]);Readable();
  CHECK([Keys() isEqual:(@[@"preview",@"clock",@"style",@"size",@"position",@"24h",@"item-1",@"item-2",@"item-4",@"item-8",@"item-16",@"item-32",@"item-256",@"item-1024",@"countdown"])]);
+ CHECK([Label(@"24h") isEqual:@"24-hour time, Main's clock and the clock blocks. Other times stay in 24 hours."]);
  CHECK([Label(@"item-2") isEqual:@"Battery, Always shown at or below 20%"]&&[Value(@"countdown") isEqual:@"15 min"]&&[Value(@"style") isEqual:@"Pixel"]&&[Value(@"size") isEqual:@"Large"]&&[Value(@"position") isEqual:@"Bottom"]);
  TIOBoardLayout want=BuiltIn();
  Turn(@"item-8",NO);want.items&=(uint16_t)~TB_ITEM_TODO;CHECK(Same(Now(),want));

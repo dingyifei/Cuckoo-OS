@@ -469,6 +469,7 @@ static const TIOStringRow Rows[]={
     {"board.click.more","More pages","更多页面"},
     {"board.clock","Clock","时钟"},
     {"board.clock.24h","24-hour time","24 小时制"},
+    {"board.clock.24h.detail","Main's clock and the clock blocks. Other times stay in 24 hours.","用于主页面的时钟和时钟内容块，其他时间始终为 24 小时制。"},
     {"board.clock.noSize","Not in this style","此样式无此大小"},
     {"board.clock.none","No clock","无时钟"},
     {"board.clock.position","Position","位置"},
