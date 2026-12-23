@@ -234,6 +234,7 @@ void tb_clock_block(TBCur *c, const TBBlock *b, const TBRect *r, const TBCtx *x)
 bool tb_clock_owns(TBTail *t, const void *label) { (void)t; (void)label; return false; }
 bool tb_clock_main_drawn(TBTail *t, TBClockPick *p, int *w, int *h) { (void)t; (void)p; (void)w; (void)h; return false; }
 bool tb_clock_main_date(TBTail *t, unsigned *at) { (void)t; (void)at; return false; }
+bool tb_clock_mark_moved(TBTail *t, const TBRect *mark) { (void)t; (void)mark; return false; }
 void tb_clocks_minute(TBTail *t, int64_t now, void *skip) { (void)t; (void)now; (void)skip; }
 
 /* ---- 5. the glasses' drawing code ---- */

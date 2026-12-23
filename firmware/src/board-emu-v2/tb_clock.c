@@ -123,6 +123,7 @@ struct TBClocks {
   uint8_t main_date;             /* where the build put the date (tb_mainlay.h TB_ML_DATE_*), for the tick's chips */
   TBClockPick main_pick;
   int16_t main_w, main_h;
+  TBRect main_mark;              /* where the build's layout put the 12-hour mark (w 0: none) */
   void *mark;                    /* the "AM" / "PM" label (stock 24 px font, not ours), or NULL */
 };
 
@@ -433,7 +434,7 @@ void *tb_clock_main(TBTail *t,TBCur *c,const uint8_t *strip,const TBCtx *x){
    * this build did), with where the date went. */
   if(L&&t->clocks){
     TBClocks *k=t->clocks;
-    k->main_set=1;k->main_pick=L->pick;k->main_w=L->clock.w;k->main_h=L->clock.h;k->main_date=L->date_at;
+    k->main_set=1;k->main_pick=L->pick;k->main_w=L->clock.w;k->main_h=L->clock.h;k->main_date=L->date_at;k->main_mark=L->mark;
   }
   if(o&&L&&t->clocks){
     TBClocks *k=t->clocks;
@@ -553,6 +554,12 @@ bool tb_clock_main_date(TBTail *t,unsigned *at){
   if(!k||k->orphan||!k->main_set)return false;
   *at=k->main_date;
   return true;
+}
+/* Whether a layout puts the 12-hour mark elsewhere than this root's build did (false when unknown): the mark is made only in
+ * a build, and its place depends on Main's lines. */
+bool tb_clock_mark_moved(TBTail *t,const TBRect *mark){
+  TBClocks *k=t->clocks;
+  return k&&!k->orphan&&k->main_set&&(k->main_mark.x!=mark->x||k->main_mark.y!=mark->y||k->main_mark.w!=mark->w);
 }
 bool tb_clock_owns(TBTail *t,const void *label){
   TBClocks *k=t->clocks;

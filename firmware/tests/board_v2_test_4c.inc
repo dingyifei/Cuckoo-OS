@@ -417,6 +417,33 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     c4_default();
   }
 
+  /* The 12-hour mark's place follows Main's lines: an extra-large clock at the bottom left has room for "PM" only while no
+   * event's line stands beside it. A data push moves it as a fresh build does, both ways, and the ticks after it rebuild
+   * nothing. */
+  {
+    Ev e = {ev_en[1], local(2026, 12, 4, 16, 0), local(2026, 12, 4, 17, 0), 8 * 3600, 0};
+    uint8_t r[12];
+    heap_at = 20000; snap_todo = make_todos(1000, 4000, main_todo_en, 0); snap_sched = make_events(1100, 8000, &e, 0);
+    c4_use(c4_m1, 15, TB_STYLE_SEGMENT, TB_SIZE_XL, TB_POS_BOTTOM_LEFT, TB_FMT_12H, 0x0c, NULL);
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+    for (int i = 0; i < 4; i++) {
+      bool event = i % 2 != 0;
+      if (i) { snap_sched = make_events(1100, 8000, &e, event); (void)m8_hook_board_apply(r, vm, 0, 0, 2); }
+      CHECK((find_text(view(), "16:00") != NULL) == event && (find_text(view(), "PM") != NULL) == !event);
+      (void)render(view(), NULL, "c4-mark-pushed");
+      memcpy(c4_frame, frame, sizeof frame);
+      void *root0 = t->root;
+      for (int k = 0; k < 3; k++) { now_value += 1; c4_tick(); }
+      CHECK(t->root == root0);
+      m8_hook_board_show(bv);
+      (void)render(view(), NULL, "c4-mark-fresh");
+      CHECK(t->root != root0 && !memcmp(c4_frame, frame, sizeof frame));
+    }
+    sample_data(false, true);
+    c4_default();
+    (void)m8_hook_board_apply(r, vm, 0, 0, 2);
+  }
+
   /* C9.13: the clock hidden: no clock object, no clock font, four full rows, slots 8 and 9. */
   {
     int fonts = live_fonts, made = fonts_made;
