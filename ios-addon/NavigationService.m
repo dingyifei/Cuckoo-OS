@@ -333,15 +333,17 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 }
 
 #pragma mark Destination
-- (void)setDestination:(MKMapItem *)item name:(NSString *)name{self.destination=item;self.destinationName=name;self.destinationKey=nil;}
-- (void)setDestination:(MKMapItem *)item nameKey:(NSString *)key{[self setDestination:item name:TIOText(key)];self.destinationKey=key;}
+// A running trip keeps its destination: a search on the page can answer after the start.
+- (void)setDestination:(MKMapItem *)item name:(NSString *)name{if(self.navigating)return;self.destination=item;self.destinationName=name;self.destinationKey=nil;}
+- (void)setDestination:(MKMapItem *)item nameKey:(NSString *)key{if(self.navigating)return;[self setDestination:item name:TIOText(key)];self.destinationKey=key;}
 // The line under "Arrive" in a frame for the glasses: the name of the place, or our words for one without a name.
 - (void)nameEndIn:(NSMutableDictionary *)f{NSString *key=self.destinationKey;f[@"roadKey"]=key;f[@"road"]=key?TIOGlassesText(key):self.destinationName?:@"";}
 - (void)setSimulationStart:(CLLocationCoordinate2D)start{self.simStart=start;self.hasSimStart=YES;}
 - (void)clearSimulationStart{self.hasSimStart=NO;}
 
 #pragma mark Routing
-- (void)planFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode{[self calculateFrom:from mode:mode reroute:NO];}
+// Not during a trip: planning drops the route until the answer comes, and with no route found the trip would be left without one.
+- (void)planFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode{if(self.navigating)return;[self calculateFrom:from mode:mode reroute:NO];}
 - (void)calculateFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode reroute:(BOOL)reroute{
     if(!self.destination)return;NSUInteger g=++self.generation;self.planning=!reroute;if(!reroute){self.route=nil;self.guide=nil;}
     MKDirectionsRequest *r=[MKDirectionsRequest new];r.source=[[MKMapItem alloc]initWithPlacemark:[[MKPlacemark alloc]initWithCoordinate:from]];r.destination=self.destination;

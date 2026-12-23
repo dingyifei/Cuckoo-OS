@@ -457,6 +457,9 @@ static NSString *LensSymbol(NSInteger icon){
 - (void)runSearch:(MKLocalSearchRequest *)request{
     [self.search resignFirstResponder];self.results.hidden=YES;if(self.service.navigating){[self alert:TIOText(@"nav.alert.endFirst.title") message:TIOText(@"nav.alert.endFirst.dest")];return;}
     [[[MKLocalSearch alloc]initWithRequest:request] startWithCompletionHandler:^(MKLocalSearchResponse *response,NSError *error){
+        // The answer can come after Start or after the page has closed. A trip keeps its destination, and the field shows it again.
+        if(self.service.delegate!=self)return;
+        if(self.service.navigating){self.search.text=self.service.destinationName;return;}
         MKMapItem *item=response.mapItems.firstObject;if(!item){[self alert:TIOText(@"nav.alert.noResults.title") message:TIOText(@"nav.alert.noResults.message")];return;}
         [self setDestination:item name:item.name key:/*i18n:id*/@"nav.dest.default"];
     }];

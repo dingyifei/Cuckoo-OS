@@ -169,7 +169,8 @@ static void Plan(TIONavigationService *s,World *w,NSInteger mode){
 static void InTheGlassesLanguage(void){
     TIOSetUILanguageOverride(TIOLangEnglish);TIOSetGlassesOwnLanguage(TIOLangChinese);
     World *w=[World new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];Page *page=[Page new];[s attachPage:page];[s pageWillAppear:page];
-    void(^start)(void)=^{[s setDestination:Destination() name:@"Coit Tower"];[s planFrom:Start() mode:ModeDrive];
+    __block BOOL dropped=NO; // the destination is a dropped pin, without a name of its own
+    void(^start)(void)=^{if(dropped)[s setDestination:Destination() nameKey:@"nav.dest.pin"];else [s setDestination:Destination() name:@"Coit Tower"];[s planFrom:Start() mode:ModeDrive];
         [w answer:Route(Trip,4,@[@"Take exit 432B toward San Francisco",@"Take the ramp onto Battery Street",@"Keep right at the fork",@"Arrive at Coit Tower"])];[s startSimulated:NO mode:ModeDrive];};
     void(^at)(NSInteger,double,double)=^(NSInteger leg,double part,double speed){w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(Trip[leg][0]+part*(Trip[leg+1][0]-Trip[leg][0]),Trip[leg][1]+part*(Trip[leg+1][1]-Trip[leg][1]),5,300,speed)]];};
     BOOL(^says)(NSString *,NSString *,NSString *,NSString *)=^BOOL(NSString *turn,NSString *key,NSString *number,NSString *shown){
@@ -195,14 +196,29 @@ static void InTheGlassesLanguage(void){
     // A destination without a name of its own: our words for it, on the last leg, without a position there and at the arrival, are in the language of
     // the glasses. The page's are in this app's: the name, the note and, by the key in the frame, the line it shows.
     BOOL(^pin)(NSString *)=^BOOL(NSString *road){NSDictionary *f=w.offers.lastObject;return [f[@"road"] isEqual:road]&&[s.display[@"roadKey"] isEqual:@"nav.dest.pin"]&&[s.destinationName isEqual:@"Dropped pin"];};
-    start();[s setDestination:Destination() nameKey:@"nav.dest.pin"];at(0,.3,10);assert(!s.display[@"roadKey"]);at(2,.4,10);assert(pin(@"放置的图钉"));
+    dropped=YES;start();at(0,.3,10);assert(!s.display[@"roadKey"]);at(2,.4,10);assert(pin(@"放置的图钉"));
     w.now+=9;[s tick];assert(pin(@"到达 · 放置的图钉"));TIOSetGlassesOwnLanguage(TIOLangEnglish);[s tick];assert(pin(@"Arrive · Dropped pin"));TIOSetGlassesOwnLanguage(TIOLangChinese);
     at(2,1,5);assert(s.arrived&&pin(@"放置的图钉")&&[s.note containsString:@"Dropped pin"]);[s endTripWithReason:@"test"];w.active=NO;
-    start();[s setDestination:Destination() nameKey:@"nav.dest.pin"];at(2,.8,3);w.now+=46;[s tick];assert(s.arrived&&pin(@"放置的图钉")&&[s.note containsString:@"Dropped pin"]);[s endTripWithReason:@"test"];w.active=NO;
-    start();at(2,1,5);assert(s.arrived&&[s.display[@"road"] isEqual:@"Coit Tower"]&&!s.display[@"roadKey"]);[s endTripWithReason:@"test"];w.active=NO; // a name of its own stays as it is
+    start();at(2,.8,3);w.now+=46;[s tick];assert(s.arrived&&pin(@"放置的图钉")&&[s.note containsString:@"Dropped pin"]);[s endTripWithReason:@"test"];w.active=NO;
+    dropped=NO;start();at(2,1,5);assert(s.arrived&&[s.display[@"road"] isEqual:@"Coit Tower"]&&!s.display[@"roadKey"]);[s endTripWithReason:@"test"];w.active=NO; // a name of its own stays as it is
     // Glasses that name no language: this app's.
     TIOSetGlassesOwnLanguage(nil);start();at(0,.3,10);w.now+=.1;at(0,.31,10);assert(says(@"Take exit 432B",@"nav.turn.exitNumber",@"432B",@"Take exit 432B"));
     TIOSetUILanguageOverride(@"auto");at(0,.32,10);assert(says(@"从 432B 出口驶出",@"nav.turn.exitNumber",@"432B",@"从 432B 出口驶出"));[s endTripWithReason:@"test"];[s pageClosed];
+}
+
+// A search on the page can answer after Start. The trip keeps its destination, its route and its place on it, and no other route is searched for.
+static void TheTripKeepsItsPlan(void){
+    World *w=[World new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];Page *page=[Page new];[s attachPage:page];[s pageWillAppear:page];
+    Plan(s,w,ModeDrive);[s startSimulated:NO mode:ModeDrive];
+    void(^at)(void)=^{w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix((Trip[1][0]+Trip[2][0])/2,(Trip[1][1]+Trip[2][1])/2,5,300,10)]];};
+    at();MKMapItem *to=s.destination;TIOGuideRoute *guide=s.guide;NSDictionary *before=s.display;assert([before[@"segment"] isEqual:@1]&&w.requests.count==1);
+    MKMapItem *other=[[MKMapItem alloc]initWithPlacemark:[[MKPlacemark alloc]initWithCoordinate:CLLocationCoordinate2DMake(Detour[0][0],Detour[0][1])]];
+    [s setDestination:other name:@"Pier 39"];[s setDestination:other nameKey:@"nav.dest.pin"];[s planFrom:Start() mode:ModeWalk];
+    assert(s.navigating&&s.destination==to&&[s.destinationName isEqual:@"Coit Tower"]&&s.guide==guide&&s.route&&!s.planning&&w.requests.count==1);
+    NSUInteger offers=w.offers.count;at();assert(w.offers.count==offers+1&&[s.display[@"turn"] isEqual:before[@"turn"]]&&[s.display[@"segment"] isEqual:@1]&&!s.display[@"roadKey"]);
+    // Off the route it still finds its own new one, and after its end the page can plan again.
+    for(int i=0;i<3;i++){w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(Detour[0][0],Detour[0][1],5,0,10)]];}assert(s.rerouting&&w.requests.count==2&&w.requests.lastObject.destination==to);[w answer:DetourRoute()];assert(s.guide&&s.guide!=guide);
+    [s endTripWithReason:@"test"];[s setDestination:other name:@"Pier 39"];[s planFrom:Start() mode:ModeWalk];assert(s.destination==other&&s.planning&&w.requests.count==3);[s pageClosed];
 }
 
 int main(void){@autoreleasepool{
@@ -469,7 +485,7 @@ int main(void){@autoreleasepool{
     assert([TIOTextForLanguage(@"nav.busy.captions",@"en") hasPrefix:@"Live captions"]&&[TIOTextForLanguage(@"nav.busy.captions",@"zh") hasPrefix:@"实时字幕"]);
     assert([TIOTextForLanguage(@"nav.busy.subtitleHUD",@"en") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"en")]&&[TIOTextForLanguage(@"nav.busy.subtitleHUD",@"zh") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"zh")]);
 
-    InTheGlassesLanguage();
+    InTheGlassesLanguage();TheTripKeepsItsPlan();
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
     puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; with no position the glasses say No GPS once and guidance returns with the next fix; standing near the end, or no position there, is the arrival; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag; the busy note names Live captions or the subtitle navigation test");
 }return 0;}
