@@ -2,7 +2,7 @@
 // (nav_runtime.c = TNV1/TNR, music.c = TMU1):
 //   1. TNVSession pump interleaving on a fake clock: never two files in flight, STOP and urgent UPDATE never yield, the
 //      non-urgent slot is yielded once per window and music gets a turn within a bounded number of nav sends, 8 s deadline intact.
-//   2. TMMusicBridge: TM_BUSY on OPEN and TM_NO_SESSION on CLOCK/COVER/LYRICS/CLOSE rest the bridge (not failed) and the glasses'
+//   2. TMMusicBridge: TM_BUSY on any op and TM_NO_SESSION on CLOCK/COVER/LYRICS/CLOSE rest the bridge (not failed) and the glasses'
 //      TM_RESUME reopens it; BAD and STALE stay fatal.
 //   3. End to end on real time: NativeNavigationUI (TNVStart/Offer/Pump/Stop) and MusicPlayer (setGlasses -> showOnGlasses) against a
 //      glasses model, including the TMG8 background route (tn_detach): showOnGlasses sends TM_OPEN and never reports "blocked".
@@ -42,7 +42,8 @@ static NSUInteger OTAStage;
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(OTAStage)};}
 static id Plugin;
 #import "ProtocolContext.h"
-TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkUp;}
+static TIOProtocolLink Link=TIOProtocolLinkUp;
+TIOProtocolLink TIOProtocolLinkState(void){return Link;}
 NSString *const TIOProtocolLinkDidChangeNotification=@"linkChange";
 id TIOProtocolPlugin(TIOFeature feature){return Plugin;}
 NSString *TIOProtocolDevice(void){return @"peer";}
@@ -50,9 +51,9 @@ void TDPDiagConfigure(NSURL *url){(void)url;}
 // Music from any app (MediaRuntime.m) is not linked here: the feed is faked by FeedTrack below, the player's only song source.
 static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
-static NSDictionary *FeedTrack;
-BOOL TIOMediaSourceAvailable(void){return FeedTrack!=nil;}
-NSDictionary *TIOMediaSwitchStatus(void){return @{};}
+static NSDictionary *FeedTrack;static BOOL FeedEmpty;   // the song; the glasses say that nothing plays
+BOOL TIOMediaSourceAvailable(void){return FeedTrack||FeedEmpty;}
+NSDictionary *TIOMediaSwitchStatus(void){return @{@"noSong":@(FeedEmpty)};}
 BOOL TIOMediaSupported(void){return NO;}
 static unsigned RemoteAsked;   // TMG25 op 3 (MediaRemote.h): the empty page and the demo song never ask for one
 BOOL TIOMediaRemoteSend(uint8_t command,uint8_t origin){RemoteAsked++;return YES;}
@@ -251,26 +252,27 @@ static void BridgeTests(void){
  assert(TB.active);
  assert(SpinUntil(5,^BOOL{return GM->cover_ready&&GM->lyrics_ready&&!TB.busy;}));
  assert(GM->active&&MusicOps[TM_OPEN]==2);
- // NO_SESSION on CLOCK / COVER / LYRICS / CLOSE: the glasses closed the music page (their state is not active).
+ // NO_SESSION on CLOCK / COVER / LYRICS / CLOSE: the glasses closed the music page (their state is not active). BUSY on one of them: the glasses
+ // have no menu and so no page (music_service.c answers every op so then); what they had of the song is gone, and RESUME sends it again.
  struct{unsigned op;const char *name;}cases[]={{TM_CLOCK,"CLOCK"},{TM_COVER,"COVER"},{TM_LYRICS,"LYRICS"},{TM_CLOSE,"CLOSE"}};
- for(unsigned i=0;i<4;i++){
+ for(unsigned k=0;k<8;k++){unsigned i=k%4,result=k<4?TM_NO_SESSION:TM_BUSY;
   ResetGlasses();TB=NewBridge();unsigned op=cases[i].op;__block BOOL fired=NO;
   MusicOverride=^NSDictionary *(unsigned o,NSData *packet){
    const uint8_t *p=packet.bytes;if(o==TM_OPEN)return nil;if(o!=op)return nil;fired=YES;
-   return MusicReply(TM_ACK,TM_NO_SESSION,0,U32(p+8),U32(p+12),U32(p+16),0);};
+   return MusicReply(TM_ACK,result,0,U32(p+8),U32(p+12),U32(p+16),0);};
   [TB openWithCover:Cover() lyrics:Rows(3)];
   if(op==TM_CLOSE){assert(SpinUntil(5,^BOOL{return GM->cover_ready&&GM->lyrics_ready&&!TB.busy;}));[TB close];}
   else if(op==TM_CLOCK){assert(SpinUntil(5,^BOOL{return GM->cover_ready&&GM->lyrics_ready&&!TB.busy;}));[TB changed];}   // clock re-sync request
   assert(SpinUntil(5,^BOOL{return fired&&!TB.busy;}));
   assert(!TB.active);assert([TB.note isEqual:TIOText(@"music.bridge.noSession")]);
-  unsigned before=MusicOps[TM_OPEN];MusicOverride=nil;
-  Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,100+i));assert(TB.active);                  // recoverable, not failed
-  assert(SpinUntil(5,^BOOL{return MusicOps[TM_OPEN]==before+1&&!TB.busy;}));
-  printf("  NO_SESSION on %s: rested, reopened by RESUME\n",cases[i].name);
+  unsigned before=MusicOps[TM_OPEN];MusicOverride=nil;memset(GM,0,sizeof *GM);
+  Route(MusicReply(TM_RESUME,TM_OK,0,0,0,0,100+k));assert(TB.active);                  // recoverable, not failed
+  assert(SpinUntil(5,^BOOL{return MusicOps[TM_OPEN]==before+1&&GM->cover_ready&&GM->lyrics_ready&&!TB.busy;}));
+  printf("  %s on %s: rested, reopened by RESUME\n",k<4?"NO_SESSION":"BUSY",cases[i].name);
  }
- // BAD and STALE stay fatal for every op; BUSY elsewhere than OPEN stays fatal; NO_SESSION on OPEN stays fatal.
- struct{unsigned result;unsigned op;const char *name;}fatal[]={{TM_BAD,TM_OPEN,"BAD/OPEN"},{TM_STALE,TM_OPEN,"STALE/OPEN"},{TM_BAD,TM_COVER,"BAD/COVER"},{TM_STALE,TM_LYRICS,"STALE/LYRICS"},{TM_BUSY,TM_COVER,"BUSY/COVER"},{TM_NO_SESSION,TM_OPEN,"NO_SESSION/OPEN"}};
- for(unsigned i=0;i<6;i++){
+ // BAD and STALE stay fatal for every op; NO_SESSION on OPEN stays fatal.
+ struct{unsigned result;unsigned op;const char *name;}fatal[]={{TM_BAD,TM_OPEN,"BAD/OPEN"},{TM_STALE,TM_OPEN,"STALE/OPEN"},{TM_BAD,TM_COVER,"BAD/COVER"},{TM_STALE,TM_LYRICS,"STALE/LYRICS"},{TM_NO_SESSION,TM_OPEN,"NO_SESSION/OPEN"}};
+ for(unsigned i=0;i<5;i++){
   ResetGlasses();TB=NewBridge();unsigned op=fatal[i].op,result=fatal[i].result;
   MusicOverride=^NSDictionary *(unsigned o,NSData *packet){
    const uint8_t *p=packet.bytes;if(o!=op)return nil;
@@ -454,6 +456,63 @@ static void SongOnTrip(void){
  assert(GM->active);[p closeForTrip];assert(SpinUntil(3,^BOOL{return MusicGone();})&&TNVCanStart());
  p.glasses=NO;ResetGlasses();FeedTrack=nil;
 }
+// 5. Which songs bring the page up, with the player, the real bridge and the glasses model: link and feed go and come back.
+static void Feed(NSString *title,BOOL playing){
+ FeedEmpty=!title;FeedTrack=title?@{@"title":title,@"artist":@"",@"album":@"",@"duration_ms":@42000,@"progress_ms":@0,@"playing":@(playing),@"rate":@(playing?1:0)}:nil;
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
+}
+static void LinkTo(TIOProtocolLink state){   // MediaRuntime.m clears the feed when the link is lost; the glasses close their page (music_service.c tick)
+ Link=state;if(state==TIOProtocolLinkDown){FeedTrack=nil;FeedEmpty=NO;}
+ [NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];
+}
+static void ByItself(void){
+ TMPlayer *p=TMPlayer.shared;ResetGlasses();TB=nil;p.glasses=YES;Feed(@"Page song",YES);assert(SpinUntil(3,^BOOL{return MusicShows("Page song");}));
+ // The link is lost with the song's page open, and comes back: no OPEN, and none for the same song paused. It plays: the page opens.
+ for(int told=0;told<2;told++){   // told: the glasses say after the reconnect that their page has closed; without it the bridge still believes it is up
+  unsigned opens=MusicOps[TM_OPEN];LinkTo(TIOProtocolLinkDown);GM->active=GM->awake=false;Spin(.5);assert(MusicOps[TM_OPEN]==opens&&!p.song);
+  LinkTo(TIOProtocolLinkUp);if(told)Route(MusicReply(TM_VIEW_CLOSED,TM_BUSY,0,GM->sid,GM->generation,GM->sequence,500));
+  Spin(.4);assert(MusicOps[TM_OPEN]==opens);Feed(@"Page song",NO);Spin(.8);
+  printf("L1 link lost and back%s: OPEN %u, the paused song after it: page %s\n",told?", close told":"",MusicOps[TM_OPEN]-opens,GM->active?"up":"closed");
+  assert(MusicOps[TM_OPEN]==opens&&!GM->active&&[p.song[@"name"] isEqual:@"Page song"]);
+  Feed(@"Page song",YES);assert(SpinUntil(3,^BOOL{return MusicShows("Page song");})&&MusicOps[TM_OPEN]==opens+1);
+ }
+ // A song that is not playing follows on a lit page, and leaves a dark one dark until it plays.
+ Feed(@"Next, paused",NO);assert(SpinUntil(3,^BOOL{return MusicShows("Next, paused");})&&!GM->playing);
+ GM->awake=false;unsigned opens=MusicOps[TM_OPEN];Feed(@"In the dark",NO);Spin(.8);assert(MusicOps[TM_OPEN]==opens&&GM->active&&!GM->awake);
+ Feed(@"In the dark",YES);assert(SpinUntil(3,^BOOL{return MusicShows("In the dark");})&&GM->awake);
+ // The song is gone: the card on a lit page. A dark page stays dark, and the wearer's press on it shows the card.
+ const char *card=TIOGlassesText(@"music.anyApp.idleTitle").UTF8String;Feed(nil,NO);assert(SpinUntil(3,^BOOL{return MusicShows(card);}));
+ Feed(@"One more",YES);assert(SpinUntil(3,^BOOL{return MusicShows("One more");}));
+ GM->awake=false;opens=MusicOps[TM_OPEN];Feed(nil,NO);Spin(.8);assert(MusicOps[TM_OPEN]==opens&&!GM->awake);
+ Route(MusicReply(TM_RESUME,TM_OK,3,GM->sid,GM->generation,0,501));assert(SpinUntil(3,^BOOL{return MusicShows(card);})&&MusicOps[TM_OPEN]==opens+1&&GM->awake);
+ // The feed stops while the link stays up: the page keeps the whole song, also when a key makes a clock packet, and its clock runs on.
+ Feed(@"Kept",YES);assert(SpinUntil(3,^BOOL{return MusicShows("Kept");}));Spin(.5);uint32_t gen=GM->generation;opens=MusicOps[TM_OPEN];
+ FeedTrack=nil;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.4);assert(!p.song);
+ Route(MusicReply(TM_NEXT,TM_OK,3,GM->sid,GM->generation,0,502));assert(SpinUntil(2,^BOOL{return GM->event_ack==502;}));
+ printf("L2 a stopped feed and a clock packet: '%s', playing %d, at %u ms\n",GM->title,GM->playing,GM->anchor_ms);
+ assert(!strcmp(GM->title,"Kept")&&!GM->artist[0]&&GM->playing&&GM->anchor_ms>=800&&GM->anchor_ms<8000&&GM->duration_ms==42000&&GM->generation==gen&&MusicOps[TM_OPEN]==opens);
+ // It is back, paused, and the page is dark by now: the clock packets still say the song that the page holds. The next word that nothing plays likewise.
+ GM->awake=false;for(int k=0;k<2;k++){Feed(k?nil:@"Not shown",NO);Spin(.5);Route(MusicReply(TM_NEXT,TM_OK,1,GM->sid,GM->generation,0,503+k));
+  assert(SpinUntil(2,^BOOL{return GM->event_ack==503u+k;})&&!strcmp(GM->title,"Kept")&&GM->generation==gen&&!GM->awake&&MusicOps[TM_OPEN]==opens);}
+ // The glasses come back without a menu (restarted, and folded or in another app): they answer BUSY to the first packet, the look at the page or an
+ // overdue clock. The bridge rests, and the next song that plays opens the page.
+ for(int k=0;k<2;k++){
+  Feed(@"Up",YES);assert(SpinUntil(3,^BOOL{return MusicShows("Up");}));LinkTo(TIOProtocolLinkDown);memset(GM,0,sizeof *GM);Spin(.3);__block unsigned asked=0;opens=MusicOps[TM_OPEN];
+  MusicOverride=^NSDictionary *(unsigned op,NSData *data){asked=op;const uint8_t *b=data.bytes;return MusicReply(TM_ACK,TM_BUSY,0,U32(b+8),U32(b+12),U32(b+16),0);};
+  if(k)[[p valueForKey:@"bridge"] setValue:@0 forKey:@"lastClock"];
+  LinkTo(TIOProtocolLinkUp);if(k)Spin(.5);Feed(@"Up",NO);Spin(.8);
+  printf("L3 no menu after the reconnect: op %u is BUSY, note '%s'\n",asked,p.bridgeStatus.UTF8String);
+  assert(asked==(k?TM_CLOCK:TM_QUERY)&&MusicOps[TM_OPEN]==opens&&MusicGone()&&[p.bridgeStatus isEqual:TIOText(@"music.bridge.noSession")]);
+  MusicOverride=nil;Feed(@"Up again",YES);assert(SpinUntil(3,^BOOL{return MusicShows("Up again");}));
+ }
+ // A bridge that failed takes no song. It is not counted as shown: once the bridge is right again it opens the page when it next starts to play.
+ MusicOverride=^NSDictionary *(unsigned op,NSData *data){const uint8_t *b=data.bytes;return MusicReply(TM_ACK,TM_BAD,0,U32(b+8),U32(b+12),U32(b+16),0);};
+ Feed(@"Refused",YES);assert(SpinUntil(3,^BOOL{return ![[p valueForKey:@"bridge"] active];}));MusicOverride=nil;
+ Feed(@"Missed",YES);Spin(.4);assert(![[p valueForKey:@"bridge"] active]);assert([[p valueForKey:@"bridge"] recover]);
+ Feed(@"Missed",NO);Spin(.4);assert(!MusicShows("Missed"));Feed(@"Missed",YES);assert(SpinUntil(3,^BOOL{return MusicShows("Missed");}));
+ puts("  a page comes up by itself only for a song that plays; a lit page follows paused songs and shows the empty card");
+ p.glasses=NO;assert(SpinUntil(3,^BOOL{return MusicGone();}));FeedEmpty=NO;ResetGlasses();
+}
 int main(int argc,char **argv){@autoreleasepool{
  Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"music-nav-%d",getpid()]];
  [NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil];
@@ -468,6 +527,7 @@ int main(int argc,char **argv){@autoreleasepool{
  puts("navigation + music end to end");EndToEnd();
  puts("glasses test bench demo song");BenchTests();EmptyPageKeys();ExplicitRecovery();
  puts("song changes on a trip");SongOnTrip();
+ puts("which songs open the page");ByItself();
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSProcessInfo.processInfo.processName];
  [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  puts("PASS music while navigating: showOnGlasses with an active session, BUSY/NO_SESSION rest, one file in flight, STOP and urgent UPDATE never yield, a song change opens no music page during a trip");

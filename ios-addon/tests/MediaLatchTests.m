@@ -33,6 +33,12 @@ int main(void){
    CHECK(TIOMediaConsume(state));NSDictionary *full=TIOMediaNowPlaying();Drain();
    CHECK([early[@"generation"]isEqual:@7]&&[early[@"stateDue"]isEqual:@YES]);
    CHECK([full[@"generation"]isEqual:@7]&&[full[@"stateDue"]isEqual:@NO]);}
+  // Only a set without text says that nothing plays. A stopped feed, one that has no set yet and a song say no such thing (the player puts the
+  // empty card on an open page only then).
+  {BOOL (^noSong)(void)=^BOOL{return [TIOMediaSwitchStatus()[@"noSong"]boolValue];};CHECK(!noSong());
+   TMNRecord r={.kind=TMN_TRACK,.pages=1,.generation=8};CHECK(TIOMediaConsume(MediaEvent(Device,&r)));Drain();CHECK(noSong()&&!TIOMediaNowPlaying());
+   r=(TMNRecord){.kind=TMN_STATE,.pages=1,.generation=8,.play=TMN_PLAY_PAUSED,.flags=TMN_F_STOPPED};CHECK(TIOMediaConsume(MediaEvent(Device,&r)));CHECK(!noSong()&&!TIOMediaNowPlaying());
+   Play(9);CHECK(!noSong()&&TIOMediaNowPlaying()!=nil);}
   Advance(600);CHECK(TIOMediaSupported()&&TIOMediaSourceAvailable()&&TIOMediaNowPlaying()!=nil);
   CHECK(Sent.count==0&&Asks.count==0);   // nothing asked or sent while latched
 
@@ -44,7 +50,7 @@ int main(void){
   // 3. A link drop clears it; the TMG24 sample from before the drop is still fresh but no longer counts after the link is
   // back. Link-up starts the asking (first ask 5 s later); the Music page opening while asking adds no ask. The status
   // that arrives then latches, posts the change and sends the switch query once.
-  SetLink(TIOProtocolLinkDown);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable()&&TIOMediaNowPlaying()==nil);
+  SetLink(TIOProtocolLinkDown);CHECK(!TIOMediaSupported()&&!TIOMediaSourceAvailable()&&TIOMediaNowPlaying()==nil&&![TIOMediaSwitchStatus()[@"noSong"]boolValue]);
   SetLink(TIOProtocolLinkUp);CHECK(!TIOMediaSupported());
   TIOMediaRefresh();CHECK(Asks.count==0);
   Advance(5);CHECK(Asks.count==1);Advance(30);CHECK(Sent.count==0&&!TIOMediaSupported());   // unanswered

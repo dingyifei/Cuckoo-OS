@@ -30,6 +30,9 @@ NSString *TMMusicIdleNote(TMGlassesMusic support);
 - (BOOL)recover;   // Re-arm a failed session on the same glasses; does not send an OPEN.
 - (void)reopen;
 - (void)changed;
+// Asks the glasses whether the page is up and lit, with a packet that changes nothing there, and calls `then` once if it is. Never when the
+// page is closed or dark, the link is lost first, or an OPEN or CLOSE is asked for meanwhile. A second call replaces the first.
+- (void)whenAwake:(void(^)(void))then;
 - (void)close;
 - (void)closeForTrip;   // -close for a trip's start. A failed session gets its CLOSE too, and is forgotten when no answer comes.
 - (BOOL)consume:(NSDictionary *)event;

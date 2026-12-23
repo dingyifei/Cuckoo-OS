@@ -2,7 +2,8 @@
 // closing (music_service.c: c->closing until the renderer is idle). An OPEN refused BUSY within 2 s of a completed CLOSE is
 // tried again 0.5 s later, at most 3 times; any other BUSY (the navigation page, no recent CLOSE) goes quiet as before. A
 // -reopen asked for while the CLOSE is in flight survives the CLOSE's completion; a -close asked for later wins over a retry.
-// -closeForTrip closes the page after a lost packet too.
+// -closeForTrip closes the page after a lost packet too. -whenAwake: looks at the page and changes nothing there; a lost link takes back an
+// OPEN that has not gone out.
 // Virtual time: the bridge's clock and the link run on VNow, the glasses model answers from music.c. No wall-clock waits.
 #import "MusicBridge.h"
 #import "ProtocolContext.h"
@@ -296,6 +297,39 @@ int main(void){
    [TB reopen];Step(4);CHECK(TB.active&&GM.active&&GM.lyrics_ready&&GM.cover_ready&&Count(at,TM_OPEN,-1)==1);
    CHECK((Count(at,TM_LYRICS,-1)>0)==itself&&(Count(at,TM_COVER,-1)>0)==itself);
   }
+
+  // 8. -whenAwake: one QUERY, and the word comes once, only for a page that is up and lit. Nothing on the glasses changes.
+  __block unsigned lit=0;void(^then)(void)=^{lit++;};
+  void(^link)(TIOProtocolLink)=^(TIOProtocolLink state){Link=state;[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];};
+  Fresh();Step(1);{at=Logged;uint32_t wake=GM.wake_tick,gen=GM.generation;[TB whenAwake:then];CHECK(!lit);Step(3);
+   CHECK(lit==1&&Logged==at+1&&Log[at].op==TM_QUERY&&Log[at].result==TM_OK&&GM.wake_tick==wake&&GM.generation==gen&&TB.active);}
+  lit=0;GM.awake=false;at=Logged;[TB whenAwake:then];Step(3);CHECK(!lit&&Count(at,TM_QUERY,TM_OK)==1&&Logged==at+1&&!GM.awake&&TB.active);   // dark: it stays dark
+  GM.active=false;at=Logged;[TB whenAwake:then];Step(3);CHECK(!lit&&Count(at,TM_QUERY,TM_NO_SESSION)==1&&Logged==at+1&&!TB.active);   // closed: the bridge rests
+  at=Logged;[TB whenAwake:then];Step(3);CHECK(!lit&&Logged==at);   // nothing is sent for a page the bridge knows closed
+  [TB reopen];Step(1);CHECK(GM.active&&TB.active&&!lit);
+  // The word may open the next song at once. Asked twice, the last one counts, and one that was asked before an OPEN or a CLOSE is forgotten.
+  Fresh();Step(1);at=Logged;{__block unsigned old=0;[TB whenAwake:^{old++;}];[TB whenAwake:^{lit++;[TB openWithCover:nil lyrics:nil];}];Step(2);CHECK(!old&&lit==1&&Count(at,TM_OPEN,TM_OK)==1);}
+  for(int k=0;k<2;k++){Fresh();Step(1);lit=0;[TB changed];[TB whenAwake:then];if(k)[TB close];else [TB reopen];Step(3);CHECK(!lit&&TB.active==!k);}
+  // The wearer closes the page while the look's answer is in and its file event is not yet: no word.
+  Fresh();Step(1);lit=0;[TB whenAwake:then];Drain();CHECK(Pending.count==1);{NSDictionary *f=Pending[0];[Pending removeAllObjects];TMPacket p;CHECK(tm_decode([f[@"data"] bytes],[f[@"data"] length],&p)&&p.op==TM_QUERY&&tm_receive(&GM,&p,(uint32_t)(VNow*1000))==TM_OK);
+   [TB consume:MusicReply(TM_ACK,TM_OK,3,p.sid,p.generation,p.sequence,0)];GM.active=GM.awake=false;[TB consume:MusicReply(TM_VIEW_CLOSED,TM_OK,0,p.sid,p.generation,p.sequence,81)];
+   at=Logged;[TB consume:FileEvent(f[@"native"])];Step(3);CHECK(!lit&&!TB.active&&!TB.busy&&Logged==at);}
+  // The link is lost before the look went out, and while it is out: no word, and at link-up nothing but the regular clock.
+  Fresh();Step(1);lit=0;[TB changed];[TB whenAwake:then];link(TIOProtocolLinkDown);at=Logged;Step(1);link(TIOProtocolLinkUp);Step(3);CHECK(!lit&&!Count(at,TM_QUERY,-1)&&!Count(at,TM_OPEN,-1));
+  Fresh();Step(1);[TB whenAwake:then];CHECK(TB.busy);link(TIOProtocolLinkDown);Step(1);link(TIOProtocolLinkUp);Step(3);CHECK(!lit&&!TB.busy);
+
+  // 9. An OPEN that has not gone out when the link is lost: it never does. The page went with the link, so the next OPEN of the song sends its lyrics again.
+  for(int k=0;k<2;k++){
+   Fresh();[TB assetsCover:nil lyrics:@[@{@"ms":@0,@"text":@"line"}]];Step(2);CHECK(GM.lyrics_ready);at=Logged;
+   [TB changed];CHECK(TB.busy);if(k)[TB openWithCover:nil lyrics:@[@{@"ms":@0,@"text":@"next"}]];else [TB reopen];
+   link(TIOProtocolLinkDown);memset(&GM,0,sizeof GM);Step(2);CHECK(!TB.active&&!Count(at,TM_OPEN,-1));link(TIOProtocolLinkUp);Step(5);CHECK(!Count(at,TM_OPEN,-1)&&!GM.active&&!TB.busy);
+   [TB reopen];Step(3);CHECK(GM.active&&GM.lyrics_ready&&Count(at,TM_OPEN,TM_OK)==1);
+  }
+  // An OPEN that is out when the link is lost is out: when its answer still comes, the page is up. One asked for while the link is down (the switch) waits for it.
+  Fresh();[TB openWithCover:nil lyrics:nil];CHECK(TB.busy);link(TIOProtocolLinkDown);Step(1);CHECK(GM.active&&TB.active&&!TB.busy);link(TIOProtocolLinkUp);
+  at=Logged;[TB close];Step(1);link(TIOProtocolLinkDown);[TB reopen];Step(1);CHECK(!Count(at,TM_OPEN,-1));link(TIOProtocolLinkUp);Step(1);CHECK(Count(at,TM_OPEN,TM_OK)==1&&TB.active);
+  // The lost link does not take back a CLOSE.
+  Fresh();[TB changed];[TB close];link(TIOProtocolLinkDown);Step(1);CHECK(GM.active&&TB.closing);link(TIOProtocolLinkUp);Step(1);CHECK(!GM.active&&!TB.active);
 
   [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
   printf("music-bridge-busy: PASS (%u checks)\n",Checks);
