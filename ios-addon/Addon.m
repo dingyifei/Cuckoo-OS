@@ -283,6 +283,7 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
 @property(nonatomic,copy) NSString *officialTTSAnswer;
 @property(nonatomic) BOOL officialTTSActive;
 - (BOOL)exitVoice;
+- (void)dropOfficialVoice;
 #if TIO_APPLE_AI
 - (BOOL)takeLocalTurn:(id)response question:(NSString *)question listener:(id)listener;
 #endif
@@ -399,8 +400,7 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
     if(!TTSOn()||!TIOIsEligibleChat(String(Get(response,@"domain")),String(Get(response,@"intent")),String(Get(response,@"sub")),[Get(response,@"offline") boolValue],Get(response,@"command")!=nil))return response;
     NSString *answer=String(Get(response,@"answer"));if(!answer.length)return response;
     if(!_officialTTSActive){_officialTTSActive=YES;_officialTTSAnswer=@"";[Prefs setObject:@"official.answer" forKey:@"ttsLastReset"];[VoiceTTS beginTurn];}
-    NSString *prior=_officialTTSAnswer?:@"";
-    NSString *full=[answer hasPrefix:prior]?answer:([prior hasPrefix:answer]?prior:[prior stringByAppendingString:answer]);
+    NSString *full=[_officialTTSAnswer?:@"" stringByAppendingString:answer];   // RayNeo sends only what is new each time
     _officialTTSAnswer=full;
     [VoiceTTS appendFullText:full finished:[Get(response,@"finished") boolValue]];
     // Only for eligible chat text: suppress a potential official spoken-text
@@ -409,8 +409,10 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
 }
 - (void)completeOfficialVoice {
     if(_officialTTSActive&&_officialTTSAnswer.length)[VoiceTTS appendFullText:_officialTTSAnswer finished:YES];
-    _officialTTSActive=NO;_officialTTSAnswer=@"";
+    [self dropOfficialVoice];
 }
+// New speech ends RayNeo's answer too: a late end of it must not read it from the start, nor the next answer begin with it.
+- (void)dropOfficialVoice {_officialTTSActive=NO;_officialTTSAnswer=@"";}
 @end
 
 #if TIO_APPLE_AI
@@ -423,7 +425,7 @@ static void AsrHook(id self,SEL cmd,id text,BOOL final,id sid) {
             TIONoNetworkWillAsr(copy);
             if(final&&[Prefs boolForKey:@"voiceExitCommands"]&&TIOIsVoiceExitCommand(copy)&&[Controller exitVoice])return;
             if(Controller.voiceExited)return;
-            if(copy.length&&[Prefs boolForKey:@"ttsEnabled"]){[Prefs setObject:@"user.asr" forKey:@"ttsLastReset"];[VoiceTTS cancel];}
+            if(copy.length&&[Prefs boolForKey:@"ttsEnabled"]){[Prefs setObject:@"user.asr" forKey:@"ttsLastReset"];[VoiceTTS cancel];[Controller dropOfficialVoice];}
             OriginalAsr(self,cmd,text,final,sid);
             [Controller acceptAsr:copy finished:final session:session listener:self];
             TIONoNetworkDidAcceptAsr(token,self,copy,final,session);
@@ -439,7 +441,7 @@ static void AsrHook(id self,SEL cmd,id text,BOOL final,id sid) {
         if(Controller.voiceExited)return;
         // The official app reopens the microphone automatically after a
         // response. Only recognized user speech, not audio-start, is a barge-in.
-        if(copy.length&&[Prefs boolForKey:@"ttsEnabled"]){[Prefs setObject:@"user.asr" forKey:@"ttsLastReset"];[VoiceTTS cancel];}
+        if(copy.length&&[Prefs boolForKey:@"ttsEnabled"]){[Prefs setObject:@"user.asr" forKey:@"ttsLastReset"];[VoiceTTS cancel];[Controller dropOfficialVoice];}
         OriginalAsr(self,cmd,text,final,sid);
         [Controller acceptAsr:copy finished:final session:session listener:self];
     };

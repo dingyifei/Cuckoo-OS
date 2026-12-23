@@ -186,6 +186,26 @@ static void BreaksOff(void) {
     }
 }
 
+// RayNeo's own answer: it comes in pieces, each only what is new.
+static void Part(NSString *text) {
+    RayNeoNlpResultWrapper *r=[RayNeoNlpResultWrapper new];r.domain=r.intent=@"chat";r.sub=@"workflow";r.offline=@NO;r.finished=@NO;r.answer=text;
+    r.sessionId=[NSString stringWithFormat:@"s%lu",(unsigned long)Turn];NlpHook(Listener,@selector(onNlpResult:),r);
+}
+static void OwnAnswer(void) {
+    // A piece that is the start of the answer again, or that starts with all there was, is said like any other.
+    for(NSArray *parts in @[@[@"The first. ",@"The",@" second."],@[@"1",@"10",@" times."]]){
+        Aloud(0);Turn++;Hear(@"What is new?",YES);for(NSString *part in parts)Part(part);CompleteHook(Listener,@selector(onResponseComplete));Settle();
+        SAME(Spoken.lastObject,([NSString stringWithFormat:@"[%@] 1",[parts componentsJoinedByString:@""]]));
+    }
+    // Speaking into it ends it, whether its end comes late or never. The next answer is read alone.
+    for(int late=0;late<2;late++){
+        Aloud(0);Turn++;Hear(@"What is new?",YES);Part(@"An old answer. ");Hear(@"And",NO);NSUInteger said=Spoken.count;
+        if(late){CompleteHook(Listener,@selector(onResponseComplete));Settle();assert(Spoken.count==said);}
+        Hear(@"And tomorrow?",YES);Part(@"A new one.");CompleteHook(Listener,@selector(onResponseComplete));Settle();
+        SAME([Spoken subarrayWithRange:NSMakeRange(said,Spoken.count-said)],(@[@"[A new one.] 0",@"[A new one.] 1"]));
+    }
+}
+
 // ---- Hermes ----
 static NSString *Event(NSInteger seq,NSString *name,NSDictionary *more) {
     NSMutableDictionary *j=[@{@"event":name,@"run_id":Run,@"seq":@(seq)} mutableCopy];[j addEntriesFromDictionary:more];
@@ -378,7 +398,7 @@ int main(void) {@autoreleasepool {
     OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
     Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
     Posted=[NSMutableArray new];HermesPost=^(NSString *task,NSDictionary *notice){[Posted addObject:@[task,notice]];};
-    AsBefore();Twice();BreaksOff();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
+    AsBefore();Twice();BreaksOff();OwnAnswer();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
     puts("hermes-assistant: the four older choices as before, Hermes' answers, lines and stops, and nothing of them to the Custom model");
 }return 0;}
