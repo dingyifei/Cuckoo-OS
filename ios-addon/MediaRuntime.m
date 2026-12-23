@@ -95,12 +95,14 @@ static TIOMediaSwitchLink *Link(void){
  });
  return link;
 }
+static void(^MakePlayer)(void);
+void TIOMediaSetPlayer(void(^make)(void)){MakePlayer=[make copy];}
 static TIOMediaFeed *Feed(void){
  static TIOMediaFeed *feed;static dispatch_once_t once;
  dispatch_once(&once,^{
   // The feed asks the glasses to send a missing set again only while latched: an unlatched phone sends no TMS:.
   feed=[[TIOMediaFeed alloc]initWithClock:^{return NSProcessInfo.processInfo.systemUptime;} query:^{if(TIOMediaSupported())(void)[Link() query];}];
-  feed.changed=^{Post();};
+  feed.changed=^{if(MakePlayer&&TIOMediaNowPlaying())MakePlayer();Post();};   // a player made here still gets the notice
  });
  return feed;
 }

@@ -33,6 +33,9 @@ BOOL TIOMediaSwitchDecodeReply(NSDictionary *,TMRReply *);
 /* The app's one switch link and feed (MediaRuntime.m). */
 FOUNDATION_EXPORT NSNotificationName const TIOMediaDidChangeNotification;   // switch status, track or play state changed (main queue, after the fact)
 void TIOMediaStart(void);
+/* Called on the main queue whenever the feed changed and has a song: makes the music player, which opens the Music page (Addon.m). Without it a
+ * song that comes after a start of the app would find no player until something else makes one. Set before TIOMediaStart. */
+void TIOMediaSetPlayer(void(^make)(void));
 /* The glasses' capability bits from a fresh status that arrived at or after `after` (TDGlassesCapsAfter, 0 otherwise) and a caps
  * refresh (TDGlassesCapsRefresh), set by TDPhoneBridge.m at load. */
 void TIOMediaSetCapsSource(uint32_t(^caps)(double after),BOOL(^refresh)(void));

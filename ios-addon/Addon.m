@@ -1395,7 +1395,7 @@ __attribute__((constructor)) static void Load(void) {
             Prefs=[[NSUserDefaults alloc]initWithSuiteName:Domain];
             BOOL downloadOnly=TIOHostProfileIsDownloadOnly(TIOHostProfile());
             if(TIOFeatureOn(TIOFeature_glassesLanguage))TIOLanguageFlagStart();
-            if(TIOFeatureOn(TIOFeature_music))TIOMediaStart();
+            if(TIOFeatureOn(TIOFeature_music)){TIOMediaSetPlayer(^{(void)TMPlayer.shared;});TIOMediaStart();}
             if(TIOFeatureOn(TIOFeature_stayUnlocked))TIOGlassesLockStart();
             if(TIOFeatureOn(TIOFeature_chargeLimit))TIOChargeLimitStart();
             if(TIOFeatureOn(TIOFeature_battery))TIOBatteryLevelsStart();
