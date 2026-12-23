@@ -72,8 +72,8 @@ int main(void)
   CHECK(!tio_card_up(W_indev[2]));
   CHECK(n_timer_next == 41 && W_calls() == 0);
 
-  /* 2: every off decision and an out-of-range value: false, the same stub set; the two on decisions reach stage 3. */
-  const unsigned off[] = {TBG_OFF_TRIPPED, TBG_OFF_STAYS, TBG_OFF_WRITE, TBG_OFF_READ, TBG_OFF_UNMOUNTED, TBG_OFF_NOTIMER, 8u};
+  /* 2: every off decision and an out-of-range value: false, the same stub set; the on decisions reach stage 3. */
+  const unsigned off[] = {TBG_OFF_TRIPPED, TBG_OFF_STAYS, TBG_OFF_WRITE, TBG_OFF_READ, TBG_OFF_UNMOUNTED, TBG_OFF_NOTIMER, 9u};
   CHECK(TBG_OFF_TRIPPED == 2 && TBG_OFF_NOTIMER == 7);
   for (unsigned k = 0; k < sizeof off / sizeof *off; k++) {
     list_of(40, 0);
@@ -83,8 +83,8 @@ int main(void)
     CHECK(!tio_card_up(W_indev[2]));
     CHECK(n_timer_next == 18 && W_calls() == 0);
   }
-  const unsigned on[] = {TBG_ON, TBG_ON_PROBATION};
-  for (unsigned k = 0; k < 2; k++) {
+  const unsigned on[] = {TBG_ON, TBG_ON_PROBATION, TBG_ON_BUILTIN};
+  for (unsigned k = 0; k < sizeof on / sizeof *on; k++) {
     list_of(40, 0);
     guard_at(17, on[k]);
     W_reset_counts();

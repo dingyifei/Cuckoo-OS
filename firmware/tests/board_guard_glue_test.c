@@ -1,7 +1,8 @@
 /* Host test of the boot guard's glue (src/board-emu-v2/tb_guard.c): the timer walk that finds this
  * boot's state, tb_guard_on and tb_guard_off before and after the decision, a second constructor in the same boot, the K
  * trip, the off boots and probation, a mark that can't be written, a failed clear and its retry, the clear across a 32-bit
- * tick wrap, the files, and the failure events' latch. Built by board_guard_glue_test.py, which copies tb_guard.c and
+ * tick wrap, the files, the stored layout's state (tb_guard_layout, _layout_put, _reset, _report) on every kind of boot and
+ * under a later clear, and the failure events' latch. Built by board_guard_glue_test.py, which copies tb_guard.c and
  * tb_guard.h beside a host stock_layout.h (this file's timer layout) and a small board.h, so the glue compiles unchanged.
  * The stock calls are stubs:
  * the two banks are files in a temporary directory, the LVGL timers a list run by run_until. No device I/O. */
@@ -87,6 +88,85 @@ static TBGRecord stored(void) {   /* the newest good bank, as the guard reads it
   return r;
 }
 #define N_MS TBG_N_MS_RELEASE
+/* This build's record in bank 0, no other bank (the identity is board_guard_glue_test.py's). */
+static void seed(unsigned count, unsigned off, unsigned clean_off, unsigned retries, unsigned layout) {
+  const TBGRecord r = {{1, 2, 3, 4, 5, 6, 7}, (uint8_t)layout, (uint8_t)count, (uint8_t)off, (uint8_t)clean_off, (uint8_t)retries};
+  uint8_t p[TBG_BYTES]; char path[600];
+  tbg_encode(p, &r, 7);
+  snprintf(path, sizeof path, "%s/turbo_board_guard_v1_1.cfg", dir); unlink(path);
+  snprintf(path, sizeof path, "%s/turbo_board_guard_v1_0.cfg", dir);
+  FILE *f = fopen(path, "wb"); CHECK(f && fwrite(p, 1, sizeof p, f) == sizeof p && !fclose(f));
+}
+static bool stored_is(unsigned count, unsigned off, unsigned clean_off, unsigned retries, unsigned layout) {
+  const TBGRecord r = stored();
+  return r.count == count && r.off == off && r.clean_off == clean_off && r.retries == retries && r.layout == layout;
+}
+/* No boot's record to work on: the stored layout isn't used, the phone hears "not known", nothing is written. */
+static bool layout_unknown(void) {
+  unsigned w = writes;
+  return tb_guard_layout() == TBG_LAY_SUSPENDED && !tb_guard_layout_put(TBG_LAY_USED) && !tb_guard_layout_put(TBG_LAY_NONE) &&
+         !tb_guard_reset() && tb_guard_report() == 0x60000u && writes == w;
+}
+static void layout_cases(void) {
+  /* Before the decision; then a boot without a layout, on which the phone stores one: one write, and none for a second one.
+   * The clear 15 min later writes from the same copy: the layout stays in use. */
+  seed(0, 0, 0, 0, TBG_LAY_NONE);
+  new_boot(28000);
+  CHECK(layout_unknown());
+  CHECK(tb_guard_allow() && tb_guard_layout() == TBG_LAY_NONE && tb_guard_report() == 1u << 26);
+  unsigned w = writes;
+  CHECK(tb_guard_layout_put(TBG_LAY_USED) && writes == w + 1 && tb_guard_layout() == TBG_LAY_USED && stored_is(1, 0, 0, 0, TBG_LAY_USED));
+  CHECK(tb_guard_layout_put(TBG_LAY_USED) && writes == w + 1);
+  run_for(N_MS + 2000u);
+  CHECK(stored_is(0, 0, 0, 0, TBG_LAY_USED) && tb_guard_layout() == TBG_LAY_USED && tb_guard_report() == 0);
+  /* A write that fails: the state stays, in memory too. */
+  fail_write = 1;
+  CHECK(!tb_guard_reset() && tb_guard_layout() == TBG_LAY_USED);
+  fail_write = 0;
+  /* The load finds no layout stored any more; then the phone resets with none in use: nothing to write. */
+  CHECK(tb_guard_layout_put(TBG_LAY_NONE) && stored_is(0, 0, 0, 0, TBG_LAY_NONE));
+  w = writes;
+  CHECK(tb_guard_reset() && writes == w);
+
+  /* The start after three crashes: the board runs, the layout is set aside, and the clear keeps that. */
+  seed(TBG_K, 0, 0, 0, TBG_LAY_USED);
+  new_boot(28000); w = writes;
+  CHECK(tb_guard_allow() && writes == w + 1 && tb_guard_on() && !tb_guard_off());
+  CHECK(tb_guard_layout() == TBG_LAY_SUSPENDED && tb_guard_report() == 0x0c010000u && stored_is(TBG_K, 0, 0, 0, TBG_LAY_SUSPENDED));
+  CHECK(tb_guard_allow() && writes == w + 1);   /* a second constructor: the same answer */
+  run_for(N_MS + 2000u);
+  CHECK(stored_is(0, 0, 0, 0, TBG_LAY_SUSPENDED) && !tb_guard_layout_put(TBG_LAY_NONE));
+  CHECK(tb_guard_reset() && tb_guard_layout() == TBG_LAY_NONE && stored_is(0, 0, 0, 0, TBG_LAY_NONE));
+
+  /* An off boot: the stored layout isn't used and none is taken. A RESET makes the next boot the one try, and the tick
+   * counts no clean off boot into that record. */
+  seed(TBG_K, TBG_OFF_CRASH, 1, 1, TBG_LAY_SUSPENDED);
+  new_boot(28000); link_up = 1;
+  CHECK(!tb_guard_allow() && tb_guard_report() == 0x5d030000u && !tb_guard_layout_put(TBG_LAY_USED));
+  CHECK(tb_guard_reset() && tb_guard_off() && tb_guard_layout() == TBG_LAY_SUSPENDED && tb_guard_report() == 0x48020000u);
+  w = writes; run_for(N_MS + 120000u);
+  CHECK(writes == w && stored_is(TBG_K - 1, 0, 0, 1, TBG_LAY_NONE));
+  new_boot(28000);
+  CHECK(tb_guard_allow() && stored_is(TBG_K, 0, 0, 1, TBG_LAY_NONE));
+  /* A boot off after a storage error has the layout still in use in its record; it isn't drawn on this boot. */
+  seed(0, TBG_OFF_ERROR, 0, 0, TBG_LAY_USED);
+  new_boot(28000);
+  CHECK(!tb_guard_allow() && tb_guard_layout() == TBG_LAY_SUSPENDED && tb_guard_report() == 0x02020000u);
+
+  /* The boots that know no record: the mark refused, both banks unreadable, no timer. */
+  seed(0, 0, 0, 0, TBG_LAY_USED);
+  new_boot(28000); fail_write = 1;
+  CHECK(!tb_guard_allow());
+  fail_write = 0;
+  CHECK(layout_unknown() && stored_is(0, 0, 0, 0, TBG_LAY_USED));
+  new_boot(28000); fail_read = 3;
+  CHECK(!tb_guard_allow());
+  fail_read = 0;
+  CHECK(layout_unknown() && stored_is(0, 0, 0, 0, TBG_LAY_USED));
+  new_boot(28000); fail_timer = 1;
+  CHECK(!tb_guard_allow() && layout_unknown());
+  fail_timer = 0;
+}
 
 int main(int argc, char **argv) {
   if (argc != 2) return 2;
@@ -184,6 +264,7 @@ int main(int argc, char **argv) {
   CHECK(!tb_guard_allow() && writes == w && !tb_guard_on());
   fail_alloc = 0;
   CHECK(tb_guard_allow() && writes == w + 1 && tb_guard_on() && stored().count == 1);
+  layout_cases();
   (void)logs;
   if (failures) { printf("%d failures\n", failures); return 1; }
   printf("PASS board_guard_glue_test: no decision before the first constructor; one write, and none at a second "
@@ -191,7 +272,8 @@ int main(int argc, char **argv) {
          "a tick wrap; both banks unreadable: off with no write and the latch in its block; one bank unreadable: a trip "
          "written to it (repaired: the trip stands; not: off with one attempt and no more writes); unmounted with no bank: "
          "off with no write; tb_guard_off true on every off boot that has a block, false before the decision; no timer or no "
-         "block: off-notimer, then a later constructor decides afresh; the failure-event "
+         "block: off-notimer, then a later constructor decides afresh; the stored layout's "
+         "state read, written and reported on every kind of boot, kept by the clear; the failure-event "
          "latch only 161/1 before the decision, then one line per pair per boot\n", TBG_K, TBG_CLEAN_OFF);
   return 0;
 }

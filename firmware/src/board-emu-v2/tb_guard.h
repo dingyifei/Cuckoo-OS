@@ -16,7 +16,16 @@
  * A change of stock base is another build: the identity (build.py build_input_identity) covers stockBase, stockZIP and
  * stockAP. The first boot of a 1.0.7.22 build over records a 1.0.6.11 build wrote therefore drops that build's count,
  * trip and retries and starts at count 1, on (or, from a damaged bank, at count TBG_K: one unclean boot trips it). The
- * record format and paths are unchanged. */
+ * record format and paths are unchanged.
+ *
+ * The record also says whether a layout from the phone is in use (layout: TBG_LAY_NONE, _USED or _SUSPENDED). A stored layout
+ * is checked and drawn only while the record says USED. A boot that finds count >= TBG_K with it USED does not trip: one
+ * write sets the layout aside (SUSPENDED) and marks the boot with count TBG_K, and the board runs with the built-in layout.
+ * If that boot is unclean too, the next one trips. Within a build only the phone ends SUSPENDED: by storing a layout (USED)
+ * or by a RESET (NONE). In both the layout file is written first and this record second, so a power cut between them never
+ * puts a layout back into use that was set aside. The byte is the one after the identity's first 7. Builds up to TMG28 keep
+ * the identity's eighth byte there: they read such a record as another build's, and this code reads theirs as another
+ * build's. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -30,7 +39,7 @@
  * was seen; a crash trip stays a crash trip when a storage error follows it. */
 #define TBG_OFF_CRASH 1u
 #define TBG_OFF_ERROR 2u
-#define TBG_ID_BYTES 8u       /* the first bytes of the build identity (TMG4_INPUT_SHA_BYTES) */
+#define TBG_ID_BYTES 7u       /* the first bytes of the build identity (TMG4_INPUT_SHA_BYTES) */
 #define TBG_BYTES 28u
 #define TBG_N_MS_RELEASE (15u * 60u * 1000u)
 #define TBG_LINK_MS_RELEASE (3u * 60u * 1000u)
@@ -48,14 +57,19 @@ enum {
                           not good, or the trip's write to the unreadable bank did not read back: off this boot */
   TBG_OFF_UNMOUNTED,   /* storage not shown mounted and no good bank: off this boot */
   TBG_OFF_NOTIMER,     /* tb_guard.c only: no guard timer, so the boot cannot be found again or cleared */
+  TBG_ON_BUILTIN,      /* the board runs with the built-in layout, the stored one is set aside; the mark is written with count K */
 };
-static inline bool tbg_on(unsigned d) { return d == TBG_ON || d == TBG_ON_PROBATION; }
+static inline bool tbg_on(unsigned d) { return d == TBG_ON || d == TBG_ON_PROBATION || d == TBG_ON_BUILTIN; }
 
 /* UNREADABLE: one bank could not be read and the other is good; *out holds the good bank's record. */
 enum { TBG_LOAD_NONE = 0, TBG_LOAD_GOOD, TBG_LOAD_DAMAGED, TBG_LOAD_ERROR, TBG_LOAD_UNREADABLE };
 
+/* The layout from the phone: none in use, in use (a boot may draw it), or set aside (kept, not used). */
+enum { TBG_LAY_NONE = 0, TBG_LAY_USED = 1, TBG_LAY_SUSPENDED = 2 };
+
 typedef struct {
   uint8_t id[TBG_ID_BYTES];
+  uint8_t layout;      /* TBG_LAY_* */
   uint8_t count, off, clean_off, retries;
 } TBGRecord;
 typedef struct { uint32_t generation; unsigned bank; } TBGStored;
@@ -74,13 +88,15 @@ static inline uint32_t tbg_crc(const uint8_t *p, size_t n) {
   return ~c;
 }
 /* Layout (little-endian): 0 "TBG1" | 4 version 1 | 5 count | 6 off | 7 clean_off | 8 retries | 9..11 zero | 12 generation
- * (nonzero) | 16 id[8] | 24 CRC-32 of 0..23 */
+ * (nonzero) | 16 id[7] | 23 layout | 24 CRC-32 of 0..23. Decode takes any value of byte 23: in an older build's record it is
+ * the identity's eighth byte. tbg_boot reads its value only once the identity is this build's. */
 static inline void tbg_encode(uint8_t *p, const TBGRecord *r, uint32_t generation) {
   memset(p, 0, TBG_BYTES);
   memcpy(p, "TBG1", 4);
   p[4] = 1; p[5] = r->count; p[6] = r->off; p[7] = r->clean_off; p[8] = r->retries;
   tbg_put32(p + 12, generation);
   memcpy(p + 16, r->id, TBG_ID_BYTES);
+  p[16 + TBG_ID_BYTES] = r->layout;
   tbg_put32(p + 24, tbg_crc(p, 24));
 }
 static inline bool tbg_decode(const uint8_t *p, int n, TBGRecord *out, uint32_t *generation) {
@@ -89,6 +105,7 @@ static inline bool tbg_decode(const uint8_t *p, int n, TBGRecord *out, uint32_t 
   if (tbg_get32(p + 24) != tbg_crc(p, 24)) return false;
   TBGRecord r;
   memcpy(r.id, p + 16, TBG_ID_BYTES);
+  r.layout = p[16 + TBG_ID_BYTES];
   r.count = p[5]; r.off = p[6]; r.clean_off = p[7]; r.retries = p[8];
   *out = r; *generation = tbg_get32(p + 12);
   return true;
@@ -192,6 +209,7 @@ static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id
    * and the next boot tries again. */
   if (l == TBG_LOAD_UNREADABLE) {
     if (memcmp(r.id, id, TBG_ID_BYTES)) tbg_fresh(&r, id);
+    else if (r.layout > TBG_LAY_SUSPENDED) r.layout = TBG_LAY_SUSPENDED;   /* not a value of this build: not in use */
     bool due = r.off && r.clean_off >= TBG_CLEAN_OFF;   /* the unreadable bank may hold the probation mark */
     if (r.off == TBG_OFF_CRASH) { if (due && r.retries < TBG_RETRIES) r.retries++; }
     else if (r.off == TBG_OFF_ERROR && due) r.off = TBG_OFF_CRASH;   /* the free probation's mark may be lost */
@@ -200,6 +218,7 @@ static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id
     else if (r.count == 0) r.off = TBG_OFF_ERROR;
     else r.off = TBG_OFF_CRASH;                                      /* any strike on record */
     r.clean_off = 0;
+    if (r.off == TBG_OFF_CRASH) r.layout = TBG_LAY_SUSPENDED;   /* the unreadable bank may have set it aside */
     *rec = r;
     bool stored = tbg_store(io, &s, &r);
     *st = s;
@@ -209,6 +228,7 @@ static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id
   if (l == TBG_LOAD_NONE) tbg_fresh(&r, id);
   else if (l == TBG_LOAD_DAMAGED) { tbg_fresh(&r, id); r.count = TBG_K - 1; }
   else if (memcmp(r.id, id, TBG_ID_BYTES)) tbg_fresh(&r, id);   /* another build: a fresh record */
+  else if (r.layout > TBG_LAY_SUSPENDED) r.layout = TBG_LAY_SUSPENDED;   /* as above */
   unsigned d;
   if (r.off) {
     bool crash = r.off != TBG_OFF_ERROR;   /* an error trip's probation uses no retry */
@@ -217,6 +237,8 @@ static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id
     r.off = 0; r.clean_off = 0; r.count = TBG_K - 1;
     d = TBG_ON_PROBATION;
   } else d = TBG_ON;
+  /* Three unclean boots with a stored layout in use: set it aside and give the built-in layout one marked boot. */
+  if (r.count >= TBG_K && r.layout == TBG_LAY_USED) { r.layout = TBG_LAY_SUSPENDED; r.count = TBG_K - 1; d = TBG_ON_BUILTIN; }
   if (r.count >= TBG_K) {
     r.off = TBG_OFF_CRASH; r.clean_off = 0;
     *rec = r;
@@ -254,6 +276,43 @@ static inline int tbg_clear(const TBGIO *io, unsigned decided, TBGRecord *rec, T
   }
   return 1;   /* an ERROR boot writes nothing */
 }
+/* This boot's record is known and may be written: the board runs, or the guard has it off. */
+static inline bool tbg_known(unsigned d) { return tbg_on(d) || d == TBG_OFF_TRIPPED || d == TBG_OFF_STAYS; }
+/* A stored layout comes into use (lay USED, after its file is stored), or the one in use is gone (NONE, only from USED:
+ * SUSPENDED ends by USED or by tbg_reset). Only with the board on. Count and off never change: storing a layout gives a
+ * failing board no fresh boots. true: the record holds it; false: refused, or the write failed and nothing changed. */
+static inline bool tbg_layout_put(const TBGIO *io, unsigned decided, TBGRecord *rec, TBGStored *st, unsigned lay) {
+  if (!tbg_on(decided) || (lay != TBG_LAY_USED && lay != TBG_LAY_NONE)) return false;
+  if (rec->layout == lay) return true;
+  if (lay == TBG_LAY_NONE && rec->layout != TBG_LAY_USED) return false;
+  TBGRecord r = *rec;
+  r.layout = (uint8_t)lay;
+  if (!tbg_store(io, st, &r)) return false;
+  *rec = r;
+  return true;
+}
+/* The phone's RESET, after the reset file is stored: no layout in use. An off record becomes one marked try at the next boot
+ * (count K - 1, so its mark is K), with no retry spent. true and false as above. */
+static inline bool tbg_reset(const TBGIO *io, unsigned decided, TBGRecord *rec, TBGStored *st) {
+  if (!tbg_known(decided)) return false;
+  if (!rec->off && rec->layout == TBG_LAY_NONE) return true;
+  TBGRecord r = *rec;
+  r.layout = TBG_LAY_NONE;
+  if (r.off) { r.off = 0; r.clean_off = 0; r.count = TBG_K - 1; }
+  if (!tbg_store(io, st, &r)) return false;
+  *rec = r;
+  return true;
+}
+/* The guard's state for the phone: 16 the layout is set aside, 17 the board does not run on this boot, 18 the record is not
+ * known (then the rest is 0) | 24-25 off | 26-27 count | 28-29 clean_off | 30-31 retries. */
+#define TBG_REP_SUSPENDED (1u << 16)
+#define TBG_REP_NOT_ON (1u << 17)
+#define TBG_REP_UNKNOWN (1u << 18)
+static inline uint32_t tbg_report(unsigned d, const TBGRecord *r) {
+  if (!tbg_known(d)) return TBG_REP_NOT_ON | TBG_REP_UNKNOWN;
+  return (tbg_on(d) ? 0u : TBG_REP_NOT_ON) | (r->layout == TBG_LAY_SUSPENDED ? TBG_REP_SUSPENDED : 0u) | (uint32_t)r->off << 24 |
+         (uint32_t)r->count << 26 | (uint32_t)r->clean_off << 28 | (uint32_t)r->retries << 30;
+}
 /* The off boots' link time, one tick at a time: a tick with the link up adds the time since the last tick, at most
  * TBG_LINK_STEP_MAX_MS (a longer gap is sleep or a stalled thread, not seen link time); a tick with it down adds nothing, so
  * the time adds up across disconnects. Saturates instead of wrapping. */
@@ -264,7 +323,8 @@ static inline uint32_t tbg_link_add(uint32_t link_ms, uint32_t step_ms, bool up)
   return link_ms > 0xffffffffu - add ? 0xffffffffu : link_ms + add;
 }
 static inline const char *tbg_name(unsigned d) {
-  static const char *const n[] = {"on", "probation", "tripped", "off", "off-write", "off-read", "off-unmounted", "off-notimer"};
+  static const char *const n[] = {"on", "probation", "tripped", "off", "off-write", "off-read", "off-unmounted", "off-notimer",
+                                  "builtin"};
   return d < sizeof n / sizeof n[0] ? n[d] : "?";
 }
 /* The failure events' per-boot latch rule (tio_board_log_first in tb_guard.c). mask is this
@@ -281,4 +341,11 @@ static inline bool tbg_latch(uint16_t *mask, unsigned bit) {
 bool tb_guard_allow(void);
 bool tb_guard_on(void);   /* This boot's decision exists and is on; no I/O (tb_guard.c) */
 bool tb_guard_off(void);  /* This boot's decision exists and is off; no I/O. Before the decision both are false (tb_guard.c) */
+/* The stored layout, for the store in remote_native.c, on the LVGL thread only (tb_guard.c). layout: this boot's TBG_LAY_* with
+ * the board on, else SUSPENDED, "don't use the stored layout"; no I/O. layout_put, reset, report: tbg_layout_put, tbg_reset
+ * and tbg_report on this boot's record; before the decision false and "not known". */
+unsigned tb_guard_layout(void);
+bool tb_guard_layout_put(unsigned lay);
+bool tb_guard_reset(void);
+uint32_t tb_guard_report(void);
 #endif
