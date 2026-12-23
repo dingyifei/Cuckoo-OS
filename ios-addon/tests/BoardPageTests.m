@@ -220,6 +220,10 @@ static void Resized(void){
   Tap(@"size");Choose(larger);CHECK([Value(@"size") isEqual:larger]);Tap(@"size");Choose(@"1 × 1");CHECK(Find(@"size")&&[Value(@"size") isEqual:@"1 × 1"]&&Find(@"clockStyle"));
   Tap(@"block-3-0");CHECK(Now().left[1].n==5&&Now().left[1].block[4].type==TB_BLK_EVENT);
  }
+ // A style that needs a larger block stays chosen when the block gets smaller, and its row says why the glasses draw another one.
+ l=BuiltIn();l.left[1]=(TIOBoardPage){.grid=TB_GRID_2X2};Open(&l);Tap(@"page-left-1");Press(0,0);Tap(@"block-0-0");Press(0,0);Tap(@"size");Choose(@"2 × 2");Tap(@"clockStyle");Choose(@"Analog");
+ CHECK([Label(@"clockStyle") isEqual:@"Clock style"]&&[Value(@"clockStyle") isEqual:@"Analog"]);Tap(@"size");Choose(@"1 × 1");CHECK([Label(@"clockStyle") isEqual:@"Clock style, Needs a larger block"]&&[Value(@"clockStyle") isEqual:@"Analog"]);
+ Tap(@"size");Choose(@"2 × 2");CHECK([Label(@"clockStyle") isEqual:@"Clock style"]&&[Value(@"clockStyle") isEqual:@"Analog"]);
 }
 
 /* On the narrowest and a common phone, at the default text size and at the two largest ones below the accessibility sizes, no word of a block's
