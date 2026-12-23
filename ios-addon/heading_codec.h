@@ -7,7 +7,19 @@
  * header (u16) | 14 zero (u16).
  *   START (1) and STOP (2): 12 bytes, a request number (u32) and eight zeros.
  *   A value (0x83): 39 bytes. At 0x08 the heading (f32, degrees clockwise from magnetic north, 0 to below 360), at 0x1e valid
- *   (0 or 1), at 0x22 the confidence (f32, 0 to 1), at 0x26 the mode (THD_MODE_*). The other fields are not read.
+ *   (0 or 1), at 0x22 the confidence (f32, 0 to 1), at 0x26 the mode (THD_MODE_*). What tells why there is no direction yet:
+ *     0x0c and 0x10  the turn and the tilt since the start (f32, degrees, -180 to 180): yaw grows to the left, so against the heading,
+ *                    and pitch grows upwards. Both stay exactly 0 until the glasses know the gyro's zero, which takes a still head.
+ *     0x18           the calibration's quality (f32, 0 to 1; 0: none was accepted yet)
+ *     0x1c           the filled cells (u16): 24 for every 15 degrees of turn and 19 for every 10 of tilt. Fewer than before: the
+ *                    glasses threw away what they had gathered and start over.
+ *     0x1f           a calibration is in use (0 or 1)
+ *     0x20           the motion sensor (THD_SENSOR_*)
+ *     0x21           why the compass doesn't count (THD_REASON_*), also while the gyro carries a valid value on; 0 when it counts.
+ *                    The glasses fill it only on this channel.
+ *   The rest is not read: 0x00 the sample's time (u64) and 0x14 the roll (f32).
+ *   The AP copies these from the Bluetooth core's message (AP 0x109ba0ac), which 0x0c0b9b34 and 0x0c0dc34c fill there; the reasons are
+ *   set in 0x0c0da5a0.
  *   The result of a command (0x81; 0x109ba300 and 0x109ba00c): 12 bytes, the command's request number (u32), the result (s16, 0:
  *   taken), the command's type (u8), the session's state (u8: 0 none, 1 starting, 2 running, 3 stopping), active (u8, 0 or 1: the
  *   sensors run) and three zeros.
@@ -23,10 +35,17 @@ enum {THD_BUSINESS=0x58,THD_HEADER=16,THD_COMMAND_BODY=12,THD_COMMAND=THD_HEADER
 enum {THD_START=1,THD_STOP=2,THD_ANSWER=0x80,THD_RESULTS=0x81,THD_VALUES=0x83};   /* THD_ANSWER: this bit is set in every type the glasses send */
 enum {THD_BUSY=-2};   /* the result of a START while the glasses still end the session before */
 enum {THD_MODE_NONE=0,THD_MODE_COMPASS=1,THD_MODE_GYRO=2,THD_MODE_LAST=THD_MODE_GYRO,THD_MODE_UNKNOWN=0xff};
+/* A code that isn't here is shown as its number. */
+enum {THD_REASON_NONE=0,THD_REASON_COMPASS=2,THD_REASON_MOTION=3,THD_REASON_CALIBRATION=4,THD_REASON_WEAK=5,THD_REASON_DISTURBED=6};
+/* COMPASS: no fresh compass reading. MOTION: the acceleration is more than 1.5 m/s2 off gravity. CALIBRATION: no calibration, or the field
+ * doesn't fit the one in use. WEAK: the field along the ground is under 2 uT. DISTURBED: the field changed, or disagrees with the gyro. */
+enum {THD_SENSOR_ST=1,THD_SENSOR_TDK=2};
+enum {THD_CELLS=24+19,THD_FIRST_TURN=30,THD_FIRST_TILT=15};   /* the first calibration takes more than so many degrees each way */
 typedef struct {uint32_t session,counter,request;uint8_t type;} THDCommand;
 /* valid: the glasses call the value valid and every field is in its range. heading counts only then. confidence is -1 and mode is
- * THD_MODE_UNKNOWN when the field itself is not usable. */
-typedef struct {uint32_t session,counter;float heading,confidence;uint8_t mode;bool valid;} THDValue;
+ * THD_MODE_UNKNOWN when the field itself is not usable; so are quality (-1), yaw and pitch (NaN), which don't decide valid. calibrated,
+ * sensor and reason are the bytes as they came. */
+typedef struct {uint32_t session,counter;float heading,confidence,yaw,pitch,quality;uint16_t cells;uint8_t mode,calibrated,sensor,reason;bool valid;} THDValue;
 typedef struct {int16_t result;uint8_t type,state;bool active;} THDResult;
 /* The command's THD_COMMAND bytes. 0, with nothing written, for another type or session 0. */
 size_t thd_command(uint8_t out[THD_COMMAND],const THDCommand *command);

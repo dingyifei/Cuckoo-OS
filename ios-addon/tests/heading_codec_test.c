@@ -10,7 +10,7 @@ static unsigned Checks;
 #define CHECK(x) do{Checks++;assert(x);}while(0)
 enum {Session=0x11223344};
 static void putf(uint8_t *p,float f){uint32_t v;memcpy(&v,&f,4);for(unsigned i=0;i<4;i++)p[i]=(uint8_t)(v>>(8*i));}
-/* An answer with every field the phone does not read set, so that nothing depends on them. */
+/* An answer with every other field set to 0xa5, so that the direction depends on none of them. */
 static void answer(uint8_t p[THD_VALUE],float heading,uint8_t valid,float confidence,uint8_t mode){
  memset(p,0xa5,THD_VALUE);static const uint8_t head[THD_HEADER]={'N','V',1,THD_VALUES,0x44,0x33,0x22,0x11,9,0,0,0,THD_VALUE_BODY,0,0,0};
  memcpy(p,head,THD_HEADER);uint8_t *b=p+THD_HEADER;putf(b+8,heading);b[0x1e]=valid;putf(b+0x22,confidence);b[0x26]=mode;
@@ -55,6 +55,19 @@ static void numbers(void){
  for(unsigned mode=THD_MODE_LAST+1;mode<256;mode++){v=value(90,1,0.9f,(uint8_t)mode);CHECK(!v.valid&&v.mode==THD_MODE_UNKNOWN);}
  CHECK(thd_difference(10,350)==20&&thd_difference(350,10)==-20&&thd_difference(180,0)==180&&thd_difference(0,180)==180&&thd_difference(5,5)==0);
 }
+/* The fields that say why there is no direction yet: the turn, the calibration, the sensor and the reason. Each at its own place, and
+ * none of them decides whether the value is valid. */
+static void reasons(void){
+ uint8_t p[THD_VALUE],*b=p+THD_HEADER;THDValue v;answer(p,0,0,0,THD_MODE_NONE);
+ putf(b+0x0c,-35.5f);putf(b+0x10,12.25f);putf(b+0x18,0.625f);b[0x1c]=0x2b;b[0x1d]=0;b[0x1f]=1;b[0x20]=THD_SENSOR_ST;b[0x21]=THD_REASON_CALIBRATION;
+ CHECK(thd_value_decode(p,THD_VALUE,Session,&v)&&!v.valid&&v.yaw==-35.5f&&v.pitch==12.25f&&v.quality==0.625f&&v.cells==THD_CELLS&&v.calibrated==1&&v.sensor==1&&v.reason==4&&v.confidence==0&&v.mode==THD_MODE_NONE);
+ b[0x1d]=1;CHECK(thd_value_decode(p,THD_VALUE,Session,&v)&&v.cells==0x12b);b[0x1d]=0;
+ /* A code nobody has seen yet comes out as it is. */
+ for(unsigned n=0;n<256;n++){b[0x1f]=b[0x20]=b[0x21]=(uint8_t)n;CHECK(thd_value_decode(p,THD_VALUE,Session,&v)&&v.calibrated==n&&v.sensor==n&&v.reason==n&&!v.valid);}
+ static const float bad[]={NAN,INFINITY,-INFINITY,-181,181,1e30f};b[0x1e]=1;putf(b+8,90);
+ for(unsigned i=0;i<sizeof bad/sizeof bad[0];i++){putf(b+0x0c,bad[i]);putf(b+0x10,bad[i]);putf(b+0x18,bad[i]);CHECK(thd_value_decode(p,THD_VALUE,Session,&v)&&isnan(v.yaw)&&isnan(v.pitch)&&v.quality==-1&&v.valid&&v.heading==90);}
+ putf(b+0x0c,180);putf(b+0x10,-90);putf(b+0x18,1.01f);CHECK(thd_value_decode(p,THD_VALUE,Session,&v)&&v.yaw==180&&v.pitch==-90&&v.quality==-1);
+}
 static void results(void){
  enum {Request=0x01020304};
  /* A START refused with -2 while the session before is still running, as stock writes it. */
@@ -74,4 +87,4 @@ static void results(void){
  }
  r=(THDResult){.result=-5,.type=THD_STOP};CHECK(!thd_refused_idle(&r)&&!thd_refused_idle(NULL));
 }
-int main(void){commands();shapes();numbers();results();printf("heading_codec_test: PASS (%u checks)\n",Checks);return 0;}
+int main(void){commands();shapes();numbers();reasons();results();printf("heading_codec_test: PASS (%u checks)\n",Checks);return 0;}

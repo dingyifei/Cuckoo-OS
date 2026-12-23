@@ -9,6 +9,9 @@
  * until they are back, whatever the reason: another pair, glasses that Cuckoo OS doesn't know at the moment, a lost link. Glasses
  * end the session themselves only when their link drops; a STOP that comes after that finds nothing to end and does no harm.
  *
+ * Values come from the first moment, but without a direction until the glasses have a calibration they accept. Each says why, and
+ * adviceText puts it in words: what to do, or, after a minute of such values, that the glasses don't accept the calibration.
+ *
  * Answers count only from those glasses and for the session started last. Five seconds without a value is said (silent), and so are
  * more than three seconds without a new one (stalled); the session goes on, because the glasses may still be measuring. When the
  * glasses refuse the START, the session ends at once, with a STOP only when their answer doesn't show that nothing runs
@@ -20,9 +23,9 @@ BOOL TIOHeadingProbeIsReply(NSDictionary *event);
 
 /* One pair of values, as the user marked it. */
 @interface TIOHeadingMark:NSObject
-@property(nonatomic,readonly) double glasses,phone,difference;   /* degrees; difference: glasses minus phone, -180 to 180 */
-@property(nonatomic,readonly) double confidence;
-@property(nonatomic,readonly) unsigned mode;                     /* THD_MODE_* */
+@property(nonatomic,readonly) THDValue value;
+@property(nonatomic,readonly) BOOL valid;                        /* NO: the glasses gave no direction, so there is no difference */
+@property(nonatomic,readonly) double phone,difference;           /* degrees; difference: glasses minus phone, -180 to 180 */
 @property(nonatomic,readonly) NSTimeInterval at;                 /* seconds since the start */
 @end
 
@@ -50,8 +53,14 @@ BOOL TIOHeadingProbeIsReply(NSDictionary *event);
 @property(nonatomic,readonly) BOOL hasPhone;
 @property(nonatomic,readonly) double phone;                      /* the phone's magnetic heading */
 @property(nonatomic,readonly) BOOL hasPair;                      /* a valid value under 1.5 s old, and the phone's */
+@property(nonatomic,readonly) BOOL canMark;                      /* the same with any value, valid or not */
 @property(nonatomic,readonly) double difference;                 /* of the pair: glasses minus phone, -180 to 180 */
 @property(nonatomic,readonly,copy) NSArray<TIOHeadingMark *> *marks;
+/* Why there is no direction, and how far the calibration is. */
+@property(nonatomic,readonly) unsigned reason;                   /* THD_REASON_*, the most frequent one of the invalid values in the last 2 s */
+@property(nonatomic,readonly) NSUInteger restarts;               /* how often the glasses threw away what they had gathered */
+@property(nonatomic,readonly) double sideways,upDown;            /* degrees looked across since then */
+- (NSString *_Nullable)adviceText;                               /* nil unless values come that are invalid */
 - (NSString *_Nullable)refusal;                                  /* nil when a start may go now, else why not (a Localization key) */
 - (BOOL)start;                                                   /* a tap. A new session forgets the marks and counts of the one before */
 - (void)stop;                                                    /* a tap */
@@ -59,7 +68,7 @@ BOOL TIOHeadingProbeIsReply(NSDictionary *event);
 - (void)background;
 - (void)peerChanged;                                             /* the glasses or the link changed */
 - (void)tick;                                                    /* a few times a second while running */
-- (BOOL)mark;                                                    /* NO without a pair */
+- (BOOL)mark;                                                    /* NO unless canMark */
 - (void)phoneHeading:(double)degrees error:(double)error;        /* error below 0: the phone has no heading */
 /* YES: it was for the session started last, whether it told anything new or not. */
 - (BOOL)consume:(NSDictionary *)event;
@@ -69,5 +78,10 @@ BOOL TIOHeadingProbeIsReply(NSDictionary *event);
 NSString *TIOHeadingDegrees(double degrees);                     /* "123°", never "360°" */
 NSString *TIOHeadingDifference(double degrees);                  /* "+4°" */
 NSString *TIOHeadingMode(unsigned mode);                         /* the mode in words */
+NSString *TIOHeadingConfidence(double confidence);               /* "0.93"; also the quality */
+NSString *TIOHeadingYesNo(uint8_t value);                        /* a byte that should be 0 or 1; else its number */
+NSString *TIOHeadingReason(THDValue value);                      /* the reason in words with its number, or the number alone */
+NSString *TIOHeadingSensor(uint8_t sensor);
+NSString *TIOHeadingTurn(THDValue value);                        /* "35° right" */
 NSString *TIOHeadingMarkText(TIOHeadingMark *mark);              /* one mark on one line, without its number */
 NS_ASSUME_NONNULL_END

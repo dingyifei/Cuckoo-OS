@@ -3,7 +3,8 @@
 // one START, one STOP with the same session, however the session ends (a tap, the page closing, the background, other glasses, a
 // lost link, a trip or an update that comes up); a STOP never goes to other glasses, but to the first ones once they are back,
 // whatever kept them away, and each pair gets its own; no
-// answer in 5 s is said and the session goes on, as are a START that was taken without a value after it and values that stop; a
+// answer in 5 s is said and the session goes on, as are a START that was taken without a value after it and values that stop; why there is no
+// direction, in words, the calibration's progress and the turn; that a minute of invalid values is said to be the calibration; a
 // refused START ends the session, with a STOP only when something may still run; answers of other glasses, other sessions or wrong bytes change nothing; the time
 // to the first valid value, the age, the rate, the pair and the marks; and that the copied text holds no more than its numbers.
 #undef NDEBUG
@@ -28,6 +29,16 @@ static NSData *Value(uint32_t session,float heading,uint8_t valid){
  return [NSData dataWithBytes:p length:sizeof p];
 }
 static NSDictionary *Event(NSString *device,int business,NSData *payload){return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":device,@"businessId":@(business),@"payload":payload}};}
+// A value without a direction, with what the glasses say about it.
+typedef struct {uint8_t reason;uint16_t cells;uint8_t calibrated;float yaw,pitch,quality;uint8_t valid,mode,sensor;} Why;
+static BOOL Tell(TIOHeadingProbe *t,Why w){
+ uint8_t p[THD_VALUE]={'N','V',1,THD_VALUES},*b=p+THD_HEADER;uint32_t session=Command(Sent.count-1).session;float heading=w.valid?90:0;memcpy(p+4,&session,4);p[12]=THD_VALUE_BODY;memcpy(b+8,&heading,4);
+ memcpy(b+0x0c,&w.yaw,4);memcpy(b+0x10,&w.pitch,4);memcpy(b+0x18,&w.quality,4);memcpy(b+0x1c,&w.cells,2);b[0x1e]=w.valid;b[0x1f]=w.calibrated;b[0x20]=w.sensor?:THD_SENSOR_ST;b[0x21]=w.reason;b[0x26]=w.mode;
+ return [t consume:Event(@"glasses-1",THD_BUSINESS,[NSData dataWithBytes:p length:sizeof p])];
+}
+static void Values(TIOHeadingProbe *t,Why w,double seconds){for(int i=0;i<lround(seconds*10);i++){Now+=0.1;CHECK(Tell(t,w));}}
+static NSString *Number(NSString *key,long n){NSString *format=TIOText(key);return [NSString stringWithFormat:format,n];}   // a text with one whole number
+static BOOL Advises(TIOHeadingProbe *t,NSString *key){NSString *words=TIOText(key);return ![words isEqual:key]&&[[t adviceText] isEqual:words];}
 static BOOL Answer(TIOHeadingProbe *t,float heading,uint8_t valid){return [t consume:Event(@"glasses-1",THD_BUSINESS,Value(Command(Sent.count-1).session,heading,valid))];}
 static NSData *Result(uint32_t session,uint32_t request,int16_t result,uint8_t type,uint8_t active){
  uint8_t p[THD_RESULT]={'N','V',1,THD_RESULTS};memcpy(p+4,&session,4);p[12]=THD_RESULT_BODY;memcpy(p+THD_HEADER,&request,4);memcpy(p+THD_HEADER+4,&result,2);p[THD_HEADER+6]=type;p[THD_HEADER+8]=active;
@@ -125,15 +136,76 @@ static void Results(void){
  [t stop];CHECK(!t.stalled&&!t.accepted&&Sent.count==2);CHECK(Told(t,-3,0)&&!t.problem&&Sent.count==2);   // the STOP's own result
  CHECK([t start]&&!t.accepted&&!t.stalled);
 }
+static void Reasons(void){
+ TIOHeadingProbe *t=Started();CHECK(![t adviceText]);
+ // Nothing gathered: hold still. Something gathered: look around. A calibration in use that the field doesn't fit, and the other reasons.
+ Values(t,(Why){.reason=4},1);CHECK(Advises(t,@"headingProbe.wait.still"));Values(t,(Why){.reason=4,.cells=3},1);CHECK(Advises(t,@"headingProbe.wait.look"));
+ const struct {Why why;__unsafe_unretained NSString *key;} each[]={{{.reason=2},@"headingProbe.wait.compass"},{{.reason=3},@"headingProbe.wait.motion"},{{.reason=4,.calibrated=1},@"headingProbe.wait.field"},{{.reason=5},@"headingProbe.wait.weak"},{{.reason=6},@"headingProbe.wait.disturbed"}};
+ for(unsigned i=0;i<sizeof each/sizeof each[0];i++){t=Started();Values(t,each[i].why,1);CHECK(Advises(t,each[i].key));}
+ for(unsigned n=0;n<256;n++)if(n<2||n>6){t=Started();Values(t,(Why){.reason=(uint8_t)n},1);CHECK(([[t adviceText] isEqual:Number(@"headingProbe.wait.other",n)]));}
+ // One hard move among the others changes nothing in the words; a run of them does. The last value's own reason stays readable.
+ t=Started();Values(t,(Why){.reason=4,.cells=3},2);Values(t,(Why){.reason=3,.cells=3},0.3);CHECK(t.value.reason==3&&t.reason==4&&Advises(t,@"headingProbe.wait.look"));Values(t,(Why){.reason=3,.cells=3},2);CHECK(t.reason==3&&Advises(t,@"headingProbe.wait.motion"));
+ // Values that stop, a valid value and the end of the test have no such words.
+ Now+=3.1;CHECK(t.stalled&&![t adviceText]);Values(t,(Why){.valid=1,.calibrated=1,.mode=1},0.1);CHECK(![t adviceText]);Values(t,(Why){.reason=4},0.1);CHECK([t adviceText]);[t stop];CHECK(![t adviceText]);
+ // A minute of values, not of waiting: a gap counts for a second at most, and a valid value starts the count anew.
+ t=Started();Values(t,(Why){.reason=4,.cells=9},30);Now+=40;Values(t,(Why){.reason=4,.cells=9},28);CHECK(Advises(t,@"headingProbe.wait.look"));Values(t,(Why){.reason=4,.cells=9},2);CHECK(([[t adviceText] isEqual:Number(@"headingProbe.late",4)]&&[[t adviceText] containsString:@"4"]));
+ Values(t,(Why){.valid=1,.calibrated=1,.mode=1},0.1);Values(t,(Why){.reason=4,.cells=9},5);CHECK(Advises(t,@"headingProbe.wait.look"));
+ t=Started();Values(t,(Why){.reason=2},62);CHECK(([[t adviceText] isEqual:Number(@"headingProbe.late.empty",2)]));   // nothing was gathered, so nothing was refused
+ t=Started();Values(t,(Why){.reason=6,.calibrated=1},62);CHECK(([[t adviceText] isEqual:Number(@"headingProbe.late",6)]));
+ t=Started();Values(t,(Why){.reason=3,.calibrated=1},62);CHECK(Advises(t,@"headingProbe.wait.motion"));   // the calibration is not what is wrong
+}
+static void Progress(void){
+ TIOHeadingProbe *t=Started();CHECK(!t.sideways&&!t.upDown&&!t.restarts);
+ // The turn: the glasses count to the left, the page to the right. Without a whole number nothing is made up.
+ Values(t,(Why){.reason=4,.yaw=-35},0.1);CHECK([TIOHeadingTurn(t.value) isEqual:Number(@"headingProbe.turn.right",35)]);
+ Values(t,(Why){.reason=4,.yaw=90.4f},0.1);CHECK([TIOHeadingTurn(t.value) isEqual:Number(@"headingProbe.turn.left",90)]);
+ Values(t,(Why){.reason=4,.yaw=0.3f},0.1);CHECK([TIOHeadingTurn(t.value) isEqual:@"0°"]);Values(t,(Why){.reason=4,.yaw=NAN},0.1);CHECK([TIOHeadingTurn(t.value) isEqual:@"–"]);
+ // What was looked at counts from the first filled cell, across the back too, and up to a whole turn.
+ CHECK(!t.sideways&&!t.upDown);for(int yaw=170;yaw<=200;yaw+=10)Values(t,(Why){.reason=4,.cells=2,.yaw=yaw>180?yaw-360:yaw,.pitch=(yaw-170)/3.0f},0.1);CHECK(fabs(t.sideways-30)<1e-3&&fabs(t.upDown-10)<1e-3);
+ Values(t,(Why){.reason=4,.cells=5,.yaw=NAN,.pitch=NAN},0.1);CHECK(fabs(t.sideways-30)<1e-3&&fabs(t.upDown-10)<1e-3);
+ for(int yaw=-160;yaw<700;yaw+=20)Values(t,(Why){.reason=4,.cells=20,.yaw=(float)thd_difference(yaw,0)},0.1);CHECK(t.sideways==360&&!t.restarts);
+ // Fewer cells than before: the glasses threw them away and start over, and so does this.
+ Values(t,(Why){.reason=4,.cells=2,.yaw=10},0.1);CHECK(t.restarts==1&&!t.sideways&&!t.upDown);Values(t,(Why){.reason=4,.yaw=10},0.1);CHECK(t.restarts==2);Values(t,(Why){.reason=4,.cells=2,.yaw=14},0.1);CHECK(t.restarts==2&&!t.sideways);
+ // The words of the codes. An unknown one is its number.
+ NSString *(^why)(uint8_t,uint8_t,BOOL)=^(uint8_t reason,uint8_t calibrated,BOOL valid){return TIOHeadingReason((THDValue){.reason=reason,.calibrated=calibrated,.valid=valid});};
+ NSMutableSet *all=[NSMutableSet new];for(uint8_t n=0;n<=6;n++)if(n!=1){NSString *w=why(n,0,NO);CHECK(([w containsString:[NSString stringWithFormat:@"%u",n]]&&w.length>3&&![w hasPrefix:@"headingProbe."]));[all addObject:w];}[all addObject:why(4,1,NO)];CHECK(all.count==7);
+ CHECK([why(1,0,NO) isEqual:@"1"]&&[why(77,1,NO) isEqual:@"77"]&&[why(0,1,YES) isEqual:@"–"]&&[why(3,1,YES) isEqual:why(3,1,NO)]);
+ CHECK([TIOHeadingSensor(1) isEqual:@"ST"]&&[TIOHeadingSensor(2) isEqual:@"TDK"]&&[TIOHeadingSensor(0) isEqual:@"0"]&&[TIOHeadingSensor(9) isEqual:@"9"]);
+ CHECK([TIOHeadingYesNo(1) isEqual:TIOText(@"headingProbe.yes")]&&[TIOHeadingYesNo(0) isEqual:TIOText(@"headingProbe.no")]&&[TIOHeadingYesNo(7) isEqual:@"7"]);
+ [t stop];CHECK([t start]&&!t.restarts&&!t.sideways&&!t.upDown&&!t.reason);
+}
+// The copied text of a test that never got a direction holds everything that tells why, also after its end.
+static void InvalidText(void){
+ TIOHeadingProbe *t=Started();NSString *(^s)(NSString *)=^(NSString *k){return TIOText(k);};
+ Now+=1;Tell(t,(Why){.reason=4,.cells=9,.yaw=20,.pitch=-3});Now+=1;Tell(t,(Why){.reason=3,.cells=12,.yaw=-40,.pitch=9});Now+=1;Tell(t,(Why){.reason=4,.cells=4,.yaw=-35,.pitch=0,.quality=0});
+ // A pair without the glasses' direction: the phone's own and the turn.
+ CHECK(![t mark]);[t phoneHeading:120 error:5];CHECK(!t.hasPair&&t.canMark&&[t mark]&&!t.marks[0].valid);NSString *line=TIOHeadingMarkText(t.marks[0]);
+ CHECK(([line containsString:@"120°"]&&[line containsString:[NSString stringWithFormat:s(@"headingProbe.turn.right"),35l]]&&[line containsString:s(@"headingProbe.reason.4")]));
+ Values(t,(Why){.valid=0,.reason=4,.cells=4,.yaw=-35},0.1);
+ NSString *cells=[NSString stringWithFormat:s(@"headingProbe.cells"),4u,(unsigned)THD_CELLS];
+ NSArray *want=@[s(@"hub.row.headingProbe"),s(@"headingProbe.text.noValid"),[NSString stringWithFormat:s(@"headingProbe.text.count"),4ul,3/2.1],
+  [NSString stringWithFormat:s(@"headingProbe.text.invalid"),4ul,[@[[NSString stringWithFormat:s(@"headingProbe.text.reason"),3u,1ul],[NSString stringWithFormat:s(@"headingProbe.text.reason"),4u,3ul]] componentsJoinedByString:@" · "]],
+  [NSString stringWithFormat:s(@"headingProbe.text.last"),s(@"headingProbe.no"),s(@"headingProbe.reason.4"),s(@"headingProbe.mode.none"),@"0.00"],
+  [NSString stringWithFormat:s(@"headingProbe.text.turn"),[NSString stringWithFormat:s(@"headingProbe.turn.right"),35l],60l,12l],
+  [NSString stringWithFormat:s(@"headingProbe.text.calibration"),s(@"headingProbe.no"),s(@"headingProbe.no"),@"0.00",cells,12u,1ul],
+  [NSString stringWithFormat:s(@"headingProbe.text.sensor"),@"ST"],
+  [NSString stringWithFormat:s(@"headingProbe.text.marks.invalid"),1ul],[@"1. " stringByAppendingString:line]];
+ CHECK([[t text] isEqual:[want componentsJoinedByString:@"\n"]]);[t stop];CHECK([[t text] isEqual:[want componentsJoinedByString:@"\n"]]);
+ CHECK((![[t text] containsString:@"headingProbe."]&&![[t text] containsString:@"glasses-1"]&&![[t text] containsString:[NSString stringWithFormat:@"%u",Command(0).session]]));
+ // Marks with and without a direction: the average is that of the ones with one. A stored calibration shows as in use from the start.
+ CHECK([t start]);[t phoneHeading:80 error:5];Now+=1;Tell(t,(Why){.reason=4,.calibrated=1,.quality=0.5f});CHECK([t mark]);Now+=1;Tell(t,(Why){.valid=1,.calibrated=1,.mode=1,.quality=0.5f});CHECK([t mark]);
+ CHECK(([[t text] containsString:[NSString stringWithFormat:s(@"headingProbe.text.marks"),2ul,@"+10°",@"+10°"]]&&[[t text] containsString:[NSString stringWithFormat:s(@"headingProbe.text.calibration"),s(@"headingProbe.yes"),s(@"headingProbe.yes"),@"0.50",[NSString stringWithFormat:s(@"headingProbe.cells"),0u,(unsigned)THD_CELLS],0u,0ul]]));
+}
 static void Text(void){
  TIOHeadingProbe *t=Started();NSString *(^s)(NSString *)=^(NSString *k){return TIOText(k);};
  CHECK(([[t text] isEqual:[@[s(@"hub.row.headingProbe"),s(@"headingProbe.text.noValid"),[NSString stringWithFormat:s(@"headingProbe.text.count"),0ul,0.0],s(@"headingProbe.text.noMarks")] componentsJoinedByString:@"\n"]]));
  Now+=2;Answer(t,179,1);[t phoneHeading:0 error:5];CHECK([t mark]);Now+=1;Answer(t,181,1);CHECK([t mark]&&t.marks.count==2&&t.marks[1].difference==-179&&t.marks[1].at==3);
- NSArray<NSString *> *lines=[[t text] componentsSeparatedByString:@"\n"];CHECK(lines.count==6);
+ NSArray<NSString *> *lines=[[t text] componentsSeparatedByString:@"\n"];CHECK(lines.count==11&&[lines[3] isEqual:s(@"headingProbe.text.noInvalid")]);
+ lines=[[lines subarrayWithRange:NSMakeRange(0,3)] arrayByAddingObjectsFromArray:[lines subarrayWithRange:NSMakeRange(8,3)]];
  CHECK(([lines[1] isEqual:[NSString stringWithFormat:s(@"headingProbe.text.first"),2.0]])&&([lines[2] isEqual:[NSString stringWithFormat:s(@"headingProbe.text.count"),2ul,1.0]]));
  CHECK([lines[3] containsString:@"180°"]&&[lines[3] containsString:@"+179°"]);   // the average goes around the circle
  CHECK([lines[4] hasPrefix:@"1. 2.0"]&&[lines[5] hasPrefix:@"2. 3.0"]&&[lines[5] containsString:@"181°"]&&[lines[5] containsString:@"-179°"]&&[lines[5] containsString:s(@"headingProbe.mode.compass")]&&[lines[5] containsString:@"0.90"]);
  CHECK((![[t text] containsString:Peer]&&![[t text] containsString:[NSString stringWithFormat:@"%u",Command(0).session]]));
  CHECK([TIOHeadingDegrees(359.7) isEqual:@"0°"]&&[TIOHeadingDegrees(89.5) isEqual:@"90°"]&&[TIOHeadingDifference(4.4) isEqual:@"+4°"]&&[TIOHeadingDifference(-0.2) isEqual:@"0°"]&&[TIOHeadingMode(THD_MODE_UNKNOWN) isEqual:@"–"]);
 }
-int main(void){@autoreleasepool{Refusals();Ends();Answers();Results();Text();printf("HeadingProbeTests: PASS (%u checks)\n",Checks);}return 0;}
+int main(void){@autoreleasepool{Refusals();Ends();Answers();Results();Reasons();Progress();Text();InvalidText();printf("HeadingProbeTests: PASS (%u checks)\n",Checks);}return 0;}

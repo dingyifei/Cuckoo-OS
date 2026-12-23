@@ -248,6 +248,7 @@ def check_glasses_shell(screen,report,lang,stem):
 # enabled, the difference, the marks).
 HEADING_PROBE={'heading-idle':(('Off','未运行'),None,'start',True,'–',0),
     'heading-running':(('Running','运行中'),None,'stop',True,'+6°',2),
+    'heading-uncalibrated':(('Running','运行中'),('Not calibrated yet','尚未校准'),'stop',True,'–',1),
     'heading-silent':(('No answer','没有回应'),("glasses' log",'眼镜日志'),'stop',True,'–',0),
     'heading-refused':(('Off','未运行'),('(-2)','（-2）'),'start',True,'–',0),
     'heading-trip':(('Off','未运行'),None,'start',False,'–',0)}
@@ -256,7 +257,7 @@ LOCALIZED_TITLE+=tuple(HEADING_PROBE)
 def check_heading_probe(screen,report,lang,stem):
     tag=' in '+str(stem);i=lang=='zh-Hans';state,detail,action,enabled,difference,marks=HEADING_PROBE[screen];sections=report['sections']
     assert report['controllerClass']=='TIOHeadingProbePage','not the Heading test page'+tag+': '+report['controllerClass']
-    want=[['status',action],['dials','difference','mark'],['valid','confidence','mode','age','rate','first']]+([['mark-'+str(n) for n in range(marks)]+['copy']] if marks else [])
+    want=[['status',action],['dials','difference','mark'],['valid','reason','turn','confidence','mode','age','rate','first'],['inUse','sideways','upDown','cells','restarts','quality','sensor']]+([['mark-'+str(n) for n in range(marks)]+['copy']] if marks else [])
     assert [[r['id'] for r in s['rows']] for s in sections]==[['heading-probe-'+k for k in g] for g in want],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
     rows={r['id'][14:]:r for s in sections for r in s['rows']}
     assert rows['status']['voValue']==state[i] and (not detail or detail[i] in rows['status']['voLabel']),'the state and its detail'+tag+': '+rows['status']['voLabel']+' / '+rows['status']['voValue']
