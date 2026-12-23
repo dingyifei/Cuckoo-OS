@@ -614,7 +614,7 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
   TIOBoardLayout trial=*l;int s=side,k=i;if(!tio_board_page_step(&trial,&s,&k,by))continue;
   [actions addObject:[[UIAccessibilityCustomAction alloc]initWithName:TIOText(by<0?@"board.move.left":@"board.move.right") actionHandler:^BOOL(UIAccessibilityCustomAction *a){(void)a;return [weak move:side index:i by:by];}]];
  }
- [actions addObject:[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"board.delete") actionHandler:^BOOL(UIAccessibilityCustomAction *a){(void)a;[weak delete:side index:i];return YES;}]];
+ [actions addObject:[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"board.delete") actionHandler:^BOOL(UIAccessibilityCustomAction *a){(void)a;TIOBoardTable *s=weak;if(!s||s.locked)return NO;[s delete:side index:i];return YES;}]];
  r.actions=actions;r.shown=[r.shown arrayByAddingObject:[actions valueForKey:@"name"]];return r;
 }
 - (NSString *)note{
