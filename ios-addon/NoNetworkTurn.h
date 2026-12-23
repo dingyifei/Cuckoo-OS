@@ -32,6 +32,7 @@ typedef NS_ENUM(NSUInteger, TIONoNetworkEvent) {
 - (void)finishAt:(NSTimeInterval)now;
 - (void)clear;
 - (BOOL)hasSeenSid:(NSString *)sid text:(NSString *)text;
+- (void)forgetSeen;   // a new recording: the same words are a new question
 - (void)rememberSid:(NSString *)sid text:(NSString *)text;
 - (void)record:(NSString *)event at:(NSTimeInterval)now sid:(NSString *)sid;
 - (NSArray<NSDictionary *> *)timeline;

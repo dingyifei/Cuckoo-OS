@@ -246,10 +246,26 @@ NSDictionary *TIOChatRequestWithHistory(NSString *model, NSString *question, NSA
 @end
 @implementation TIOTranscriptArchive
 - (instancetype)initWithDirectory:(NSURL *)directory { if ((self=[super init])) _directory=directory; return self; }
+// The texts are saved to the journal. Every text rewrites that file, so it is kept small: a full one is set aside under the next
+// number (final-transcripts-1.json is the oldest) and never written again.
+static const NSUInteger JournalRows=1000,JournalBytes=1024*1024;
 - (NSURL *)journal { return [_directory URLByAppendingPathComponent:@"final-transcripts.json"]; }
+- (NSURL *)part:(NSInteger)number { return [_directory URLByAppendingPathComponent:[NSString stringWithFormat:@"final-transcripts-%ld.json",(long)number]]; }
+// The numbers of the files set aside, oldest first. nil: the folder can't be listed.
+- (NSArray<NSNumber *> *)parts:(NSError **)error {
+    NSFileManager *files=NSFileManager.defaultManager;
+    if (![files fileExistsAtPath:_directory.path]) return @[];
+    NSArray<NSString *> *names=[files contentsOfDirectoryAtPath:_directory.path error:error]; if (!names) return nil;
+    NSMutableArray<NSNumber *> *numbers=[NSMutableArray new];
+    for (NSString *name in names) {
+        if (![name hasPrefix:@"final-transcripts-"]) continue;
+        NSInteger number=[name substringFromIndex:@"final-transcripts-".length].integerValue;
+        if (number>0 && [[self part:number].lastPathComponent isEqual:name]) [numbers addObject:@(number)];
+    }
+    return [numbers sortedArrayUsingSelector:@selector(compare:)];
+}
 - (NSError *)failure { return [NSError errorWithDomain:@"TurboIOPrivateArchive" code:1 userInfo:@{NSLocalizedDescriptionKey:TIOText(@"归档读取或写入失败；原数据没有删除。")}]; }
-- (NSMutableArray *)load:(NSError **)error {
-    NSURL *file=[self journal];
+- (NSMutableArray *)load:(NSURL *)file error:(NSError **)error {
     if (![NSFileManager.defaultManager fileExistsAtPath:file.path]) return [NSMutableArray array];
     NSNumber *size=nil,*link=nil;
     [file getResourceValue:&link forKey:NSURLIsSymbolicLinkKey error:nil];
@@ -261,20 +277,44 @@ NSDictionary *TIOChatRequestWithHistory(NSString *model, NSString *question, NSA
     for (id r in rows) if (![r isKindOfClass:NSDictionary.class] || ![r[@"id"] isKindOfClass:NSString.class] || ![r[@"text"] isKindOfClass:NSString.class] || ![r[@"at"] isKindOfClass:NSString.class] || ![r[@"role"] isKindOfClass:NSString.class]) { if(error)*error=[self failure]; return nil; }
     return rows;
 }
+- (NSArray<NSDictionary *> *)savedRows:(NSError **)error {
+    @synchronized(TIOTranscriptArchive.class) {
+        NSArray<NSNumber *> *parts=[self parts:error]; if (!parts) return nil;
+        NSMutableArray<NSURL *> *files=[NSMutableArray new]; for (NSNumber *n in parts) [files addObject:[self part:n.integerValue]];
+        [files addObject:[self journal]];
+        // A text that was corrected after its file was set aside is in a later file too: the later text, in the place and with the time of the first.
+        NSMutableArray<NSDictionary *> *all=[NSMutableArray new]; NSMutableDictionary<NSString *,NSNumber *> *places=[NSMutableDictionary new];
+        for (NSURL *file in files) {
+            NSArray<NSDictionary *> *rows=[self load:file error:error]; if (!rows) return nil;
+            for (NSDictionary *row in rows) {
+                NSNumber *place=places[row[@"id"]];
+                if (!place) { places[row[@"id"]]=@(all.count); [all addObject:row]; continue; }
+                NSMutableDictionary *corrected=[row mutableCopy]; corrected[@"at"]=all[place.unsignedIntegerValue][@"at"]; all[place.unsignedIntegerValue]=corrected;
+            }
+        }
+        return all;
+    }
+}
 - (BOOL)recordText:(NSString *)text round:(NSString *)round role:(NSString *)role at:(NSDate *)date error:(NSError **)error {
-    @synchronized(self) {
+    @synchronized(TIOTranscriptArchive.class) {   // the Recordings page reads with an archive of its own
         if (!text.length || text.length>32000 || round.length>512 || role.length>80) return NO;
         if (![NSFileManager.defaultManager createDirectoryAtURL:_directory withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:error]) return NO;
-        NSMutableArray *rows=[self load:error]; if (!rows) return NO;
+        NSMutableArray *rows=[self load:[self journal] error:error]; if (!rows) return NO;
         NSISO8601DateFormatter *fmt=[NSISO8601DateFormatter new];
         // Hashing/UUID avoids identifiers becoming filenames. Unknown rounds are never merged.
         NSString *identity=round.length?[NSString stringWithFormat:@"%@|%@",round,role]:NSUUID.UUID.UUIDString;
         NSUInteger idx=[rows indexOfObjectPassingTest:^BOOL(NSDictionary *r,NSUInteger i,BOOL *stop){ return [r[@"id"] isEqual:identity]; }];
         NSString *at=idx==NSNotFound?[fmt stringFromDate:date]:rows[idx][@"at"];
         NSDictionary *row=@{@"id":identity,@"role":role,@"text":text,@"at":at,@"updatedAt":[fmt stringFromDate:date]};
-        if(idx==NSNotFound) { if(rows.count>=20000) {if(error)*error=[self failure];return NO;} [rows addObject:row]; } else rows[idx]=row;
+        if(idx==NSNotFound) [rows addObject:row]; else rows[idx]=row;
         NSData *data=[NSJSONSerialization dataWithJSONObject:rows options:NSJSONWritingPrettyPrinted error:error];
-        if (!data || data.length>32*1024*1024) {if(error)*error=[self failure];return NO;}
+        if (data && rows.count>1 && (rows.count>JournalRows || data.length>JournalBytes)) {
+            // Full: this text begins a new file. The move never replaces a file.
+            NSArray<NSNumber *> *parts=[self parts:error];
+            if (!parts || ![NSFileManager.defaultManager moveItemAtURL:[self journal] toURL:[self part:parts.lastObject.integerValue+1] error:error]) return NO;
+            data=[NSJSONSerialization dataWithJSONObject:@[row] options:NSJSONWritingPrettyPrinted error:error];
+        }
+        if (!data) return NO;
         BOOL ok=[data writeToURL:[self journal] options:NSDataWritingAtomic error:error];
         // Kept out of backups: the atomic write replaces the file and drops the flag, so it is set again after every write. The
         // folder keeps its own backup setting.
@@ -283,8 +323,8 @@ NSDictionary *TIOChatRequestWithHistory(NSString *model, NSString *question, NSA
     }
 }
 - (NSArray<NSURL *> *)exportAt:(NSDate *)date error:(NSError **)error {
-    @synchronized(self) {
-        NSArray *rows=[self load:error]; if (!rows) return nil;
+    @synchronized(TIOTranscriptArchive.class) {
+        NSArray *rows=[self savedRows:error]; if (!rows) return nil;
         if(!rows.count) {if(error)*error=[NSError errorWithDomain:@"TurboIOPrivateArchive" code:2 userInfo:@{NSLocalizedDescriptionKey:TIOText(@"暂无本扩展保存的最终文字。请先开启旁路保存，再使用官方全天智记；旧历史记录暂未导入。")}];return nil;}
         NSURL *folder=[_directory URLByAppendingPathComponent:[@"exports/" stringByAppendingString:NSUUID.UUID.UUIDString] isDirectory:YES];
         if(![NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:error]) return nil;

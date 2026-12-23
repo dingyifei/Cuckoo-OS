@@ -6,9 +6,10 @@
 #include <stdio.h>
 
 // ---- What the assistant uses of other files ----
+static NSMutableArray<NSString *> *Spoken;   // what the speech was given, in order
 @implementation TIOVoiceTTS
 - (void)beginTurn {}
-- (void)appendFullText:(NSString *)text finished:(BOOL)done {}
+- (void)appendFullText:(NSString *)text finished:(BOOL)done {[Spoken addObject:[NSString stringWithFormat:@"[%@] %d",text,done]];}
 - (void)cancel {}
 @end
 @implementation TIOKnowledgeClient
@@ -104,7 +105,7 @@ static void Fresh(NSInteger mode) {
     [Prefs setInteger:mode forKey:@"mode"];[Prefs setBool:YES forKey:@"voiceExitCommands"];
     [Prefs setObject:Custom forKey:@"endpoint"];[Prefs setObject:@"my-model" forKey:@"model"];StoreKey(Custom,@"custom-key");
     [Prefs setObject:Own forKey:@"hermesAddress"];StoreKey(Own,OwnKey);
-    Controller=[TIOController new];Listener=[NSObject new];Out=[NSMutableArray new];Asked=[NSMutableArray new];AppleAsked=[NSMutableArray new];AppleThere=YES;Stopped=0;
+    Controller=[TIOController new];Listener=[NSObject new];Out=[NSMutableArray new];Asked=[NSMutableArray new];AppleAsked=[NSMutableArray new];AppleThere=YES;Stopped=0;Spoken=[NSMutableArray new];
 }
 // The wearer said it and RayNeo's cloud recognised it; its own plain chat answer follows.
 static void Hear(NSString *text,BOOL final) {AsrHook(Listener,@selector(onAsrResult:isFinish:sessionId:),text,final,[NSString stringWithFormat:@"s%lu",(unsigned long)Turn]);}
@@ -149,6 +150,59 @@ static void AsBefore(void) {
     for(NSInteger mode=0;mode<4;mode++){
         Fresh(mode);Say(q);Hear(@"Never mind.",YES);Settle();assert(Stopped==1&&Controller.voiceExited);
         Fresh(mode);Turn++;Hear(@"Set a timer",YES);Cloud(NSObject.new);Settle();SAME(Out,@[@"asr Set a timer 1",@"nlp [RayNeo says hi.] 1",@"done"]);assert(!Asked.count&&!AppleAsked.count);
+    }
+}
+
+// The same words twice under one session id, which RayNeo keeps over several rounds.
+static void Twice(void) {
+    NSString *q=@"And the next one?";
+    Fresh(2);Say(q);
+    for(NSUInteger round=1;;round++){
+        Wait(^BOOL{return Asked.count==round;});SAME([Said(Asked.lastObject).lastObject objectForKey:@"content"],q);
+        [Asked.lastObject head:200 type:@"text/event-stream"];[Asked.lastObject say:Piece(@"Here it is.",YES)];Over();assert([Out.lastObject isEqual:@"done"]);
+        if(round==3)break;
+        // A new recording, once with a part of the words first and once without.
+        AudioStartHook(Listener,@selector(onAudioRecordStart));if(round==1)Hear(@"And the",NO);Hear(q,YES);Cloud(nil);
+    }
+    // A final text that is reported again within one recording is one question, with all its words.
+    Fresh(2);Turn++;AudioStartHook(Listener,@selector(onAudioRecordStart));Hear(q,YES);Hear(@"And the",NO);Hear(q,YES);Cloud(nil);Hear(q,YES);Cloud(nil);
+    Wait(^BOOL{return Asked.count==1;});SAME([Said(Asked[0]).lastObject objectForKey:@"content"],q);Settle();assert(Asked.count==1);[Controller cancel];
+}
+
+// ---- Read aloud ----
+static void Aloud(NSInteger mode) {Fresh(mode);[Prefs setBool:YES forKey:@"ttsEnabled"];VoiceTTS=[TIOVoiceTTS new];}
+// Our own answer breaks off after its first sentence. The speech is told that this was the end: only then does it give the
+// audio back to the app that played before.
+static void BreaksOff(void) {
+    NSString *first=@"The first sentence. ";
+    for(int how=0;how<4;how++){
+        Aloud(2);Say(@"What is new?");Wait(^BOOL{return Asked.count==1;});
+        if(how==3){[Asked[0] fail:NSURLErrorNetworkConnectionLost];Over();SAME(Spoken,@[]);continue;}   // nothing was said yet
+        [Asked[0] head:200 type:@"text/event-stream"];[Asked[0] say:Piece(first,NO)];Wait(^BOOL{return Out.count==2;});SAME(Spoken,@[@"[The first sentence. ] 0"]);
+        if(how==0)[Asked[0] fail:NSURLErrorNetworkConnectionLost];                                         // the connection
+        else if(how==1)[Controller emitText:@"Another one." done:NO error:nil generation:Controller.generation];   // a text that takes back what was shown
+        else {Controller.responseTemplate=NSObject.new;[Controller emitText:[first stringByAppendingString:@"More."] done:NO error:nil generation:Controller.generation];}   // no reply to copy
+        Over();SAME(Spoken,(@[@"[The first sentence. ] 0",@"[The first sentence. ] 1"]));assert([Out.lastObject isEqual:@"done"]);
+    }
+}
+
+// RayNeo's own answer: it comes in pieces, each only what is new.
+static void Part(NSString *text) {
+    RayNeoNlpResultWrapper *r=[RayNeoNlpResultWrapper new];r.domain=r.intent=@"chat";r.sub=@"workflow";r.offline=@NO;r.finished=@NO;r.answer=text;
+    r.sessionId=[NSString stringWithFormat:@"s%lu",(unsigned long)Turn];NlpHook(Listener,@selector(onNlpResult:),r);
+}
+static void OwnAnswer(void) {
+    // A piece that is the start of the answer again, or that starts with all there was, is said like any other.
+    for(NSArray *parts in @[@[@"The first. ",@"The",@" second."],@[@"1",@"10",@" times."]]){
+        Aloud(0);Turn++;Hear(@"What is new?",YES);for(NSString *part in parts)Part(part);CompleteHook(Listener,@selector(onResponseComplete));Settle();
+        SAME(Spoken.lastObject,([NSString stringWithFormat:@"[%@] 1",[parts componentsJoinedByString:@""]]));
+    }
+    // Speaking into it ends it, whether its end comes late or never. The next answer is read alone.
+    for(int late=0;late<2;late++){
+        Aloud(0);Turn++;Hear(@"What is new?",YES);Part(@"An old answer. ");Hear(@"And",NO);NSUInteger said=Spoken.count;
+        if(late){CompleteHook(Listener,@selector(onResponseComplete));Settle();assert(Spoken.count==said);}
+        Hear(@"And tomorrow?",YES);Part(@"A new one.");CompleteHook(Listener,@selector(onResponseComplete));Settle();
+        SAME([Spoken subarrayWithRange:NSMakeRange(said,Spoken.count-said)],(@[@"[A new one.] 0",@"[A new one.] 1"]));
     }
 }
 
@@ -344,7 +398,7 @@ int main(void) {@autoreleasepool {
     OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
     Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
     Posted=[NSMutableArray new];HermesPost=^(NSString *task,NSDictionary *notice){[Posted addObject:@[task,notice]];};
-    AsBefore();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
+    AsBefore();Twice();BreaksOff();OwnAnswer();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
     puts("hermes-assistant: the four older choices as before, Hermes' answers, lines and stops, and nothing of them to the Custom model");
 }return 0;}

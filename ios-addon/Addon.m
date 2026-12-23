@@ -283,6 +283,7 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
 @property(nonatomic,copy) NSString *officialTTSAnswer;
 @property(nonatomic) BOOL officialTTSActive;
 - (BOOL)exitVoice;
+- (void)dropOfficialVoice;
 #if TIO_APPLE_AI
 - (BOOL)takeLocalTurn:(id)response question:(NSString *)question listener:(id)listener;
 #endif
@@ -317,26 +318,31 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
 - (void)acceptAsr:(NSString *)text finished:(BOOL)final session:(NSString *)sid listener:(id)listener {
     if(![Prefs integerForKey:@"mode"]||!text.length)return;
     if(!final){if(_ownsTurn&&_started){[self cancel];}_asr=text;return;}
-    NSString *identity=[NSString stringWithFormat:@"%@|%@",sid,text];if([_seenFinals containsObject:identity])return;
+    NSString *identity=[NSString stringWithFormat:@"%@|%@",sid,text];
+    // Reported again. A part of the words may have come in between, so the question is the whole text once more.
+    if([_seenFinals containsObject:identity]){if([_sid isEqual:sid])_asr=text;return;}
     if(_seenFinals.count>=256)[_seenFinals removeAllObjects];[_seenFinals addObject:identity];
     [self cancel];[_taskGate beginTurn];_listener=listener;_asr=text;_sid=sid;
     // Do not seize an unknown response shape. Wait for an eligible official template.
     Diagnostic=TIOText(@"ASR final 已到达，等待官方聊天回包模板");
 }
+// An answer that breaks off: what was shown of it is all there is to say. The speech ends with it and gives the audio back.
+- (void)endSpeechWith:(NSString *)shown {if(TTSOn()&&shown.length)[VoiceTTS appendFullText:shown finished:YES];}
 - (void)emitText:(NSString *)text done:(BOOL)done error:(NSString *)error generation:(NSUInteger)gen {
     if(gen!=_generation||!_ownsTurn||_responseDone||!_listener)return;
+    NSString *prior=_emitted;
     if(error)text=[(_emitted?:@"") stringByAppendingFormat:@"\n[%@]",error];
     NSString *delta=TIOAppendDelta(_emitted?:@"",text);
     if(!delta){
         // Close an owned turn even if a provider rewrites a previous chunk.
         // Keep ownership until the next turn so late official chunks stay suppressed.
-        [_request cancel];_request=nil;_responseDone=YES;
+        [_request cancel];_request=nil;_responseDone=YES;[self endSpeechWith:prior];
         id failure=CopyResponse(_responseTemplate,TIOWebStatusText(@"stream.rewritten",TIOScriptLanguage(_requestQuestion?:@"",AddonUILanguage())),YES);
         if(failure)OriginalNlp(_listener,NSSelectorFromString(@"onNlpResult:"),failure);
         OriginalComplete(_listener,NSSelectorFromString(@"onResponseComplete"));
         Diagnostic=@"模型输出不是追加流，已提交错误收尾";return;
     }
-    if(delta.length||done){id wrapper=CopyResponse(_responseTemplate,delta,done);if(!wrapper){[_request cancel];_request=nil;_responseDone=YES;OriginalComplete(_listener,NSSelectorFromString(@"onResponseComplete"));Diagnostic=@"回复模板复制失败，已提交收尾";return;}OriginalNlp(_listener,NSSelectorFromString(@"onNlpResult:"),wrapper);_emitted=[text copy];if(TTSOn()&&!error)[VoiceTTS appendFullText:text finished:done];}
+    if(delta.length||done){id wrapper=CopyResponse(_responseTemplate,delta,done);if(!wrapper){[_request cancel];_request=nil;_responseDone=YES;[self endSpeechWith:prior];OriginalComplete(_listener,NSSelectorFromString(@"onResponseComplete"));Diagnostic=@"回复模板复制失败，已提交收尾";return;}OriginalNlp(_listener,NSSelectorFromString(@"onNlpResult:"),wrapper);_emitted=[text copy];if(error)[self endSpeechWith:prior];else if(TTSOn())[VoiceTTS appendFullText:text finished:done];}
     if(done){_responseDone=YES;if(!error&&_request&&text.length)[_history appendQuestion:_requestQuestion answer:_request.historyText?:text hermes:_request.hermesTurn];Diagnostic=error?@"自定义回复失败，已提交错误收尾":@"自定义回复结束，已提交官方收尾回调";OriginalComplete(_listener,NSSelectorFromString(@"onResponseComplete"));}
 }
 - (BOOL)receiveNlp:(id)response listener:(id)listener {
@@ -394,8 +400,7 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
     if(!TTSOn()||!TIOIsEligibleChat(String(Get(response,@"domain")),String(Get(response,@"intent")),String(Get(response,@"sub")),[Get(response,@"offline") boolValue],Get(response,@"command")!=nil))return response;
     NSString *answer=String(Get(response,@"answer"));if(!answer.length)return response;
     if(!_officialTTSActive){_officialTTSActive=YES;_officialTTSAnswer=@"";[Prefs setObject:@"official.answer" forKey:@"ttsLastReset"];[VoiceTTS beginTurn];}
-    NSString *prior=_officialTTSAnswer?:@"";
-    NSString *full=[answer hasPrefix:prior]?answer:([prior hasPrefix:answer]?prior:[prior stringByAppendingString:answer]);
+    NSString *full=[_officialTTSAnswer?:@"" stringByAppendingString:answer];   // RayNeo sends only what is new each time
     _officialTTSAnswer=full;
     [VoiceTTS appendFullText:full finished:[Get(response,@"finished") boolValue]];
     // Only for eligible chat text: suppress a potential official spoken-text
@@ -404,8 +409,10 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
 }
 - (void)completeOfficialVoice {
     if(_officialTTSActive&&_officialTTSAnswer.length)[VoiceTTS appendFullText:_officialTTSAnswer finished:YES];
-    _officialTTSActive=NO;_officialTTSAnswer=@"";
+    [self dropOfficialVoice];
 }
+// New speech ends RayNeo's answer too: a late end of it must not read it from the start, nor the next answer begin with it.
+- (void)dropOfficialVoice {_officialTTSActive=NO;_officialTTSAnswer=@"";}
 @end
 
 #if TIO_APPLE_AI
@@ -418,7 +425,7 @@ static void AsrHook(id self,SEL cmd,id text,BOOL final,id sid) {
             TIONoNetworkWillAsr(copy);
             if(final&&[Prefs boolForKey:@"voiceExitCommands"]&&TIOIsVoiceExitCommand(copy)&&[Controller exitVoice])return;
             if(Controller.voiceExited)return;
-            if(copy.length&&[Prefs boolForKey:@"ttsEnabled"]){[Prefs setObject:@"user.asr" forKey:@"ttsLastReset"];[VoiceTTS cancel];}
+            if(copy.length&&[Prefs boolForKey:@"ttsEnabled"]){[Prefs setObject:@"user.asr" forKey:@"ttsLastReset"];[VoiceTTS cancel];[Controller dropOfficialVoice];}
             OriginalAsr(self,cmd,text,final,sid);
             [Controller acceptAsr:copy finished:final session:session listener:self];
             TIONoNetworkDidAcceptAsr(token,self,copy,final,session);
@@ -434,23 +441,24 @@ static void AsrHook(id self,SEL cmd,id text,BOOL final,id sid) {
         if(Controller.voiceExited)return;
         // The official app reopens the microphone automatically after a
         // response. Only recognized user speech, not audio-start, is a barge-in.
-        if(copy.length&&[Prefs boolForKey:@"ttsEnabled"]){[Prefs setObject:@"user.asr" forKey:@"ttsLastReset"];[VoiceTTS cancel];}
+        if(copy.length&&[Prefs boolForKey:@"ttsEnabled"]){[Prefs setObject:@"user.asr" forKey:@"ttsLastReset"];[VoiceTTS cancel];[Controller dropOfficialVoice];}
         OriginalAsr(self,cmd,text,final,sid);
         [Controller acceptAsr:copy finished:final session:session listener:self];
     };
     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);
 }
 #endif
+// A new recording is a new sentence, also when its words and its session are those of the one before.
 #if TIO_APPLE_AI
 static void AudioStartHook(id self,SEL cmd) {
     TIOAssistantAudioWake();
-    void (^work)(void)=^{TIONoNetworkAudioStart();TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
+    void (^work)(void)=^{TIONoNetworkAudioStart();TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
     TIONoNetworkSubmit(TIONoNetworkAudioEvent,self,NO,work);
 }
 #else
 static void AudioStartHook(id self,SEL cmd) {
     TIOAssistantAudioWake();
-    void (^work)(void)=^{TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
+    void (^work)(void)=^{TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);
 }
 #endif

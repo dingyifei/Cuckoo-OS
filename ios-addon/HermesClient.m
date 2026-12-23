@@ -252,6 +252,18 @@ static TIOHermesProblem ProblemOf(NSInteger status) {
     }];
 }
 
+// A later question with the same words takes the place of a kept one. A kept one that may have arrived is found by its start and its
+// run stopped; any other just goes. The caller saves.
+- (void)replace:(TIOHermesTask *)kept {
+    if(!kept->_run.unsure&&!kept->_run.open){[kept stop];return;}
+    kept->_run.phase=TIOHermesDropping;kept->_run.startedAt=kept->_run.nextAt=_clock();kept->_run.tries=0;[self schedule:kept];
+}
+// A kept question that Hermes took only after the same words were asked again: that later one has its run now, so the earlier one is
+// stopped. Not before, because the later one could still be refused.
+- (void)stopTakenSince:(TIOHermesTask *)t {
+    for(TIOHermesTask *other in [_live copy])
+        if(other!=t&&other.phase==TIOHermesAway&&other->_question&&[other->_taken compare:t->_asked]==NSOrderedDescending&&SameQuestion(other->_question,t->_question))[other stop];
+}
 - (void)take:(TIOHermesTask *)t event:(TIOHermesEvent)event code:(int)code wait:(double)wait {
     NSUInteger away=0;for(TIOHermesTask *other in _live)if(other!=t&&(other.phase==TIOHermesAway||(other.phase==TIOHermesWaiting&&other->_run.open)))away++;
     TIOHermesPhase before=t.phase;TIOHermesProblem why=t.why;
@@ -263,11 +275,13 @@ static TIOHermesProblem ProblemOf(NSInteger status) {
     TIOHermesStep step=TIOHermesTake(&t->_run,event,_clock(),code,wait);unsigned todo=step.actions;
     if(event==TIOHermesEventAccepted){
         if(before==TIOHermesWaiting)t->_taken=NSDate.date;
-        else [like stop];   // asked again and taken now
+        else if(like)[self replace:like];   // asked again and taken now
+        if(before==TIOHermesWaiting||before==TIOHermesStarting)[self stopTakenSince:t];
     }
     if(todo&TIOHermesShowKept&&like){
         // Kept once. The later one stays, unless only the earlier one may have arrived: Hermes would then work on both.
-        if((like->_run.unsure||like->_run.open)&&!(t->_run.unsure||t->_run.open))t->_run.phase=TIOHermesEnded;else [like stop];
+        // When both may have arrived, the earlier one is found and stopped.
+        if((like->_run.unsure||like->_run.open)&&!(t->_run.unsure||t->_run.open))t->_run.phase=TIOHermesEnded;else [self replace:like];
     }
     // No start of this question can have arrived yet, so this one may say when it is sent.
     if(todo&TIOHermesSendStart&&t.phase==TIOHermesWaiting&&!t->_run.unsure)t->_body=TIOHermesStartBody(t->_question,t->_asked,NSDate.date);

@@ -63,6 +63,7 @@ NSString *TIONoNetworkQuestion(NSString *text) {
     if(_seen.count==256){[_identities removeObject:_seen.firstObject];[_seen removeObjectAtIndex:0];}
     [_seen addObject:key];[_identities addObject:key];
 }
+- (void)forgetSeen {[_seen removeAllObjects];[_identities removeAllObjects];}
 - (void)record:(NSString *)event at:(NSTimeInterval)now sid:(NSString *)sid {
     static NSSet *allowed;static dispatch_once_t once;dispatch_once(&once,^{allowed=[NSSet setWithArray:@[
         @"arm",@"skip:mode",@"skip:unverified",@"skip:hooks",@"skip:dup",@"skip:empty",@"skip:owned",@"skip:ingress",@"skip:overflow",

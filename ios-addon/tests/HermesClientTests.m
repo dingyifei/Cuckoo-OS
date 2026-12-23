@@ -446,6 +446,53 @@ static void Kept2(void) {
     // Two at a time, so a new long question still has a place.
     n=Asked.count;[c tryWaiting];Wait(^BOOL{return Asked.count==n+2;});Settle();assert(Asked.count==n+2);
 }
+// The same words asked again while the start of the kept question is out, or may have arrived: Hermes ends with one run, the later one.
+static NSString *RunOf(int n) {return [NSString stringWithFormat:@"run_%032d",n];}
+static NSUInteger StopsOf(NSString *run) {NSUInteger n=0;for(Server *s in Asked)if([s.request.URL.absoluteString hasSuffix:[NSString stringWithFormat:@"/v1/runs/%@/stop",run]])n++;return n;}
+static void KeptTwice(void) {
+    // how 0: the kept one is taken first, 1: the new one is taken first, 2: the kept one's answer was lost, 3: as 2, but Hermes never had it and now refuses it.
+    for(int how=0;how<4;how++){
+        TestClient *c=Keeping();TIOHermesTask *kept=Ask(c,@"Add milk to the list");Server *first=Last();
+        if(how<2){Pass(12);assert([Seen.lastObject isEqual:Saw(TIOHermesShowKept,0,@"")]&&kept.phase==TIOHermesWaiting);}
+        else {NoLink();Pass(30);[Next(5) fail:NSURLErrorNetworkConnectionLost];Settle();first=Last();}
+        TIOHermesTask *again=Ask(c,@"add milk to the list");Server *second=Last();
+        if(!how){
+            [first answer:202 json:@{@"run_id":RunOf(1)}];Wait(^BOOL{return kept.phase==TIOHermesAway;});
+            assert(!StopsOf(RunOf(1)));   // the new one may still be refused
+        }
+        [second answer:202 json:@{@"run_id":RunOf(2)}];Wait(^BOOL{return again.phase==TIOHermesStreaming;});
+        assert(!OnFile());
+        if(how==1)[first answer:202 json:@{@"run_id":RunOf(1)}];
+        if(how>1){   // found with the same start, at once
+            Pass(0);Settle();
+            Server *find=nil;for(Server *s in Asked)if(s!=first&&[Header(s,@"Idempotency-Key") isEqual:Header(first,@"Idempotency-Key")])find=s;
+            assert(find&&[find->body isEqual:first->body]);
+            if(how==3){[find answer:400 json:@{}];Settle();assert(kept.phase==TIOHermesEnded);}else [find answer:202 json:@{@"run_id":RunOf(1)}];
+        }
+        if(how<3){Wait(^BOOL{return StopsOf(RunOf(1))==1;});for(Server *s in [Asked copy])if([s.request.URL.absoluteString hasSuffix:@"/stop"])[s answer:200 json:@{}];Wait(^BOOL{return kept.phase==TIOHermesEnded;});}
+        assert(!StopsOf(RunOf(2))&&again.phase==TIOHermesStreaming&&c.tasks.count==1&&!Notes.count);
+    }
+    // Neither start is answered in time, so both questions are kept while Hermes may have both: only the later one is still followed,
+    // and the run of the earlier one is stopped, whichever answer comes first.
+    for(int how=0;how<2;how++){
+        TestClient *c=Keeping();TIOHermesTask *kept=Ask(c,@"Add milk to the list");Server *first=Last();Pass(12);
+        TIOHermesTask *again=Ask(c,@"add milk to the list");Server *second=Last();Pass(12);
+        assert([Seen.lastObject isEqual:Saw(TIOHermesShowKept,0,@"")]&&again.phase==TIOHermesWaiting&&kept.phase==TIOHermesDropping&&OnFile().count==1&&[OnFile()[0][@"key"] isEqual:Header(second,@"Idempotency-Key")]);
+        for(int i=0;i<2;i++){if((i==0)==(how==0))[first answer:202 json:@{@"run_id":RunOf(1)}];else [second answer:202 json:@{@"run_id":RunOf(2)}];Settle();}
+        Wait(^BOOL{return again.phase==TIOHermesAway;});assert(StopsOf(RunOf(1))==1);
+        for(Server *s in [Asked copy])if([s.request.URL.absoluteString hasSuffix:@"/stop"])[s answer:200 json:@{}];Wait(^BOOL{return kept.phase==TIOHermesEnded;});
+        assert(StopsOf(RunOf(1))==1&&!StopsOf(RunOf(2))&&again.phase==TIOHermesAway&&c.tasks.count==1&&!OnFile()&&!Notes.count);
+    }
+    // The new one is refused: the kept one, taken meanwhile, goes on.
+    TestClient *c=Keeping();TIOHermesTask *kept=Ask(c,@"Add milk to the list");Server *first=Last();Pass(12);
+    Ask(c,@"Add milk to the list");Server *second=Last();[first answer:202 json:@{@"run_id":RunOf(1)}];Wait(^BOOL{return kept.phase==TIOHermesAway;});
+    [second answer:400 json:@{}];Settle();assert(kept.phase==TIOHermesAway&&!StopsOf(RunOf(1)));
+    // Asked again after the kept one was taken: the wearer wants it once more, and other words are another question.
+    [kept stop];Settle();c=Keeping();kept=Ask(c,@"Add milk to the list");first=Last();Pass(12);TIOHermesTask *other=Ask(c,@"Add bread to the list");second=Last();
+    [first answer:202 json:@{@"run_id":RunOf(1)}];Wait(^BOOL{return kept.phase==TIOHermesAway;});[second answer:202 json:@{@"run_id":RunOf(2)}];Wait(^BOOL{return other.phase==TIOHermesStreaming;});
+    Settle();[c ask:@"Add milk to the list" update:^(TIOHermesTask *t,unsigned show,TIOHermesProblem p){}];Settle();for(Server *s in [Asked copy])if([Body(s)[@"input"] isEqual:@"Add milk to the list"]&&s!=first)[s answer:202 json:@{@"run_id":RunOf(3)}];
+    Wait(^BOOL{return c.tasks.lastObject.phase==TIOHermesStreaming;});Settle();assert(kept.phase==TIOHermesAway&&!StopsOf(RunOf(1)));
+}
 static void Kept3(void) {
     // A day later, or asked in what is now the future: given up, with a notification.
     for(NSNumber *age in @[@(24*3600),@(-3600)]){TestClient *c=Keeping();Keep(c,@"Old");Change(@{@"asked":@(NSDate.date.timeIntervalSince1970-age.doubleValue)});c=Again();Pass(0);assert(!Asked.count&&!OnFile()&&[Notes isEqual:@[Saw(TIOHermesNotifyProblem,TIOHermesUnsent,@"")]]&&[c.answers[0].question isEqual:@"Old"]);}
@@ -512,7 +559,7 @@ int main(void) {@autoreleasepool {
     TIOSetUILanguageOverride(@"en");
     Key=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Suite=[NSString stringWithFormat:@"org.turboio.tests.hermes.%d",getpid()];
     Answer();Starting();Refusals();Joining();Away();Four();Stopping();Restart();OneAddress();Forgotten();TestConnection();Permission();Answers();Notices();
-    File=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[Suite stringByAppendingString:@"/hermes-waiting.json"]]];Kept1();Kept2();Kept3();
+    File=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[Suite stringByAppendingString:@"/hermes-waiting.json"]]];Kept1();Kept2();KeptTwice();Kept3();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:Suite];
     // Once with the real clock and timers: a start that finds no link is tried again by itself.
     Fresh();TestClient *c=[[TestClient alloc]initWithStore:Store address:^{return TIOHermesBase(Address);} key:^(NSURL *base){return Key;}];

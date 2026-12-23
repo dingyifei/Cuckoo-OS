@@ -251,6 +251,8 @@ static NSString *NNString(id value){return [value isKindOfClass:NSString.class]?
         if(eligible||command||!offline){[self cancel:eligible?@"cancel:nlp-eligible":command?@"cancel:nlp-command":@"cancel:nlp-online"];return NO;}
         NNHeld *e=[NNHeld new];e.kind=TIONoNetworkNlpEvent;e.listener=listener;e.value=value;return [self hold:e];
     }
+    // Late, but a command for all that (a timer, a call): it stays RayNeo's, as in any other turn of ours.
+    if(NNGet(value,@"command")&&![NNGet(value,@"offline") boolValue])return NO;
     if(_core.phase==TIONoNetworkOwned||_core.phase==TIONoNetworkTail){NSString *sid=NNString(NNGet(value,@"sessionId"));if(!sid.length||[sid isEqual:_core.sid]){[self log:@"drop-nlp"];return YES;}}
     return NO;
 }
@@ -286,7 +288,7 @@ id TIONoNetworkBeginAsr(id listener,NSString *text,BOOL final,NSString *sid,BOOL
 void TIONoNetworkWillAsr(NSString *text){[NNShared() willAsr:text];}
 void TIONoNetworkDidAcceptAsr(id token,id listener,NSString *text,BOOL final,NSString *sid){[NNShared() accepted:token listener:listener text:text final:final sid:sid];}
 void TIONoNetworkEndAsr(id token){NNHost *h=NNShared();if(h.ingress==token)h.ingress=nil;[h refresh];[h publish];}
-void TIONoNetworkAudioStart(void){[NNShared() cancel:@"cancel:audio"];}
+void TIONoNetworkAudioStart(void){[NNShared() cancel:@"cancel:audio"];[NNShared().core forgetSeen];}
 BOOL TIONoNetworkNlp(id listener,id value){return [NNShared() nlp:listener value:value];}
 BOOL TIONoNetworkComplete(id listener){return [NNShared() completion:listener];}
 NSArray<NSDictionary *> *TIONoNetworkTimeline(void){return [NNShared().core timeline];}
