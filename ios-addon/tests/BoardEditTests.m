@@ -24,6 +24,13 @@ static void Needs(void){
  }
  CHECK(TIO_BOARD_LIST_H==144);
 }
+/* The least height of a list in the editor is the height that the glasses draw, in a block of that height, in a higher one and in the lowest one
+ * they accept: they put all three rows into each. */
+int board_list_drawn(bool todo,int height);
+static void ListAsDrawn(void){
+ static const int heights[]={TB_LIST_MIN_H,TIO_BOARD_LIST_H,156};
+ for(unsigned todo=0;todo<2;todo++)for(unsigned i=0;i<3;i++){int drawn=board_list_drawn(todo,heights[i]);CHECK(drawn==TIO_BOARD_LIST_H,"a list is drawn %d px high in a block of %d, the editor counts on %d",drawn,heights[i],TIO_BOARD_LIST_H);}
+}
 static void Fits(void){
  TBBlock b;TIOBoardPage p=Page(TB_GRID_2X4);
  CHECK(tio_board_fit(&p,1,3,-1,TB_BLK_SHORTCUT,TB_APP_MAPS,&b)&&Is(b,1,3,1,1)&&b.arg==TB_APP_MAPS);
@@ -187,6 +194,9 @@ static void PageEdit(TIOBoardLayout *l,TIOBoardPage *p){
  unsigned row=R(g.rows),col=R(g.cols);int at=tio_board_block_at(p,row,col);
  if(R(3)==0){
   unsigned grid=R(TB_GRID_COUNT),gone=tio_board_regrid(&was,grid,p);
+  if(grid!=was.grid)for(int i=0;i<p->n;i++)if(p->block[i].type==TB_BLK_TODO_LIST||p->block[i].type==TB_BLK_SCHED_LIST){   /* all of a list stays inside, or it is counted as gone */
+   TBRect r;CHECK(tb_span(grid,p->block[i].row,p->block[i].col,p->block[i].rows,p->block[i].cols,&r)&&r.h>=TIO_BOARD_LIST_H,"grid %u: a list of %d px",grid,r.h);
+  }
   CHECK(p->grid==grid&&p->title==was.title&&p->status==was.status&&p->n+gone==was.n,"%u of %u, %u gone",p->n,was.n,gone);
   int from=0;for(int i=0;i<p->n;i++,from++){while(from<was.n&&(was.block[from].type!=p->block[i].type||was.block[from].arg!=p->block[i].arg))from++;CHECK(from<was.n);}
   if(gone){TBGridDef to;tb_grid_def(grid,&to);unsigned used=0;for(int i=0;i<p->n;i++)used+=(unsigned)p->block[i].rows*p->block[i].cols;
@@ -246,7 +256,7 @@ static void Random(void){
 }
 
 int main(void){
- @autoreleasepool{Needs();Fits();Sizes();Regrid();Pages();Clocks();Switches();Random();}
+ @autoreleasepool{Needs();ListAsDrawn();Fits();Sizes();Regrid();Pages();Clocks();Switches();Random();}
  printf("BoardEditTests: PASS (%u checks)\n",Checks);
  return 0;
 }
