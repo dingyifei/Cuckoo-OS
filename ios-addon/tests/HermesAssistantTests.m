@@ -184,6 +184,12 @@ static void BreaksOff(void) {
         else {Controller.responseTemplate=NSObject.new;[Controller emitText:[first stringByAppendingString:@"More."] done:NO error:nil generation:Controller.generation];}   // no reply to copy
         Over();SAME(Spoken,(@[@"[The first sentence. ] 0",@"[The first sentence. ] 1"]));assert([Out.lastObject isEqual:@"done"]);
     }
+    // With the voice off nothing is read aloud, neither a whole answer nor one that breaks off, though the speech is there.
+    for(int whole=0;whole<2;whole++){
+        Aloud(2);[Prefs setBool:NO forKey:@"ttsEnabled"];Say(@"What is new?");Wait(^BOOL{return Asked.count==1;});
+        [Asked[0] head:200 type:@"text/event-stream"];[Asked[0] say:Piece(first,whole)];if(!whole){Wait(^BOOL{return Out.count==2;});[Asked[0] fail:NSURLErrorNetworkConnectionLost];}
+        Over();assert([Out[1] containsString:@"The first sentence. "]&&[Out.lastObject isEqual:@"done"]&&VoiceTTS);SAME(Spoken,@[]);
+    }
 }
 
 // RayNeo's own answer: it comes in pieces, each only what is new.
