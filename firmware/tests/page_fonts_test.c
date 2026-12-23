@@ -1,0 +1,316 @@
+/* Which font every label of our own pages is drawn in: the real pages (menu, navigation, Pomodoro, tuner, camera, PIN screen, My Apps, a mini-app,
+ * the dashboard card, a card of the phone's editor), the real widgets (nav_lvgl.c, app_lvgl.c, dashboard-v1/native.c,
+ * dashboard-editor-v1/editor_native.c) and the real fonts (font_test.c) on stubbed stock.
+ * Each page is drawn in its states, in English and Chinese, at both text sizes, with short and long texts. Of every label that shows:
+ *   - its font is one of our pixel fonts, or the page and the size are in `smooth` below;
+ *   - a pixel font holds every character of the text, so no row mixes two fonts, and the text fits the label's box;
+ *   - each label a page makes was seen with a text, but for the ones the page says it never shows. So a new label needs a state here.
+ * tests/page_fonts_test.py builds and runs this, and holds the list of the source files that ask for a font.
+ * PAGE_SHOT(name) is called for every state that is drawn; a program that includes this file can draw a picture there. */
+#include "focus-v1/focus_menu.h"
+#include "focus-v1/focus_view.h"
+#include "tuner-v1/tuner_view.h"
+#include "lock-v1/lock_view.h"
+#include "camera-v1/camera_native.h"
+#include "app-runtime-v1/app_shelf.h"
+#include "app-runtime-v1/app_lvgl.h"
+#include "dashboard-v1/card.h"
+#include "dashboard-editor-v1/editor.h"
+#include "navigation-runtime-v1/nav_lvgl.h"
+#include "menu8-renderer.h"
+#include "image-upload-test/render_idle.h"
+#include "common-v1/tio_text.h"
+#include "font-v1/font_test.h"
+#include "font-v1/font_abi.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifndef PAGE_SHOT
+#define PAGE_SHOT(name) ((void)(name))
+#endif
+/* The labels that may be smooth: we have no pixel letters of these sizes. */
+static const struct {const char *page;int size;const char *what;} smooth[]={
+ {"navigation",32,"distance"},{"pomodoro",48,"time"},{"tuner",48,"note"},{"camera",26,"zoom"},{"lock",32,"message"},{"card",32,"percentages"},{"mini-app",28,"a text of 28 px"},{"editor-card",28,"a text of 28 px"},
+};
+static unsigned lang;unsigned tio_lang(void){return lang;}
+
+/* ---- stock's font manager: one node per size, its font with Roboto's line, and the punctuation wrapper ---- */
+enum {SIZES=8};
+static const int px[SIZES]={16,18,20,24,26,28,32,48};
+static uint8_t node[SIZES][TIO_STOCK_FONT_NODE_FONT+sizeof(void *)];
+static TFTFont stock[SIZES],wrap[SIZES];
+static int at(int size){for(int i=0;i<SIZES;i++)if(px[i]==size)return i;assert(!"a size stock does not have");return 0;}
+static const TFTFont *node_font(int size){const TFTFont *f;memcpy(&f,node[at(size)]+TIO_STOCK_FONT_NODE_FONT,sizeof f);return f;}
+static void glyph_dsc(void){}
+static const void *glyph_bitmap(const void *g,uint32_t c,void *b){(void)g;(void)c;return b;}
+const TFTFont tio_lv_font_builtin={.get_glyph_dsc=glyph_dsc,.get_glyph_bitmap=(void (*)(void))glyph_bitmap};
+void font_preload_reset(void){}
+void *font_find_node(int route,int size,int style,void **first){(void)route;(void)style;(void)first;return node[at(size)];}
+const TFTFont *app_font_get(int size,int pixel,int kind,int style){assert(!pixel&&!style);return kind?&wrap[at(size)]:node_font(size);}
+const TFTFont *stock_punct_font(int size){return &wrap[at(size)];}
+void *tio_lv_malloc(size_t n){return malloc(n);}
+void tio_lv_free(void *p){free(p);}
+/* The size of a stock font, 0 for one of ours. */
+static int smooth_size(const TFTFont *f){for(int i=0;i<SIZES;i++)if(f==&stock[i])return px[i];return 0;}
+/* A character's record in one of our fonts (its two words) and the table it is in, NULL when none on the chain has it. */
+static const uint32_t *glyph_of(const TFTFont *f,uint32_t c,const TFTDsc **in){
+ for(;f&&!smooth_size(f);f=f->fallback){const TFTDsc *d=f->dsc;
+  for(unsigned i=0;i<(d->bits&(TFT_ABI_FMT_TXT_BITFIELD_BPP1-1u));i++){const TFTCmap *m=&d->cmaps[i];
+   if(c<m->range_start||c-m->range_start>=m->range_length)continue;
+   if(!m->unicode_list){*in=d;return d->glyph_dsc+2*(m->glyph_id_start+c-m->range_start);}
+   for(unsigned k=0;k<m->list_length;k++)if(m->unicode_list[k]==c-m->range_start){*in=d;return d->glyph_dsc+2*(m->glyph_id_start+k);}
+   break;}}
+ return NULL;
+}
+static unsigned next_char(const char **s){const uint8_t *p=(const uint8_t *)*s;unsigned n=p[0]<0x80?1:p[0]<0xe0?2:p[0]<0xf0?3:4,c=n==1?p[0]:p[0]&(0x7fu>>n);
+ for(unsigned i=1;i<n;i++)c=c<<6|(p[i]&63u);*s+=n;return c;}
+/* The width of the widest row in our tables, -1 when a character is in none. */
+static int pixel_width(const TFTFont *f,const char *s){
+ int row=0,most=0,twice=f->line_height==24?2:1;const TFTDsc *d;
+ while(*s){unsigned c=next_char(&s);if(c=='\n'){row=0;continue;}const uint32_t *g=glyph_of(f,c,&d);if(!g)return -1;row+=(int)(g[0]>>24)*twice;if(row>most)most=row;}
+ return most;
+}
+
+/* ---- widgets ---- */
+typedef struct Obj {struct Obj *parent;int x,y,w,h,align;bool hidden,label,gone;const TFTFont *font;const char *text;char copy[256];uint32_t rgb,fill;bool filled;const uint8_t *pixels;int pw,ph;} Obj;
+static Obj objects[256];static unsigned made;
+static void *mk(void *parent){assert(parent&&made<sizeof objects/sizeof *objects);Obj *o=&objects[made++];memset(o,0,sizeof *o);o->parent=parent;o->rgb=0x00ff00;return o;}
+static void gone(void *o){assert(o);((Obj *)o)->gone=true;}
+static void hide(void *o,bool yes){((Obj *)o)->hidden=yes;}
+static bool root_set(void *o,void *parent){return o&&parent;}
+const M8RenderAPI m8_native_api={.create_root=mk,.delete_root=gone,.hidden=hide,.configure_root=root_set};
+void *stream_canvas_create(void *p){return mk(p);}
+void *tio_lv_obj_create_ex(void *p,uint32_t f){(void)f;return mk(p);}
+void *native_label_create(void *p){Obj *o=mk(p);o->label=true;o->text="";return o;}
+void tio_lv_obj_delete(void *o){gone(o);}
+void menu_text_font(void *o,void *font,uint32_t part){assert(font&&!part&&((Obj *)o)->label);((Obj *)o)->font=font;}
+const void *tio_lv_obj_get_style_prop(void *o,uint32_t part,uint32_t prop){assert(!part&&prop==0x5a);return ((Obj *)o)->font;}
+void nav_label_static(void *o,const char *s){((Obj *)o)->text=s;}
+void native_label_text(void *o,const char *s){Obj *l=o;assert(strlen(s)<sizeof l->copy);strcpy(l->copy,s);l->text=l->copy;}
+void stream_canvas_set_buffer(void *o,void *d,int32_t w,int32_t h,uint8_t cf){(void)cf;Obj *c=o;c->pixels=d;c->pw=w;c->ph=h;}
+uint32_t stream_stride(uint32_t w,uint8_t cf){(void)cf;return w;}
+void *stream_display_next(void *p){(void)p;return NULL;}
+void stream_invalidate(void *o){(void)o;}
+void native_align(void *o,int a,int x,int y){assert(a==1);((Obj *)o)->x=x;((Obj *)o)->y=y;}
+void tio_lv_obj_set_size(void *o,int w,int h){((Obj *)o)->w=w;((Obj *)o)->h=h;}
+void native_text_color(void *o,uint32_t rgb,uint32_t part){(void)part;((Obj *)o)->rgb=rgb;}
+void dc_text_mode(void *o,unsigned mode){(void)o;(void)mode;}
+void dc_remove_style(void *o){(void)o;}
+void tio_lv_obj_remove_flag(void *o,uint32_t f){(void)o;(void)f;}
+void tio_lv_obj_set_style_bg_color(void *o,uint32_t rgb,uint32_t part){(void)part;((Obj *)o)->fill=rgb;}
+void tio_lv_obj_set_style_bg_opa(void *o,uint8_t a,uint32_t part){(void)part;((Obj *)o)->filled=a!=0;}
+void tio_lv_obj_set_style_radius(void *o,int r,uint32_t part){(void)o;(void)r;(void)part;}
+void tio_lv_obj_set_style_border_color(void *o,uint32_t c,uint32_t p){(void)o;(void)c;(void)p;}
+void tio_lv_obj_set_style_border_width(void *o,int32_t w,uint32_t p){(void)o;(void)w;(void)p;}
+void tap_lv_border_opa(void *o,uint8_t a,uint32_t p){(void)o;(void)a;(void)p;}
+bool tio_render_graph_idle(TIOReadWord r,TIONextDisplay n){(void)r;(void)n;return true;}
+uint32_t nav_always_on(const char *s){(void)s;return 1;}
+void nav_release_always_on(const char *s,uint32_t t){(void)s;(void)t;}
+void nav_screen_on(bool on){(void)on;}
+int nav_force_off(void){return 0;}
+
+/* ---- the check ---- */
+/* What was seen of each page over all its states: label k is the k-th object that the page makes. */
+typedef struct {const char *name;unsigned made;bool label[256],seen[256];} Page;
+static Page pages[16];static Page *page_seen;
+static unsigned failures,rows;static const char *page;static int screen;   /* screen: the parent every page is made on */
+static bool shown(const Obj *o){for(;(const void *)o!=&screen;o=o->parent)if(o->hidden||o->gone)return false;return true;}
+static void fail(const Obj *o,const char *why){
+ failures++;printf("FAIL %s, %s, label %d \"%s\" (box %d x %d at %d, %d): %s\n",page,lang?"Chinese":"English",(int)(o-objects),o->text,o->w,o->h,o->x,o->y,why);
+}
+/* One drawn state. smooth_rows: this many of its rows may be in stock's font for their text (a character or a width), whatever the size. */
+static void drawn_with(const char *state,unsigned smooth_rows){
+ unsigned found=0;
+ for(unsigned i=0;i<made;i++){Obj *o=&objects[i];if(!o->label||!shown(o)||!o->text[0])continue;
+  page_seen->seen[i]=true;rows++;assert(o->font);
+  const int size=smooth_size(o->font);char why[96];
+  if(size){bool ok=false;for(unsigned k=0;k<sizeof smooth/sizeof *smooth;k++)ok|=smooth[k].size==size&&!strcmp(smooth[k].page,page);
+   if(!ok&&++found>smooth_rows){snprintf(why,sizeof why,"stock's smooth font of %d px",size);fail(o,why);}
+   continue;}
+  const int width=pixel_width(o->font,o->text);
+  if(width<0)fail(o,"a character that our tables lack, so the row mixes two fonts");
+  else if(width>o->w+(o->font->line_height==24?4:0)){   /* 24 px letters end in 2 blank px, and navigation takes 2 px of the last one (nav_view.c pick) */
+   snprintf(why,sizeof why,"%d px wide, cut off by its box",width);fail(o,why);}
+  if(o->font->line_height>o->h)fail(o,"higher than its box");}
+ if(smooth_rows&&found<smooth_rows){failures++;printf("FAIL %s, %s: %u rows in stock's font, expected %u\n",page,state,found,smooth_rows);}
+ PAGE_SHOT(state);
+}
+static void drawn(const char *state){drawn_with(state,0);}
+static void begin(const char *name){
+ page=name;made=0;for(page_seen=pages;page_seen->name&&strcmp(page_seen->name,name);)page_seen++;assert(page_seen<pages+sizeof pages/sizeof *pages-1);page_seen->name=name;
+}
+static void end(void){if(made>page_seen->made)page_seen->made=made;for(unsigned i=0;i<made;i++)page_seen->label[i]=objects[i].label;}
+/* Every label that the page made was seen with a text in one of its states, but for `never` labels that it makes and does not show. */
+static void all_seen(const char *name,unsigned never){
+ unsigned unseen=0;begin(name);for(unsigned i=0;i<page_seen->made;i++)unseen+=page_seen->label[i]&&!page_seen->seen[i];
+ if(unseen==never)return;
+ failures++;printf("FAIL %s: %u labels were never seen with a text, expected %u; draw a state that shows them:",name,unseen,never);
+ for(unsigned i=0;i<page_seen->made;i++)if(page_seen->label[i]&&!page_seen->seen[i])printf(" object %u",i);
+ puts("");
+}
+
+/* ---- the pages ---- */
+/* Stock's items take their names from stock's list, in the glasses' language: here also a long one and one our tables don't hold. */
+static const char *const stock_names[2][6]={{"Recorder","Live Captions","Live Answers","To-do","Teleprompter","Do Not Disturb"},{"录音","实时字幕","有问必答","待办","提词器","勿扰模式"}};
+static const char *odd_name;
+static const char *grid_label(void *menu,unsigned i){(void)menu;return i==1&&odd_name?odd_name:stock_names[lang][i%6];}
+static const void *grid_source(void *menu,unsigned i){(void)menu;(void)i;return NULL;}
+static void *grid_image(void *parent,unsigned flags){(void)flags;return mk(parent);}
+static void grid_set(void *o,const void *s){(void)o;(void)s;}
+static bool grid_grey(const void *s,unsigned size,uint8_t *l){(void)s;(void)size;(void)l;return false;}
+static bool grid_fit(void *o,const void *s,unsigned size,unsigned gain,unsigned *w,unsigned *h){(void)o;(void)s;(void)size;(void)gain;(void)w;(void)h;return false;}
+static const FMGridOps grid={grid_label,grid_source,grid_image,grid_set,grid_grey,grid_fit};
+static bool attach(void *o,void *owner){return o&&owner;}
+static void menu(void){
+ static FMView v;begin("menu");const TNWidgets w=tn_lvgl_widgets();assert(fm_view_open(&v,&w,&screen,attach,&v,&grid,&v));
+ FMList l={.count=6+FM_ITEMS,.records=6+FM_ITEMS};for(unsigned i=0;i<l.count;i++)l.id[i]=(uint8_t)(i<6?FM_LIST_STOCK:i-6);
+ uint32_t now=1000;
+ for(unsigned r=2;r<=3;r++){assert(fm_view_rows(&v,r)&&fm_view_list(&v,&l));
+  for(int s=0;s<l.count;s++){now+=1000;assert(fm_view_update(&v,s,946684800+10*3600+8*60,s?82:100,now));(void)fm_view_step(&v,now+500);
+   char name[24];snprintf(name,sizeof name,"menu-%u-%02d",r,s);drawn(name);}}
+ TSLive live={.phone=true,.nav_active=true,.nav_turn=true,.nav_turn_m=800,.nav_icon=TN_RIGHT};strcpy(live.nav_road,lang?"延安西路":"Market St");
+ NTTitle t;nt_title(&live,&t);now+=5000;assert(fm_view_rows(&v,2)&&fm_view_update(&v,7,946684800,82,now)&&fm_view_title(&v,&t,now)&&fm_view_step(&v,now+500));drawn("menu-trip");
+ strcpy(live.nav_road,lang?"上海市浦东新区世纪大道辅路延长线高架":"Little Lilli Hill Illinois Trail");nt_title(&live,&t);now+=5000;assert(fm_view_title(&v,&t,now)&&fm_view_step(&v,now+500));drawn("menu-trip-long");
+ strcpy(live.nav_road,"忠孝東路");nt_title(&live,&t);now+=5000;assert(fm_view_title(&v,&t,now)&&fm_view_step(&v,now+500));drawn_with("menu-trip-traditional",1);
+ t.on=false;now+=5000;assert(fm_view_title(&v,&t,now));
+ /* A name that is too wide for its cell in pixel letters, and one with characters that our tables lack: that name alone is in stock's font. */
+ static const char *const odd[]={"Sottotitoli in tempo reale","實時字幕"};
+ for(unsigned k=0;k<2;k++){odd_name=odd[k];now+=5000;assert(fm_view_update(&v,0,946684800,82,now)&&fm_view_step(&v,now+500));fm_view_suspend(&v);now+=5000;assert(fm_view_update(&v,2,946684800,82,now));drawn_with("menu-odd-name",1);}
+ now+=5000;assert(fm_view_update(&v,1,946684800,82,now)&&fm_view_step(&v,now+500));drawn_with("menu-odd-chosen",1);
+ odd_name=NULL;fm_view_suspend(&v);now+=5000;assert(fm_view_update(&v,2,946684800,82,now));drawn("menu-again");
+ assert(fm_view_close(&v));end();
+}
+static TNScene scene(const char *turn,const char *road){
+ TNScene s={.icon=TN_RIGHT,.distance_m=650,.remaining_m=3400,.remaining_s=720,.point_count=3,.position={512,512},.heading=90};
+ strcpy(s.turn,turn);strcpy(s.road,road);s.points[0]=(TNPoint){512,1023};s.points[1]=(TNPoint){512,512};s.points[2]=(TNPoint){1023,512};return s;
+}
+static void navigation(void){
+ static TNView *v;if(!v)assert(!posix_memalign((void **)&v,64,sizeof *v));memset(v,0,sizeof *v);
+ begin("navigation");const TNWidgets w=tn_lvgl_widgets();
+ static const char *const turns[2][15]={{"Turn right","Take the exit","Take exit 432B","Follow the route","Keep left","Off route","Take the ramp","Rerouting…","Enter roundabout","Sharp left","Slight right","Continue straight","Make a U-turn","Arrive","No GPS"},
+  {"右转","从出口驶出","从 432B 出口驶出","沿路线行驶","靠左行驶","已偏离路线","进入匝道","正在重新规划…","进入环岛","向左急转","向右前方","直行","掉头","到达","No GPS"}};
+ const char *road=lang?"延安西路":"Market St";TNScene s=scene(turns[lang][0],road);
+ assert(tn_view_open(v,&w,&screen,&s)&&tn_view_clock(v,946684800+14*3600,946684800+14*3600+720,false));drawn("navigation-0");
+ v->map_state.valid=true;v->map_state.scenes[v->map_state.bank].range=300;
+ static const char *const passing[2][3]={{"Passing Main St","Passing Martin Luther King Jr Boulevard","Passing Little Lilli Hill Illinois Trail and the old mill on the river"},
+  {"经过 南京东路","经过 上海市浦东新区世纪大道","经过 上海市浦东新区世纪大道辅路延长线高架桥下的老街和市场"}};
+ for(unsigned i=0;i<3;i++){strcpy(v->map_state.passing,passing[lang][i]);memset(v->map_state.passing_breaks,0,sizeof v->map_state.passing_breaks);
+  for(unsigned k=1;passing[lang][i][k];k++)if((passing[lang][i][k]&0xc0)!=0x80&&(lang||passing[lang][i][k]==' '))v->map_state.passing_breaks[k/8]|=(uint8_t)(1u<<k%8);
+ 
+  assert(tn_view_update(v,&s,false));char name[40];snprintf(name,sizeof name,"navigation-passing-%u",i);drawn(name);}
+ v->map_state.passing[0]=0;
+ for(unsigned i=1;i<15;i++){s=scene(turns[lang][i],road);assert(tn_view_update(v,&s,false));char name[32];snprintf(name,sizeof name,"navigation-%u",i);drawn(name);}
+ s=scene(turns[lang][0],lang?"上海市浦东新区世纪大道辅路延长":"Martin Luther King Jr Boulevard");s.remaining_s=100*3600+59*60;s.remaining_m=1234500;
+ assert(tn_view_update(v,&s,false)&&tn_view_clock(v,946684800+14*3600,946684800+4*86400,false));drawn("navigation-long");
+ assert(tn_view_update(v,&s,true)&&tn_view_clock(v,946684800,946684800,true));drawn("navigation-stale");
+ /* A name that would be cut off in pixel letters and one that our tables don't hold: that row alone is in stock's font. */
+ s=scene(turns[lang][0],"Martin Luther King Jr Boulevard North");assert(tn_view_update(v,&s,false)&&tn_view_clock(v,946684800,946684800+60,false));drawn_with("navigation-wide-road",1);
+ s=scene(turns[lang][0],"忠孝東路");assert(tn_view_update(v,&s,false));drawn_with("navigation-traditional",1);
+ /* A turn that the estimate gives 16 px (nav_view.c est_px) but that is 160 px wide there, in 152: the same row in stock's font, not cut off. */
+ s=scene("Slight right in 20 m",road);assert(tn_view_update(v,&s,false));drawn_with("navigation-wide-turn",1);
+ s=scene(turns[lang][0],road);assert(tn_view_update(v,&s,false));drawn("navigation-again");
+ assert(tn_view_close(v));
+ /* Without a route: the street met beside the number, or under it when it is too wide, the phone's line, and one line for the whole width. */
+ const char *line=lang?"然后 淮海中路 · 120 m":"then Little Hill St · 120 m";
+ static const char *const streets[2][3]={{"Little Hill St","Little Lilli Hill St","Martin Luther King Jr Blvd"},{"延安西路","上海市浦东新区世纪大道","进入匝道延安高架路西段"}};
+ for(unsigned i=0;i<3;i++){s=scene(streets[lang][i],line);s.nearby=1;s.distance_m=120;s.remaining_m=0;s.remaining_s=0x1011;
+  if(!i)assert(tn_view_open(v,&w,&screen,&s)&&tn_view_clock(v,0,0,false));else assert(tn_view_update(v,&s,false));char name[32];snprintf(name,sizeof name,"navigation-near-%u",i);drawn(name);}
+ static const char *const whole[2][3]={{"No street near","No map here yet","Walk a few steps for the direction"},{"附近没有街道","此处还没有地图","走几步即可判断方向"}};
+ for(unsigned i=0;i<3;i++){s=scene(whole[lang][i],line);s.nearby=1;s.distance_m=0;s.remaining_m=0;s.remaining_s=0;assert(tn_view_update(v,&s,false));char name[32];snprintf(name,sizeof name,"navigation-whole-%u",i);drawn(name);}
+ /* The phone's line in 47 letters: 376 px in 324. */
+ s=scene(streets[lang][0],"then Little Lilli Hill Illinois Trail \xc2\xb7 12000 m");s.nearby=1;s.distance_m=120;s.remaining_m=0;s.remaining_s=0x1011;assert(tn_view_update(v,&s,false));drawn_with("navigation-near-wide-line",1);
+ assert(tn_view_close(v));end();
+}
+static void pomodoro(void){
+ static TFView *v;if(!v)assert(!posix_memalign((void **)&v,64,sizeof *v));begin("pomodoro");const TNWidgets w=tn_lvgl_widgets();assert(tf_view_open(v,&w,NULL,&screen));
+ for(unsigned phase=0;phase<3;phase++)for(unsigned status=TF_IDLE;status<=TF_DONE;status++)for(unsigned hint=0;hint<2;hint++){
+  const TFocus s={.phase=phase,.status=(uint8_t)status,.duration_s=1500,.remaining_ms=1500000,.completed=phase==2?4:phase};
+  if(hint)tf_view_enter(v,100000);
+  assert(tf_view_draw(v,&s,false,hint?100100:200000));char name[32];snprintf(name,sizeof name,"pomodoro-%u%u%s",phase,status,hint?"-hint":"");drawn(name);
+  assert(tf_view_draw(v,&s,true,200000));drawn("pomodoro-small");}
+ assert(tf_view_close(v));end();
+}
+static void tuner(void){
+ static TUPage *v;if(!v)assert(!posix_memalign((void **)&v,64,sizeof *v));begin("tuner");const TNWidgets w=tn_lvgl_widgets();assert(tu_page_open(v,&w,&screen));
+ for(unsigned e=TU_END_NONE;e<=TU_END_BROKEN;e++)for(unsigned state=0;state<=TU_SHOW_HELD;state++)for(int way=-1;way<=1;way++){
+  const TUView s={.state=(uint8_t)state,.letter='F',.sharp=true,.octave=2,.tuned=!way,.way=(int8_t)way,.dot_x=200};const TUPicture p=tu_picture(&s,(TUEnd)e,e||way?0:442,lang);assert(tu_page_draw(v,&p));
+  char name[32];snprintf(name,sizeof name,"tuner-%u%u%d",e,state,way+1);drawn(name);}
+ assert(tu_page_close(v));end();
+}
+void camera_page(void *parent,void (*each)(const char *));   /* tests/page_fonts_camera.c */
+static void camera(void){begin("camera");camera_page(&screen,drawn);end();}
+static void lock(void){
+ static TLKView *v;if(!v)assert(!posix_memalign((void **)&v,64,sizeof *v));begin("lock");const TNWidgets w=tn_lvgl_widgets();assert(tlv_open(v,&w,NULL,&screen));
+ static const struct {TLKState state;uint32_t left,now;const char *name;} states[]={{TLK_ENTRY,0,1000,"lock-hint"},{TLK_ENTRY,0,9000,"lock-pin"},{TLK_WRONG,0,9100,"lock-wrong"},{TLK_WAITING,28,9200,"lock-waiting"},
+  {TLK_WAITING,UINT32_MAX,9300,"lock-no-clock"},{TLK_USE_PHONE,0,9400,"lock-phone"},{TLK_UNLOCKED_MSG,0,9500,"lock-unlocked"},{TLK_NOTICE,0,9600,"lock-notice"}};
+ for(unsigned i=0;i<sizeof states/sizeof *states;i++){
+  const TLVScene s={.state=states[i].state,.slot=1,.digit=5,.notice=3,.wrong=5,.delay_left=states[i].left,.now_ms=states[i].now,.local=946684800+10*3600,.battery=82};assert(tlv_draw(v,&s,lang));drawn(states[i].name);}
+ tlv_close(v);end();
+}
+static void apps(void){
+ static TAPRunner r;static TAPStore store;static TAPLVGL l;memset(&r,0,sizeof r);memset(&store,0,sizeof store);memset(&l,0,sizeof l);TAPWidgets w;
+ begin("my-apps");assert(tap_lvgl_bind(&l,&r.view,&w));tap_runner_init(&r,&store,&w,&screen);
+ store.slots[0]=(TAPSlot){.present=true,.name="Shopping list"};store.slots[2]=(TAPSlot){.present=true,.name="番茄食谱"};
+ assert(tap_shelf_open(&r));drawn("my-apps");end();assert(tap_view_close(&r.view));
+ /* A mini-app with a text and a button of every size the format has. 14 px is drawn at 16. */
+ static const uint8_t sizes[]={14,16,18,20,24,28};static uint8_t wire[2048];static TAPDocument d;
+ static const char *const texts[2]={"Next train 14:05","下一班 14:05"};size_t n=16;memset(wire,0,sizeof wire);memcpy(wire,"TAP1",4);wire[4]=1;wire[6]=12;wire[14]=12;
+ for(unsigned i=0;i<12;i++){uint8_t *q=wire+n;const unsigned f=sizes[i/2],b=i%2,x=b?280:20,y=6+i/2*28,wd=230,h=f+4,len=(unsigned)strlen(texts[lang]);
+  q[0]=(uint8_t)(1+b);q[1]=(uint8_t)f;q[2]=b?2:0;q[4]=(uint8_t)x;q[5]=(uint8_t)(x>>8);q[6]=(uint8_t)y;q[8]=(uint8_t)wd;q[10]=(uint8_t)h;q[14]=(uint8_t)len;memcpy(q+16,texts[lang],len);n+=16+len;}
+ for(unsigned i=0;i<4;i++)wire[8+i]=(uint8_t)(n>>(8*i));
+ begin("mini-app");assert(tap_parse(wire,n,&d)&&tap_lvgl_bind(&l,&r.view,&w));assert(tap_view_open(&r.view,&w,&screen,&d,0));drawn("mini-app");assert(tap_view_close(&r.view));
+ /* Two texts of 16 px, one with characters that our tables lack and one of 15 letters, 120 px, in a box of 100: each is wholly in stock's font. */
+ static const char *const odd[2]={"實時字幕","Next train 14:0"};n=16;wire[14]=2;
+ for(unsigned i=0;i<2;i++){uint8_t *q=wire+n;const unsigned len=(unsigned)strlen(odd[i]);memset(q,0,16);q[0]=1;q[1]=16;q[4]=20;q[6]=(uint8_t)(6+40*i);q[8]=100;q[10]=20;q[14]=(uint8_t)len;memcpy(q+16,odd[i],len);n+=16+len;}
+ wire[6]=2;for(unsigned i=0;i<4;i++)wire[8+i]=(uint8_t)(n>>(8*i));
+ made=0;assert(tap_parse(wire,n,&d)&&tap_lvgl_bind(&l,&r.view,&w)&&tap_view_open(&r.view,&w,&screen,&d,0));drawn_with("mini-app-odd",2);end();assert(tap_view_close(&r.view));
+}
+int m8_hook_dc_text(void *);
+int stock_dc_text(void *p){(void)p;return -1;}
+static char card_text[TCE_MAX_TEXT+6];   /* the text of the card that is drawn */
+int dc_resolve(void *a,void *b,void *c,const char *key,char *out,size_t n){(void)a;(void)b;(void)c;assert(!strcmp(key,"text")&&n>strlen(card_text));strcpy(out,card_text);return 0;}
+void dc_hints(void *a,void *b){(void)a;(void)b;}
+void dc_weight(void *a,void *b){(void)a;(void)b;}
+void ce_cache_drop(const void *i){(void)i;}
+void ce_header_drop(const void *i){(void)i;}
+void ce_text_align(void *o,int a,uint32_t part){assert(o&&a>=1&&a<=3&&!part);}
+void *tio_lv_image_create_ex(void *p,uint32_t f){(void)f;return mk(p);}
+void tio_lv_image_set_src(void *o,const void *s){assert(o&&s);}
+static _Alignas(16) uint8_t surface[0x1700],component[256];   /* a text component of stock's cards; editor_native.c passes surface+0x1658 on */
+static void card(void){
+ strcpy((char *)&surface[4],DC_SURFACE);strcpy((char *)&component[4],DC_COMPONENT);strcpy(card_text,"TDC1;100;100;100;99999;99999;99999;99999;0;0;0");
+ begin("card");void *ctx[4]={surface,component,NULL,&screen};assert(!m8_hook_dc_text(ctx));drawn("card");end();
+}
+/* A card of the phone's editor (TCE1) with these texts under each other, each in a box of 230 px. */
+typedef struct {uint8_t size;const char *text;} Line;
+static void editor_draw(const Line *line,unsigned count){
+ static const char code[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";uint8_t b[512]={'T','C','E','1',(uint8_t)count};size_t n=8;unsigned y=6;
+ for(unsigned i=0;i<count;i++){const size_t len=strlen(line[i].text);const uint8_t h=(uint8_t)(line[i].size+4);const uint8_t head[10]={TCE_TEXT,10,(uint8_t)y,230,h,line[i].size,(uint8_t)(i%3),0,(uint8_t)len,0};
+  assert(n+10+len<=sizeof b-3);memcpy(b+n,head,10);memcpy(b+n+10,line[i].text,len);n+=10+len;y+=h+2;}
+ b[6]=(uint8_t)n;b[7]=(uint8_t)(n>>8);strcpy(card_text,"TCE1:");char *out=card_text+5;
+ for(size_t i=0;i<n;i+=3){const uint32_t v=(uint32_t)b[i]<<16|(uint32_t)b[i+1]<<8|b[i+2];for(unsigned k=0;k<4;k++)*out++=i+k>n?'=':code[v>>(18-6*k)&63];}
+ *out=0;strcpy((char *)&surface[4],"turbo_ui_card_1");strcpy((char *)&component[4],"root");made=0;
+ void *ctx[4]={surface,component,NULL,&screen};assert(!m8_hook_dc_text(ctx));void *root;memcpy(&root,component+0xa8,sizeof root);assert(root==&objects[0]&&made==count+1);
+}
+static void editor_card(void){
+ begin("editor-card");const char *s=lang?"下一班 14:05":"Next train 14:05";
+ const Line plain[]={{16,s},{18,s},{20,s},{24,s},{28,s}},odd[]={{16,"實時字幕"},{16,"Next train 14:05, platform 12"},{18,"實時字幕"},{24,"Next train 14:05, two"}};   /* 29 letters are 232 px at 16 px, 21 are 252 at 24 px */
+ editor_draw(plain,5);drawn("editor-card");editor_draw(odd,4);drawn_with("editor-card-odd",4);end();
+}
+
+int main(void){
+ for(int i=0;i<SIZES;i++){const TFTFont *f=&stock[i];memcpy(node[i]+TIO_STOCK_FONT_NODE_FONT,&f,sizeof f);
+  stock[i].line_height=(px[i]*927+999)/1000+(px[i]*244+999)/1000;stock[i].base_line=(px[i]*244+999)/1000;}
+ tft_preload_shim();
+ for(unsigned size=0;size<2;size++)for(lang=0;lang<2;lang++){
+  assert(tft_text_size(size?TFT_TEXT_SMALL:TFT_TEXT_MEDIUM));
+  menu();navigation();pomodoro();tuner();camera();lock();apps();card();editor_card();
+ }
+ all_seen("menu",4);         /* the names of the third row, which has icons only, and the carousel's status line, which this base has not */
+ all_seen("navigation",5);   /* with a route the two lines for the whole width; without one the passing street and the smallest step of the turn, whose text goes under the number */
+ all_seen("pomodoro",0);all_seen("tuner",0);all_seen("camera",0);all_seen("lock",0);all_seen("my-apps",0);all_seen("mini-app",0);all_seen("card",0);all_seen("editor-card",0);
+ if(failures){printf("page fonts: %u failures\n",failures);return 1;}
+ printf("PASS page fonts: %u rows on 10 pages in English and Chinese, at both text sizes: pixel letters but for the %u sizes we have none for, no row mixes two fonts, none is cut off\n",rows,(unsigned)(sizeof smooth/sizeof *smooth));
+ return 0;
+}

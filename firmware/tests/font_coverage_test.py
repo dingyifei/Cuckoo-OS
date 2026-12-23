@@ -45,15 +45,15 @@ BLOCKS = (   # (name, first, last): the blocks the font work is measured on
 # turbo-px16 with its additions and four script blocks). 0 = that surface draws the whole block
 # from stock's fonts.
 EXPECTED = {
-    'basic-latin': (95, 95), 'latin-1': (95, 95), 'latin-ext-a': (126, 128), 'latin-ext-b': (115, 0), 'ipa': (0, 96),
+    'basic-latin': (95, 95), 'latin-1': (95, 95), 'latin-ext-a': (126, 128), 'latin-ext-b': (115, 4), 'ipa': (0, 96),
     'modifier-letters': (0, 80), 'combining': (0, 0), 'greek': (99, 135), 'cyrillic': (151, 249), 'hebrew': (0, 0),
-    'arabic': (0, 0), 'thai': (0, 0), 'hangul-jamo': (0, 0), 'phonetic-ext': (0, 0), 'latin-ext-additional': (0, 0),
-    'greek-ext': (0, 0), 'general-punct': (14, 16), 'currency': (0, 1), 'letterlike': (2, 3), 'arrows': (4, 4),
-    'math': (0, 29), 'box-geometric': (9, 9), 'misc-symbols-dingbats': (4, 7), 'cjk-punct': (20, 20), 'kana': (1, 1),
-    'bopomofo': (0, 0), 'hangul-compat-jamo': (0, 0), 'cjk-ideographs': (3500, 3904), 'hangul-syllables': (0, 0),
-    'private-use': (0, 0), 'fullwidth': (96, 97), 'emoji': (0, 0),
+    'arabic': (0, 0), 'thai': (0, 0), 'hangul-jamo': (0, 0), 'phonetic-ext': (0, 0), 'latin-ext-additional': (1, 1),
+    'greek-ext': (0, 0), 'general-punct': (21, 23), 'currency': (0, 3), 'letterlike': (4, 4), 'arrows': (10, 10),
+    'math': (1, 31), 'box-geometric': (15, 15), 'misc-symbols-dingbats': (7, 9), 'cjk-punct': (21, 21), 'kana': (1, 1),
+    'bopomofo': (0, 0), 'hangul-compat-jamo': (0, 0), 'cjk-ideographs': (3511, 3908), 'hangul-syllables': (0, 0),
+    'private-use': (0, 0), 'fullwidth': (97, 97), 'emoji': (0, 0),
 }
-TOTALS = {'chain20': 4332, 'card16': 4980}   # every code point each surface holds, in or out of BLOCKS
+TOTALS = {'chain20': 4373, 'card16': 5018}   # every code point each surface holds, in or out of BLOCKS
 failures = []
 
 

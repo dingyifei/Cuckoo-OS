@@ -14,7 +14,7 @@
  *  - the refresh: the stock refresh first, always, with the same view (NULL included); on a view whose lottie data is
  *    stock's (or NULL) nothing else; on our view each existing label gets the 24 px default-chain font exactly when its
  *    whole text is in our tables (ASCII and our own CJK sentences yes; one code point the tables lack, such as U+64FE,
- *    U+0105, U+201E, kana or Hangul, no; malformed, empty or over-long text no), and stock's font stays otherwise; every
+ *    U+1EBF, U+2039, kana or Hangul, no; malformed, empty or over-long text no), and stock's font stays otherwise; every
  *    label is centred on band B's centre row (CENTER, 0, +32); the lottie, when it exists, is put at TOP_MID 0, 54; NULL
  *    labels and a NULL lottie are skipped; two runs make the same calls with the same values;
  *  - the only font asked for is tft_page_font(24) (one app_font_get of the 24 px default chain) and the only font set is its result (the pixel pair's head), never the
@@ -156,7 +156,7 @@ static void model(const void *data, int with_lottie, int null_label)
  * tile's own name, then U+5DF2 U+5F00 U+542F). */
 static const char en1[] = "Quiet mode is on", en2[] = "Hold the knob down for three seconds to leave quiet mode now";
 static const char zh1[] = "勿扰模式已开启";
-static const char miss_hant[] = "勿擾模式", miss_latin[] = "Tiếng Việt", miss_quote[] = "„Fokus“";
+static const char miss_hant[] = "勿擾模式", miss_latin[] = "Tiếng Việt", miss_quote[] = "‹Fokus›";
 static const char ext_latin[] = "Tryb wątku", ext_greek[] = "Λειτουργία", ext_cyrillic[] = "Не беспокоить";   /* ext24's scripts */
 static const char miss_kana[] = "フォーカス", miss_hangul[] = "방해";
 static const char bad_utf8[] = "ok \xc3", overlong[] = "\xc0\xaf", surrogate[] = "\xed\xa0\x80";
@@ -183,7 +183,7 @@ static void check_covered(void)
 {
   const TFTFont *f = node_font(&node24);
   assert(tft_text_covered(f, en1) && tft_text_covered(f, en2) && tft_text_covered(f, zh1));
-  assert(tft_text_covered(f, "a\nb"));
+  assert(tft_text_covered(f, "a\nb") && tft_text_covered(f, "„Fokus“ — 5"));
   assert(!tft_text_covered(f, miss_hant) && !tft_text_covered(f, miss_latin) && !tft_text_covered(f, miss_quote));
   assert(!tft_text_covered(f, miss_kana) && !tft_text_covered(f, miss_hangul));
   assert(!tft_text_covered(f, bad_utf8) && !tft_text_covered(f, overlong) && !tft_text_covered(f, surrogate));

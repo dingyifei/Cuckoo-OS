@@ -116,6 +116,7 @@ int main(void){
  assert(cmd(&s,&io,TLK_OP_UNLOCK,tok,77,10100,&r,NULL,true)==TLK_R_OK&&!(r.flags&TLK_F_LOCKED)&&r.wrong==0&&r.unacked==3&&r.delay_left==0&&s.lock.state==TLK_UNLOCKED_MSG&&s.lock.notice==3);
  tlk_tick(&s.lock,1000010,10100+TLK_UNLOCKED_LIGHT_MS);assert(s.lock.state==TLK_NOTICE);   // "Unlocked" first, then the failure notice
  tok=query(&s,&io,77,11000,&r);assert(cmd(&s,&io,TLK_OP_ACK_FAILURES,tok,77,11100,&r,NULL,true)==TLK_R_OK&&r.unacked==0);
+ assert(s.lock.state==TLK_UNLOCKED&&!s.lock.notice&&!(r.flags&TLK_F_LOCKED));   // and ends the notice on the glasses
  // SET_TIME, then the record survives a reboot.
  TLKCommand tm={.fold_min=1,.idle_min=240};tok=query(&s,&io,77,12000,&r);assert(cmd(&s,&io,TLK_OP_SET_TIME,tok,77,12100,&r,&tm,true)==TLK_R_OK&&r.fold_min==1&&r.idle_min==240);
  tlk_service_boot(&s,&io);assert(s.lock.state==TLK_DARK&&s.lock.rec.fold_min==1&&s.lock.rec.idle_min==240&&s.lock.rec.unacked==0);

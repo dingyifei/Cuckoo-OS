@@ -439,7 +439,7 @@
 {"key":"board.hold.footer","en":"When nothing on the page is selected.","zh":"未选中页面上的任何内容时。"}
 {"key":"board.hold.main","en":"Back to Main","zh":"返回主页面"}
 {"key":"board.hold.last","en":"Last app","zh":"上一个应用"}
-{"key":"board.hold.last.detail","en":"Not Recorder, Captions, Assist or Memory","zh":"录音、字幕、助手和记忆除外"}
+{"key":"board.hold.last.detail","en":"Not Recorder, Captions, Assist or Lifelog","zh":"录音、字幕、助手和全天智记除外"}
 {"key":"board.click","en":"Click on Main","zh":"单击主页面"}
 {"key":"board.click.more","en":"More pages","zh":"更多页面"}
 {"key":"board.example","en":"Example","zh":"示例"}
@@ -664,8 +664,8 @@
 {"key":"lock.state.unknown","en":"Not read yet","zh":"尚未读取"}
 {"key":"lock.state.unlocked","en":"Unlocked","zh":"已解锁"}
 {"key":"lock.worn.offAfterDrops","en":"Turned off: the glasses lost the connection twice right after head motion was switched on.","zh":"已关闭：开启头部动作后，眼镜连续两次断开连接。"}
-{"key":"lock.wrong.many","en":"%u wrong tries since last unlock","zh":"上次解锁后输错 %u 次"}
-{"key":"lock.wrong.one","en":"1 wrong try since last unlock","zh":"上次解锁后输错 1 次"}
+{"key":"lock.wrong.many","en":"%u wrong tries while locked","zh":"锁定期间输错 %u 次"}
+{"key":"lock.wrong.one","en":"1 wrong try while locked","zh":"锁定期间输错 1 次"}
 {"key":"shell.cmd.brstate","en":"Recovery backup refresh: counter, records and state","zh":"恢复备份刷新：计数、记录和状态"}
 {"key":"shell.cmd.cat","en":"Contents of one file, up to 64 KB","zh":"单个文件的内容，最多 64 KB"}
 {"key":"shell.cmd.df","en":"Free space of the three storage areas","zh":"三个存储区的剩余空间"}
@@ -866,7 +866,7 @@
 {"key":"recordings.lifelog.state","en":"%1$@ · %2$@ live, %3$@ cached packets","zh":"%1$@ · 实时包 %2$@，缓存包 %3$@"}
 {"key":"recordings.lifelog.running","en":"Lifelog is running","zh":"全天智记运行中"}
 {"key":"recordings.lifelog.stopped","en":"Lifelog is not running","zh":"全天智记未运行"}
-{"key":"recordings.lifelog.footer","en":"Saved audio stays on this phone and is not deleted automatically.","zh":"保存的音频只留在本机，不会自动删除。"}
+{"key":"recordings.lifelog.footer","en":"Saved audio is not deleted automatically, nor are the copies made when you share it. The copies stay out of the phone's backups, so a new or restored phone won't have them.","zh":"保存的音频不会自动删除，分享时生成的副本也不会。这些副本不进入手机备份，所以新手机或恢复后的手机上不会有这些副本。"}
 {"key":"recordings.lifelog.saved","en":"Saved audio","zh":"已保存音频"}
 {"key":"recordings.lifelog.empty.title","en":"No saved audio","zh":"没有已保存的音频"}
 {"key":"recordings.lifelog.empty.detail","en":"Turn on %@, then start and stop Lifelog in the RayNeo app.","zh":"开启“%@”后，在官方 App 中开始并结束一次全天智记。"}
@@ -1281,6 +1281,7 @@
 {"key":"music.timeout.30","en":"30 s","zh":"30 秒"}
 {"key":"music.timeout.60","en":"1 min","zh":"1 分钟"}
 {"key":"music.timeout.always","en":"Never","zh":"常亮"}
+{"key":"music.timeout.always.detail","en":"Dark after 1 min with nothing playing","zh":"没有播放时，1 分钟后熄屏"}
 {"key":"music.title","en":"Music","zh":"音乐"}
 {"key":"nav.alert.busy.message","en":"Wait a few seconds for the last update to finish, then try again.","zh":"请等几秒让上一次更新完成，然后重试。"}
 {"key":"nav.alert.busy.title","en":"Glasses busy","zh":"眼镜正忙"}

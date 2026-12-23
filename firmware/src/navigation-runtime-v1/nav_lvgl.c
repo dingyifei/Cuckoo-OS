@@ -3,14 +3,16 @@
 #include "nav_lvgl.h"
 #include "../menu8-renderer.h"
 #include "../image-upload-test/render_idle.h"
+#include "../font-v1/font_test.h"
 extern const M8RenderAPI m8_native_api;
-extern void *stream_canvas_create(void *),*native_label_create(void *),*tft_page_font(int);
+extern void *stream_canvas_create(void *),*native_label_create(void *);
 extern void stream_canvas_set_buffer(void *,void *,int32_t,int32_t,uint8_t);
 extern uint32_t stream_stride(uint32_t,uint8_t);
 extern void *stream_display_next(void *);
 extern void stream_invalidate(void *),native_align(void *,int,int,int),tio_lv_obj_set_size(void *,int,int);
 extern void native_text_color(void *,uint32_t,uint32_t),menu_text_font(void *,void *,uint32_t);
 extern void nav_label_static(void *,const char *);
+extern const void *tio_lv_obj_get_style_prop(void *,uint32_t part,uint32_t prop);
 extern uint32_t nav_always_on(const char *);
 extern void nav_release_always_on(const char *,uint32_t);
 extern void nav_screen_on(bool);
@@ -32,13 +34,20 @@ static void *label(void *ctx,void *parent,unsigned size){
 }
 static void place(void *ctx,void *o,int x,int y,int w,int h){(void)ctx;tio_lv_obj_set_size(o,w,h);native_align(o,1,x,y);}
 static void buffer(void *ctx,void *o,const uint8_t *data,unsigned w,unsigned h){(void)ctx;stream_canvas_set_buffer(o,(void *)data,(int)w,(int)h,6);stream_invalidate(o);}
-static void text(void *ctx,void *o,const char *s){(void)ctx;nav_label_static(o,s);}
+/* A row's font follows its text: pixel letters when our tables hold all of it (tft_row_font), so no row mixes two fonts. The style is written
+ * only when the choice changes. 0x5a is LVGL's text_font property, 0 the main part (notif-v1/notif_card.c). */
+static void row(void *ctx,void *o,const char *s,unsigned width){
+ (void)ctx;const TFTFont *was=tio_lv_obj_get_style_prop(o,0,0x5a),*font=tft_row_font(was,s,width);
+ if(font!=was)menu_text_font(o,(void *)(uintptr_t)font,0);
+ nav_label_static(o,s);
+}
+static void text(void *ctx,void *o,const char *s){row(ctx,o,s,0);}
 extern void dc_text_mode(void *,unsigned);
 static void clip_text(void *ctx,void *o){(void)ctx;dc_text_mode(o,4);}
 static void color(void *ctx,void *o,uint32_t rgb){(void)ctx;native_text_color(o,rgb,0);}
 static void visible(void *ctx,void *o,bool value){(void)ctx;m8_native_api.hidden(o,!value);}
 static void destroy(void *ctx,void *o){(void)ctx;m8_native_api.delete_root(o);}
-TNWidgets tn_lvgl_widgets(void){return (TNWidgets){NULL,idle,root,canvas,label,place,buffer,text,visible,destroy,clip_text,color};}
+TNWidgets tn_lvgl_widgets(void){return (TNWidgets){NULL,idle,root,canvas,label,place,buffer,text,visible,destroy,clip_text,color,row};}
 bool tn_native_power(TNNativePower *p,enum TNPower action,bool owns_page){
  static const char owner[]="turbo_nav_v1";if(!p)return false;
  if(action==TN_POWER_RELEASE){if(p->token){nav_release_always_on(owner,p->token);p->token=0;}return true;}

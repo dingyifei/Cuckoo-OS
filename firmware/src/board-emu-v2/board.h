@@ -179,7 +179,8 @@ typedef struct {
   uint8_t charging;             /* the charging state shown */
   uint8_t lang;                 /* the language shown: TLG_EN or TLG_ZH */
   uint8_t dyn;                  /* index of root's first child that a data update changes in place; TB_DYN_PARTIAL: never */
-  uint8_t screen;               /* the screen state the last tick saw: 1 on, 0 off */
+  uint8_t screen:1;             /* the screen state the last tick saw: 1 on, 0 off */
+  uint8_t stock_font:1;         /* 1 while root's texts are in stock's font: it was built before the start put ours in */
   uint8_t fallback_clock;       /* 1 while Main shows the stock 48 px clock (the 6x font could not be made, or TB_PIXEL_CLOCK 0) */
   uint8_t font_used;            /* 1 while a label of this root uses one of the root's own fonts (listed in clocks): a clock
                                    table font, or the edge stop's 48 px icon font (its label t->batt_icon) */

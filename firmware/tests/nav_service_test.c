@@ -75,7 +75,7 @@ void *stream_event_user(void *e){return ((HostEvent *)e)->user;}
 
 /* Widgets through the real nav_lvgl.c: each object records its delete callback; deleting a root fires it at once, as
  * the stock delete event would (nav_runtime.c sets hidden before leave for that reason). */
-typedef struct {void (*on_delete)(void *);void *user;bool root,deleted;} Obj;
+typedef struct {void (*on_delete)(void *);void *user;void *font;int w;bool root,deleted;} Obj;
 static Obj objects[512];static unsigned object_count,roots_created,roots_deleted;
 static Obj *new_object(void *parent,bool root){assert(parent);assert(object_count<sizeof objects/sizeof *objects);Obj *o=&objects[object_count++];*o=(Obj){0};o->root=root;roots_created+=root;return o;}
 static void *create_root(void *parent){return new_object(parent,true);}
@@ -92,10 +92,14 @@ uint32_t stream_stride(uint32_t w,uint8_t cf){(void)cf;return w;}
 void *stream_display_next(void *p){(void)p;return NULL;}
 void stream_invalidate(void *o){assert(o);}
 void native_align(void *o,int a,int x,int y){(void)a;(void)x;(void)y;assert(o);}
-void tio_lv_obj_set_size(void *o,int w,int h){(void)w;(void)h;assert(o);}
+void tio_lv_obj_set_size(void *o,int w,int h){assert(o&&w>0&&h>0);((Obj *)o)->w=w;}
 void native_text_color(void *o,uint32_t rgb,uint32_t part){(void)rgb;(void)part;assert(o);}
-void menu_text_font(void *o,void *font,uint32_t part){(void)part;assert(o&&font);}
-void nav_label_static(void *o,const char *s){assert(o&&s);}
+void menu_text_font(void *o,void *font,uint32_t part){assert(o&&font&&!part);((Obj *)o)->font=font;}
+/* A row's font (nav_lvgl.c row): asked with the label's own font, and with the width of its box or 0. */
+static Obj *row_label;
+const void *tio_lv_obj_get_style_prop(void *o,uint32_t part,uint32_t prop){assert(o&&!part&&prop==0x5a);row_label=o;return row_label->font;}
+const struct TFTFont *tft_row_font(const struct TFTFont *now,const char *s,unsigned width){assert(s&&row_label&&now&&(const void *)now==row_label->font&&(!width||width==(unsigned)row_label->w));return now;}
+void nav_label_static(void *o,const char *s){assert(o&&s&&o==row_label);row_label=NULL;}
 void dc_text_mode(void *o,unsigned mode){(void)mode;assert(o);}
 bool tio_render_graph_idle(TIOReadWord read,TIONextDisplay next){assert(read&&next);return render_idle;}
 uint32_t nav_always_on(const char *owner){assert(!strcmp(owner,"turbo_nav_v1")&&!held_token);holds++;held_token=++token_seq;return held_token;}

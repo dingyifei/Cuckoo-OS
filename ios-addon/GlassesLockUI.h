@@ -20,7 +20,7 @@ void TIOGlassesLockStart(void);
 void TIOGlassesLockReadCheck(void);
 NSArray<NSArray<NSString *> *> *TIOGlassesLockCheckRows(void);
 #if TIO_UI_PREVIEW
-/* fixture: @"off", @"unlocked", @"locked", @"wrong" (locked, 3 wrong tries since the last unlock), @"saved" and @"failed"
+/* fixture: @"off", @"unlocked", @"locked", @"wrong" (locked, 3 wrong tries), @"saved" and @"failed"
  * (unlocked, After folding set to 10 min on the page: stored, or answered "could not save"), @"unread" (no answer to
  * read), @"update" (a glasses update was started, so nothing is sent), @"nomotion" (unlocked, "Stay unlocked while worn"
  * on, glasses without head motion), @"unsupported" (glasses without the lock) or @"none" (no glasses). The page, link and codec are the real ones;

@@ -197,12 +197,14 @@ __attribute__((unused)) static uint64_t tree_sig(const Obj *o, uint64_t h) {
   return h;
 }
 /* Fonts: tft_page_font(24) is the module's 24 px node font (lat24, then cjk24: the 12 px tables, drawn doubled); menu_font(48,0) a stock vector font (not drawn here). */
-static TFTFont font24[2], font48;
+static TFTFont font24[2], font48, stock24;
+static bool fonts_out;   /* the start has not put the module's fonts in yet: tft_page_font(24) is stock's own font */
 static int fail_create, fail_add_event, fail_heap, fail_font, fail_font24;
 void *tio_lv_obj_create_ex(void *p, uint32_t f) { (void)f; return fail_create ? NULL : new_obj(p, K_BOX); }
 static int fail_label;   /* TMG23: label creation fails (a partial page) */
 void *native_label_create(void *p) { return fail_label ? NULL : new_obj(p, K_LABEL); }
-void *tft_page_font(int a) { return a == 24 && !fail_font24 ? (void *)&font24[0] : NULL; }
+void *tft_page_font(int a) { return a == 24 && !fail_font24 ? (void *)(fonts_out ? &stock24 : &font24[0]) : NULL; }
+int tft_text_covered(const TFTFont *f, const char *s) { return f == &font24[0] && s && s[0]; }
 void *menu_font(int a, int b) { (void)b; return a == 48 ? (void *)&font48 : NULL; }
 void tio_lv_obj_delete(void *o) { del_obj(o); }
 void tio_lv_obj_remove_flag(void *o, uint32_t f) { ((Obj *)o)->flags &= ~f; ((Obj *)o)->sets++; }
@@ -730,6 +732,33 @@ static void ink_box(int *x0, int *y0, int *x1, int *y1) {
   }
 }
 
+/* The names on the tiles, in both languages: each fits the name's place in a cell of every grid whole, and every character
+ * is in the board's own tables, so none is drawn in stock's font. The tile that switches Lifelog has the launcher's word. */
+static void tile_names(void) {
+  for (unsigned lang = 0; lang < 2; lang++) {
+    for (unsigned app = TB_APP_NONE + 1; app < TB_TARGETS; app++) {
+      const char *name = tb_target_name(app, lang);
+      CHECK(*name);
+      for (unsigned grid = 0; grid < TB_GRID_COUNT; grid++) {
+        TBRect cell; char label[TB_TXT];
+        CHECK(tb_span(grid, 0, 0, 1, 1, &cell));
+        TBTileShape s = tb_tile_shape(cell);
+        CHECK(!s.named || (tb_fit(name, s.name.w, label, sizeof label) <= s.name.w && !strcmp(label, name)));
+      }
+      const uint8_t *c = (const uint8_t *)name;
+      while (*c) {
+        unsigned n = *c < 0x80 ? 1 : *c < 0xe0 ? 2 : *c < 0xf0 ? 3 : 4;
+        uint32_t cp = n == 1 ? *c : *c & (0x7fu >> n);
+        for (unsigned k = 1; k < n; k++) cp = cp << 6 | (c[k] & 0x3fu);
+        const TFTFont *from = NULL;
+        CHECK(glyph_of(&font24[0], cp, &from) && (from == &font24[0] || from == &font24[1]));
+        c += n;
+      }
+    }
+    CHECK(!strcmp(tb_target_name(TB_APP_MEMORY, lang), tio_text(TT_GRID_5, lang)));
+  }
+  CHECK(!strcmp(tb_target_name(TB_APP_MEMORY, 0), "Lifelog") && !strcmp(tb_target_name(TB_APP_MEMORY, 1), "\xe5\x85\xa8\xe5\xa4\xa9\xe6\x99\xba\xe8\xae\xb0"));
+}
 static void readers(void) {
   char rows[TB_ROWS][TB_TXT], out[TB_TXT];
   put_str(100, "buy milk");
@@ -1614,7 +1643,7 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
    * sees the board's app on top and returns to the page level */
   CHECK(click() && click() && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 1);   /* Focus? no: Recorder's column, item 1 */
   CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_GROUP && board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 1);
-  CHECK(click() && board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 2);   /* Memory */
+  CHECK(click() && board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 2);   /* Lifelog */
   opens = open_calls;
   uint32_t l0 = tick_ms;
   CHECK(click() && open_calls == opens + 1 && !strcmp(last_open, "com.rayneo.liteos.ai_memory") && t->opened);
@@ -2163,6 +2192,7 @@ static void stage4a(uint8_t *bv, uint8_t *vm, const char *dir)
 #include "board_v2_test_tmg23.inc"   /* TMG23: the failure events 161 to 166, once per boot */
 #include "board_v2_test_tmg24.inc"   /* TMG24: the day marker before a tomorrow event's title */
 #include "board_v2_test_knob.inc"    /* fast knob turns in a long selection and in the schedule list */
+#include "board_v2_test_fonts.inc"   /* the module's fonts go in after the page was drawn */
 #include "board_v2_test_render.inc"  /* --render-record: the pages of a given record as pictures */
 
 /* ---- stage 3b, in the TB_TEST_CLOCKS builds ---- */
@@ -2520,6 +2550,7 @@ int main(int argc, char **argv) {
     if (argc != 5) { fprintf(stderr, "usage: board_v2_test --render-record REC.bin|builtin FACTS.txt OUTDIR\n"); return 2; }
     return render_record(argv[2], argv[3], argv[4]);
   }
+  tile_names();
   readers();
   if (TB_TEST_CLOCKS) return clocks_main(dir);   /* the clock test strips (the default strip's tests need it) */
 
@@ -2929,6 +2960,7 @@ int main(int argc, char **argv) {
   stage_tmg23_events(bv, vm);
   stage_tmg24_tomorrow(bv, vm, dir);
   stage_knob_fast(bv, vm);
+  stage_fonts_late(bv, vm);
   CHECK(t->lang == TLG_EN && find_text(view(), "Tools"));
 
   /* The stock 24 px font missing when Main's root dies: the clock font cannot be detached, so it is kept (not freed under its

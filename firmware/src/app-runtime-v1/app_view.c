@@ -45,7 +45,7 @@ bool tap_view_open(TAPView *v,const TAPWidgets *a,void *parent,const TAPDocument
  for(unsigned i=d->first[page];i<d->first[page]+d->size[page];i++){
   const TAPItem *q=&d->items[i];void *o=NULL;
   if(q->kind==1||q->kind==2){
-   char text[97];memcpy(text,q->data,q->length);text[q->length]=0;o=a->text(a->ctx,v->root,text,tap_view_font(q->font));if(!o)goto failed;
+   char text[97];memcpy(text,q->data,q->length);text[q->length]=0;o=a->text(a->ctx,v->root,text,tap_view_font(q->font),q->w);if(!o)goto failed;
    place_text(v,o,q);if(q->kind==2){a->tint(a->ctx,o,idle_color(tap_view_font(q->font)));v->buttons[buttons++]=o;}
    else if(v->plain_count<TAP_PLAIN_MAX)v->plain[v->plain_count++]=o;
    continue;

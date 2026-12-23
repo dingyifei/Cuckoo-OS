@@ -7,8 +7,8 @@
 
 #pragma mark Blocks of a page
 
-/* The least height of a list. The glasses take one of 104 px (TB_LIST_MIN_H) but draw its title and three rows, 144 px, into any list,
- * over whatever is under it; so a smaller one is kept where a layout has it, and not offered. */
+/* The least height of a list: its title and three rows, 144 px. The glasses take one of 104 px too (TB_LIST_MIN_H) and draw as many rows as
+ * end before the next grid row, so a smaller one is kept where a layout has it, and not offered. */
 #define TIO_BOARD_LIST_H (TB_LIST_ROW0_DY + TB_LIST_PITCH * (TB_LIST_ROWS - 1) + TB_TEXT_H)
 /* The kinds a page offers besides apps and actions, in the order of the list. The count of notifications has nothing to show yet and is
  * not among them. */

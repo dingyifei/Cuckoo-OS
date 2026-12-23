@@ -76,6 +76,7 @@ The dashboard on the glasses is a board of six pages. The stock dashboard keeps 
 
 - **From any app.** The glasses read the playing song from the iPhone themselves, over the Bluetooth link they use for notifications. No sign-in is needed, and there is no off switch. It starts about 30 s after the glasses start; until then the Music page says that it is waiting.
 - **When it opens.** The Music page comes up by itself when a song starts to play, unless you closed it or turned off "Show on glasses". A paused song doesn't open it. Opening Music on the glasses always shows the page.
+- **When it goes dark.** "Screen timeout" is 30 s, 1 min or Never. From C43 on, with Never the page also goes dark after 1 min with nothing playing, and lights up again when a song plays.
 - **Controls.** On the glasses' Music page, press the knob to pause or play, and turn it for the next or the previous song. The phone's Music page has the same buttons. The app that is playing decides which commands it accepts. The knob's commands go through the RayNeo app, so it must be running and connected; they may not work while the phone is locked and that app is in the background.
 - **Synced lyrics** come from lrclib.net. "Lyrics lead" shows them up to 3 s earlier (0.5 s unless you change it).
 - **Album covers** come from Apple's iTunes Search. A song with no sure match gets none, and neither does a podcast.
@@ -98,7 +99,7 @@ Cuckoo › Glasses › Reminders shows your Apple Reminders as the glasses' to-d
 
 ### Glasses lock
 
-The glasses lock after they have been folded or left idle for a set time, and at every restart. You unlock them with a 4-digit PIN on the knob, or from the phone. While they are locked the display stays dark until you press the knob for the PIN screen, and no key, knob action or wake word starts anything. Lifelog goes on recording, and the paired phone can still start a recording.
+The glasses lock after they have been folded or left idle for a set time, and at every restart. You unlock them with a 4-digit PIN on the knob, or from the phone. While they are locked the display stays dark until you press the knob for the PIN screen, and no key, knob action or wake word starts anything. Lifelog goes on recording, and the paired phone can still start a recording. After wrong PINs the glasses show at the next unlock how many there were; from 1.0.7.22.1 on, that notice comes back at every unlock until you dismiss it on the glasses or on the phone, or the glasses restart.
 
 With "Stay unlocked while worn" on, head motion keeps the glasses unlocked while you wear them, though they may still lock in some cases. The lock keeps a casual hand off your glasses; it is not built to resist a determined one. Set it up in Cuckoo › Glasses › Glasses lock ([design](docs/lock-design.md)).
 
@@ -115,7 +116,7 @@ The rules and the limits are in the [battery design](docs/battery-design.md).
 - **Your own model.** Settings › Answer with lets your own model or a [Hermes agent](docs/hermes-setup.md) answer ordinary questions. Commands such as adding a to-do stay with the RayNeo app. Each time the RayNeo app starts, the choice goes back to the RayNeo assistant.
 - **Pause music** (Settings › Voice, on by default). A glasses wake pauses your music and resumes it after the answer, so the car doesn't switch to its call-quality voice path. After live captions or a recording the next answer can still make it switch.
 - **Live captions** with translation run on the iPhone. They need iOS 26 and a module you build yourself ([how](ios-addon/local-translation/README.md)).
-- **Recordings** shares the audio files that the RayNeo app prepares, and turns a transcript into Markdown.
+- **Recordings** shares the audio files that the RayNeo app prepares, and turns a transcript into Markdown. From C43 on, the copies of Lifelog audio made for sharing stay out of the phone's backups, so a new or restored phone won't have them.
 
 ### Mini-apps
 

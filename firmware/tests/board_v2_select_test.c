@@ -453,7 +453,7 @@ static void edge_table(void)
   CHECK(tb_stop_type(TB_BEYOND_APP, TB_APP_RECORDER) == TB_STOP_CLICK && tb_stop_type(TB_BEYOND_APP, TB_APP_CAPTIONS) == TB_STOP_CLICK);
   for (unsigned a = TB_APP_ASSIST; a < TB_APPS; a++)
     CHECK(tb_stop_type(TB_BEYOND_APP, a) == (a == TB_APP_ASSIST || a == TB_APP_MEMORY ? TB_STOP_CLICK : TB_STOP_OPEN));
-  /* the apps that start work when they open: Memory switches Lifelog, Assist asks for a session; never the last app either */
+  /* the apps that start work when they open: Lifelog is switched on or off, Assist asks for a session; never the last app either */
   for (unsigned a = 1; a < TB_APPS; a++) {
     bool starts = a == TB_APP_RECORDER || a == TB_APP_CAPTIONS || a == TB_APP_ASSIST || a == TB_APP_MEMORY;
     CHECK(tb_click_only(a) == starts && !(starts && tb_app_rememberable(a)));

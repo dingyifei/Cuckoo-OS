@@ -19,9 +19,20 @@ const TFTFont *tft_board_font(int size, int pixel, int kind, int style);
    one stock's getter was asked with, still in r1 at the call and never NULL there. The teleprompter doesn't ask here. */
 const TFTFont *tft_zh_font(int size, const char *language);
 /* The font of a size (regular) for our own pages: the dashboard, navigation, music, the lock and the other pages of this module. Their
-   boxes are fixed, so their fonts don't follow the text size the wearer chose for RayNeo's pages (tft_text_size): stock's at 16 and
-   18 px, turbo-px16 at 20 px (line height 18, the font tft_page_font16 gives), the 12 px tables doubled at 24 px. LVGL thread only. */
+   boxes are fixed, so their fonts don't follow the text size the wearer chose for RayNeo's pages (tft_text_size): turbo-px16 at 16, 18
+   and 20 px, the 12 px tables doubled at 24 px, stock's at every other size. At 16 and 18 px turbo-px16 has the line height and the base
+   line of stock's font of that size, at 20 px its own (18, the font tft_page_font16 gives). Before the start has put the fonts in, and
+   where a size stayed stock's, it is stock's font. A character the tables lack comes from stock's font of the size: a page whose text is
+   not its own asks tft_row_font too. LVGL thread only. */
 void *tft_page_font(int size);
+/* Stock's own regular font of a size, whatever stands at its node. LVGL thread only. */
+const TFTFont *tft_stock_font(int size);
+/* The font for a row of text in a label of our own pages, so that no row mixes two fonts. now is the label's font: a tft_page_font of 16, 18,
+   20 or 24 px, or stock's font of that size. The answer is the page font when the tables hold every character (tft_text_covered) and, with
+   a width other than 0, the widest row fits width px; else stock's font of the size. For any other font, and for an empty text, it is now.
+   So a label made before the start put the fonts in gets them with its next text. Nothing is allocated or written, and stock is asked
+   for no font. LVGL thread only. */
+const TFTFont *tft_row_font(const TFTFont *now, const char *utf8, unsigned width);
 /* turbo-px16 (tft_uni16, line height 18, base line 3) for our own pages, whatever the text size: the 16 px font the start
    made in the 20 px node's block (install), which Medium puts at that node too. Its fallback is the node's stock
    font (Roboto 20), so callers check their text with tft_text_covered first, which sees turbo-px16 alone. NULL while the 20 px node

@@ -389,7 +389,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
       d.main = &ff; r4_use(&d);
       t->sel_level = 0; t->stop = 1; rebuild_kept(bv, t);
       int w = 24 + 6 + 48, x0 = 170 + (200 - w) / 2;
-      CHECK(box_at(view()->kids[view()->n - 4], 170, 90, 200, 40, 0) && label_in("Apps", x0 + 30, 96, 170, TIO_LENS_FULL) && full_box_at(x0 + 30, 122, 24, 3));
+      CHECK(box_at(view()->kids[view()->n - 4], 0, 0, TB_W, TB_H, 0) && label_in("Apps", x0 + 30, 96, TB_W - 30, TIO_LENS_FULL) && full_box_at(x0 + 30, 122, 24, 3));
       CHECK(icon_color(TB_ICON_PROMPTER_U8) == TIO_LENS_MID);
       s4b_render(dir, g ? "4b-hm-plate33-en" : "4b-hm-plate42-en");
     }
@@ -484,7 +484,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     top_app = "com.rayneo.liteos.recorder"; probe_run(1);
     CHECK(host_last_app == TB_APP_PROMPTER);
     back_to_board(bv);
-    /* Memory switches Lifelog the moment it opens, and Assist asks for a session. As the left end's app each needs a click: a
+    /* Lifelog is switched the moment its tile opens, and Assist asks for a session. As the left end's app each needs a click: a
      * further turn after the settle time opens nothing. Opened so, or from the app list, it is not the last app. */
     static const uint8_t starts[] = {TB_APP_MEMORY, TB_APP_ASSIST};
     for (unsigned i = 0; i < sizeof starts; i++) {
@@ -816,6 +816,40 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     }
     lang_code = "en-US"; sample_data(false, false);
     CHECK(blk_cases == 2 * (9 * 6 * 4 + 2 * 2 * 4));   /* lists in the two classes of 224 x 104 and up */
+    /* A list at every place that the checker lets it have: nothing of it stands in the grid row below or beyond the board. */
+    unsigned places = 0, two = 0;
+    for (unsigned lang = 0; lang < 2; lang++) {
+      lang_code = lang ? "zh-CN" : "en-US";
+      sample_data(lang != 0, false);
+      r4_use(&lay);
+      for (unsigned g = 0; g < TB_GRID_COUNT; g++)
+        for (unsigned rs = 1; rs <= 4; rs++) for (unsigned cs = 1; cs <= 4; cs++) for (unsigned row = 0; row + rs <= 4; row++) {
+          TBRect r;
+          if (!tb_span(g, row, 0, rs, cs, &r) || r.w < TB_LIST_MIN_W || r.h < TB_LIST_MIN_H) continue;
+          for (unsigned k = 0; k < 2; k++) {
+            TBCtx x;
+            context(t, &x);
+            x.lang = t->lang;
+            TBBlock b = {(uint8_t)(k ? TB_BLK_SCHED_LIST : TB_BLK_TODO_LIST), 0, 0, 1, 1, 0};
+            Obj *scratch = new_obj(NULL, K_BOX);
+            TBCur c = scratch_cur(scratch);
+            tb_block_draw(&c, &b, &r, data_or_empty(t->data), &x, TB_ST_REST);
+            int bottom = 0;
+            unsigned rows = 0;
+            for (uint16_t i = 0; i < scratch->n; i++) {
+              Obj *o = scratch->kids[i];
+              if (o->y + TB_TEXT_H > bottom && o->kind != K_BOX) bottom = o->y + TB_TEXT_H;
+              if (o->kind != K_BOX && o->x == r.x + (k ? TB_LIST_EVENT_DX : TB_LIST_TODO_DX)) rows++;
+            }
+            CHECK(c.ok && bottom <= r.y + r.h + TB_VGUT && bottom <= TB_H);
+            CHECK(rows == (g == TB_GRID_3X3 && rs == 2 || g == TB_GRID_4X4 && rs == 3 ? 2u : 3u));
+            places++; two += rows == 2;
+            scratch_done(scratch);
+          }
+        }
+    }
+    CHECK(places && two);
+    lang_code = "en-US"; sample_data(false, false);
     /* Texts: the date's long and short forms, the battery, the event line, the top to-do, weather and count. */
     P4 pm = p4(TB_GRID_2X2, TB_TITLE_NONE, TB_STATUS_TIME);
     p4_add(&pm, TB_BLK_DATE, 0, 0, 1, 1, 0); p4_add(&pm, TB_BLK_BATTERY, 0, 1, 1, 1, 0); p4_add(&pm, TB_BLK_EVENT, 1, 0, 1, 1, 0); p4_add(&pm, TB_BLK_TODO1, 1, 1, 1, 1, 0);

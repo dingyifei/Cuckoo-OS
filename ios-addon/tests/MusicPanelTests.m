@@ -52,6 +52,9 @@ static BOOL GlassesSong,GlassesControls;
 - (void)benchStop{}
 @end
 
+@interface NSObject (MusicPage)
+- (UIViewController *)timeoutChoice;
+@end
 static TMMusicControlsRow *RowIn(UITableViewCell *cell){
  for(UIView *v in cell.contentView.subviews)if([v isKindOfClass:TMMusicControlsRow.class])return (TMMusicControlsRow *)v;
  return nil;
@@ -91,5 +94,11 @@ int main(void){@autoreleasepool{
   CHECK(RowIn(cell)==first);
  }
  printf("controls row: one TMMusicControlsRow across 6 cellForRow calls\n");
+ // 3. Screen timeout's list says under Never that the page goes dark when nothing plays, in both languages; the other two mean what they say.
+ UITableViewController *choice=(UITableViewController *)[(id)page timeoutChoice];(void)choice.view;
+ UITableViewCell *(^option)(NSInteger)=^(NSInteger row){return [choice tableView:choice.tableView cellForRowAtIndexPath:at(row,0)];};
+ CHECK([option(0).textLabel.text isEqual:@"Never"]&&[option(0).detailTextLabel.text isEqual:@"Dark after 1 min with nothing playing"]&&[option(0).accessibilityValue isEqual:option(0).detailTextLabel.text]);
+ CHECK(!option(1).detailTextLabel.text.length&&!option(2).detailTextLabel.text.length);
+ CHECK([TIOTextForLanguage(@"music.timeout.always.detail",TIOLangChinese) isEqual:@"没有播放时，1 分钟后熄屏"]);
  printf("music-panel: PASS (%u checks)\n",Checks);
 }return 0;}

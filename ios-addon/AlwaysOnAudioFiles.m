@@ -40,14 +40,17 @@ static BOOL Listed(NSURL *home,NSURL *source){
     return YES;
 }
 static NSError *AudioError(void){return [NSError errorWithDomain:@"TurboIOAlwaysOnAudio" code:1 userInfo:@{NSLocalizedDescriptionKey:TIOText(@"无法生成稳定的智记音频副本。请先停止本次全天智记，再刷新重试；原文件未改。")}];}
+static NSURL *Copies(NSURL *home){return [home URLByAppendingPathComponent:@"Documents/TurboIOAlwaysOnExports"];}
+void TIOAOKeepCopiesOutOfBackup(NSURL *home){NSURL *base=Copies(home);if(Dir(base))[base setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];}
 // Stable byte-for-byte copy into Documents/TurboIOAlwaysOnExports/<uuid>/ (the source must not change while it is read).
 static NSURL *StableCopy(NSURL *home,NSURL *source,NSError **error){
     if(!source.isFileURL||!Regular(source)){if(error)*error=AudioError();return nil;}
     if(!Listed(home,source)){if(error)*error=AudioError();return nil;}
     int in=open(source.fileSystemRepresentation,O_RDONLY|O_NOFOLLOW);struct stat before,after,pathAfter;if(in<0||fstat(in,&before)||!S_ISREG(before.st_mode)||before.st_size<=0||before.st_size>1024LL*1024*1024){if(in>=0)close(in);if(error)*error=AudioError();return nil;}
-    NSURL *base=[home URLByAppendingPathComponent:@"Documents/TurboIOAlwaysOnExports"],*folder=[base URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    NSURL *base=Copies(home),*folder=[base URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
     if([NSFileManager.defaultManager fileExistsAtPath:base.path]&&!Dir(base)){close(in);if(error)*error=AudioError();return nil;}
     if(![NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:error]){close(in);return nil;}
+    TIOAOKeepCopiesOutOfBackup(home);
     // Keep the actual format extension. Raw PCM is never renamed into fake WAV. Named in the app's language; each copy has
     // its own folder, so earlier copies keep their names.
     NSURL *outURL=[folder URLByAppendingPathComponent:[TIOText(@"recordings.file.lifelogAudio") stringByAppendingPathExtension:source.pathExtension.lowercaseString]];

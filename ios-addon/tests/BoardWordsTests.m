@@ -210,8 +210,8 @@ static void AllStates(void) {
 
 static void Names(void) {
     // The words on the tiles are the glasses' own (tio_text.c).
-    static const char *const app[2][TB_APPS] = {{"", "Recorder", "Captions", "Assist", "Prompter", "Focus", "Navigate", "Music", "Camera", "To-do", "Memory", "Maps", "My apps", "Apps"},
-                                                {"", "录音", "字幕", "助手", "提词", "专注", "导航", "音乐", "相机", "待办", "记忆", "地图", "我的应用", "应用"}};
+    static const char *const app[2][TB_APPS] = {{"", "Recorder", "Captions", "Assist", "Prompter", "Focus", "Navigate", "Music", "Camera", "To-do", "Lifelog", "Maps", "My apps", "Apps"},
+                                                {"", "录音", "字幕", "助手", "提词", "专注", "导航", "音乐", "相机", "待办", "全天智记", "地图", "我的应用", "应用"}};
     static const char *const title[2][TB_TITLES] = {{"None", "Tools", "Today", "Quick", "Apps", "Media", "Work", "Home", "More"}, {"无", "工具", "今天", "常用", "应用", "媒体", "工作", "首页", "更多"}};
     for (unsigned a = 1; a < TB_APPS; a++) Same(TIOBoardBlockName(TB_BLK_SHORTCUT, a), @(app[Zh][a]), __LINE__);
     for (unsigned t = 0; t < TB_TITLES; t++) Same(TIOBoardTitleName(t), @(title[Zh][t]), __LINE__);

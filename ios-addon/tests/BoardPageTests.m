@@ -202,7 +202,7 @@ static void SidePage(void){
  Press(0,3);CHECK([Top().title isEqual:@"Choose a block"]&&Keys().count==1+13+2+8);Readable();
  CHECK([Header(1) isEqual:@"Apps"]&&[Header(2) isEqual:@"Actions"]&&[Header(3) isEqual:@"Information"]);
  CHECK(([Row1(Cell(Find(@"block-9-4"))) accessibilityTraits]&UIAccessibilityTraitSelected)&&[Cell(Find(@"block-9-4")).textLabel.text isEqual:@"Prompter"]&&[Cell(Find(@"block-9-1")).detailTextLabel.text isEqual:@"Starts at once"]);
- for(NSString *app in @[@"block-9-3",@"block-9-10"])CHECK([Cell(Find(app)).detailTextLabel.text isEqual:@"Starts at once"]);CHECK(!Cell(Find(@"block-9-11")).detailTextLabel.text.length);   /* Assist and Memory, not Maps */
+ for(NSString *app in @[@"block-9-3",@"block-9-10"])CHECK([Cell(Find(app)).detailTextLabel.text isEqual:@"Starts at once"]);CHECK(!Cell(Find(@"block-9-11")).detailTextLabel.text.length);   /* Assist and Lifelog, not Maps */
  CHECK(Off(@"block-5-0")&&[Cell(Find(@"block-5-0")).detailTextLabel.text isEqual:@"Needs 2 × 2 empty cells"]&&!Off(@"block-0-0")&&!Off(@"block-3-0"));
  UITableViewController *chooser=Top();[chooser tableView:chooser.tableView didSelectRowAtIndexPath:Find(@"block-5-0")];CHECK(Hub.topViewController==chooser&&Same(Now(),BuiltIn()));   /* greyed: nothing */
  Tap(@"block-9-9");TIOBoardLayout want=BuiltIn();want.left[1].block[3].arg=TB_APP_TODO;
@@ -331,7 +331,7 @@ static void Controls(void){
  Tap(@"leftEnd");CHECK(Titles().count==TIO_BOARD_ENDS&&[List().title isEqual:@"Left end"]&&List().model.current==2&&[List().model.choices[4].title isEqual:@"Recorder"]&&[List().model.choices[4].detail isEqual:@"Starts with a click"]);
  Choose(@"Recorder");want.beyond_l[0]=TB_BEYOND_APP;want.beyond_l[1]=TB_APP_RECORDER;CHECK(Same(Now(),want)&&[Value(@"leftEnd") isEqual:@"Recorder"]&&[Value(@"rightEnd") isEqual:@"Brighter"]);
  Tap(@"rightEnd");CHECK([List().title isEqual:@"Right end"]);Choose(@"Nothing");want.beyond_r[0]=0;CHECK(Same(Now(),want));
- Tap(@"hold");CHECK([Titles() isEqual:(@[@"Back to Main",@"Last app"])]&&[List().model.choices[1].detail isEqual:@"Not Recorder, Captions, Assist or Memory"]);Choose(@"Last app");want.flags|=TB_FLAG_HOLD_APP;CHECK(Same(Now(),want)&&[Value(@"hold") isEqual:@"Last app"]);
+ Tap(@"hold");CHECK([Titles() isEqual:(@[@"Back to Main",@"Last app"])]&&[List().model.choices[1].detail isEqual:@"Not Recorder, Captions, Assist or Lifelog"]);Choose(@"Last app");want.flags|=TB_FLAG_HOLD_APP;CHECK(Same(Now(),want)&&[Value(@"hold") isEqual:@"Last app"]);
  // Parts that these pages don't have rows for stay, and the page says so.
  TIOBoardLayout l=BuiltIn();l.beyond_r[0]=TB_BEYOND_DIAL;l.n2=1;l.layer2[0].grid=TB_GRID_2X2;l.flags|=TB_FLAG_LAYER2;
  Open(&l);CHECK([Value(@"rightEnd") isEqual:@"Brightness"]&&[Footer(1) isEqual:TIOText(@"board.kept")]&&[Value(@"click") isEqual:@"More pages"]);
@@ -566,6 +566,29 @@ static void Guards(void){
  Tap(@"page-left-2");Tap(@"gridSize");Choose(@"4 × 4");Back();CHECK(Says(ChangedLine,Send,YES)&&[Label(@"page-left-2") hasPrefix:@"Left 2, 4 × 4"]);
 }
 
+/* The page in words: the line and its button, the value on the hub, what VoiceOver was told, the questions, and each row and text of the table. */
+static NSString *Page(void){
+ NSMutableString *s=[NSMutableString stringWithFormat:@"%@ [%@] %d %d %ld hub %@ told %@ questions %u ops %@ caption %@\n",Bar().line,Bar().button,Bar().enabled,Bar().primary,(long)Bar().tone,TIOBoardHubValue(),Told,Questions,Toy.ops,Caption()];
+ UITableViewController *t=Top();
+ for(NSInteger g=0;g<[t numberOfSectionsInTableView:t.tableView];g++){
+  [s appendFormat:@"%@ / %@\n",Header(g),Footer(g)];
+  for(NSInteger r=0;r<[t tableView:t.tableView numberOfRowsInSection:g];r++){UITableViewCell *c=Cell(At(r,g));id row=Row1(c);[s appendFormat:@" %@: %@ = %@ (%llx)\n",c.accessibilityIdentifier,[row accessibilityLabel],[row accessibilityValue],(unsigned long long)[row accessibilityTraits]];}
+ }
+ return s;
+}
+/* Bits 19 to 23 of b in the answer to a QUERY have no meaning yet. Glasses that set them get the same page, word for word. */
+static void BitsToCome(void){
+ static const struct{uint32_t said,guard;}state[]={{0,0},{1u<<16,0},{1u<<17,1u<<24},{1u<<17,0},{7u<<16,0}};TIOBoardLayout l=Soon(30);
+ for(unsigned i=0;i<2*sizeof state/sizeof *state;i++){
+  NSString *plain=nil;BOOL stored=i%2;
+  for(unsigned b=0;b<7;b++){
+   uint32_t more=b?b<6?1u<<(18+b):31u<<19:0;OpenOn(NULL,^{if(stored)[Toy store:&l];Toy.said=state[i/2].said|more;Toy.guard=state[i/2].guard;});Settled();
+   NSString *page=Page();CHECK(!Link.busy&&Bar().line.length&&Count(TB_OP_QUERY)==1);
+   if(!b)plain=page;else if(![page isEqual:plain]){fprintf(stderr,"bits %06x, state %u:\n%s\nwithout them:\n%s\n",more,i,page.UTF8String,plain.UTF8String);CHECK(!"the same page");}
+  }
+ }
+}
+
 /* Whatever the glasses are, arranging works, and none that takes no layout gets a byte. */
 static void Others(void){
  TIOBoardLayout l=Soon(30);
@@ -695,7 +718,7 @@ static void OnScreen(void){
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();OnScreen();Kept();
+ FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();BitsToCome();Others();LargestText();Picture();InPlace();OnScreen();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}

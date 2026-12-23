@@ -193,13 +193,18 @@ static void list_title(TBCur *c,const TBRect *r,unsigned key,uint32_t n,const TB
   (void)tb_count_text(s,sizeof s,tb_str(key,x->lang),n);
   (void)tb_text_fit(c,r->x,r->y+TB_LIST_TITLE_DY,r->w,color,s);
 }
-/* To-do list, 1x2 cell and up (224 x 156): title, then up to three rows: a 4x4 square at (x+2, row+12) and the title at
+/* How many rows a list of this height has: at most three, and none that would stand in the grid row below. */
+static uint32_t list_rows(const TBRect *r){
+  int n=(r->h+TB_VGUT-TB_LIST_ROW0_DY-TB_TEXT_H)/TB_LIST_PITCH+1;
+  return n<TB_LIST_ROWS?(uint32_t)n:TB_LIST_ROWS;
+}
+/* To-do list, 1x2 cell and up (224 x 156): title, then up to three rows (list_rows): a 4x4 square at (x+2, row+12) and the title at
  * x+16 (at most w-16 px). Empty: "No to-dos", mid, at y+44. */
 static void todo_list(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st){
   TBLevels k=ink_of(st);
   list_title(c,r,TT_BOARD_TODO,d->todoN,x,k.label);
   if(!d->todoN){(void)tb_text_fit(c,r->x,r->y+TB_LIST_ROW0_DY,r->w,TIO_LENS_MID,tb_str(TT_BOARD_NO_TODOS,x->lang));return;}
-  for(uint32_t i=0;i<d->todoN&&i<TB_LIST_ROWS;i++){
+  for(uint32_t i=0;i<d->todoN&&i<list_rows(r);i++){
     int y=r->y+TB_LIST_ROW0_DY+TB_LIST_PITCH*(int)i;
     (void)tb_box(c,r->x+TB_LIST_MARK_DX,y+TB_TODO_MARK_DY,TB_TODO_MARK,TB_TODO_MARK,k.minor,true);
     (void)fit_cap(c,r->x+TB_LIST_TODO_DX,y,r->w-TB_LIST_TODO_DX,k.value,d->todo[i]);
@@ -223,7 +228,7 @@ static void sched_list(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,u
   TBLevels k=ink_of(st);
   list_title(c,r,TT_BOARD_SCHEDULE,d->schedN,x,k.label);
   if(!d->schedN){(void)tb_text_fit(c,r->x,r->y+TB_LIST_ROW0_DY,r->w,TIO_LENS_MID,tb_str(TT_BOARD_NO_EVENTS,x->lang));return;}
-  for(uint32_t i=0;i<d->schedN&&i<TB_LIST_ROWS;i++){
+  for(uint32_t i=0;i<d->schedN&&i<list_rows(r);i++){
     int y=r->y+TB_LIST_ROW0_DY+TB_LIST_PITCH*(int)i;
     char hhmm[6],t[TB_TXT+TB_DAY_MARK_MAX];
     bool tm=event_time(&d->times[i],x,hhmm);
@@ -375,7 +380,7 @@ void tb_sel_caret(TBCur *c,const TBBlock *b,const TBRect *r){
 /* The selection marks, drawn after every block (so a data update's walk over the blocks never reaches them): the caret
  * (24 x 3, full) under the selected tile or data block, or the group's bar (full) while a group of two or more is
  * selected and no item. On a full-frame hand-made Main whose last stop is selected, the black plate with the
- * last stop's icon, name and caret, over the blocks (all drawn dim). The same plate takes "Did not open" on a full-frame
+ * last stop's icon, name and caret, over the whole board. The same plate takes "Did not open" on a full-frame
  * page with no tile selected. */
 static void marks(TBCur *c,const TBPage *pg,const TBCtx *x){
   if(x->msel==TB_MSEL_LAST){

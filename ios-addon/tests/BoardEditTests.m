@@ -24,12 +24,12 @@ static void Needs(void){
  }
  CHECK(TIO_BOARD_LIST_H==144);
 }
-/* The least height of a list in the editor is the height that the glasses draw, in a block of that height, in a higher one and in the lowest one
- * they accept: they put all three rows into each. */
+/* The least height of a list in the editor is the height that the glasses draw with all three rows, in a block of that height and in a higher
+ * one. In the lowest block they accept, which the editor doesn't offer, they draw two rows. */
 int board_list_drawn(bool todo,int height);
 static void ListAsDrawn(void){
- static const int heights[]={TB_LIST_MIN_H,TIO_BOARD_LIST_H,156};
- for(unsigned todo=0;todo<2;todo++)for(unsigned i=0;i<3;i++){int drawn=board_list_drawn(todo,heights[i]);CHECK(drawn==TIO_BOARD_LIST_H,"a list is drawn %d px high in a block of %d, the editor counts on %d",drawn,heights[i],TIO_BOARD_LIST_H);}
+ static const int blocks[][2]={{TB_LIST_MIN_H,TIO_BOARD_LIST_H-TB_LIST_PITCH},{TIO_BOARD_LIST_H,TIO_BOARD_LIST_H},{156,TIO_BOARD_LIST_H}};
+ for(unsigned todo=0;todo<2;todo++)for(unsigned i=0;i<3;i++){int drawn=board_list_drawn(todo,blocks[i][0]);CHECK(drawn==blocks[i][1],"a list is drawn %d px high in a block of %d, not %d",drawn,blocks[i][0],blocks[i][1]);}
 }
 static void Fits(void){
  TBBlock b;TIOBoardPage p=Page(TB_GRID_2X4);

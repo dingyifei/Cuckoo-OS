@@ -658,6 +658,9 @@ static void drop_kept(TBTail *t,TBData *d,void *keep,void *keep_probe){
   if(keep)stream_timer_delete(keep);
   if(keep_probe){stream_timer_delete(keep_probe);if(t){t->launch_ms=t->msg_ms=0;}}
 }
+/* The board's 24 px font is ours. The start puts our fonts in after the first picture (font-v1/font_stock.h), so the first
+ * view can be built before that. */
+static bool our_font(void){return tft_text_covered(tft_page_font(TB_TEXT_SIZE),"0")!=0;}
 /* Build our view under the current stock root on t->page. d (heap, may be NULL) becomes the root's data copy. keep: the tick's
  * own timer when it is kept (the tick itself rebuilding, or a selection step), else NULL; keep_probe: the probe timer, kept
  * the same way (detached from the tail by the caller), else NULL. */
@@ -678,6 +681,7 @@ static void build(void *bv,TBData *d,void *keep,void *keep_probe){
   t->data=d;
   t->lang=board_lang();
   t->screen=focus_screen_on()?1:0;
+  t->stock_font=our_font()?0:1;
   const TBData *shown_data=data_or_empty(d);
   t->sig=board_data_sig(shown_data);
   fill(t,r,shown_data);
@@ -853,6 +857,9 @@ static void tick(void *timer){
   /* An armed hold with no release within 10 s is cleared and does nothing. */
   if(t->hold==TB_HOLD_ARMED&&(uint32_t)(stream_tick()-t->hold_ms)>=TB_HOLD_WAIT_MS){t->hold=TB_HOLD_IDLE;TLOG("[TurboBoard] hold cleared=timeout");}
   if(board_lang()!=t->lang){sel_clear(t);rebuild_kept(bv,t);return;}
+  /* Our fonts went in after this view was built: made again once, with the page, the selection and a message as they are. A label
+   * keeps the font it was made with, and nothing else rebuilds a Main that shows no change. Not in an update or behind an app. */
+  if(t->stock_font&&!ota_running()&&launcher_on_top()&&our_font()){rebuild_kept(bv,t);return;}
   /* Nothing times out: the page and the selection stay until the screen goes off (above).
    * With TB_KEEP_SEL_FOREIGN on, only the board's own launch returns the board to the page level. A stock app the
    * board opened is on top and no launch is watched (an open slower than the probe's 1.5 s, or a probe that could not

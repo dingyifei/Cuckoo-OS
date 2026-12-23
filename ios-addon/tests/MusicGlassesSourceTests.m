@@ -361,8 +361,8 @@ int main(int argc,char **argv){@autoreleasepool{
  assert(stoppedIdle&&stillIdle&&resumedFeed);
 
  // A: which songs open the page by themselves. Sent is what went out for `act`: OPENs of either kind, and looks at the page (whenAwake:).
+ __block unsigned looks=0;unsigned (^sent)(dispatch_block_t)=^unsigned(dispatch_block_t act){unsigned b=Opens+Reopens,l=Looks;act();looks=Looks-l;return Opens+Reopens-b;};
  {
-  __block unsigned looks=0;unsigned (^sent)(dispatch_block_t)=^unsigned(dispatch_block_t act){unsigned b=Opens+Reopens,l=Looks;act();looks=Looks-l;return Opens+Reopens-b;};
   void (^interrupt)(void)=^{Stopped=YES;NoSong=NO;Now=nil;notify();};
   // A1: the app starts, or the glasses come back, with a song that does not play: nothing goes out, however often it is told again. It opens the
   // page when it starts to play, once.
@@ -409,6 +409,45 @@ int main(int argc,char **argv){@autoreleasepool{
   // A9: Music opened on the glasses shows a song that does not play.
   Publish(@"Asked for",180000,0,NO);assert(sent(^{[player resumeFromGlasses];Spin(.05);})==1&&shows(@"Asked for"));Awake=YES;
   puts("A5-A9 no song, back key, switch, lyrics switch, Resume: PASS");
+ }
+
+ // N: "Never" is for music that plays. After 60 s with nothing playing, the clock packets carry 30 s, and the glasses' own rule turns the page
+ // dark. A song that plays lights it again, and an opening, or a key on a lit page, counts anew. `after` is the clock packets sent in the time given.
+ {
+  int (^mode)(void)=^int{return [bridge.snapshot()[@"mode"] intValue];};
+  BOOL (^dark)(void)=^BOOL{TMMusic glasses={.awake=true,.mode=(uint8_t)mode(),.last_contact=60000};return tm_expired(&glasses,60000);};   // lit a minute ago, a packet just now
+  unsigned (^after)(double)=^unsigned(double seconds){unsigned c=Clocks;[tick fire];OwnerTime+=seconds;[tick fire];[tick fire];return Clocks-c;};
+  unsigned (^quiet)(void)=^unsigned{assert(!after(59)&&mode()==0&&!dark());unsigned c=after(1);assert(mode()==1&&dark());return c;};
+  void (^lensKey)(unsigned)=^(unsigned e){bridge.command(@{@"event":@(e),@"request":@400});Spin(.05);};
+  assert(player.mode==0);BridgeActive=YES;Awake=NO;Stopped=NO;
+  // N1: a song that plays keeps the page lit. Paused, it rests after 60 s, told once; the same song playing opens the page again.
+  Publish(@"Long",400000,0,YES);assert(!after(600)&&mode()==0);Publish(@"Long",400000,1000,NO);
+  assert(quiet()==1&&!after(600)&&mode()==1);unsigned n1=sent(^{Publish(@"Long",400000,1000,NO);});assert(!n1&&mode()==1);
+  n1=sent(^{Publish(@"Long",400000,1000,YES);});assert(n1==1&&mode()==0&&!after(600)&&!dark());
+  // N2: a short pause changes nothing: no packet of its own, and no opening when it goes on.
+  Publish(@"Long",400000,2000,NO);assert(!after(59));assert(!sent(^{Publish(@"Long",400000,2000,YES);})&&mode()==0&&!after(59));
+  // N3: a feed that stopped plays nothing, although the page still has a song that says playing. The song that comes back opens the page.
+  Stopped=YES;NoSong=NO;Now=nil;notify();assert(quiet()==1&&clockSays(@"Long")&&[bridge.snapshot()[@"playing"] boolValue]);
+  Stopped=NO;assert(sent(^{Publish(@"Long",400000,9000,YES);})==1&&mode()==0);
+  // N4: the empty card. Music opened on the dark page shows it for another 60 s.
+  Awake=YES;clear();Awake=NO;assert(clockSays(TIOText(@"music.anyApp.idleTitle"))&&quiet()==1);
+  assert(sent(^{lensKey(TM_RESUME);})==1&&mode()==0&&quiet()==1);
+  // N5: a key on a lit page counts anew. A knob turn on the dark page doesn't light it: it still rests, and the same song playing opens it, once.
+  Publish(@"Keys",400000,0,YES);Publish(@"Keys",400000,10,NO);assert(!after(50));lensKey(TM_NEXT);assert(quiet()==1);
+  for(int k=0;k<2;k++){
+   lensKey(k?TM_PREV:TM_NEXT);int n5Mode=mode();unsigned n5=sent(^{Publish(@"Keys",400000,10,YES);});
+   printf("N5 %s on the dark page: mode %d, the song plays: OPEN %u\n",k?"PREV":"NEXT",n5Mode,n5);assert(n5Mode==1&&n5==1&&mode()==0&&!after(200)&&!dark());
+   Publish(@"Keys",400000,10,NO);assert(quiet()==1);
+  }
+  // N6: a page that was closed is not opened by the song that goes on, and a page opened later begins at 0.
+  BridgeActive=NO;[tick fire];assert(mode()==0&&!sent(^{Publish(@"Keys",400000,10,YES);})&&!after(600)&&mode()==0);
+  // N7: with 30 s or 1 min chosen the packets say that, and nothing is sent or opened here.
+  for(int chosen=1;chosen<3;chosen++){
+   player.mode=chosen;Publish(chosen==1?@"Half":@"Full",400000,0,YES);assert(BridgeActive);Publish(chosen==1?@"Half":@"Full",400000,10,NO);
+   assert(!after(600)&&mode()==chosen&&!sent(^{Publish(chosen==1?@"Half":@"Full",400000,10,YES);}));
+  }
+  player.mode=0;[defaults removeObjectForKey:@"TurboMusicDisplayModeV1"];Awake=YES;
+  puts("N1-N7 Never: dark after 60 s with nothing playing, lit again by a song that plays: PASS");
  }
 
  // T4-2: a lens RESUME gets exactly one answer (an OPEN, or the same generation again) for a song and for the empty page.

@@ -158,19 +158,60 @@ static void wrong_tries(void){
  assert(tlk_input(&t,TLK_IN_OTHER,0,now,ms+=100)&&t.state==TLK_NOTICE&&t.notice_dark);   // the press's other key codes: nothing
  assert(tlk_input(&t,TLK_IN_PRESS,0,now,ms+=100)&&t.state==TLK_NOTICE&&!t.notice_dark&&!t.lit);   // the wake press shows it again
  tlk_notice_lit(&t,ms);
- t.dirty=false;assert(tlk_phone_ack(&t)&&t.rec.unacked==0&&t.dirty);t.dirty=false;tlk_phone_ack(&t);assert(!t.dirty);
+ // Dismiss on the phone clears both counts, so it ends the notice too; it unlocks nothing and leaves the delay's count alone.
+ t.dirty=false;assert(tlk_phone_ack(&t)&&t.rec.unacked==0&&t.dirty&&t.state==TLK_UNLOCKED&&!t.notice);t.dirty=false;tlk_phone_ack(&t);assert(!t.dirty&&t.state==TLK_UNLOCKED);
  // Phone unlock after wrong tries also shows the notice and clears the knob counter and delay.
  boot_locked(&t);enter(&t,bad,T0);tlk_tick(&t,T0,ms+=2000);assert(tlk_phone_unlock(&t,T0,ms)&&t.state==TLK_UNLOCKED_MSG&&t.notice==1&&t.rec.wrong==0);
  tlk_tick(&t,T0,ms+=TLK_UNLOCKED_LIGHT_MS);assert(t.state==TLK_NOTICE);   // the failure notice follows the phone's "Unlocked"
  assert(!t.lit&&!t.notice_dark);   // the notice's own timeout starts when it is lit, not from "Unlocked"
- // Unlock with no new wrong tries after a notice: no second notice.
- tlk_phone_lock(&t);assert(tlk_phone_unlock(&t,T0,ms)&&t.state==TLK_UNLOCKED_MSG);
- assert(tlk_input(&t,TLK_IN_PRESS,0,T0,ms)&&t.state==TLK_UNLOCKED);   // a press dismisses "Unlocked" (consumed)
+ // Nobody has dismissed it: locked and unlocked again with no new wrong try, it comes back; once dismissed, it does not.
+ tlk_phone_lock(&t);assert(tlk_phone_unlock(&t,T0,ms)&&t.state==TLK_UNLOCKED_MSG&&t.notice==1);
+ assert(tlk_input(&t,TLK_IN_PRESS,0,T0,ms)&&t.state==TLK_NOTICE);   // a press dismisses "Unlocked" (consumed), not the notice after it
+ assert(tlk_input(&t,TLK_IN_PRESS,0,T0,ms)&&t.state==TLK_UNLOCKED&&!t.notice);
+ tlk_phone_lock(&t);assert(tlk_phone_unlock(&t,T0,ms));assert(tlk_input(&t,TLK_IN_PRESS,0,T0,ms)&&t.state==TLK_UNLOCKED);
  // SET_PIN resets the knob counter and delay (forgotten-PIN path).
  boot_locked(&t);t.rec.wrong=6;t.rec.delay_until=T0+900;assert(tlk_phone_set_pin(&t,PIN,SALT,T0)&&t.rec.wrong==0&&t.rec.delay_until==0);
  assert(tlk_input(&t,TLK_IN_PRESS,0,T0,ms+=100)&&t.state==TLK_ENTRY);
  // Counters saturate.
  boot_locked(&t);t.rec.wrong=255;t.rec.unacked=255;t.rec.delay_until=T0;enter(&t,bad,T0);assert(t.rec.wrong==255&&t.rec.unacked==255);
+}
+
+// The count of the failure notice stays until a press on the glasses, or Dismiss on the phone, clears it.
+static void notice_kept(void){
+ TLK t;ms=0;uint8_t bad[4]={4,3,2,1};uint32_t now=T0;
+#define WRONG(k) do{for(unsigned i_=0;i_<(k);i_++){enter(&t,bad,now);tlk_tick(&t,now+1000,ms+=2000);assert(t.state==TLK_ENTRY);tlk_input(&t,TLK_IN_BACK,0,now,ms+=100);assert(t.state==TLK_DARK);now+=1000;}}while(0)
+ // Unlocked by the phone while folded: the notice is up with nobody looking, and the unfold after the fold time locks.
+ boot_locked(&t);WRONG(2);tlk_fold(&t,now);assert(tlk_phone_unlock(&t,now,ms)&&t.state==TLK_NOTICE&&t.notice==2);
+ tlk_notice_lit(&t,ms);tlk_tick(&t,now,ms+=TLK_ENTRY_TIMEOUT_MS);assert(t.notice_dark);
+ now+=1000;tlk_unfold(&t,now);assert(t.state==TLK_DARK&&t.notice==2&&t.rec.wrong==0&&!t.rec.delay_until);   // the delay's count is no part of it
+ enter(&t,PIN,now);assert(t.state==TLK_NOTICE&&t.notice==2&&!t.lit&&!t.notice_dark&&!tlk_locked(&t));
+ // Gone dark untouched, then the idle lock: the next unlock shows it, and a new wrong try is added.
+ tlk_notice_lit(&t,ms);tlk_tick(&t,now,ms+=TLK_ENTRY_TIMEOUT_MS);tlk_screen_off(&t);now+=1000;assert(tlk_idle_check(&t,now)&&t.state==TLK_DARK);
+ WRONG(1);assert(t.rec.wrong==1&&t.notice==2);
+ enter(&t,PIN,now);assert(t.state==TLK_NOTICE&&t.notice==3&&t.rec.wrong==0);
+ // "Lock now" while "Unlocked" is up, before the notice came.
+ tlk_phone_lock(&t);tlk_phone_unlock(&t,now,ms);assert(t.state==TLK_UNLOCKED_MSG);tlk_phone_lock(&t);enter(&t,PIN,now);assert(t.state==TLK_NOTICE&&t.notice==3);
+ // An unlock command while unlocked changes nothing; a press ends it for good, and tries after that count from one.
+ assert(tlk_phone_unlock(&t,now,ms)&&t.state==TLK_NOTICE&&t.notice==3);
+ assert(tlk_input(&t,TLK_IN_PRESS,0,now,ms+=100)&&t.state==TLK_UNLOCKED&&!t.notice);
+ tlk_phone_lock(&t);enter(&t,PIN,now);assert(t.state==TLK_UNLOCKED);
+ tlk_phone_lock(&t);WRONG(1);enter(&t,PIN,now);assert(t.state==TLK_NOTICE&&t.notice==1);
+ // The sum stops at 255.
+ tlk_phone_lock(&t);t.notice=250;t.rec.wrong=t.rec.unacked=5;t.rec.delay_until=now;enter(&t,PIN,now);assert(t.state==TLK_NOTICE&&t.notice==255);
+ tlk_phone_lock(&t);WRONG(1);enter(&t,PIN,now);assert(t.state==TLK_NOTICE&&t.notice==255);
+ // Dismiss on the phone while locked: tries it has seen are not shown again, a later one is; the delay goes on.
+ tlk_phone_lock(&t);WRONG(2);tlk_phone_ack(&t);assert(t.state==TLK_DARK&&!t.notice&&t.rec.wrong==2&&!t.rec.unacked);
+ enter(&t,bad,now);assert(t.rec.wrong==3&&t.rec.delay_until==now+30&&t.state==TLK_WRONG);tlk_phone_ack(&t);assert(t.state==TLK_WRONG&&t.rec.delay_until==now+30);
+ tlk_tick(&t,now,ms+=2000);assert(t.state==TLK_WAITING);now+=30;tlk_tick(&t,now,ms+=100);assert(t.state==TLK_ENTRY);tlk_input(&t,TLK_IN_BACK,0,now,ms+=100);
+ {TLK u=t;ms+=100;enter(&u,PIN,now);assert(u.state==TLK_UNLOCKED);}
+ t.rec.delay_until=now;WRONG(1);assert(t.rec.wrong==4&&t.rec.unacked==1);enter(&t,PIN,now);assert(t.state==TLK_NOTICE&&t.notice==1);
+ // Dismiss while "Unlocked" is up: no notice follows.
+ tlk_phone_lock(&t);tlk_phone_unlock(&t,now,ms);assert(t.state==TLK_UNLOCKED_MSG&&t.notice==1);tlk_phone_ack(&t);assert(t.state==TLK_UNLOCKED_MSG);
+ tlk_tick(&t,now,ms+=TLK_UNLOCKED_LIGHT_MS);assert(t.state==TLK_UNLOCKED);
+ // Turning the lock off drops it: a PIN set later starts without an old notice.
+ tlk_phone_lock(&t);WRONG(1);enter(&t,PIN,now);assert(t.state==TLK_NOTICE);assert(tlk_phone_disable(&t)&&t.state==TLK_OFF&&!t.notice);
+ assert(tlk_phone_set_pin(&t,PIN,SALT,now)&&tlk_phone_lock(&t));enter(&t,PIN,now);assert(t.state==TLK_UNLOCKED);
+#undef WRONG
 }
 
 // Lock, then unlock by phone at now: a fresh unlocked state with last use = now.
@@ -224,8 +265,9 @@ static void fold_and_idle(void){
  fresh(&t,now);tlk_screen_off(&t);assert(tlk_screen_on_request(&t,now+100));tlk_screen_off(&t);
  assert(!tlk_screen_on_request(&t,now+300)&&t.state==TLK_DARK);
  // Notice state is still subject to the idle lock.
- boot_locked(&t);t.rec.wrong=1;fresh(&t,now);assert(t.state==TLK_NOTICE);tlk_screen_off(&t);
+ boot_locked(&t);t.rec.wrong=t.rec.unacked=1;fresh(&t,now);assert(t.state==TLK_NOTICE);tlk_screen_off(&t);
  assert(!tlk_screen_on_request(&t,now+300)&&t.state==TLK_DARK);
+ fresh(&t,now);assert(t.state==TLK_NOTICE&&tlk_input(&t,TLK_IN_PRESS,0,now,ms+=100)&&t.state==TLK_UNLOCKED);   // still there; dismissed
  // The read-only checks used by the screen gate match the transitions.
  fresh(&t,now);tlk_screen_off(&t);assert(!tlk_idle_due(&t,now+299)&&tlk_idle_due(&t,now+300)&&t.state==TLK_UNLOCKED);
  t.screen_on=true;assert(!tlk_idle_due(&t,now+300));t.screen_on=false;
@@ -248,6 +290,6 @@ static void hash_props(void){
 }
 
 int main(void){
- sha_vectors();startup_table();transitions();wrong_tries();fold_and_idle();hash_props();
- puts("PASS lock_core: start-up table, every state transition, delay schedule and reboot, fold/idle/motion with clock faults, digit at 0, SHA-256 vectors");
+ sha_vectors();startup_table();transitions();wrong_tries();notice_kept();fold_and_idle();hash_props();
+ puts("PASS lock_core: start-up table, every state transition, delay schedule and reboot, the failure notice kept until it is dismissed, fold/idle/motion with clock faults, digit at 0, SHA-256 vectors");
 }

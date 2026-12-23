@@ -65,7 +65,8 @@
 #define TB_CLOCK_FB_H 56
 #define TB_CLOCK_FB_SIZE 48
 
-/* List block (1x2 cell and up): title at y+4, rows at y+44, y+80, y+116. */
+/* List block (1x2 cell and up): title at y+4, rows at y+44, y+80, y+116; only the rows whose text box ends before the
+ * next grid row begins (two on 3x3 at two cells and on 4x4 at three). */
 #define TB_LIST_TITLE_DY 4
 #define TB_LIST_ROW0_DY 44
 #define TB_LIST_PITCH 36
@@ -298,14 +299,15 @@ static inline int tb_chev_right_x(int nl, int nr) { int w, x = tb_pager_x(nl, nr
 #define TB_CHEV_UP_DX 20
 #define TB_CHEV_UP_DY 1
 /* Main's last stop: its 24 px icon at x 40 and its name at x 70 (at most 150 px, to the 180 px left label's end); the
- * caret 24x3 under the name; on a full-frame page a black plate 200x40 centred on the lens. */
+ * caret 24x3 under the name; on a full-frame page a black plate over the whole board, with the stop
+ * (or "Did not open") in its middle: a smaller plate cuts through a tile's name or icon on one grid or another. */
 #define TB_LAST_ICON_X 40
 #define TB_LAST_NAME_X 70
 #define TB_LAST_NAME_W 150
 #define TB_LAST_GAP (TB_LAST_NAME_X-TB_LAST_ICON_X-TB_ICON_PX)   /* 6 px from the icon's cell to the name */
 #define TB_CARET_UNDER 26                /* a caret's top under a text box's top (as the wide tile's) */
-#define TB_PLATE_W 200
-#define TB_PLATE_H 40
+#define TB_PLATE_W TB_W
+#define TB_PLATE_H TB_H
 #define TB_PLATE_X ((TB_W-TB_PLATE_W)/2)
 #define TB_PLATE_Y ((TB_H-TB_PLATE_H)/2)
 /* The schedule list: "Schedule n" in the status row, four rows from y 62 at a 38 px pitch, the time in a 60 px column at

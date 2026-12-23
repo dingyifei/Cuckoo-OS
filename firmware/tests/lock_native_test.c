@@ -45,7 +45,9 @@ void *fm_battery_monitor(void *m){(void)m;return &battery_mon;}
 int64_t fm_local_time(void *s){assert(s==&monitors);time_reads++;return local_time;}
 int fm_battery_level(void *b){assert(b==&battery_mon);return battery_level;}
 void menu_text_align(void *o,int a,uint32_t f){(void)o;(void)f;if(a==3)aligned_right++;if(a==2)centred[n_centred++%16]=o;}
+#ifndef LOCK_NATIVE_TEST_WIDGETS   /* lock_pin_font_test.c draws with the real widgets (nav_lvgl.c) and has these calls itself */
 void stream_invalidate(void *o){assert(o==cover_obj);invalidates++;}
+#endif
 unsigned tgr_ota_status(void *s){(void)s;return ota?1:0;}
 bool nav_bonded(void *l){(void)l;return bonded;}bool nav_folded(void *i){(void)i;return folded;}bool focus_screen_on(void){return screen;}
 int nav_connection(unsigned f){(void)f;return connected;}
@@ -58,7 +60,9 @@ static int32_t cover_pad[4];   /* top, bottom, left, right: stock's theme gives 
 void *tio_lv_obj_create_ex(void *parent,uint32_t f){(void)f;assert(parent==sys_obj);covers++;for(int i=0;i<4;i++)cover_pad[i]=16;kid_add(cover_obj);return cover_obj;}
 void tio_lv_obj_delete(void *o){assert(o==cover_obj);cover_deletes++;kid_remove(o);}
 static int cover_w,cover_h,layout_lag;   /* LVGL applies a size at its next layout pass: layout_lag reads of 0 first */
+#ifndef LOCK_NATIVE_TEST_WIDGETS
 void tio_lv_obj_set_size(void *o,int w,int h){if(o==cover_obj){cover_w=w;cover_h=h;}}
+#endif
 int32_t tio_lv_obj_get_width(void *o){assert(o==cover_obj);if(layout_lag){layout_lag--;return 0;}return cover_w;}
 int32_t tio_lv_obj_get_height(void *o){assert(o==cover_obj);return layout_lag?0:cover_h;}
 int td_gettid(void){return 7;}
@@ -74,7 +78,9 @@ void tio_lv_obj_set_style_pad_top(void *o,int32_t v,uint32_t s){set_cover_pad(0,
 void tio_lv_obj_set_style_pad_bottom(void *o,int32_t v,uint32_t s){set_cover_pad(1,o,v,s);}
 void tio_lv_obj_set_style_pad_left(void *o,int32_t v,uint32_t s){set_cover_pad(2,o,v,s);}
 void tio_lv_obj_set_style_pad_right(void *o,int32_t v,uint32_t s){set_cover_pad(3,o,v,s);}
+#ifndef LOCK_NATIVE_TEST_WIDGETS
 void native_align(void *o,int a,int x,int y){(void)o;(void)a;(void)x;(void)y;}
+#endif
 static unsigned lang_now;unsigned tio_lang_stored(void){return lang_now;}
 unsigned tio_knob_detent(void){return 400;}
 int64_t pmu_rtc_epoch(void){return pmu;}
@@ -157,7 +163,9 @@ static int unaligned_buffers;
 static void *w_canvas(void *c,void *p){return w_obj(c,p);}
 static void w_buffer(void *c,void *o,const uint8_t *d,unsigned w,unsigned h){(void)c;(void)o;(void)w;(void)h;if((uintptr_t)d&63)unaligned_buffers++;}
 static void w_visible(void *c,void *o,bool on){(void)c;w_shown[(char *)o-w_objs]=on;}
+#ifndef LOCK_NATIVE_TEST_WIDGETS
 TNWidgets tn_lvgl_widgets(void){return (TNWidgets){.idle=w_idle,.root=w_obj,.canvas=w_canvas,.label=w_label,.place=w_place,.buffer=w_buffer,.text_static=w_text,.visible=w_visible,.destroy=w_destroy};}
+#endif
 /* An in-memory /mnt/nand_data with fault switches. */
 typedef struct {char path[64];uint8_t data[64];size_t n;bool exists;} File;
 static File files[2];static int writes;static bool write_fail;static int fail_bank=-1;static bool read_fail;static int err;
@@ -196,7 +204,7 @@ static int logs;void native_log(unsigned a,unsigned b,unsigned c,unsigned d,cons
  * notif_lock_slot_test.c includes this file and links the real font-v1/font_test.c. */
 __attribute__((weak)) void *tft_page_font16(void){return NULL;}
 __attribute__((weak)) int tft_text_covered(const TFTFont *font,const char *utf8){(void)font;(void)utf8;return 0;}
-#ifndef LOCK_NATIVE_TEST_LABEL_SETTERS   /* notif_lock_slot_test.c has its own, in the same file */
+#ifndef LOCK_NATIVE_TEST_LABEL_SETTERS   /* notif_lock_slot_test.c and lock_pin_font_test.c have their own, in the same file */
 void menu_text_font(void *o,void *font,uint32_t part){(void)o;(void)font;(void)part;}
 #endif
 /* TMG24 music (media-v1, tested by media_ams_test.c and media_codec_test.c): the lock only allocates the block and ticks it.
@@ -790,6 +798,18 @@ int main(void){
  ms+=100;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_NOTICE&&!c->svc.lock.notice_dark&&c->cover&&screen);   /* shown again */
  assert(key(0x49)==0&&c->svc.lock.state==TLK_NOTICE);   /* its release */
  ms+=100;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_UNLOCKED);do_tick();assert(!c->cover);
+ /* 24. An undismissed notice comes back after the glasses lock again, with later wrong tries added; Dismiss on the phone ends
+  *     it, up or dark, and leaves the panel as it is. */
+ ms+=100;(void)op(TLK_OP_LOCK_NOW,NULL);key(TIO_STOCK_KEY_CONFIRM);enter_pin(BAD);ms+=2000;do_tick();folded=true;do_tick();
+ r=op(TLK_OP_UNLOCK,NULL);assert(c->svc.lock.state==TLK_NOTICE&&c->svc.lock.notice==1);
+ pmu+=c->svc.lock.rec.fold_min*60;folded=false;do_tick();assert(c->svc.lock.state==TLK_DARK&&c->dark&&c->locked&&!c->cover&&!screen);
+ ms+=100;key(TIO_STOCK_KEY_CONFIRM);enter_pin(BAD);ms+=2000;do_tick();enter_pin(PIN);ms+=100;do_tick();
+ assert(c->svc.lock.state==TLK_NOTICE&&c->svc.lock.notice==2&&!strcmp(shown(c->view.labels[TLV_B]),"2 wrong tries")&&!c->locked&&screen);
+ r=op(TLK_OP_ACK_FAILURES,NULL);assert(r.result==TLK_R_OK&&r.unacked==0&&c->svc.lock.state==TLK_UNLOCKED&&!c->cover&&!c->locked&&!c->dark&&screen&&!holds_held());
+ (void)op(TLK_OP_LOCK_NOW,NULL);ms+=100;key(TIO_STOCK_KEY_CONFIRM);enter_pin(BAD);ms+=2000;do_tick();enter_pin(PIN);ms+=100;do_tick();
+ ms+=TLK_ENTRY_TIMEOUT_MS;do_tick();assert(c->svc.lock.state==TLK_NOTICE&&c->svc.lock.notice_dark&&!screen);
+ {int on=screen_on_calls;r=op(TLK_OP_ACK_FAILURES,NULL);assert(c->svc.lock.state==TLK_UNLOCKED&&screen_on_calls==on&&!screen&&!c->locked);}
+ assert(key(TIO_STOCK_KEY_CONFIRM)==TIO_STOCK_KEY_CONFIRM);   /* the next press is stock's */
  /* TMG24: a boot that gets neither a timer nor an anchor node gives back what it took, the media block included, and every
   * retry (each keypad read, here) does the same: no block is left behind. */
  {_Static_assert(sizeof(AnchorNode)!=MEDIA_STUB_BYTES,"the hook tells the anchor node from the media block by size");
