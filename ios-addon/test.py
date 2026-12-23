@@ -578,6 +578,7 @@ test('menu-picture',['tests/MenuPictureTests.m','MenuPicture.m','MenuLens.m','ti
 # The dashboard's picture on the phone is drawn by the firmware's own files: the same bytes as the pictures of the firmware's host test, which are made first.
 board_pictures=[run('board-lens-pictures',['python3','-I',FW/'tests/board_v2_host_test.py','--pictures',out/'board-pictures'])] if selected('board-lens') else []
 test('board-lens',['tests/board_lens_test.c','../firmware/src/common-v1/tio_text.c'],[out/'board-pictures'],after=board_pictures)
+test('board-edit',['tests/BoardEditTests.m','BoardEdit.m','BoardRecord.c'],[],['-Wall','-Wextra'])   # which blocks fit where, another grid for a page, pages across Main, Main's clocks: tables, then 20,000 random edits that must leave a layout the glasses take
 test('board-words',['tests/BoardWordsTests.m','BoardFontLicenses.c'],[FW/'src/font-v1/LICENSES'])   # the font licenses in the app are the files beside the tables, and their page has every word
 test('tile-layout',['tests/TileLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c'],extra=['-DTIO_TILE_GLASSES=1'])
 if selected('tile-layout'):

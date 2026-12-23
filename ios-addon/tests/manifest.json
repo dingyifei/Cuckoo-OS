@@ -497,6 +497,10 @@
       "status": "run",
       "group": "board-lens"
     },
+    "tests/BoardEditTests.m": {
+      "status": "run",
+      "group": "board-edit"
+    },
     "tests/BoardWordsTests.m": {
       "status": "run",
       "group": "board-words"
