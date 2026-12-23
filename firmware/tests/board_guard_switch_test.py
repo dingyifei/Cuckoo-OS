@@ -49,13 +49,13 @@ def main():
     expect([], True)
     expect(['-DTB_TRACE=0'], True)
     expect(['-DTIO_EMU_ONLY=1'], True)
-    for test in ('1', '2', '3'):
+    for test in ('1', '2', '3', '4'):
         expect(['-DTIO_EMU_ONLY=1', '-DTB_GUARD_TEST=' + test], True)
         expect(['-DTB_GUARD_TEST=' + test], False, REFUSED)
         expect(['-DTIO_EMU_ONLY=0', '-DTB_GUARD_TEST=' + test], False, REFUSED)
     expect(['-DTIO_EMU_ONLY=1', '-DTB_GUARD_TEST_N_MS=60000'], True)
     expect(['-DTB_GUARD_TEST_N_MS=60000'], False, REFUSED)
-    expect(['-DTIO_EMU_ONLY=1', '-DTB_GUARD_TEST=4'], False, 'TB_GUARD_TEST is 0, 1, 2 or 3')
+    expect(['-DTIO_EMU_ONLY=1', '-DTB_GUARD_TEST=5'], False, 'TB_GUARD_TEST is 0, 1, 2, 3 or 4')
     for defines, out in failures:
         print('---', ' '.join(defines), '\n' + out)
     if failures:
