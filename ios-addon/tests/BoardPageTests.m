@@ -175,7 +175,7 @@ static void FirstPage(void){
  CHECK(Same(Now(),BuiltIn())&&!Drafts.differs&&!Questions);
  // The language changes with the page open.
  TIOSetUILanguageOverride(@"zh");[NSNotificationCenter.defaultCenter postNotificationName:TIOUILanguageDidChangeNotification object:nil];
- CHECK([Home.title isEqual:@"仪表盘"]&&[Label(@"page-left-1") isEqual:@"左 1, 2 × 4，8 个内容"]&&[Caption() isEqual:@"右 2 · 示例数据"]&&[lens.accessibilityValue hasPrefix:@"右 2"]&&[Header(2) isEqual:@"操作"]);Readable();
+ CHECK([Home.title isEqual:@"仪表盘"]&&[Label(@"page-left-1") isEqual:@"左 1, 2 × 4，8 项内容"]&&[Caption() isEqual:@"右 2 · 示例数据"]&&[lens.accessibilityValue hasPrefix:@"右 2"]&&[Header(2) isEqual:@"操作"]);Readable();
  TIOSetUILanguageOverride(@"en");[NSNotificationCenter.defaultCenter postNotificationName:TIOUILanguageDidChangeNotification object:nil];CHECK([Home.title isEqual:@"Dashboard"]);Readable();
 }
 
