@@ -156,10 +156,11 @@ static int widget_objects[8];
 static bool w_idle(void *c){(void)c;return true;}
 static void *w_make(void *c,void *parent){(void)c;(void)parent;n.widgets++;return &widget_objects[0];}
 /* track_row_case: each label its own object, in creation order, and the text last written to each kept. */
-static bool label_distinct;static int label_objects[4];static unsigned label_made;static char label_text[4][256];
+static bool label_distinct;static int label_objects[4];static unsigned label_made;static char label_text[4][TM_CUR_CAP];static const void *label_font[4];static int label_box[4][4];   /* the font set last, NULL while the label keeps the one it was made with */
 static void *w_label(void *c,void *parent,unsigned px){(void)c;(void)parent;(void)px;n.widgets++;
   if(label_distinct){assert(label_made<4);return &label_objects[label_made++];}return &widget_objects[1];}
-static void w_place(void *c,void *o,int x,int y,int w,int h){(void)c;(void)o;(void)x;(void)y;(void)w;(void)h;n.widgets++;}
+static void w_place(void *c,void *o,int x,int y,int w,int h){(void)c;n.widgets++;
+  for(unsigned i=0;i<4;i++)if(label_distinct&&o==&label_objects[i]){const int box[4]={x,y,w,h};memcpy(label_box[i],box,sizeof box);}}
 /* feedback_case (TMG25): the art tile the page last handed over, and the colour the track label last got. */
 static uint8_t last_tile[TM_ART*TM_ART];static uint32_t track_rgb;
 static void w_buffer(void *c,void *o,const uint8_t *b,unsigned w,unsigned h){(void)c;(void)o;n.widgets++;
@@ -177,10 +178,12 @@ void native_label_text(void *o,const char *s){(void)o;(void)s;n.widgets++;}
 void native_text_color(void *o,uint32_t a,uint32_t b){(void)o;(void)a;(void)b;n.widgets++;}
 /* TMG24: the music page's 16 px rows take the card font (notif-v1 notif_card_font_guarded) through the stock setter: a widget call too. */
 struct TFTFont;static const int32_t card_font_stub[9]={0,0,0,18,3};   /* an lv_font_t-sized stand-in: line_height 18 at byte 12 */
-const struct TFTFont *notif_card_font_guarded(void){n.widgets++;return (const struct TFTFont *)(const void *)card_font_stub;}
-const struct TFTFont *tft_stock_font(int px){static int32_t stock16[9]={0,0,0,19,4};assert(px==16);n.widgets++;return (const void *)stock16;}
+static bool no_card_font;
+const struct TFTFont *notif_card_font_guarded(void){n.widgets++;return no_card_font?NULL:(const struct TFTFont *)(const void *)card_font_stub;}
+static const int32_t stock16_stub[9]={0,0,0,19,4};
+const struct TFTFont *tft_stock_font(int px){assert(px==16);n.widgets++;return (const void *)stock16_stub;}
 int tft_card16_covers(uint32_t c){return c<128||(c>=0x4e00&&c<0x9fa6);}   /* host stand-in for font-v1's table lookup */
-void menu_text_font(void *o,void *f,uint32_t sel){assert(f&&sel==0);(void)o;n.widgets++;}
+void menu_text_font(void *o,void *f,uint32_t sel){assert(f&&sel==0);n.widgets++;for(unsigned i=0;i<4;i++)if(label_distinct&&o==&label_objects[i])label_font[i]=f;}
 static void *r_create(void *parent){(void)parent;n.widgets++;return &widget_objects[2];}
 static void r_delete(void *o){(void)o;n.widgets++;}
 static void r_hidden(void *o,bool h){(void)o;(void)h;n.widgets++;}
@@ -483,6 +486,41 @@ static void track_row_case(void){
   label_distinct=false;tm_slot_destroy(NULL);
 }
 
+/* ---- the fonts of the armed music page's 16 px rows -------------------------------------------------------------------- */
+/* The next lyric, the track and a long current lyric (labels 1, 2 and 3): each is in the card's turbo-px16 when that holds its whole text and
+ * else in stock's 16 px font, each row by itself, and the current lyric's block ends on band B's bottom edge at the line height of the font it
+ * is in. Without the card's font the page sets none, so the rows keep the font that their label was made with (nav_lvgl.c). */
+static void music_rows(uint32_t song,const char *title,const char *lyric,const char *next){
+  static uint8_t state[TM_STATE_BYTES],p[32+TM_STATE_BYTES],words[600];memset(state,0,sizeof state);w32(state+4,600000);state[8]=1;assert(strlen(title)<96);memcpy(state+16,title,strlen(title));
+  size_t len=tm_encode(p,sizeof p,TM_OPEN,0,9,song,1,0,state,sizeof state),k=0;assert(len);
+  memset(label_font,0,sizeof label_font);label_made=0;
+  {TIONativeMessage m=via_file("turbo-music.tmu",p,len,tm_file_receive);tm_message_dispatch(&m);uint8_t r[32];assert(reply_data(r,sizeof r)==32&&r[5]==TM_ACK&&r[6]==TM_OK);}
+  for(unsigned i=0;i<2;i++){const char *line=i?next:lyric;const size_t bytes=strlen(line);w32(words+k,i?500000:0);words[k+4]=(uint8_t)bytes;words[k+5]=0;memcpy(words+k+6,line,bytes);k+=6+bytes;}
+  static uint8_t q[32+sizeof words];len=tm_encode(q,sizeof q,TM_LYRICS,1,9,song,2,0,words,k);assert(len);
+  {TIONativeMessage m=via_file("turbo-music.tmu",q,len,tm_file_receive);tm_message_dispatch(&m);uint8_t r[32];assert(reply_data(r,sizeof r)==32&&r[5]==TM_ACK&&r[6]==TM_OK);}
+  clock_ms+=TIO_HINT_MS+100;run_timers();   /* the hint is gone: the row holds the track */
+  assert(tm_slot_visible(&stale_music)&&label_made==4&&!strcmp(label_text[2],title));}
+static void music_font_case(void){
+  const void *const px16=card_font_stub,*const smooth=stock16_stub;
+  static char lyric[180],odd[180];for(unsigned i=0;i<179;i++)lyric[i]=i%6==5?' ':'a';   /* 179 letters: too many for four rows of 24 px */
+  strcpy(odd,lyric);memcpy(odd,"\xc3\xa9",2);                                            /* tft_card16_covers above has no e with an acute */
+  for(unsigned card=0;card<2;card++)for(unsigned odds=0;odds<8;odds++){
+    reset(SMASHED,false);m8_tail_at(menu)->canary^=1u;assert(m8_tail(menu));   /* armed again: the armed life */
+    label_distinct=true;memset(label_text,0,sizeof label_text);no_card_font=!card;
+    const char *title=odds&1?"Caf\xc3\xa9":"Cafe",*next=odds&2?"Th\xc3\xa9":"The",*now=odds&4?odd:lyric;
+    #define FONT(bit) (!card?NULL:odds&(bit)?smooth:px16)
+    music_rows(1,title,"La la",next);assert(!strcmp(label_text[1],next)&&!strcmp(label_text[0],"La la")&&!label_font[0]);
+    assert(label_font[2]==FONT(1)&&label_font[1]==FONT(2));
+    tm_slot_destroy(NULL);reset(SMASHED,false);m8_tail_at(menu)->canary^=1u;assert(m8_tail(menu));
+    music_rows(1,title,now,next);assert(label_text[3][0]&&!label_text[0][0]&&!label_font[0]);
+    assert(label_font[2]==FONT(1)&&label_font[3]==FONT(4));
+    int rows=1;for(const char *c=label_text[3];*c;c++)rows+=*c=='\n';
+    const int line=card&&!(odds&4)?card_font_stub[3]:stock16_stub[3];
+    assert(rows>=4&&label_box[3][3]==rows*line&&label_box[3][1]+label_box[3][3]==TIO_PAGE_B1&&line==(FONT(4)==px16?18:19));
+    #undef FONT
+  }
+  no_card_font=label_distinct=false;tm_slot_destroy(NULL);
+}
 /* ---- the armed music page's feedback (TMG25, music_feedback.h) --------------------------------------------------------- */
 /* Through the real service: the page's timer draws each frame, and the tile and track text it hands over are read back. */
 static TIONativeMessage music_song(unsigned op,uint32_t song,uint32_t seq,bool playing){
@@ -772,6 +810,7 @@ int main(void){
   }
   live_case(LIVE_MUSIC);live_case(LIVE_CAMERA);runs+=2;
   track_row_case();
+  music_font_case();
   feedback_case();
   event_case();
   closed_case();
@@ -789,6 +828,7 @@ int main(void){
          "app launch TAP_DENIED (query, install, remove and stop answered), music every op TM_BUSY, camera open TC_BUSY and session ops TC_SESSION (hello answered), "
          "focus start/peek accepted with no page; only the app and focus singletons allocate, once; "
          "the armed music page draws a wrapping track as one row that fits its label; "
+         "each of its 16 px rows is in turbo-px16 or, for a character that lacks, in stock's font; "
          "TMG25 feedback on the armed page: a lens press, a wheel step, a phone command and a CLOCK flip show their glyph and word for 1000 ms, "
          "the press's own CLOCK is not shown again, also after a skip in between, nothing when asleep, on the wake press (nor what showed at the sleep), on back or on the waiting card, never a wake; "
          "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press; "

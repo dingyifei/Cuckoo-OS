@@ -2,7 +2,7 @@
 """No label of our own pages falls back to RayNeo's smooth font unnoticed.
 
 1. tests/page_fonts_test.c draws our pages with the real widgets and fonts and checks the font of every label.
-2. SITES lists every place in src/ that asks for a font or makes a label through the widget tables, per file. A new one fails until its page is
+2. DRAWN and OTHER list every place in src/ (*.c, *.h and *.inc) that asks for a font or makes a label through the widget tables, per file. A new one fails until its page is
    drawn in page_fonts_test.c (or its file says below why it needs no page there) and the count here is raised.
 
 usage: python3 -I firmware/tests/page_fonts_test.py --out <folder for the binary> [--src <another src folder>]
@@ -20,7 +20,7 @@ SITE = re.compile(r'\b(?:tft_\w*font\w*|menu_font|app_font_get|(?:\w+(?:\.|->))+
 DRAWN = {   # drawn in page_fonts_test.c
     'focus-v1/focus_menu.c': 7, 'focus-v1/focus_view.c': 1, 'tuner-v1/tuner_view.c': 1, 'navigation-runtime-v1/nav_view.c': 1,
     'navigation-runtime-v1/nav_lvgl.c': 2, 'lock-v1/lock_view.c': 1, 'camera-v1/camera_native.c': 3, 'app-runtime-v1/app_lvgl.c': 2,
-    'dashboard-v1/native.c': 2,
+    'dashboard-v1/native.c': 2, 'dashboard-editor-v1/editor_native.c': 2,
 }
 OTHER = {   # file: (count, why its labels need no page in page_fonts_test.c)
     'music-runtime-v1/music_service.c': (3, 'its rows are 24 and 16 px; tmg8_lyrics_test.c and unarmed_services_test.c'),
@@ -29,7 +29,6 @@ OTHER = {   # file: (count, why its labels need no page in page_fonts_test.c)
     'menu8-native-carousel.c': (2, "names in stock's own list, 20 px"),
     'lock-v1/lock_native.c': (1, "the PIN screen's small labels in turbo-px16; lock_pin_font_test.c"),
     'dnd-v1/dnd_overlay.c': (1, 'the pixel font at 24 px, label by label; dnd_overlay_test.c'),
-    'dashboard-editor-v1/editor_native.c': (2, 'a text of the phone at the size the phone names, one font for the row'),
     'board-emu-v1/board.c': (2, 'not in the module'),
     'board-emu-v2/board.c': (4, 'every text at 24 px; board_v2_test.c'),
     'board-emu-v2/tb_clock.c': (10, 'the clock tables and icons, 24 px texts, and the smooth clocks the wearer can choose'),
@@ -40,7 +39,7 @@ OTHER = {   # file: (count, why its labels need no page in page_fonts_test.c)
 
 def sites(src):
     found = {}
-    for p in sorted(src.rglob('*.c')):
+    for p in sorted(p for kind in ('*.c', '*.h', '*.inc') for p in src.rglob(kind)):
         rel = p.relative_to(src).as_posix()
         if rel.startswith('font-v1/') or rel.endswith('_test.c'):
             continue
@@ -63,6 +62,7 @@ def main():
     units = ['focus-v1/focus_menu.c', 'focus-v1/focus_view.c', 'tuner-v1/tuner_view.c', 'lock-v1/lock_view.c', 'lock-v1/lock_core.c',
              'camera-v1/camera.c', 'app-runtime-v1/app.c', 'app-runtime-v1/app_view.c', 'app-runtime-v1/app_shelf.c',
              'app-runtime-v1/app_runner.c', 'app-runtime-v1/app_store.c', 'app-runtime-v1/app_lvgl.c', 'dashboard-v1/card.c', 'dashboard-v1/native.c',
+             'dashboard-editor-v1/editor.c', 'dashboard-editor-v1/editor_native.c',
              'navigation-runtime-v1/nav_view.c', 'navigation-runtime-v1/nav_visual.c', 'navigation-runtime-v1/nav_runtime.c',
              'navigation-runtime-v1/nav_lvgl.c', 'common-v1/tio_text.c', 'font-v1/font_test.c']
     # The camera reads pointers at stock's 32-bit offsets, so alignment is not checked.
