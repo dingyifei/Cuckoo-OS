@@ -278,6 +278,12 @@ static void stage4c(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(label_at(TB_ICON_MUSIC_U8, 276, 64, TIO_LENS_MID) && label_at("Blue in Green", 308, 62, TIO_LENS_HIGH) &&
           label_at("14:30", 40, 100, TIO_LENS_MID) && box_at(kid(t->dyn), 44, 74, 4, 4, TIO_LENS_MID));
     c4_render(dir, "c4-music-en");
+    /* The song comes from the iPhone itself, so it stays while the phone app's link is lost, beside that mark. */
+    host_live.phone = false; c4_tick();
+    CHECK(label_at(TB_ICON_LINK_LOST_U8, 398, 20, TIO_LENS_HIGH) && label_at(TB_ICON_MUSIC_U8, 276, 64, TIO_LENS_MID) &&
+          label_at("Blue in Green", 308, 62, TIO_LENS_HIGH));
+    host_live.phone = true; c4_tick();
+    CHECK(!find_text(view(), TB_ICON_LINK_LOST_U8) && label_at("Blue in Green", 308, 62, TIO_LENS_HIGH));
     { void *root = t->root; int objs = npool, s0 = sets_total(view());
       for (int i = 0; i < 600; i++) { tick_ms += 1000; c4_tick(); }   /* ten minutes without a word from the iPhone */
       CHECK(label_at("Blue in Green", 308, 62, TIO_LENS_HIGH) && t->root == root && npool == objs && sets_total(view()) == s0);
