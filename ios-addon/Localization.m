@@ -475,7 +475,7 @@ static const TIOStringRow Rows[]={
     {"board.clock.size","Size","大小"},
     {"board.clock.style","Style","样式"},
     {"board.clock.tooWide","Too wide for this position","此位置放不下"},
-    {"board.clock.top","Fixed at the top","顶部样式固定"},
+    {"board.clock.top","Set by position","由位置决定"},
     {"board.columns","%ld columns","%ld 列"},
     {"board.columns.one","1 column","1 列"},
     {"board.controls","Controls","操作"},

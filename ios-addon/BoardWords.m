@@ -284,7 +284,8 @@ TIOBoardAsk *TIOBoardAskDelete(int pos,unsigned blocks){
 }
 TIOBoardAsk *TIOBoardAskGrid(unsigned grid,unsigned gone){
  if(!gone)return nil;
- return Ask(One(@"board.grid.title",TIOBoardGridName(grid)),gone==1?T(@"board.grid.message.one"):Number(@"board.grid.message",gone),@[T(@"board.grid.change")],YES);
+ NSString *size=[TIOBoardGridName(grid) stringByReplacingOccurrencesOfString:@" " withString:@"\u00a0"];   /* a line must not break inside it */
+ return Ask(One(@"board.grid.title",size),gone==1?T(@"board.grid.message.one"):Number(@"board.grid.message",gone),@[T(@"board.grid.change")],YES);
 }
 TIOBoardAsk *TIOBoardAskAdd(void){return Ask(T(@"board.add.title"),nil,@[T(@"board.add.left"),T(@"board.add.right")],NO);}
 TIOBoardAsk *TIOBoardAskUndo(BOOL builtIn){return Ask(T(@"board.undo.title"),T(builtIn?@"board.undo.message.builtin":@"board.undo.message"),@[T(@"board.undo")],YES);}

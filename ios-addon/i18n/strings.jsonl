@@ -455,7 +455,7 @@
 {"key":"board.clock.position","en":"Position","zh":"位置"}
 {"key":"board.clock.24h","en":"24-hour time","zh":"24 小时制"}
 {"key":"board.clock.resized","en":"Changed to fit","zh":"已自动调整"}
-{"key":"board.clock.top","en":"Fixed at the top","zh":"顶部样式固定"}
+{"key":"board.clock.top","en":"Set by position","zh":"由位置决定"}
 {"key":"board.clock.noSize","en":"Not in this style","zh":"此样式无此大小"}
 {"key":"board.clock.tooWide","en":"Too wide for this position","zh":"此位置放不下"}
 {"key":"board.style.1","en":"Solid","zh":"实心"}

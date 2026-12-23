@@ -277,7 +277,7 @@ static void Grid(void){
  static const char *const names[]={"1 × 2","2 × 1","2 × 2","2 × 4","4 × 2","3 × 3","4 × 4"};
  Open(NULL);Tap(@"page-left-1");Tap(@"gridSize");CHECK(Titles().count==7&&List().model.current==3&&[List().model.choices[4].detail isEqual:@"4 rows, 2 columns, no name or time"]);
  // Four of eight go: asked, and Cancel leaves all as it was.
- Choose(@"2 × 2");CHECK(Questions==1&&[AskedTitle isEqual:@"Change to a 2 × 2 grid?"]&&[AskedMessage isEqual:@"4 blocks don't fit and are removed."]&&[AskedOptions isEqual:@[@"Change grid"]]&&Same(Now(),BuiltIn()));
+ Choose(@"2 × 2");CHECK(Questions==1&&[AskedTitle isEqual:@"Change to a 2\u00a0×\u00a02 grid?"]&&[AskedMessage isEqual:@"4 blocks don't fit and are removed."]&&[AskedOptions isEqual:@[@"Change grid"]]&&Same(Now(),BuiltIn()));
  Reply(0);CHECK(Now().left[1].grid==TB_GRID_2X2&&Now().left[1].n==4&&[Value(@"gridSize") isEqual:@"2 × 2"]&&((TIOBoardCanvas *)Square(0,0).superview).accessibilityElements.count==4);
  Tap(@"gridSize");Choose(@"4 × 2");CHECK(Questions==1&&Now().left[1].grid==TB_GRID_4X2&&Off(@"name")&&[Value(@"name") isEqual:@"Not shown in this grid"]);Readable();   /* all fit: no question */
  // A page with two lists to every grid.
@@ -311,7 +311,7 @@ static void Main(void){
  Tap(@"size");CHECK(!List().model.choices[0].available&&[List().model.choices[0].detail isEqual:@"Not in this style"]);Back();
  Back();Tap(@"page-main");CHECK([Label(@"size") isEqual:@"Size"]);   /* left and opened again */
  // At the top the style and the size rest.
- want=Now();Tap(@"position");Choose(@"Top, small");want.clock[2]=TB_POS_TOP;CHECK(Same(Now(),want)&&Off(@"style")&&[Value(@"style") isEqual:@"Fixed at the top"]&&Off(@"size")&&!Off(@"position"));
+ want=Now();Tap(@"position");Choose(@"Top, small");want.clock[2]=TB_POS_TOP;CHECK(Same(Now(),want)&&Off(@"style")&&[Value(@"style") isEqual:@"Set by position"]&&Off(@"size")&&!Off(@"position"));
  // No clock, no rows for it.
  Turn(@"clock",NO);want.items|=TB_ITEM_CLOCK_HIDDEN;CHECK(Same(Now(),want)&&!Find(@"style")&&!Find(@"position")&&!Find(@"24h")&&[Lens().accessibilityValue hasPrefix:@"Main, No clock"]);Back();CHECK([Value(@"page-main") isEqual:@"No clock"]);
  // The example changes the picture and nothing else; what it has no room for says so.
