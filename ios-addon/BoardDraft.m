@@ -3,7 +3,7 @@
 #include "board/tb_cfg.h"
 #include <string.h>
 
-static NSString *const Local=@"local",*const LastKey=@"board.last";
+static NSString *const Local=@"local",*const LastKey=@"board.last",*const TakenKey=@"board.local";   /* TakenKey: the file name of the pair that took the local draft over, until that is written */
 static NSData *BuiltIn(void){size_t n=0;const uint8_t *r=tb_strip_default(&n);return [NSData dataWithBytes:r length:n];}
 /* The record of a layout; nil when the glasses would refuse it. */
 static NSData *Record(const TIOBoardLayout *l,uint32_t generation,unsigned *code,size_t *off){
@@ -39,7 +39,7 @@ static BOOL IsPending(id p){
 - (instancetype)initWithFolder:(NSURL *)folder defaults:(NSUserDefaults *)defaults{
  if((self=[super init])){
   _folder=folder;_defaults=defaults;_unwritten=[NSMutableDictionary new];
-  id last=[defaults objectForKey:LastKey];[self open:IsFileName(last)?last:Local];
+  id last=[defaults objectForKey:LastKey];if(IsFileName(last))[self openPair:last];else [self open:Local];
  }return self;
 }
 
@@ -84,7 +84,8 @@ static BOOL IsPending(id p){
  /* Out of backups: a second phone made from one would speak under this phone's client number. */
  if(ok){[_folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];ok=[d writeToURL:file options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];}
  if(ok)[fm setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:file.path error:nil];
- _dirty=_writeFailed=!ok;return ok;
+ _dirty=_writeFailed=!ok;if(ok&&[[_defaults objectForKey:TakenKey] isEqual:_name])[self dropLocal];
+ return ok;
 }
 - (BOOL)flush{return !_dirty||[self write];}
 
@@ -94,12 +95,21 @@ static BOOL IsPending(id p){
  if([name isEqual:_name])return;
  if(![_name isEqual:Local])_opened++;
  NSDictionary *left;if(![self flush]&&(left=[self contents]))_unwritten[_name]=left;
- if([self exists:name]||![self exists:Local]){[self open:name];return;}
- /* A pair this phone has no draft for takes over the one arranged before any pair was connected. */
+ [self openPair:name];
+}
+/* A pair this phone has no draft for takes over the one arranged before any pair was connected. That one is its own from then on, also while it
+ * can't be written: no other pair takes it, and after a new start of the app this pair finds it again. */
+- (void)openPair:(NSString *)name{
+ id taken=[_defaults objectForKey:TakenKey];
+ if([self exists:name]||![self exists:Local]||(taken&&![taken isEqual:name])){[self open:name];return;}
+ [_defaults setObject:name forKey:TakenKey];
  NSData *draft=[self contents:Local][@"draft"];
  [self use:draft?@{@"draft":draft}:nil as:name];_dirty=_writeFailed=NO;
- if(_has&&![self write])return;
+ if(_has)[self write];else [self dropLocal];
+}
+- (void)dropLocal{
  [_unwritten removeObjectForKey:Local];[NSFileManager.defaultManager removeItemAtURL:[self file:Local] error:nil];
+ if(![self exists:Local])[_defaults setObject:nil forKey:TakenKey];
 }
 
 /* ---- the draft ---- */

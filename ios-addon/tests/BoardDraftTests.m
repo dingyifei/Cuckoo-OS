@@ -166,7 +166,13 @@ static void FailedWrites(void){
  Writable(YES);CHECK([d flush]&&!d.writeFailed&&Is(Store(),L(2)));[d usePair:PairB];CHECK(d.client==other);
  /* taking over the local draft fails to write: it is neither lost nor gone from the disk */
  Clean();d=Store();Set(d,L(3));CHECK([d flush]);Writable(NO);[d usePair:PairA];CHECK(Is(d,L(3))&&d.writeFailed&&[Files() isEqual:@[@"local.plist"]]);
- Writable(YES);CHECK([d flush]&&Is(Store(),L(3)));
+ Writable(YES);CHECK([d flush]&&Is(Store(),L(3))&&[Files() isEqual:@[[Name(PairA) stringByAppendingString:@".plist"]]],"written later: the local file goes then");
+ /* it is the first pair's from then on: a second new pair doesn't take it too, before and after a restart, and the first one finds it again */
+ for(int restart=0;restart<2;restart++){
+  Clean();d=Store();Set(d,L(3));CHECK([d flush]);Writable(NO);[d usePair:PairA];CHECK(Is(d,L(3))&&d.writeFailed);if(restart){d=Store();CHECK(Is(d,L(3))&&d.writeFailed);}
+  [d usePair:PairB];CHECK(Is(d,Default())&&!d.differs,"restart %d: a second pair took it",restart);if(restart)d=Store();
+  Writable(YES);[d usePair:PairA];CHECK(Is(d,L(3)),"restart %d",restart);CHECK([d flush]&&Is(Store(),L(3))&&![Files() containsObject:@"local.plist"]);[d usePair:PairB];CHECK(Is(d,Default()));
+ }
  Clean();
 }
 int main(void){@autoreleasepool{
