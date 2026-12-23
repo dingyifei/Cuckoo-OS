@@ -2125,6 +2125,7 @@ static const TIOStringRow Rows[]={
     {"ota.version.recheck","Open the RayNeo app firmware page first so the glasses report their version. A readback of %@ with the last update confirmed is required.","请先打开官方固件页，让眼镜报告版本；需要读到 %@ 且上次更新已确认。"},
     {"ota.version.stale","Read it on the RayNeo firmware page","请在官方固件页读取"},
     {"ota.authorize.host","This is not a RayNeo AI build that Cuckoo OS can flash with. Nothing was authorized.","这不是 咕咕OS 可用于刷写的 RayNeo AI 版本，未授权。"},
+    {"ota.version.unconfirmed","Last read: %@. The glasses haven't confirmed their last update yet. Wait a few minutes, then read it again.","上次读取：%@。眼镜尚未确认上次更新。请等待几分钟，然后重新读取。"},
     {"projectmanager · 只读查询","projectmanager · Read-only query",NULL},
     {"recordings.action.cleanup","Clean up","整理"},
     {"recordings.action.markdown","Share Markdown","分享 Markdown"},

@@ -360,6 +360,16 @@ static void CheckRefusedVersion(void) {
     assert([TIOTextForLanguage(@"ota.version.otherPackage", TIOLangEnglish) isEqual:@"Last read: %@. This package doesn't take that version. Pick another package in step 1, or read it again."]);
     assert([TIOTextForLanguage(@"ota.version.noPackage", TIOLangEnglish) isEqual:@"Last read: %@. No package here is for that version."]);
     for (NSDictionary *said in @[fits, none]) { NSMutableDictionary *s = [said mutableCopy]; s[@"versionText"] = @""; assert([s isEqual:plain] && ![s[@"canAuthorize"] boolValue]); }
+    // In the package's list, but the glasses have not confirmed their last update: another package would not help, so the row says to wait.
+    NSString *same = @"Strix OS 1.0.7.22";
+    NSDictionary *(^waits)(NSDictionary *, id) = ^NSDictionary *(NSDictionary *in, id version) { return Changed(with(in, @"", @YES), @"flash", @"unconfirmedVersion", version); };
+    NSMutableDictionary *waiting = [TIOOTAWizardSnapshot(waits(unread, same)) mutableCopy];
+    NSString *wait = [NSString stringWithFormat:TIOText(@"ota.version.unconfirmed"), same]; assert([waiting[@"versionText"] isEqual:wait] && ![waiting[@"canAuthorize"] boolValue]);
+    waiting[@"versionText"] = @""; assert([waiting isEqual:plain]);
+    assert([TIOTextForLanguage(@"ota.version.unconfirmed", TIOLangEnglish) isEqual:@"Last read: %@. The glasses haven't confirmed their last update yet. Wait a few minutes, then read it again."]);
+    for (id odd in @[@"", NSNull.null, @7, [@"" stringByPaddingToLength:41 withString:@"9" startingAtIndex:0]]) assert([TIOOTAWizardSnapshot(waits(unread, odd))[@"versionText"] isEqual:@""]);
+    assert([TIOOTAWizardSnapshot(waits(ready, same))[@"versionText"] isEqual:@""] && [TIOOTAWizardSnapshot(waits(Changed(unread, @"flash", @"alreadyRuns", same), same))[@"versionText"] isEqual:@""]);
+    for (NSInteger stage = 1; stage <= 3; stage++) assert([TIOOTAWizardSnapshot(waits(Changed(unread, @"flash", @"stage", @(stage)), same))[@"versionText"] isEqual:@""]);
     // Reported and in the package's list, but it doesn't count; not a version; the text for glasses that run it already comes first; and once
     // an install is authorized no other package can be picked.
     for (id odd in @[@"", NSNull.null, @7, [@"" stringByPaddingToLength:41 withString:@"9" startingAtIndex:0]]) assert([TIOOTAWizardSnapshot(with(unread, odd, @YES))[@"versionText"] isEqual:@""]);

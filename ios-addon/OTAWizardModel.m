@@ -41,6 +41,8 @@ NSDictionary *TIOOTAFolderNote(NSDictionary *facts, NSDictionary *prefs) {
 
 static NSDictionary *Dictionary(id value) { return [value isKindOfClass:NSDictionary.class] ? value : @{}; }
 static NSNumber *Number(id value, NSNumber *fallback) { return [value isKindOfClass:NSNumber.class] ? value : fallback; }
+// A version that a text can name; nil for none.
+static NSString *VersionToName(id value) { return [value isKindOfClass:NSString.class] && [value length] && [value length] <= 40 ? value : nil; }
 
 static NSString *FolderText(id folder) {
     if (![folder isKindOfClass:NSDictionary.class]) return @"";
@@ -84,10 +86,12 @@ NSDictionary *TIOOTAWizardSnapshot(NSDictionary *inputs) {
     // Glasses that run the version already: nothing for the user to fix before an install, and how it should be after one.
     NSString *already = [flash[@"alreadyRuns"] isKindOfClass:NSString.class] ? flash[@"alreadyRuns"] : @"";
     TIOOTACheck version = already.length ? (stage ? TIOOTACheckOK : TIOOTACheckFail) : [flash[@"recentTargetVersionRead"] boolValue] ? TIOOTACheckOK : TIOOTACheckAction;
-    // A version was read, but the chosen package doesn't take it. Said only while another package can be picked.
-    id refusedVersion = flash[@"refusedVersion"];
-    BOOL tellsVersion = !stage && version == TIOOTACheckAction && [refusedVersion isKindOfClass:NSString.class] && [refusedVersion length] && [refusedVersion length] <= 40;
-    NSString *versionText = tellsVersion ? [NSString stringWithFormat:TIOText([flash[@"refusedFitsAnother"] isEqual:@YES] ? @"ota.version.otherPackage" : @"ota.version.noPackage"), refusedVersion] : @"";
+    // A version was read, but the chosen package doesn't take it, or the glasses have not confirmed their last update. Said only while another
+    // package can be picked.
+    BOOL tells = !stage && version == TIOOTACheckAction;
+    NSString *refusedVersion = tells ? VersionToName(flash[@"refusedVersion"]) : nil, *unconfirmedVersion = tells ? VersionToName(flash[@"unconfirmedVersion"]) : nil;
+    NSString *versionKey = unconfirmedVersion ? @"ota.version.unconfirmed" : [flash[@"refusedFitsAnother"] isEqual:@YES] ? @"ota.version.otherPackage" : @"ota.version.noPackage";
+    NSString *versionText = refusedVersion || unconfirmedVersion ? [NSString stringWithFormat:TIOText(versionKey), unconfirmedVersion ?: refusedVersion] : @"";
     TIOOTACheck directory = source[@"directoryOK"] == nil ? TIOOTACheckPending :
         [source[@"directoryOK"] boolValue] ? TIOOTACheckOK : TIOOTACheckFail;
 

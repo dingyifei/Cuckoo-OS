@@ -334,6 +334,7 @@ static NSTimeInterval Elapsed(void){return clock_gettime_nsec_np(CLOCK_MONOTONIC
 // call and by every new type-1 reply.
 static TIOOTAFlashGate *Gate;static NSString *ObservedDevice,*ObservedVersion;static BOOL ObservedHere;   // read on this connection
 static NSString *ReportedVersion;   // the last reported version, accepted or not: for the page's words only (TIOOTAAlreadyRuns)
+static BOOL ReportedWaits;          // and that reply did not call the last update confirmed: for the page's words only
 static NSUInteger LinkChanges;   // how often a connection came or went
 static NSString *LowDevice,*LowWord;   // the last word about Bluetooth LE, and whose; "authSuccess" is the only one for a link that is up
 // What the last authorization of a package newer than 1.0.6.11 rests on: the connection (the count above at that time), the glasses and the
@@ -568,7 +569,7 @@ void TIOOTAFlashObserveEvent(NSDictionary *event){
     BOOL dict=[j isKindOfClass:NSDictionary.class];NSString *said=dict&&[j[@"OsVersion"] isKindOfClass:NSString.class]?[[NSString alloc] initWithString:j[@"OsVersion"]]:nil;
     BOOL counts=AnyPackageAccepts(said)&&[j[@"OtaValidationConfirmed"] isEqual:@YES]&&[m[@"deviceId"] isKindOfClass:NSString.class],other=NO;
     @synchronized(NSProcessInfo.processInfo){
-        ObservedDevice=counts?[m[@"deviceId"] copy]:nil;ObservedVersion=counts?said:nil;ObservedHere=counts;ReportedVersion=said;
+        ObservedDevice=counts?[m[@"deviceId"] copy]:nil;ObservedVersion=counts?said:nil;ObservedHere=counts;ReportedVersion=said;ReportedWaits=dict&&![j[@"OtaValidationConfirmed"] isEqual:@YES];
         if(GrantOfConnection&&!(counts&&[ObservedDevice isEqual:GrantDevice]&&[said isEqual:GrantVersion]))GrantOther=other=YES;
     }
     if(other)EndGrant(GrantContradicted);   // an unused authorization rests on what the glasses said; nothing once the transfer runs
@@ -671,5 +672,6 @@ NSDictionary *TIOOTAFlashStatus(void){[Current() expire:Elapsed()];NSMutableDict
     // A version read counts for the wizard only when the selected package accepts the version it reported.
     @synchronized(NSProcessInfo.processInfo){s[@"recentTargetVersionRead"]=@(ObservedDevice.length>0&&TIOOTAVersionFits(package,ObservedVersion,ObservedHere));s[@"alreadyRuns"]=TIOOTAAlreadyRuns(package,ReportedVersion)?ReportedVersion:@"";s[@"installerCheck"]=@(TIOOTAInstallerCheckNeeded(package,ObservedVersion));}
     // For the page's words only: the version last reported when the selected package doesn't list it, and whether another package does.
-    NSString *reported;@synchronized(NSProcessInfo.processInfo){reported=ReportedVersion;}
-    s[@"refusedVersion"]=reported&&![package[@"acceptOsVersions"] containsObject:reported]?reported:@"";s[@"refusedFitsAnother"]=@(AnyPackageAccepts(reported));return s;}
+    NSString *reported;BOOL waits;@synchronized(NSProcessInfo.processInfo){reported=ReportedVersion;waits=ReportedWaits;}BOOL listed=reported&&[package[@"acceptOsVersions"] containsObject:reported];
+    s[@"refusedVersion"]=reported&&!listed?reported:@"";s[@"refusedFitsAnother"]=@(AnyPackageAccepts(reported));
+    s[@"unconfirmedVersion"]=listed&&waits?reported:@"";return s;}   // the version fits, but the reply said that the last update is not confirmed

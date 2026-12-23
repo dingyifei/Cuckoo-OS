@@ -1567,6 +1567,7 @@
 {"key":"ota.version.already","en":"These glasses already run %@. There is nothing to install.","zh":"眼镜已运行 %@，无需安装。"}
 {"key":"ota.version.otherPackage","en":"Last read: %@. This package doesn't take that version. Pick another package in step 1, or read it again.","zh":"上次读取：%@。此固件包不支持该版本。请在第 1 步选择其他固件包，或重新读取。"}
 {"key":"ota.version.noPackage","en":"Last read: %@. No package here is for that version.","zh":"上次读取：%@。这里没有适用于该版本的固件包。"}
+{"key":"ota.version.unconfirmed","en":"Last read: %@. The glasses haven't confirmed their last update yet. Wait a few minutes, then read it again.","zh":"上次读取：%@。眼镜尚未确认上次更新。请等待几分钟，然后重新读取。"}
 {"key":"ota.version.changed","en":"The glasses now report something else about their firmware, so the authorization ended. Nothing was installed. Check the rows above, and authorize again only when each one is done.","zh":"眼镜报告的固件信息已变化，授权已失效，未安装任何内容。请检查上方各行，全部完成后再重新授权。"}
 {"key":"ota.version.dropped","en":"The connection to the glasses changed, so the authorization ended. Nothing was installed this time. Keep the glasses near the phone and wait one minute. Then read the version again with Fix in the row above, and authorize again.","zh":"与眼镜的连接已变化，授权已失效，本次未安装任何内容。请将眼镜放在手机旁，等待一分钟，再点上方版本一行的“处理”重新读取版本，然后重新授权。"}
 {"key":"ota.version.stale","en":"Read it on the RayNeo firmware page","zh":"请在官方固件页读取"}

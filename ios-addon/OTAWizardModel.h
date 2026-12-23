@@ -33,7 +33,8 @@ FOUNDATION_EXPORT NSDictionary *TIOOTAFolderNote(NSDictionary *facts, NSDictiona
 // it: that reason, or once the installer reading is done again that the install can be authorized again; "" when there is nothing to say.
 // Before an authorization it can also say that Bluetooth LE is still connecting (flash waitsForBluetooth); that blocks nothing.
 // alreadyRuns is the version when the glasses run what the stock package would install (flash alreadyRuns), else "": the version check fails.
-// versionText says that a version was read which the chosen package doesn't take (flash refusedVersion), and whether another package does; else "".
+// versionText says that a version was read which the chosen package doesn't take (flash refusedVersion), and whether another package does, or that the
+// glasses have not confirmed their last update (flash unconfirmedVersion); else "".
 // lastingStops lists, for step 1, the stops that last for the whole launch, as {stop:"host"} and {stop:"request", count,
 // fieldNames}: of an unrecognised request the names of its fields only, never a value. It is empty while an install is
 // authorized or running.
