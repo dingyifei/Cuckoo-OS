@@ -45,7 +45,7 @@ static const struct {const char *page;int size;int width[2];} large[]={
  /* the zoom */
  {"camera",26,{72,72}},
  /* a text of 28 px */
- {"mini-app",28,{0,0}},
+ {"mini-app",28,{192,144}},
  /* a text of 28 px */
  {"editor-card",28,{0,0}},
 };
@@ -304,11 +304,12 @@ static void apps(void){
   q[0]=(uint8_t)(1+b);q[1]=(uint8_t)f;q[2]=b?2:0;q[4]=(uint8_t)x;q[5]=(uint8_t)(x>>8);q[6]=(uint8_t)y;q[8]=(uint8_t)wd;q[10]=(uint8_t)h;q[14]=(uint8_t)len;memcpy(q+16,texts[lang],len);n+=16+len;}
  for(unsigned i=0;i<4;i++)wire[8+i]=(uint8_t)(n>>(8*i));
  begin("mini-app");assert(tap_parse(wire,n,&d)&&tap_lvgl_bind(&l,&r.view,&w));assert(tap_view_open(&r.view,&w,&screen,&d,0));drawn("mini-app");assert(tap_view_close(&r.view));
- /* Two texts of 16 px, one with characters that our tables lack and one of 15 letters, 120 px, in a box of 100: each is wholly in stock's font. */
- static const char *const odd[2]={"實時字幕","Next train 14:0"};n=16;wire[14]=2;
- for(unsigned i=0;i<2;i++){uint8_t *q=wire+n;const unsigned len=(unsigned)strlen(odd[i]);memset(q,0,16);q[0]=1;q[1]=16;q[4]=20;q[6]=(uint8_t)(6+40*i);q[8]=100;q[10]=20;q[14]=(uint8_t)len;memcpy(q+16,odd[i],len);n+=16+len;}
- wire[6]=2;for(unsigned i=0;i<4;i++)wire[8+i]=(uint8_t)(n>>(8*i));
- made=0;assert(tap_parse(wire,n,&d)&&tap_lvgl_bind(&l,&r.view,&w)&&tap_view_open(&r.view,&w,&screen,&d,0));drawn_with("mini-app-odd",2);end();assert(tap_view_close(&r.view));
+ /* Texts of 16 and 28 px, two with characters that our tables lack and two too wide for a box of 100 (15 letters, 120 px, and 9, 108 px): each is
+  * wholly in stock's font. */
+ static const char *const odd[4]={"實時字幕","Next train 14:0","實時","Train 14:"};n=16;wire[14]=4;
+ for(unsigned i=0;i<4;i++){uint8_t *q=wire+n;const unsigned len=(unsigned)strlen(odd[i]);memset(q,0,16);q[0]=1;q[1]=i<2?16:28;q[4]=20;q[6]=(uint8_t)(6+40*i);q[8]=100;q[10]=(uint8_t)(q[1]+4);q[14]=(uint8_t)len;memcpy(q+16,odd[i],len);n+=16+len;}
+ wire[6]=4;for(unsigned i=0;i<4;i++)wire[8+i]=(uint8_t)(n>>(8*i));
+ made=0;assert(tap_parse(wire,n,&d)&&tap_lvgl_bind(&l,&r.view,&w)&&tap_view_open(&r.view,&w,&screen,&d,0));drawn_with("mini-app-odd",4);end();assert(tap_view_close(&r.view));
 }
 int m8_hook_dc_text(void *);
 int stock_dc_text(void *p){(void)p;return -1;}

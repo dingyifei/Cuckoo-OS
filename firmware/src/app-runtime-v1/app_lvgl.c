@@ -24,7 +24,7 @@ static void *root(void *c,void *parent){
  a->root=o;return o;
 }
 static void *text(void *c,void *parent,const char *s,unsigned size,unsigned width){
- (void)c;void *font=(void *)(uintptr_t)tft_row_font(tft_page_font((int)size),s,width);if(!font)return NULL;
+ (void)c;void *font=(void *)(uintptr_t)tft_big_font(tft_page_font((int)size),s,width);if(!font)return NULL;
  void *o=native_label_create(parent);if(!o)return NULL;dc_remove_style(o);tio_lv_obj_remove_flag(o,18);
  menu_text_font(o,font,0);native_text_color(o,0x00ff00,0);dc_text_mode(o,4);
  native_label_text(o,s); // lv_label_set_text COPIES; never the static variant
