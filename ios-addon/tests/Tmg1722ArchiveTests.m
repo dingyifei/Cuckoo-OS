@@ -31,7 +31,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     assert([TIO_FW_OTA_VERSION isEqual:@"Strix OS 1.0.7.22"]&&[TIO_FW_OTA_FOLDER isEqual:@"Strix_OS_1.0.7.22"]&&[TIO_FW_FEED_VERSION_NAME isEqual:@"0100070022"]&&TIO_FW_FEED_VERSION_CODE==100070022);
     // The target version stands in each package's entry (the install takes it from there), with the versions each accepts:
     // The TMG build only glasses on 1.0.7.22, stock both 1.0.6.11 (the step to 1.0.7.22) and 1.0.7.22 (the way back from the TMG build).
-    NSString *stockName=[NSString stringWithFormat:TIOText(@"ota.package.stockName"),@"1.0.7.22"];NSString *names[2]={@TIO_TEST_TMG,stockName};
+    NSString *stockName=[NSString stringWithFormat:TIOText(@"ota.package.stockName"),@"1.0.7.22"];NSString *names[2]={[NSString stringWithFormat:TIOText(@"firmware.known"),@TIO_TEST_TMG],stockName};
     for(int i=0;i<2;i++){NSDictionary *p=pk[i];const Want *w=&Wants[i];
         assert([p[@"name"] isEqual:@(w->name)]&&[p[@"kind"] isEqual:@(w->kind)]&&[p[@"resource"] isEqual:@(w->resource)]);
         assert([p[@"zipBytes"] intValue]==w->bytes&&[p[@"zipSHA256"] isEqual:@(w->sha)]&&zips[i].length==(NSUInteger)w->bytes);

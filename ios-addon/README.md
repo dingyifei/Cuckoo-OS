@@ -175,7 +175,7 @@ The label alone decides that the script goes this way; no option does. It then:
 5. builds the addon with these pins and bundles that ZIP;
 6. checks right before signing that the checkout is still the same clean commit.
 
-The run ends with `CANDIDATE <label> built from commit <hash>, not released`. The package's `report.json` has `candidate: true` and the commit (`firmwareCommit`); its `logs/` keep the commit too (`firmware-commit.txt`), the build identity, the firmware audit and the pins. The app shows the firmware's plain label, such as TMG28, because the same package becomes the release. How a candidate becomes a release is in [Make a release](RELEASE.md#make-a-release).
+The run ends with `CANDIDATE <label> built from commit <hash>, not released`. The package's `report.json` has `candidate: true` and the commit (`firmwareCommit`); its `logs/` keep the commit too (`firmware-commit.txt`), the build identity, the firmware audit and the pins. The app shows Cuckoo OS and the label, without the word candidate, because the same package becomes the release. How a candidate becomes a release is in [Make a release](RELEASE.md#make-a-release).
 
 Options:
 

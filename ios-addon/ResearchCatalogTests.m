@@ -112,8 +112,8 @@ static void CheckFullStructure(NSString *profile) {
     for (NSString *key in @[@"summary",@"lifelog",@"lifelogText",@"lifelogAudio"]) assert(TIOHubPageOfKey(key, profile) == nil);
     assert(TIOHubPathToPage(@"unknown", profile) == nil && TIOHubSectionsForProfile(@"unknown", profile).count == 0);
     assert(TIOHubPageOfKey(@"unknown", profile) == nil);
-    // The firmware row's code is the bundled build's name; Feature codes lists it with the other codes.
-    assert([RowForKey(catalog, @"experimentalOTA")[@"code"] isEqualToString:TIO_FW_DEFAULT_NAME]);
+    // The firmware row's code is the bundled build's name after the product's; Feature codes lists it with the other codes.
+    assert([RowForKey(catalog, @"experimentalOTA")[@"code"] isEqualToString:([NSString stringWithFormat:TIOText(@"firmware.known"), TIO_FW_DEFAULT_NAME])]);
     assert([RowForKey(catalog, @"camera")[@"code"] isEqualToString:@"TCM1"] && ![RowForKey(catalog, @"mode")[@"code"] length]);
     // Only the Labs group has a footer; untitled groups are the tiles, Glasses' and Settings' last groups and the
     // download-only list.

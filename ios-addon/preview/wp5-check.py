@@ -200,7 +200,7 @@ def check(out):
                 failures.append(f'{name}: no non-empty section title')
             if any(title and not has_cjk(title) for title in titles):
                 failures.append(f'{name}: section title lacks CJK')
-        limit = 40 if lang == 'en' else 20
+        limit = 40 if lang == 'en' else 26   # ShortStatus in ExperimentalOTAUI.m
         for section in sections:
             if not isinstance(section, dict):
                 failures.append(f'{name}: malformed section')
@@ -215,6 +215,8 @@ def check(out):
                         failures.append(f'{name}: {row["id"]} does not show its whole text: {status!r}')
                 elif len(status) > limit:
                     failures.append(f'{name}: status too long for {row.get("id", "")}: {len(status)}>{limit}')
+                elif status.endswith('…') and ('Cuckoo OS' in status or '咕咕OS' in status):
+                    failures.append(f'{name}: {row.get("id", "")} cuts the firmware name or what follows it: {status!r}')
 
     for identifier, fixtures in WHOLE_TEXT.items():
         for name in (f'ota-{fixture}-{lang}' for fixture in fixtures for lang in ('en', 'zh')):

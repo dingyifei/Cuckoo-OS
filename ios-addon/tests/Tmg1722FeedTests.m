@@ -145,7 +145,7 @@ int main(int argc,const char **argv){@autoreleasepool{
     NSDictionary *stockMeta=nil;
     for(NSString *code in Known()){id data=Query(port,Ask(code))[@"data"];
         if(![StockAccepted() containsObject:code]){assert(data==NSNull.null);continue;}
-        assert([data[@"taskName"] isEqual:@"Stock 1.0.7.22"]&&[data[@"updateDesc"] isEqual:@"Stock 1.0.7.22."]&&![[data description] containsString:@"TMG"]);
+        assert([data[@"taskName"] isEqual:@"Stock 1.0.7.22"]&&[data[@"updateDesc"] isEqual:@"Stock 1.0.7.22."]&&![[data description] containsString:@TIO_TEST_TMG]&&![[data description] containsString:@"Cuckoo OS"]);
         assert([data[@"apkSize"] unsignedIntegerValue]==stockZip.length&&stockZip.length==[TIOOTAPackageAt(1)[@"zipBytes"] unsignedIntegerValue]&&TIO_FW_ZIP_BYTES==StockBytes);
         assert([data[@"apkMd5"] isEqual:stockMD5]&&[data[@"versionName"] isEqual:WantName]&&[data[@"versionName"] isEqual:EntryName(TIOOTAPackageAt(1))]&&[data[@"versionCode"] intValue]==WantCode);
         assert([[NSURL URLWithString:data[@"downloadUrl"]].lastPathComponent isEqual:WantFile]&&[[NSURL URLWithString:data[@"downloadUrl"]].lastPathComponent isEqual:EntryFile(TIOOTAPackageAt(1))]);

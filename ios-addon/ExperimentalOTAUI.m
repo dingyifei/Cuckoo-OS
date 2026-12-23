@@ -69,7 +69,7 @@ static NSDictionary *LookAtFolder(BOOL afterDownload) {
 }
 static NSString *ShortStatus(NSString *value) {
     if (!value.length) return @"";
-    NSUInteger limit=[TIOUILanguage() hasPrefix:@"zh"]?20:40;
+    NSUInteger limit=[TIOUILanguage() hasPrefix:@"zh"]?26:40;   // room for our firmware's whole name, such as 1.0.7.22.1: cut, it reads like RayNeo's version
     if (value.length<=limit) return value;
     NSUInteger budget=limit-1;
     __block NSUInteger boundary=0;
@@ -1011,6 +1011,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
         picker.accessibilityIdentifier=@"ota-package-picker";
         picker.accessibilityLabel=TIOText(@"ota.package.pick");
         [picker addTarget:self action:@selector(packageChanged:) forControlEvents:UIControlEventValueChanged];
+        picker.apportionsSegmentWidthsByContent=YES;   // our name is longer than the stock one, and half of a narrow screen would cut it
         [picker sizeToFit];
         self.packagePicker=picker;
     }

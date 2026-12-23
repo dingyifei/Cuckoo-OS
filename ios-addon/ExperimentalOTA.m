@@ -46,7 +46,7 @@ NSDictionary *TIOOTAPackageAt(NSUInteger index){NSArray *all=Packages();if(index
 NSString *TIOOTAPackageDisplayName(NSDictionary *package){
     if(!PackageUsable(package))return @"?";
     if([package[@"kind"] isEqual:@"STOCK"])return [NSString stringWithFormat:TIOText(@"ota.package.stockName"),TIO_FW_BASE];
-    return package[@"name"];
+    return [NSString stringWithFormat:TIOText(/*i18n:id*/@"firmware.known"),package[@"name"]];   // our label alone reads like a version of RayNeo's
 }
 NSString *TIOOTAPackageArchiveName(NSDictionary *package){return PackageUsable(package)?[package[@"zipSHA256"] stringByAppendingString:@".zip"]:@"";}
 static NSString *SHA256Hex(NSData *data){

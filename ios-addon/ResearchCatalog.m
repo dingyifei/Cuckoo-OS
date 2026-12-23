@@ -102,7 +102,7 @@ static const TIOHubRowDefinition Rows[] = {
 };
 
 static NSDictionary *RowDictionary(const TIOHubRowDefinition *row, NSString *page, TIOHubGroup group) {
-    NSString *code = [row->key isEqualToString:@"experimentalOTA"] ? TIO_FW_DEFAULT_NAME : row->code;
+    NSString *code = [row->key isEqualToString:@"experimentalOTA"] ? [NSString stringWithFormat:TIOText(/*i18n:id*/@"firmware.known"), TIO_FW_DEFAULT_NAME] : row->code;
     NSString *title = TIOText([@"hub.row." stringByAppendingString:row->key]);
     return @{@"key":row->key, @"title":title, @"icon":row->icon, @"tint":@(row->tint), @"page":page, @"group":@(group), @"code":code};
 }
