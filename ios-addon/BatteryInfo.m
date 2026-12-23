@@ -403,7 +403,8 @@ NSString *TIOBatteryLevelsLine(NSString *line,TIOBatteryLevels v){
    if(s){
     if(once&&ok)s->_onceAnswered=YES;   /* answered: runs just after done */
     if(ok&&!full&&!query&&peer.length)s.armedPeer=peer;
-    if(!query&&!ok&&link.limitSupported)s.pending=YES;
+    /* An earlier OK no longer stands for the setting: a try that follows must not take it for one. */
+    if(!query&&!ok&&link.limitSupported){s.pending=YES;s.armedPeer=nil;}
     if(!query&&!full)s.note=ok||link.busy?nil:link.note;   /* busy: the note is another request's, not this one's */
     [s changed];
    }
@@ -498,7 +499,9 @@ NSString *TIOBatteryLevelsLine(NSString *line,TIOBatteryLevels v){
 }
 /* The link came up (also for the same id): the glasses may have restarted or refused something meanwhile. The last
    LIMIT reply no longer says what they do (nothing claims Saved until one does), and a chosen level is sent again 5 s
-   later with fresh counters. Off chosen: nothing is sent (the base sends it only on a new device id). */
+   later with fresh counters. Off chosen: sent only while it is still owed (pending: its last send did not reach the
+   glasses, which may go on holding at the level from before). */
+- (BOOL)linkUpOwes{return _setting.chosen&&(self.pending||TIOBatteryLimitWireTarget(_setting.shown));}
 - (void)noteDevice{_lastPeer=_link.currentPeer;}
 /* A fast re-arm, counted: the link-up itself, the same id back and refusals share 3 per link-up or connection, then
    armLater (30 s, at most 10). While every reply is refused or missing, a link-up sends at most 52 LIMITs (3 chains of
@@ -507,16 +510,16 @@ NSString *TIOBatteryLevelsLine(NSString *line,TIOBatteryLevels v){
 - (void)arm:(NSTimeInterval)after{if(!_setting.chosen)return;if(_refusedArms<3){_refusedArms++;[self scheduleArm:after];}else [self armLater];}
 /* A device id set. Another id: new glasses, the counters start again and the setting is sent (as before). The same id
    back (the stock app's disconnect call cleared it with no notification, and the link may have come up before it
-   returned): the chosen level is sent again unless these glasses already answered it; off chosen sends nothing. */
+   returned): the chosen level is sent again unless these glasses already answered it; off only while still owed. */
 - (void)deviceSet{
  NSString *peer=_link.currentPeer;if(!peer.length)return;
  if(![peer isEqual:_lastPeer]){_lastPeer=peer;[self newPeer];[self arm:5];return;}
- if(!_setting.chosen||!TIOBatteryLimitWireTarget(_setting.shown)||[self.armedPeer isEqual:peer])return;
+ if(![self linkUpOwes]||[self.armedPeer isEqual:peer])return;
  [self arm:5];
 }
 - (void)linkUp{
  [_link forgetLimit];[self changed];
- if(!_setting.chosen||!TIOBatteryLimitWireTarget(_setting.shown))return;
+ if(![self linkUpOwes])return;
  [self newPeer];
  /* No id yet (cleared by a disconnect call): nothing can be sent now, so the row says Not saved until it is. */
  if(!_link.currentPeer.length){self.pending=YES;[self changed];return;}

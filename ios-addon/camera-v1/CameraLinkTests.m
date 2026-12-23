@@ -61,6 +61,13 @@ int main(void){@autoreleasepool{
  __block unsigned shutters=0;link.action=^(unsigned op,uint32_t v){(void)v;if(op==TC_SHUTTER)shutters++;};
  TCPacket event={.op=TC_SHUTTER,.sid=q.sid,.seq=1};[link consume:Event(&event,@"test")];[link consume:Event(&event,@"test")];assert(shutters==1);
  event.seq=2;event.b=UINT32_MAX-3000;[link consume:Event(&event,@"test")];assert(shutters==1); // queued stale shutter never executes
+ // The glasses show Taking from their own press on. Each press is answered with the phone's state, a stale one too, or their page stays there.
+ for(unsigned i=0;i<2;i++){
+  for(unsigned n=0;n<4;n++){[link tick];if(!sent)break;ack=Packet(sent);sent=nil;[link consume:Event(&ack,@"test")];}   // what was due before
+  [link tick];assert(!sent);
+  event.seq=3+i;event.b=i?UINT32_MAX-3000:0;[link consume:Event(&event,@"test")];assert(shutters==2);
+  [link tick];assert(sent);q=Packet(sent);assert(q.op==TC_STATE&&q.a==TC_LIVE);sent=nil;ack=q;[link consume:Event(&ack,@"test")];
+ }
  uint8_t pixels[128*72],packed[2304],comp[TC_COMP_MAX];for(size_t i=0;i<sizeof pixels;i++)pixels[i]=(uint8_t)(i*47);assert(tc_quantize(pixels,sizeof pixels,2,packed,sizeof packed));size_t z=tc_compress(packed,sizeof packed,comp,sizeof comp);NSData *frame=[NSData dataWithBytes:comp length:z];
  for(unsigned i=0;i<1000;i++)[link offer:frame width:128 height:72 bits:2 review:NO];assert(link.dropped==999);
  TCFrame *rx=aligned_alloc(64,(sizeof *rx+63)&~(size_t)63);memset(rx,0,sizeof *rx);
@@ -83,5 +90,5 @@ int main(void){@autoreleasepool{
  assert(tc_preview_start_profile(4,1)==TC_PREVIEW_DEFAULT&&tc_preview_start_profile(3,0)==TC_PREVIEW_DEFAULT&&tc_preview_start_profile(3,1)==3);
  for(long i=0;i<3;i++)assert(tc_preview_start_profile(i,0)==i&&tc_preview_start_profile(i,1)==i);
  TestLinkLost();
- NSLog(@"PASS: real receiver, all four profiles with slow ACKs, fixed buffer, metrics, latest-only, stale shutter isolation, close and no retry, lost link by the stock app's event names");
+ NSLog(@"PASS: real receiver, all four profiles with slow ACKs, fixed buffer, metrics, latest-only, stale shutter isolation and its state answer, close and no retry, lost link by the stock app's event names");
 }return 0;}

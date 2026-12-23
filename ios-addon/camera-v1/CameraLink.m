@@ -76,10 +76,10 @@ BOOL TCCameraLinkLost(NSDictionary *e,NSString *peer){
 - (BOOL)consume:(NSDictionary *)e{
  NSData *d=Reply(e);if(!d)return NO;TCPacket q;if(!tc_decode(d.bytes,d.length,&q,true))return YES;
  if(!_active||![e[@"message"][@"deviceId"]isEqual:_peer]||q.sid!=_sid)return YES;
- if(q.op>=TC_SHUTTER){if(q.seq<=_lastEvent||q.result!=TC_OK)return YES;_lastEvent=q.seq;
+ if(q.op>=TC_SHUTTER){if(q.seq<=_lastEvent||q.result!=TC_OK)return YES;_lastEvent=q.seq;_stateDirty=YES; // the glasses changed their own page with the event: they get the phone's state back, also when it is too late to act on
   int32_t age=(int32_t)(_eyeTick+(uint32_t)((_clock()-_eyeAt)*1000)-q.b);
   if(age< -1000||age>1500)return YES; // stale clicks never trigger a late photo
-  _stateDirty=YES;if(self.action)self.action(q.op,q.a);return YES;}
+  if(self.action)self.action(q.op,q.a);return YES;}
  if(!_packet||q.op!=_pending.op||q.seq!=_pending.seq||(q.op==TC_CHUNK&&q.a!=_pending.a))return YES;
  if(_clock()>=_deadline){[self invalidate:TIOText(@"迟到回执未恢复预览，请重新连接")];return YES;}
  unsigned op=q.op;_packet=nil;

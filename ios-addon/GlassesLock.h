@@ -120,7 +120,7 @@ extern const double TIOLockEarlyDropSeconds;
 @property(nonatomic,readonly) BOOL offAfterDrops;
 - (instancetype)initWithDefaults:(NSUserDefaults *)defaults clock:(double(^)(void))clock;
 - (void)motionAccepted;   /* the glasses answered OK to MOTION_ON */
-- (void)linkDropped;      /* the glasses link went away (peer changed or gone) */
+- (void)linkDropped;      /* the glasses link went away (link down, or the peer changed or gone) */
 - (void)linkSurvived;     /* call when the link is still up: 60 s after an accepted MOTION_ON the count starts over */
 @end
 

@@ -95,7 +95,10 @@ void TIOGlassesLockStart(void){
   [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[Arming() arm];}];
   __block NSUInteger upEpoch=0;
   [center addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
-   (void)n;NSUInteger mine=++upEpoch;if(TIOProtocolLinkState()!=TIOProtocolLinkUp)return;
+   (void)n;NSUInteger mine=++upEpoch;TIOProtocolLink state=TIOProtocolLinkState();
+   /* The early-drop rule: glasses out of range keep their device id, so a drop is seen here. One during a started update is the glasses' own restart. */
+   if(state==TIOProtocolLinkDown&&![TIOOTAFlashStatus()[@"started"] isEqual:@YES])[Motion() linkDropped];
+   if(state!=TIOProtocolLinkUp)return;
    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(mine==upEpoch&&TIOProtocolLinkState()==TIOProtocolLinkUp)[Arming() arm];});
   }];
   (void)FlashWatch();   /* watches link losses from launch on */
@@ -300,10 +303,13 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
 - (void)refresh{
  if(!self.link.busy)self.origin=LockFromCard;
  __weak typeof(self) w=self;
- [self.link query:^{typeof(self) s=w;if(!s)return;TIOLockModel m=s.link.model;
-  if(s.link.lastResult==TLK_R_OK&&s.motion.wanted&&m.lockOn&&m.motionSupported&&!m.motionOn){if(!s.link.busy)s.origin=LockFromWorn;SendMotion(s.link,s.motion,^{[w rebuild];});}
-  [s rebuild];}];
+ [self.link query:^{typeof(self) s=w;[s switchOnMotion];[s rebuild];}];
  [self rebuild];
+}
+/* MOTION_ON after an OK reply, when the switch is on and the reply says the lock is on with head motion supported but off. */
+- (void)switchOnMotion{
+ TIOLockModel m=self.link.model;if(self.link.lastResult!=TLK_R_OK||!self.motion.wanted||!m.lockOn||!m.motionSupported||m.motionOn)return;
+ if(!self.link.busy)self.origin=LockFromWorn;__weak typeof(self) w=self;SendMotion(self.link,self.motion,^{[w rebuild];});
 }
 /* The (i) holds the help that does not fit a footer; the worn part only for glasses that have the switch. */
 - (void)attachInfo:(BOOL)worn{
@@ -421,7 +427,8 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
  TIOLockModel now=self.link.model;self.origin=fold?LockFromFold:LockFromIdle;if(fold)self.wantFold=minutes;else self.wantIdle=minutes;
  __weak typeof(self) w=self;[self.link setFold:fold?minutes:now.foldMin idle:fold?now.idleMin:minutes done:^{[w done];}];[self rebuild];
 }
-/* A new 4-digit PIN, twice. Used to turn the lock on and for Change PIN, which never asks for the old one. */
+/* A new 4-digit PIN, twice. Used to turn the lock on and for Change PIN, which never asks for the old one. Glasses that
+ * restarted with the lock off have head motion off too, and take MOTION_ON only once the lock is on. */
 - (void)askPin:(TIOLockOrigin)origin{
  UIAlertController *a=[UIAlertController alertControllerWithTitle:TIOText(@"lock.pin.title") message:TIOText(@"lock.pin.message") preferredStyle:UIAlertControllerStyleAlert];
  for(NSString *placeholder in @[TIOText(@"lock.pin.field"),TIOText(@"lock.pin.again")])[a addTextFieldWithConfigurationHandler:^(UITextField *f){f.placeholder=placeholder;f.secureTextEntry=YES;f.keyboardType=UIKeyboardTypeNumberPad;f.textContentType=UITextContentTypeOneTimeCode;}];
@@ -432,7 +439,7 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
   if(!s)return;
   if(![first isEqual:second]||!TIOLockParsePin(first,pin)){TIONotice(s,TIOText(@"lock.pin.title"),TIOText(@"lock.pin.mismatch"));return;}
   if(s.link.busy)return;
-  s.origin=origin;[s.link setPin:first done:^{[w done];}];[s rebuild];
+  s.origin=origin;[s.link setPin:first done:^{typeof(self) t=w;if(origin==LockFromEnable)[t switchOnMotion];[t done];}];[s rebuild];
  }]];
  [self presentViewController:a animated:YES completion:nil];
 }

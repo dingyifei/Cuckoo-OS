@@ -299,7 +299,9 @@ static BOOL Send(NSData *wire,NSString *peer){
   BOOL ok=self.session.running&&TCSubmitPhoto(self.photo,self,&error);Report(ok?@"shutter-accepted":@"shutter-rejected",error);
   if(!ok)dispatch_async(dispatch_get_main_queue(),^{if(gen!=atomic_load(&self->_generation))return;[self captureFailed:error?:[NSError errorWithDomain:@"TurboIO.CameraCapture" code:4 userInfo:@{NSLocalizedDescriptionKey:TIOText(@"相机会话已停止，本次没有拍照。")}]];});});
 }
-- (void)captureFailed:(NSError *)error{self.capturing=NO;self.phase=TC_ERROR;self.failure=error.localizedDescription;Report(@"capture-failed",error);unsigned gen=atomic_load(&_generation);
+- (void)captureFailed:(NSError *)error{self.capturing=NO;self.phase=TC_ERROR;self.failure=error.localizedDescription;Report(@"capture-failed",error);[self endError];}
+/* The glasses take the shutter and the zoom only in Live (the shutter also in Saved), so an error shows for a second and the camera goes on. */
+- (void)endError{unsigned gen=atomic_load(&_generation);
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{if(self.wants&&gen==atomic_load(&self->_generation)&&self.phase==TC_ERROR)self.phase=TC_LIVE;});}
 /* What Developer > Camera counters shows: the profile in use and the link's frame and packet counts. */
 - (NSDictionary *)counters{const TCPreviewProfile *p=tc_preview_profile(atomic_load(&_previewProfile));TCCameraLink *l=self.link;
@@ -332,7 +334,7 @@ static BOOL Send(NSData *wire,NSString *peer){
  [PHPhotoLibrary.sharedPhotoLibrary performChanges:^{PHAssetCreationRequest *r=[PHAssetCreationRequest creationRequestForAsset];[r addResourceWithType:PHAssetResourceTypePhoto data:data options:nil];} completionHandler:^(BOOL saved,NSError *saveError){(void)saveError;
   dispatch_async(self.frameQueue,^{@autoreleasepool{CGImageSourceRef source=CGImageSourceCreateWithData((__bridge CFDataRef)data,NULL);CGImageRef thumb=source?CGImageSourceCreateThumbnailAtIndex(source,0,(__bridge CFDictionaryRef)@{(__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways:@YES,(__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform:@YES,(__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize:@256}):NULL;
    NSData *d=TCEncodeImage(thumb,256,144,4);if(thumb)CGImageRelease(thumb);if(source)CFRelease(source);
-   dispatch_async(dispatch_get_main_queue(),^{self.capturing=NO;Report(saved?@"photo-saved":@"photo-save-failed",saveError);if(!self.wants)return;self.phase=saved?TC_SAVED:TC_ERROR;self.reviewUntil=0;
+   dispatch_async(dispatch_get_main_queue(),^{self.capturing=NO;Report(saved?@"photo-saved":@"photo-save-failed",saveError);if(!self.wants)return;self.phase=saved?TC_SAVED:TC_ERROR;self.reviewUntil=0;if(!saved)[self endError];
     if(saved&&d)[self.link offer:d width:256 height:144 bits:4 review:YES];else self.failure=saved?TIOText(@"原片已保存，缩略图生成失败。"):TIOText(@"保存照片失败，请检查照片权限和存储空间。");});
   }});
  }];

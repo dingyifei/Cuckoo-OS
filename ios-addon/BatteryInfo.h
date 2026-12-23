@@ -271,7 +271,7 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
 /* A request the glasses refused (BLOCKED), or one sent while the link was not up that got no reply (lost YES): they may
  * have turned the limit off. */
 - (void)refused:(uint8_t)op flags:(uint8_t)flags lost:(BOOL)lost;
-/* The link came up again (also for the same device id). */
+/* The link came up again (also for the same device id): a chosen level is sent again, and off when it is still pending. */
 - (void)linkUp;
 /* A device id was set (TIOProtocolDeviceDidChangeNotification). */
 - (void)deviceSet;

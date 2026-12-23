@@ -216,8 +216,8 @@ A tree without the module (no `bth` block in `build-inputs.json`) does not offer
 *Off by default, switched on by the phone.* A fault in the hook stops that processor, which drops the phone link. So:
 
 - After every boot the hook is off. Off means the patched site does exactly what stock does: its first instructions test an enable flag that is zero at boot.
-- The phone page has a switch, "Stay unlocked while worn". When it is on, the addon sends a "motion on" command each time it connects to the glasses. The module then sets the enable flag. Nothing on the glasses switches the hook on by itself, and the setting is not stored on the glasses.
-- If the link drops within 60 s of sending "motion on", the addon counts it. After two such drops in a row it turns the switch off and says why. The user can also turn the switch off at any time, including while disconnected; the next boot of the glasses is then clean.
+- The phone page has a switch, "Stay unlocked while worn". When it is on, the addon sends a "motion on" command each time it connects to the glasses, and after the lock is turned on from the page if head motion is off then. The module then sets the enable flag. Nothing on the glasses switches the hook on by itself, and the setting is not stored on the glasses.
+- If the link drops within 60 s of sending "motion on", the addon counts it. After two such drops in a row it turns the switch off and says why. A link lost while a glasses update is started does not count. The user can also turn the switch off at any time, including while disconnected; the next boot of the glasses is then clean.
 - A reboot always returns the hook to off.
 
 *The rule.* The glasses lock once the last motion message and the last knob or key input are both older than the idle time. Once that has happened they are locked, even if they are then picked up. Motion never delays the fold lock. A display wake caused by a notification, a call or the phone does not count as use.
