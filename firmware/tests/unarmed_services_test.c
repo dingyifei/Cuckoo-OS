@@ -794,6 +794,16 @@ static void focus_dnd_case(void){
   tf_slot_hidden(&stale_focus);screen_on=true;(void)focus_seconds(3);assert(!tf_slot_visible(&stale_focus)&&n.holds==c.holds+1);   /* once */
   tio_focus_manager=NULL;focus_opens=false;
 }
+/* A reminder that had to wait comes up to five minutes after the end of the round: still at 4 min 50 s, no more at 5 min. */
+static void focus_late_case(void){
+  focus_opens=true;
+  for(int late=0;late<2;late++){
+    armed();overlay(true);focus_start(5,0);(void)focus_seconds(1500);uint8_t r[TF_BYTES];
+    (void)focus_seconds(late?299:289);assert(reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_DONE&&!tf_slot_visible(&stale_focus));
+    overlay(false);(void)focus_seconds(1);assert(tf_slot_visible(&stale_focus)==!late);
+    (void)focus_seconds(60);assert(tf_slot_visible(&stale_focus)==!late);}
+  tio_focus_manager=NULL;focus_opens=false;
+}
 /* What the running round may cost. The page holds the panel for ten seconds, not for the round; the phone hears of the round every 5 s, not at every tick;
  * a START that comes twice is one press; and the page never comes up over another page of ours. The due reminder does come over an open menu, a wake doesn't. */
 static void focus_limits_case(void){
@@ -856,6 +866,7 @@ int main(void){
   camera_shot_case();
   focus_done_case();
   focus_dnd_case();
+  focus_late_case();
   focus_length_case();
   focus_limits_case();
   reset(FILL,false);
@@ -872,7 +883,7 @@ int main(void){
          "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN; an OPEN under Do Not Disturb's overlay is BUSY and lights nothing, and an open page goes when the overlay comes up; "
          "behind the PIN lock an OPEN is BUSY too and an open page goes; the camera's OPEN is BUSY under the overlay, and a running session stays; "
          "a shutter press without an answer leaves \"Taking\" after 5 s, one that the phone confirms stays, and one that the link refuses changes nothing; "
-         "under the overlay the focus timer brings no page, and its reminder waits; a focus round nobody answers is told to the phone for five minutes, and after a stop or a turn on a finished round the length shown is the one that starts; "
+         "under the overlay the focus timer brings no page, and its reminder waits, up to five minutes; a focus round nobody answers is told to the phone for five minutes, and after a stop or a turn on a finished round the length shown is the one that starts; "
          "a focus page lets the panel go after 10 s, tells the phone every 5 s, opens once for a repeated start and not over the music page, and its reminder comes over an open menu\n",runs);
   return 0;
 }

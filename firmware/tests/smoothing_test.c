@@ -24,8 +24,17 @@ static void standing(void){
   tnr_presented(&s,t);assert(!tnr_needs_draw(&s,t+100)&&tnr_needs_draw(&s,t+2600));                                /* no position for 5 s: old, drawn once */
   pose(&s,-60,0,0,6,t+2600);tnr_presented(&s,t+2600);tnr_presented(&s,t+6000);assert(tnr_needs_draw(&s,t+6033));}  /* walking again: every tick, as before */
 }
+/* A phone that doesn't ask for the smooth map: a normal step glides from where the arrow stood; a jump of more than 400 is shown at once. */
+static void plain(void){
+ TNRState s={0};scene(&s);pose(&s,0,0,90,0,1000);pose(&s,100,40,90,0,2000);
+ assert(at(&s,2000).p.x==0&&at(&s,2000).p.y==0);
+ {TNRPoint p=at(&s,2000+TNR_BLEND_MS/2).p;assert(p.x==50&&p.y==20);}
+ {TNRPoint p=at(&s,2000+TNR_BLEND_MS).p;assert(p.x==100&&p.y==40);}
+ pose(&s,300,240,90,0,3000);assert(at(&s,3000).p.x==100&&at(&s,3000).p.y==40);   /* 400 in all: still a step */
+ pose(&s,501,440,90,0,4000);assert(at(&s,4000).p.x==501&&at(&s,4000).p.y==440);
+}
 int main(void){
- standing();
+ standing();plain();
  TNRState s={.smooth=true};scene(&s);uint8_t raster[TNR_W*TNR_H];tnr_draw(&s,200,raster);unsigned width=0;for(unsigned x=20;x<80;x++)if(raster[60*TNR_W+x])width++;assert(width==5);
  pose(&s,0,0,90,6,1000);int last=at(&s,5000).p.x;pose(&s,8,0,90,6,5000);assert(at(&s,5000).p.x==last);
  for(uint32_t t=5000;t<=13000;t+=50){int x=at(&s,t).p.x;assert(x>=last);assert(x-last<=2);last=x;}
@@ -38,5 +47,5 @@ int main(void){
  // TMG4 mirror mode remains the legacy codec/math for a caps3 peer.
  memset(&s,0,sizeof s);scene(&s);pose(&s,0,0,90,6,1000);last=at(&s,5000).p.x;pose(&s,8,0,90,6,5000);assert(at(&s,5180).p.x<last);
  memset(&s,0,sizeof s);s.smooth=true;scene(&s);pose(&s,-8192,-8192,0,0,0);pose(&s,8192,8192,180,0,1000);tnr_presented(&s,1500);assert(tnr_needs_draw(&s,2000));for(unsigned t=1000;t<=9000;t+=33){TNRPose p=at(&s,t);assert(p.p.x>=-8192&&p.p.x<=8192&&p.p.y>=-8192&&p.p.y<=8192);}
- puts("PASS bounded smoothing: no reverse, bounded forward, heading, 8s/position clamps, wrap, caps3 legacy and vertical stroke; standing still draws until the arrow rests, then no more");return 0;
+ puts("PASS bounded smoothing: no reverse, bounded forward, heading, 8s/position clamps, wrap, caps3 legacy and vertical stroke; standing still draws until the arrow rests, then no more; without the smooth map a step glides from the old place and a jump does not");return 0;
 }
