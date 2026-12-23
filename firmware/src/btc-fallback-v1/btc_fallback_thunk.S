@@ -1,7 +1,7 @@
 /* The target of 'Call site btc_load_failed' (btc_fallback.h says why). Stock's loader reaches the site only with an error, in
    r4; it returns r4 to its caller after posting its semaphore, and nothing else is left to do there. r6 points to the
-   caller's buffer pointer and r7 to its word count (the loader's own two arguments, not written again before the site;
-   tests/btc_image_test.py pins the loader's bytes). The thunk first makes the log call it replaces with r0 to r3 as they
+   caller's buffer pointer and r7 to its word count (the loader's own two arguments, not written again before the site).
+   The thunk first makes the log call it replaces with r0 to r3 as they
    came, then gives the error to btcfb_load_failed and puts the result in r4: 0 when the embedded file took over, else the
    same error. r3 is pushed only to keep the stack 8-byte aligned; r5 to r11 are preserved by both callees. */
 .syntax unified

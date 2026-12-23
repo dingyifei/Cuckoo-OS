@@ -52,6 +52,10 @@ STEPS = [
     ('nav_service', 'tmg12-nav-service', py(T / 'nav_service_host_test.py', '--out', OUT)),
     ('unarmed_services', 'tmg12-unarmed-services', py(T / 'unarmed_services_host_test.py', '--out', OUT)),
     ('native_light', 'tmg12-native-light', py(T / 'native_light_host_test.py', '--stock', STOCK, '--out', OUT)),   # bucket edges read from the stock image
+    # The display's own parts: the still picture's player, the picture's check and staging, and the receiver of the display packets.
+    ('still', None, ctest([FW / 'src/animation-runtime-v1' / f for f in ('still_test.c', 'animation.c')], FW / 'src')),
+    ('menu8_renderer', None, ctest([FW / 'src' / f for f in ('menu8-renderer.test.c', 'menu8-renderer.c')], FW / 'src', [BASE])),
+    ('display_runtime', None, ctest([FW / 'src/display-runtime-v1' / f for f in ('display_runtime_test.c', 'display_runtime.c', 'display_carrier.c', 'display_client.c')], FW / 'src', [BASE])),
     ('native_display', 'tmg12-native-display', py(T / 'native_display_host_test.py', '--out', OUT)),
     ('tio_tokens', None, py(T / 'tio_tokens_test.py', '--out', OUT)),
     # The battery read-only rule's link.ld and register-table checks (the object check, which compiles, runs in the
@@ -69,6 +73,8 @@ STEPS = [
     # The dashboard: its rule tests one by one (test.py's tmg23-board-v2 runs the module as a whole), and the apps it opens by name.
     ('board_rules', None, py(T / 'board_v2_rules_host_test.py', '--out', OUT)),
     ('board_launch_names', None, py(T / 'board_v2_launch_names_test.py', '--stock', STOCK)),
+    # The board's records and the phone's data frames as tools/board_record.py writes them, decoded by code of the test's own and by the firmware's decoders.
+    ('board_record_data', None, py(T / 'board_record_data_test.py')),
     ('grid_label_stock', None, py(T / 'grid_label_stock_test.py', '--stock', STOCK)),
     # The tile model as this tree compiles it: the module tiles on 1.0.7.22, the tuner included (version 4).
     ('tile_model_tuner', 'tuner-tile-model', ctest([T / 'tile_model_test.c', FW / 'src/menu-grid-v2/tile_config.c'], FW / 'src', ['-DTD_STOCK_10722=1', '-DTIO_TUNER=1'])),
@@ -98,7 +104,8 @@ STEPS = [
     # The recorder list guard against stand-ins, and one broken copy of it per rule, each of which must fail.
     ('rec_guard', None, py(T / 'rec_guard_host_test.py', '--out', OUT)),
     # The mini-app runtime under the developer SDK's own native drivers (dashboard-service/tests/native), by the two tests of the SDK's
-    # workflow that build them, so a changed signature of the runtime fails here and not first on a push. No network, no uv: pytest,
+    # workflow that build them, so a changed signature of the runtime fails here and not first on a push. test.py's sdk-phone runs those
+    # of the phone's sources. No network, no uv: pytest,
     # jsonschema and node of the host.
     ('sdk_native', None, {'kind': 'cmd', 'argv': ['python3', '-I', '-B', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-c', SDK / 'pyproject.toml', '-o', 'pythonpath=.',
                                                   '--basetemp', OUT, SDK / 'tests/test_native_app.py', SDK / 'tests/test_app_examples.py']}),

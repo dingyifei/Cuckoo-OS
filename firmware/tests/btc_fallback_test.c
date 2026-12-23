@@ -1,6 +1,6 @@
 /* The embedded controller file (src/btc-fallback-v1) on the host, against a model of stock's loader: every way the normal load
  * can fail, the good file, a damaged embedded copy, and the status. argv[1] (optional) is the real stock file; without it a
- * made-up file is given the checks' CRC by four free bytes. tests/btc_image_test.py checks the model against stock's code. */
+ * made-up file is given the checks' CRC by four free bytes. The model is of the loader of stock 1.0.6.11, the only base with this module. */
 #include "btc-fallback-v1/btc_fallback.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -173,7 +173,7 @@ int main(int argc, char **argv) {
   memset(code, 0, sizeof code); code[2] = 2; code[3] = 0x4b; memcpy(code + 12, v, 4); CHECK(btcfb_literal(code + 2) == 0x183e69d4u);
   code[3] = 0x53; CHECK(!btcfb_literal(code + 2));
 
-  /* The ranges: the loader's own literals pass (tests/btc_image_test.py checks that these are its values), others do not. */
+  /* The ranges: the loader's own literals (stock 1.0.6.11) pass, others do not. */
   CHECK(btcfb_is_buffer(BTCFB_TEST_BUFFER) && btcfb_is_variable(BTCFB_TEST_LOADED) && btcfb_is_variable(BTCFB_TEST_STORAGE));
   CHECK(!btcfb_is_buffer(BTCFB_TEST_BUFFER + 2) && !btcfb_is_buffer(0x38e0b520u) && !btcfb_is_buffer(0x3ae0b520u) && !btcfb_is_buffer(0));
   CHECK(!btcfb_is_variable(0x19000000u) && !btcfb_is_variable(0x17fffffcu) && !btcfb_is_variable(0));

@@ -115,7 +115,7 @@ static void *text(void *parent,int x,int y,int w,int h,int size,uint32_t color,c
   return o;
 }
 
-/* ---- read-only views of stock data (pure functions, host-tested in tests/board_emu_test.c) ---- */
+/* ---- read-only views of stock data (pure functions) ---- */
 /* libc++ std::string, 12 bytes: byte 0 bit 0 set = long form (size and data pointer words, board.h TB_STD_STRING_LONG_*),
  * else size = byte0 >> 1 and the bytes follow at TB_STD_STRING_SHORT_DATA. */
 void board_copy_string(const uint8_t *s,char *out,size_t cap){

@@ -15,7 +15,7 @@ No ffmpeg, subprocess decoder, or downloaded model is used.
 
 Tested with Python 3.13.12, NumPy 2.4.4, SciPy 1.17.1,
 Matplotlib 3.10.9 and Homebrew libopus 1.6.1. The suite uses only generated fixtures
-and its temporary files/cache stay under this directory and are removed.
+and removes its temporary files and cache. The gate runs it at `--release`.
 
 Use absolute script paths, including under isolated Python mode:
 

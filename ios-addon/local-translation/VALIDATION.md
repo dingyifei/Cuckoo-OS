@@ -1,6 +1,6 @@
 # What the tests cover
 
-`python3 ios-addon/local-translation/test.py` runs on a Mac with synthetic data. It uses no microphone, account, network or device. It covers:
+`python3 ios-addon/local-translation/test.py` runs on a Mac with synthetic data; the gate runs it at `--release`. It uses no microphone, account, network or device. It covers:
 
 - Captions, in Swift 6 mode: keeping source and translation apart, deduplication, bounded buffers, UTF-8 display, merging of pre-translations, one translation task at a time, final segments first, and stopping on a backlog.
 - Audio, with synthetic silence through the app's own audio callback: resampling from 16 kHz mono and 48 kHz stereo, stop and restart, and rejection of late callbacks.

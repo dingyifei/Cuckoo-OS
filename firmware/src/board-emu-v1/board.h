@@ -99,7 +99,7 @@ bool m8_hook_board_event(void *board,void *event);
 void *m8_hook_board_apply(void *out,void *manager,uint32_t dirty,uint32_t layout,uint32_t data);
 /* m8_hook_vm_event's chain entry (navigation-runtime-v1/nav_service.c); false unless TB_KEYS_IN_VM_CHAIN. */
 bool tb_vm_event(void *event);
-/* Pure readers of the stock data, host-tested in tests/board_emu_test.c (BOARD_PTR maps guest words there). */
+/* Pure readers of the stock data (BOARD_PTR maps guest words in a host test). */
 void board_copy_string(const uint8_t *s,char *out,size_t cap);
 uint32_t board_vec_count(const uint8_t *v,uint32_t stride);
 void board_read_rows(const uint8_t *v,uint32_t stride,uint32_t count,char rows[][TB_TXT]);

@@ -654,6 +654,15 @@ test('focus-reply',['tests/FocusBridgeTests.m','FocusBridge.m','TIOGlassesFileTr
 test('media-feed-log',['tests/MediaFeedLogTests.m','MediaRuntime.m','MediaSwitch.m','MediaRemote.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics','-DTIO_WIRE_LOG=1'])   # wire-log builds: the feed counters, the latch reason and the TMS: note, numbers only
 seen.add('flash-dump-tool')
 if selected('flash-dump-tool'):run('flash-dump-tool',['python3','-I',P.parent/'tools/flash-dump/tests.py'])   # the recovery backup check on images made there: complete, incomplete, absent, read error
+# The phone's sources under the developer SDK's own drivers (dashboard-service/tests/native): what the SDK packs, the phone's package
+# reader takes byte for byte, and the API's snapshots pass the dashboard backend's checks. The SDK's workflow runs on Linux and skips both.
+seen.add('sdk-phone')
+if selected('sdk-phone'):
+    SDK=P.parent/'dashboard-service'
+    def sdk_phone():
+        run('sdk-phone',['python3','-I','-B','-m','pytest','-q','-p','no:cacheprovider','-c',SDK/'pyproject.toml','-o','pythonpath=.','--basetemp',out/'sdk-phone',SDK/'tests/test_app_phone.py',SDK/'tests/test_phone_backend.py'])
+        if not re.search(r'(?m)^2 passed\b(?!.*skipped)',(out/'sdk-phone.log').read_text()):raise RuntimeError('sdk-phone: not both tests ran; log '+str(out/'sdk-phone.log'))
+    job('sdk-phone',sdk_phone)
 seen.add('media-wirelog-tool')
 if selected('media-wirelog-tool'):run('media-wirelog-tool',['python3','-I',P.parent/'tools/media-wirelog/tests.py'])   # the offline decoder for music records in wire-log captures, on fixtures from the codec's encoder
 seen.add('media-caps')
@@ -1037,7 +1046,7 @@ def ota_host(profile,app):
         near.unlink()
     route_jobs[profile]=job(name+'-patch',route_patch)
     argv,after=[stock_app,route_out/'App'],[route_jobs[profile]]
-    test(name,['OTAHost'+profile[3:]+'Tests.m'],argv,after=after)
+    test(name,['OTAHost%sTests.m'%profile[3:]],argv,after=after)
 seen.add('ota-host-1037')
 if (selected('ota-host-1037')) and args.app1037:ota_host('ios1037',args.app1037)
 else:skip('ota-host-1037','needs --app1037' if not args.app1037 else unselected('ota-host-1037'))
@@ -1136,8 +1145,6 @@ test('display-phone',['DisplayPhoneTests.m', 'DisplayPhoneSession.m', 'DisplayPh
 test('display-task-binding',['DisplayTaskBindingTests.m', 'DisplayPhoneSession.m', 'DisplayPhoneTransport.m', 'DisplayReplyObserver.m', 'DisplayDiagnostics.m', 'DisplayDelta.c', 'display_client.c', 'display_carrier.c', 'display_runtime.c'],argv=[],extra=['-fmodules', '-DTIO_DISPLAY_PHONE=1', '-DTIO_DISPLAY_DIAGNOSTICS=1', '-DTIO_NATIVE_NAV=1', '-DTIO_IMAGE_RX_WIDE=1'])
 test('display-delta-session',['DisplayDeltaSessionTests.m', 'DisplayPhoneSession.m', 'DisplayPhoneTransport.m', 'DisplayReplyObserver.m', 'DisplayDiagnostics.m', 'DisplayDelta.c', 'display_client.c', 'display_carrier.c', 'display_runtime.c'],argv=[],extra=['-fmodules', '-DTIO_DISPLAY_PHONE=1', '-DTIO_DISPLAY_DIAGNOSTICS=1', '-DTIO_NATIVE_NAV=1', '-DTIO_IMAGE_RX_WIDE=1'])
 test('display-frame-pacing',['DisplayFramePacingTests.m', 'DisplayPhoneSession.m', 'DisplayPhoneTransport.m', 'DisplayReplyObserver.m', 'DisplayDiagnostics.m', 'DisplayDelta.c', 'display_client.c', 'display_carrier.c', 'display_runtime.c'],argv=[],extra=['-fmodules', '-DTIO_DISPLAY_PHONE=1', '-DTIO_DISPLAY_DIAGNOSTICS=1', '-DTIO_NATIVE_NAV=1', '-DTIO_IMAGE_RX_WIDE=1'])
-
-# UIKit Catalyst attempts failed on baseline; see manifest exclusion reasons.
 
 seen.add('apple-ai-swift')
 if selected('apple-ai-swift'):

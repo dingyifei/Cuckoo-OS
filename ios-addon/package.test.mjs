@@ -327,12 +327,12 @@ test('gate: the tree is built once, before every stage that reads the build; a s
  const from=gate.indexOf('  active=lanes\n  if [[ $run_firmware == run || $run_phone == run ]]; then lane tree'),to=gate.indexOf('\n  lanes_wait\nfi\n',from);assert.ok(from>0&&to>from);
  const run=(firmware,phone,level='commit',preview='')=>{const r=spawnSync('bash',['-c','set -euo pipefail\nlane(){ echo "lane $*"; }; lanes_wait(){ echo "wait $*"; }; report(){ echo "$1 $2"; }\n'+
    'run_firmware=$1 run_phone=$2 level=$3 preview=$4 cache_firmware=f cache_phone=p both_skipped=b\n'+gate.slice(from,to),'gate',firmware,phone,level,preview],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout.trim().split('\n');};
- const tree='lane tree fw-build:fw_build_stage',layout='lane layout fw-rebase:fw_rebase_stage fw-layout:fw_layout_stage',audit='lane audit source-audit:source_audit_stage',pack='lane package package-test:package_test_stage host1037:host1037_stage',tests='lane test test:test_stage',later=['skip fw-objects','skip fw-audit'];
+ const tree='lane tree fw-build:fw_build_stage',layout='lane layout fw-rebase:fw_rebase_stage fw-layout:fw_layout_stage',audit='lane audit source-audit:source_audit_stage',pack='lane package package-test:package_test_stage host1037:host1037_stage',tests='lane test test:test_stage',later=['skip fw-objects','skip fw-audit','skip tool-tests'];
  assert.deepEqual(run('run','run'),[tree,layout,audit,'skip preview','wait tree',pack,...later,'wait layout',tests]);
  assert.deepEqual(run('skip','run'),[tree,'skip fw-rebase','skip fw-layout',audit,'skip preview','wait tree',pack,...later,tests]);
  assert.deepEqual(run('run','skip'),[tree,layout,audit,'skip preview','wait tree','skip package-test','skip host1037',...later,'wait layout',tests]);
  assert.deepEqual(run('skip','skip'),['skip fw-build','skip fw-rebase','skip fw-layout',audit,'skip preview','skip package-test','skip host1037',...later,'skip test']);
- assert.deepEqual(run('run','run','release','one-pass'),[tree,layout,audit,'lane preview preview:preview_stage','wait tree',pack,'lane objects fw-objects:fw_objects_stage fw-audit:fw_audit_stage','wait layout',tests]);
+ assert.deepEqual(run('run','run','release','one-pass'),[tree,layout,audit,'lane preview preview:preview_stage','wait tree',pack,'lane objects fw-objects:fw_objects_stage fw-audit:fw_audit_stage','lane tools tool-tests:tool_tests_stage','wait layout',tests]);
  // One build into one folder, emptied at the start of the run; a released label is compared with its tag's record; no other ZIP stands in.
  assert.equal(gate.split('firmware/build.py" --stock "$STOCK" --llvm-bin').length,2);assert.equal(gate.split('--out "$GATE/fw-build"\n').length,2);assert.match(gate,/\nrm -rf "\$GATE\/fw-build" "\$GATE\/pins" "\$GATE\/pins\.tmp" "\$GATE\/cache"\n/);
  assert.equal(gate.split('$(fw_tree_zip)').length,5);assert.doesNotMatch(gate,/--tree-zip|tree_zip_arg|--tree-release|--compile-only/);

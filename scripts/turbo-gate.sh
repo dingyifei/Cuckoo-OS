@@ -16,7 +16,7 @@ firmware_only=0
 serial=0
 # Three levels. commit (the default): every check, except that a half (firmware or phone) whose inputs equal those of
 # a recorded pass is skipped (scripts/gate_cache.py; never with a dirty tree). --candidate: every check, no cache.
-# --release: the candidate's checks plus the firmware-only gate's own stages (fw-objects, fw-audit) and one pass over the
+# --release: the candidate's checks plus the firmware-only gate's own stages (fw-objects, fw-audit), tool-tests and one pass over the
 # preview screens, no cache, on a clean tree only, and only when every release lists its ZIP. At every level: build, symbols,
 # pins (the pinned ZIP sizes and SHA-256), toolchain and source-audit; fw-build, the one build of the tree, unless the cache
 # skips both halves; and fw-rebase with fw-layout wherever the firmware half runs.
@@ -389,6 +389,7 @@ source_audit_stage() {
   cd "$REPO"
   # The audit's own rules and the strings tool, before the audit itself.
   node --test scripts/check-source.test.mjs
+  python3 -I scripts/orphan_tests.py   # every test file is run by something
   python3 ios-addon/i18n/test_tio_strings.py
   node --input-type=module -e "const m=await import('./scripts/check-source.mjs');const r=m.audit(process.cwd());const f=r.findings.filter(x=>!x.file.startsWith('.remember/'));if(f.length){console.log(JSON.stringify(f,null,1));process.exit(1)}console.log(r.files+' files clean')"
 }
@@ -427,7 +428,7 @@ fw_layout_stage() {
   rm -rf "$GATE/fw-layout"
   python3 -I "$REPO/firmware/tests/layout_steps.py" --stock "$STOCK" --out "$GATE/fw-layout" --jobs "$TIO_JOBS"
 }
-# The object checks: four tests that compile parts of the tree on their own, in the container.
+# The object checks: tests that compile parts of the tree on their own, in the container.
 fw_objects_stage() {
   rm -rf "$GATE/fw-light-off"
   in_toolchain python3 -I "$REPO/firmware/tests/sensors_light_off_link_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-light-off"
@@ -437,6 +438,16 @@ fw_objects_stage() {
   in_toolchain python3 -I "$REPO/firmware/tests/dump_readonly_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-dump-readonly"
   rm -rf "$GATE/fw-shell-readonly"
   in_toolchain python3 -I "$REPO/firmware/tests/shell_readonly_test.py" --stock "$STOCK" --llvm-bin "$TC" --out "$GATE/fw-shell-readonly"
+  # The backup refresh as ARM code: its target sources and its hooks, linked alone against link.ld.
+  rm -rf "$GATE/fw-recovery-target" "$GATE/fw-recovery-hooks"
+  mkdir "$GATE/fw-recovery-target" "$GATE/fw-recovery-hooks"
+  in_toolchain python3 -I -B "$REPO/firmware/tests/recovery-emu/target_check.py" "$GATE/fw-recovery-target" "$TC"
+  in_toolchain python3 -I -B "$REPO/firmware/tests/recovery-emu/hooks_check.py" "$GATE/fw-recovery-hooks" "$TC"
+}
+# What no build of a release carries: the tooth-tap recording tool and the optional translation module, on data made by the tests.
+tool_tests_stage() {
+  python3 -I -B "$REPO/tools/clench/tests.py"
+  python3 "$REPO/ios-addon/local-translation/test.py"
 }
 fw_audit_stage() {
   local zip
@@ -464,7 +475,7 @@ if [[ $firmware_only == 1 ]]; then
   lane tests fw-tests:fw_tests_stage
   lanes_wait
   printf 'toolchain image: %s\n' "$(report_field toolchainImage)"
-  for name in build symbols pins test package-test host1037 preview; do report skip "$name" '--firmware-only'; done
+  for name in build symbols pins test package-test host1037 tool-tests preview; do report skip "$name" '--firmware-only'; done
   active=finish
   report finish PASS "$started" 0 ''
   print_skipped
@@ -483,12 +494,12 @@ both_skipped='both halves: a recorded pass with the same inputs'
 if [[ $only_build == 1 ]]; then
   stage fw-rebase fw_rebase_stage
   stage fw-layout fw_layout_stage
-  for name in toolchain cache fw-build test package-test host1037 source-audit preview; do report skip "$name" '--only-build'; done
+  for name in toolchain cache fw-build test package-test host1037 source-audit tool-tests preview; do report skip "$name" '--only-build'; done
 elif [[ $skip_tests == 1 ]]; then
   active=lanes
   lane layout fw-rebase:fw_rebase_stage fw-layout:fw_layout_stage
   report skip toolchain '--skip-tests (no stage left that compiles firmware)'
-  for name in cache fw-build test package-test host1037; do report skip "$name" '--skip-tests'; done
+  for name in cache fw-build test package-test host1037 tool-tests; do report skip "$name" '--skip-tests'; done
   lane audit source-audit:source_audit_stage
   if [[ -n $preview ]]; then lane preview preview:preview_stage; else report skip preview 'not requested'; fi
   lanes_wait
@@ -505,7 +516,7 @@ else
   report set cachePhone "$cache_phone"
   # Lanes: the tree build | the address check and the layout steps | the source audit | the previews. When the tree build has
   # passed: package-test, then host1037 (it rebuilds build/mapkit, which package-test reads) | at release, the object checks and
-  # the audit of the build | and, once the layout steps passed too, test (it skips the steps fw-layout ran). A half the cache
+  # the audit of the build, and the tests of the tools | and, once the layout steps passed too, test (it skips the steps fw-layout ran). A half the cache
   # skips leaves out its stages and its test.py groups; the tree is built when either half runs.
   active=lanes
   if [[ $run_firmware == run || $run_phone == run ]]; then lane tree fw-build:fw_build_stage; else report skip fw-build "$both_skipped"; fi
@@ -524,8 +535,9 @@ else
   fi
   if [[ $level == release ]]; then
     lane objects fw-objects:fw_objects_stage fw-audit:fw_audit_stage
+    lane tools tool-tests:tool_tests_stage
   else
-    for name in fw-objects fw-audit; do report skip "$name" 'release level only'; done
+    for name in fw-objects fw-audit tool-tests; do report skip "$name" 'release level only'; done
   fi
   if [[ $run_firmware == run || $run_phone == run ]]; then
     [[ $run_firmware == skip ]] || lanes_wait layout

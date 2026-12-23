@@ -16,6 +16,7 @@ stand-ins for the few module functions they call, and checks:
 import json
 from pathlib import Path
 import shutil
+import struct
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -60,6 +61,14 @@ def link(build, llvm, lld, flags, sources, out):
     T.run([llvm/'llvm-objcopy', '-O', 'binary', elf, out/'module.bin'])
     names = {line.split()[0] for line in T.run([llvm/'llvm-nm', '--defined-only', '--format=posix', elf]).splitlines()}
     return elf, objects, names, (out/'module.bin').read_bytes()
+
+
+def object_bytes(path):
+    """The bytes an object file puts into the image: its sections with the ALLOC flag. The toolchain image has no llvm-size."""
+    data = path.read_bytes()
+    at, (each, count) = struct.unpack_from('<I', data, 0x20)[0], struct.unpack_from('<HH', data, 0x2e)
+    headers = [struct.unpack_from('<10I', data, at + i * each) for i in range(count)]
+    return sum(h[5] for h in headers if h[2] & 2)
 
 
 def refused(build, names, module):
@@ -110,12 +119,12 @@ def main(argv):
                 assert refused(build, code, module + plant), 'a planted %r passes' % plant
         else:
             assert (why is not None) == knob, 'the emulator profile: knob in the tree %s, but the test says %s' % (knob, why)
-        size = T.run([llvm/'llvm-size', objects['recovery-v1/hooks.c'], objects['recovery-v1/flow.c']]).splitlines()[1:]
+        size = [object_bytes(objects['recovery-v1/%s.c' % n]) for n in ('hooks', 'flow')]
         text, rodata = sections['.text'][1], sections['.rodata'][1] - build.RECOVERY_TABLE_BYTES
         print('PASS hooks build (%s profile): five call-site targets global, %d stock rows all in the ledger, %s' % (
             label, len(stock), 'no observer or knob symbol or string' if why is None else 'the knob is there and the test sees it'))
         print('SIZE %s: hooks.o %s + flow.o %s bytes; whole refresh without the 8416-byte table and the observer, with '
-              'dump_md5 and the __aeabi helpers that the image already has: .text %d + .rodata %d = %d' % (label, size[0].split()[3], size[1].split()[3], text, rodata, text + rodata))
+              'dump_md5 and the __aeabi helpers that the image already has: .text %d + .rodata %d = %d' % (label, *size, text, rodata, text + rodata))
     return 0
 
 
