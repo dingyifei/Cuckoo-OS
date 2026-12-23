@@ -758,6 +758,10 @@
     "tests/HeadingProbePageTests.m": {
       "status": "run",
       "group": "heading-probe-page"
+    },
+    "tests/SectionsGoneTests.m": {
+      "status": "run",
+      "group": "sections-gone"
     }
   }
 }

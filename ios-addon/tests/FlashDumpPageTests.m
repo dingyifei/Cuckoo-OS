@@ -160,6 +160,8 @@ int main(int argc,char **argv){@autoreleasepool{
  }
  // The other way: a table that says Out of date, and the copy's own firmware is back. Nothing is asked, nothing deleted.
  Copy(NO);Known(Newer);Open();NSIndexPath *again=Find(@"again");CHECK(again&&OutOfDate());Known(Copied);CHECK(Tap(again)&&!Asked&&Dump.started&&Find(@"delete")&&!Find(@"again"));
+ // The page is being opened, its table counted and not read, when the glasses say that they have other firmware: two groups are left of four.
+ Copy(NO);Known(nil);Page=(UITableViewController *)TIOFlashDumpPreviewController(@"");[Page loadViewIfNeeded];Page.view.frame=CGRectMake(0,0,390,800);NSInteger groups=Page.tableView.numberOfSections;Known(Newer);Draw();CHECK(groups>2&&Page.tableView.numberOfSections==2&&OutOfDate());
  // A question that is still open when that happens deletes nothing either.
  Copy(NO);Known(Newer);Open();CHECK(Tap(Find(@"again"))&&Yes);Known(Copied);Yes();CHECK(Dump.started&&!Dump.running);
  }

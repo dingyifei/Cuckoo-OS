@@ -153,10 +153,11 @@ static NSString *Shape(NSString *line){return [line stringByReplacingOccurrences
  * under a title changes the row's height, which takes a reload. */
 - (void)refresh{
  TIOHeadingProbe *t=Test();NSArray *now=@[[self rowsNow],Shape(StateDetail(t)?:@""),t.hasDiagnostics?TIOHeadingTry(t.diagnostics):@"",(t.running?nil:[t refusal])?:@"",_copied?:@""];
- if(![now isEqual:_drawn]){_drawn=now;_rows=now[0];[self.tableView reloadData];return;}
+ if(![now isEqual:_drawn]){TIOKitReadRows(self.tableView);_drawn=now;_rows=now[0];[self.tableView reloadData];return;}
  for(UITableViewCell *c in self.tableView.visibleCells){NSIndexPath *p=[self.tableView indexPathForCell:c];if(p)[self fill:c row:_rows[(NSUInteger)p.section][(NSUInteger)p.row]];}
 }
 - (NSArray<NSString *> *)rows:(NSInteger)section{if(!_rows)_rows=[self rowsNow];return _rows[(NSUInteger)section];}
+- (BOOL)applies:(NSString *)row{for(NSArray *s in [self rowsNow])if([s containsObject:row])return YES;return NO;}
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)v{(void)[self rows:0];return (NSInteger)_rows.count;}
 - (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s{return (NSInteger)[self rows:s].count;}
 - (NSString *)tableView:(UITableView *)v titleForHeaderInSection:(NSInteger)s{return s?TIOText(@[@"headingProbe.direction",@"headingProbe.values",@"headingProbe.calibration",@"headingProbe.marks"][(NSUInteger)s-1]):nil;}
@@ -188,6 +189,7 @@ static NSString *Shape(NSString *line){return [line stringByReplacingOccurrences
 }
 - (void)tableView:(UITableView *)v didSelectRowAtIndexPath:(NSIndexPath *)p{
  [v deselectRowAtIndexPath:p animated:YES];NSString *k=[self rows:p.section][(NSUInteger)p.row];TIOHeadingProbe *t=Test();
+ if(![self applies:k]){[self refresh];return;}   /* drawn before the last change */
  if([k isEqual:@"start"]){if(![t refusal]){_copied=nil;(void)[t start];}else [self refresh];}
  else if([k isEqual:@"stop"])[t stop];
  else if([k isEqual:@"mark"]){_copied=nil;(void)[t mark];}

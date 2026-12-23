@@ -159,7 +159,7 @@ static void Refused(UITableViewCell *c,NSString *title,NSString *key){
  if(d.started&&!d.running)[all addObject:@[@"share",@"delete"]];
  [all addObject:installer];return all;
 }
-- (void)refresh{[Dump() noteGlasses];[Mark() noteGlasses];_rows=[self rowsNow];[self.tableView reloadData];}
+- (void)refresh{[Dump() noteGlasses];[Mark() noteGlasses];TIOKitReadRows(self.tableView);_rows=[self rowsNow];[self.tableView reloadData];}
 - (NSArray<NSArray<NSString *> *> *)groups{if(!_rows){[Dump() noteGlasses];_rows=[self rowsNow];}return _rows;}
 - (NSArray<NSString *> *)rows:(NSInteger)section{return [self groups][(NSUInteger)section];}
 - (BOOL)applies:(NSString *)row{[Dump() noteGlasses];for(NSArray *s in [self rowsNow])if([s containsObject:row])return YES;return NO;}
