@@ -221,6 +221,7 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
 // Fails closed: when either target is missing or has another signature nothing is
 // swapped, Installed stays NO and the reason is kept for the load info and the UI.
 BOOL TIOInstallGlassesChannelHook(void){if(Installed)return YES;Class bridge=NSClassFromString(@"rayneo_venus_sdk_plugin.RayneoNetPluginBridge"),engine=NSClassFromString(@"FlutterEngine");NSString *failure=TIOChannelHookTargetFailure(bridge,engine);if(failure){InstallFailure=failure;return NO;}Method method=class_getInstanceMethod(bridge,NSSelectorFromString(@"handleMethodCall:result:"));Method send=class_getInstanceMethod(engine,NSSelectorFromString(@"sendOnChannel:message:binaryReply:"));PriorMethod=(void *)method_setImplementation(method,(IMP)MethodHook);PriorSend=(void *)method_setImplementation(send,(IMP)Send);Installed=YES;InstallFailure=nil;TIOOTARecordTransportHookReady();
+    TIOProtocolHoldLinkSigns(^BOOL{id stage=TIOOTAFlashStatus()[@"stage"];return ![stage isKindOfClass:NSNumber.class]||[stage doubleValue]!=0;});   // from the authorization of an update on
     if(TIOFeatureOn(TIOFeature_notifCounts))(void)TIONotifLedgerCountingSince(); // Notification counts: counting starts now, not with the first message that arrives
 #if TIO_WIRE_LOG
     // Each setter's result stays in WireLog.m: recording may start with one or none, and the REC pill and the page then say incomplete.

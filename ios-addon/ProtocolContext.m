@@ -47,21 +47,41 @@ void TIOProtocolObserveEvent(NSDictionary *e){
     if([e[@"eventType"] isEqual:@"messageReceived"]){id m=e[@"message"];if([m isKindOfClass:NSDictionary.class]&&CurrentDevice&&Text(m[@"deviceId"])&&![m[@"deviceId"] isEqual:CurrentDevice])Forget();}
 }
 NSString *const TIOProtocolLinkDidChangeNotification=@"TIOProtocolLinkDidChange",*const TIOProtocolGlassesLostNotification=@"TIOProtocolGlassesLost";
-static NSMutableDictionary<NSString *,NSNumber *> *Links;   // device id -> isConnected, from the last link event of each
+static NSMutableDictionary<NSString *,NSNumber *> *Links;   // device id -> connected, as the last link event or sign of each said
 TIOProtocolLink TIOProtocolLinkState(void){
     if(!Links.count)return TIOProtocolLinkUnknown;
     for(NSNumber *up in Links.allValues)if(up.boolValue)return TIOProtocolLinkUp;
     return TIOProtocolLinkDown;
 }
-void TIOProtocolObserveLink(NSDictionary *e){
-    if(![e isKindOfClass:NSDictionary.class]||![@[@"bleStateChanged",@"mfiStateChanged"] containsObject:e[@"eventType"]])return;
-    NSDictionary *d=e[@"device"];if(![d isKindOfClass:NSDictionary.class]||!Text(d[@"id"]))return;
-    BOOL said=[d[@"isConnected"] isKindOfClass:NSNumber.class],up=said&&[d[@"isConnected"] boolValue];
-    TIOProtocolLink before=TIOProtocolLinkState();if(!Links)Links=[NSMutableDictionary new];
-    if(said)Links[[d[@"id"] copy]]=@(up);
-    if(!up)[TIOGlassesKnown.shared linkLost:d[@"id"]];
+static NSMutableDictionary<NSString *,NSNumber *> *LinkAt;   // device id -> uptime of its last loss or return
+static const NSTimeInterval LinkSettles=2;static BOOL(^SignsHeld)(void);
+void TIOProtocolHoldLinkSigns(BOOL(^held)(void)){SignsHeld=[held copy];}
+static NSString *LinkDevice(NSDictionary *e){id d=e[@"device"];return [d isKindOfClass:NSDictionary.class]&&Text(d[@"id"])?d[@"id"]:nil;}
+// up: nil when the event doesn't say. That changes no state, but counts as a loss for those who watch this one device.
+static void SetLink(NSString *device,NSNumber *up){
+    TIOProtocolLink before=TIOProtocolLinkState();if(!Links){Links=[NSMutableDictionary new];LinkAt=[NSMutableDictionary new];}
+    NSNumber *was=Links[device];if(up&&(!up.boolValue||(was&&!was.boolValue)))LinkAt[device]=@(NSProcessInfo.processInfo.systemUptime);
+    if(up)Links[[device copy]]=@(up.boolValue);
+    if(!up.boolValue)[TIOGlassesKnown.shared linkLost:device];
     if(TIOProtocolLinkState()!=before)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolLinkDidChangeNotification object:nil];
-    if(!up)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolGlassesLostNotification object:d[@"id"]];
+    if(!up.boolValue)[NSNotificationCenter.defaultCenter postNotificationName:TIOProtocolGlassesLostNotification object:device];
+}
+// Signs of a loss or a return without a link event (ProtocolContext.h). Every message and every file of a burst of thousands comes here, so
+// what changes nothing ends at the recorded state.
+static void ObserveSign(NSString *type,NSDictionary *e){
+    BOOL failed=[type isEqual:@"fileShareFailed"],message=!failed&&[type isEqual:@"messageReceived"];NSString *device=nil;
+    if(message){id m=e[@"message"];if([m isKindOfClass:NSDictionary.class]&&Text(m[@"deviceId"]))device=m[@"deviceId"];}
+    else if(failed||[type isEqual:@"fileShareSuccess"])device=LinkDevice(e);
+    NSNumber *was=device?Links[device]:nil;if(!was||was.boolValue!=failed)return;
+    id connected=message?nil:e[@"device"][@"isConnected"];BOOL away=[connected isKindOfClass:NSNumber.class]&&![connected boolValue];
+    if(failed!=away||NSProcessInfo.processInfo.systemUptime-LinkAt[device].doubleValue<LinkSettles||(SignsHeld&&SignsHeld()))return;
+    SetLink(device,@(!failed));
+}
+void TIOProtocolObserveLink(NSDictionary *e){
+    if(![e isKindOfClass:NSDictionary.class])return;
+    id type=e[@"eventType"];if(![type isEqual:@"bleStateChanged"]&&![type isEqual:@"mfiStateChanged"]){ObserveSign(type,e);return;}
+    NSString *device=LinkDevice(e);if(!device)return;
+    id connected=e[@"device"][@"isConnected"];SetLink(device,[connected isKindOfClass:NSNumber.class]?connected:nil);
 }
 // A sender whose feature is off on this host, or whose glasses aren't known, gets no connection. Every sender asks here, at each
 // send, and refuses when there is none.

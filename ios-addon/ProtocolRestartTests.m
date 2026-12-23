@@ -2,11 +2,62 @@
 #import "TodoProtocol.h"
 #import "CaptionWire.h"
 #import "tests/KnownForTests.h"
+#import <objc/runtime.h>
 #include <assert.h>
 BOOL TIOFeatureOn(TIOFeature feature){return YES;} BOOL TIOHostAsksFirst(void){return NO;}   // FeatureList.m's; a host with features off is in FeaturesOffSendersTests.m
 static NSString *Root;
 // test.py defines NSHomeDirectory=TIOTestHome for every linked source.
 NSString *NSHomeDirectory(void){assert(Root.length);return Root;}
+// ---- The link when RayNeo sends no link event ---------------------------------------------------------------------------------
+static NSTimeInterval Now=5000;static NSTimeInterval Uptime(id self,SEL _cmd){return Now;}
+static NSDictionary *Device(NSString *name,id connected){NSMutableDictionary *d=[@{@"id":name} mutableCopy];if(connected)d[@"isConnected"]=connected;return d;}
+static NSDictionary *LinkWord(NSString *type,NSString *word,NSString *name,BOOL up){return @{@"eventType":type,@"newState":word,@"device":Device(name,@(up))};}
+static NSDictionary *Sent(BOOL ok,NSString *name,id connected){return @{@"eventType":ok?@"fileShareSuccess":@"fileShareFailed",@"role":@"sender",@"taskId":NSUUID.UUID.UUIDString,@"device":Device(name,connected)};}
+static NSDictionary *Message(NSString *name){return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":name,@"businessId":@20}};}
+static void LinkWithoutItsEvents(void){
+    NSString *g=@"glasses-w";__block NSUInteger changes=0;NSMutableArray *lost=[NSMutableArray new];NSNotificationCenter *center=NSNotificationCenter.defaultCenter;
+    Method uptime=class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo),@selector(systemUptime));IMP real=method_setImplementation(uptime,(IMP)Uptime);assert(NSProcessInfo.processInfo.systemUptime==Now);
+    id a=[center addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *n){changes++;}];
+    id b=[center addObserverForName:TIOProtocolGlassesLostNotification object:nil queue:nil usingBlock:^(NSNotification *n){[lost addObject:n.object];}];
+    void(^see)(NSDictionary *)=^(NSDictionary *e){TIOProtocolObserveLink(e);};
+    BOOL(^is)(TIOProtocolLink,NSUInteger,NSUInteger)=^BOOL(TIOProtocolLink state,NSUInteger changed,NSUInteger losses){return TIOProtocolLinkState()==state&&changes==changed&&lost.count==losses;};
+    // Neither a file nor a message says anything about glasses that no link event has named yet.
+    see(Sent(NO,g,@NO));see(Sent(YES,g,@YES));see(Message(g));assert(is(TIOProtocolLinkDown,0,0));
+    see(LinkWord(@"bleStateChanged",@"authSuccess",g,YES));assert(is(TIOProtocolLinkUp,1,0));Now+=2400;
+    // The log of 2026-12-22: the MFi link closes with the device still marked connected, 1.5 s later every file sent since the app started is
+    // reported failed with the device not connected. One loss, told once; no link event comes.
+    see(LinkWord(@"mfiStateChanged",@"disconnected",g,YES));assert(is(TIOProtocolLinkUp,1,0));Now+=1.5;
+    // A failure alone is none: a file times out on a link that stands, or doesn't say, or belongs to glasses that aren't recorded.
+    for(id connected in @[@YES,@"false",NSNull.null])see(Sent(NO,g,connected));see(Sent(NO,g,nil));see(Sent(NO,@"glasses-other",@NO));see(@{@"eventType":@"fileShareFailed"});see(@{@"eventType":@"fileShareFailed",@"device":@"x"});assert(is(TIOProtocolLinkUp,1,0));
+    NSDictionary *failed=Sent(NO,g,@NO);NSDate *start=NSDate.date;for(int i=0;i<2755;i++){Now+=0.00006;see(failed);}NSTimeInterval took=-start.timeIntervalSinceNow;
+    assert(is(TIOProtocolLinkDown,2,1)&&[lost[0] isEqual:g]);NSLog(@"2755 failed files: %.1f ms",took*1000);assert(took<0.1);
+    // What was still on its way from the old link doesn't bring it back; nor does a delivered file whose device is not connected, at any time.
+    see(Message(g));see(Sent(YES,g,@YES));see(Sent(YES,g,nil));Now+=1.5;see(Message(g));assert(is(TIOProtocolLinkDown,2,1));
+    Now+=60;see(Sent(YES,g,@NO));see(Sent(NO,g,@YES));see(Message(@"glasses-other"));see(@{@"eventType":@"messageSendSuccess",@"message":@{@"deviceId":g}});see(@{@"eventType":@"messageReceived"});see(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@7}});
+    see(Sent(NO,g,@NO));assert(is(TIOProtocolLinkDown,2,1));
+    // The reconnect, by RayNeo's own word: up at once. What is left of the old burst doesn't take it down again.
+    see(LinkWord(@"bleStateChanged",@"authSuccess",g,YES));assert(is(TIOProtocolLinkUp,3,1));Now+=0.1;see(failed);Now+=1.8;see(failed);assert(is(TIOProtocolLinkUp,3,1));
+    // A loss after that counts again. RayNeo's word brings it back at once, also right after a loss.
+    Now+=0.2;see(failed);see(failed);assert(is(TIOProtocolLinkDown,4,2));Now+=0.1;see(LinkWord(@"mfiStateChanged",@"connected",g,YES));assert(is(TIOProtocolLinkUp,5,2));
+    // It can't stay down while the glasses are there: without any link event a message brings it back, and so does a delivered file.
+    Now+=10;see(failed);assert(is(TIOProtocolLinkDown,6,3));Now+=2.1;see(Message(g));see(Message(g));assert(is(TIOProtocolLinkUp,7,3));
+    Now+=10;see(failed);Now+=2.1;see(Sent(YES,g,@YES));assert(is(TIOProtocolLinkUp,9,4));
+    Now+=10;see(failed);Now+=2.1;see(Sent(YES,g,nil));assert(is(TIOProtocolLinkUp,11,5));
+    // The same after a loss that RayNeo did report. While it goes on saying "not connected" (it is connecting) the glasses' first words don't count.
+    Now+=10;see(LinkWord(@"bleStateChanged",@"disconnected",g,NO));assert(is(TIOProtocolLinkDown,12,6));Now+=30;see(LinkWord(@"bleStateChanged",@"connecting",g,NO));Now+=1;see(Message(g));assert(is(TIOProtocolLinkDown,12,7));
+    Now+=1.1;see(Message(g));assert(is(TIOProtocolLinkUp,13,7));
+    // Two pairs: the loss of one is told, the state stays up for the other.
+    see(LinkWord(@"bleStateChanged",@"authSuccess",@"glasses-v",YES));Now+=10;see(failed);see(failed);assert(is(TIOProtocolLinkUp,13,8)&&[lost.lastObject isEqual:g]);
+    see(LinkWord(@"bleStateChanged",@"disconnected",@"glasses-v",NO));assert(is(TIOProtocolLinkDown,14,9));Now+=3;see(Message(g));assert(is(TIOProtocolLinkUp,15,9));Now+=10;
+    // Held (a firmware update was authorized): only RayNeo's link events count, in both directions, as if there were no other sign.
+    __block BOOL held=YES;__block NSUInteger asked=0;TIOProtocolHoldLinkSigns(^BOOL{asked++;return held;});
+    for(int i=0;i<100;i++)see(Message(g));assert(!asked);   // not asked for what changes nothing
+    see(failed);see(failed);assert(is(TIOProtocolLinkUp,15,9)&&asked==2);
+    see(LinkWord(@"bleStateChanged",@"disconnected",g,NO));assert(is(TIOProtocolLinkDown,16,10));Now+=10;see(Message(g));see(Sent(YES,g,@YES));assert(is(TIOProtocolLinkDown,16,10));
+    see(LinkWord(@"bleStateChanged",@"authSuccess",g,YES));assert(is(TIOProtocolLinkUp,17,10));Now+=10;held=NO;see(failed);assert(is(TIOProtocolLinkDown,18,11));
+    TIOProtocolHoldLinkSigns(nil);[center removeObserver:a];[center removeObserver:b];method_setImplementation(uptime,real);
+    NSLog(@"PASS: a burst of failed files is one loss, late events don't undo it or a reconnect, any sign of life ends it, and an update holds all of this");
+}
 int main(int argc,char **argv){@autoreleasepool{
     assert(argc==3);Root=@(argv[2]);NSString *mode=@(argv[1]);
     assert(Root.isAbsolutePath);
@@ -27,7 +78,8 @@ int main(int argc,char **argv){@autoreleasepool{
         return @{@"eventType":type,@"newState":state,@"device":d};};
     assert(TIOProtocolLinkState()==TIOProtocolLinkUnknown);
     for(id ignored in @[@{@"eventType":@"discoverStateChanged",@"state":@"end"},@{@"eventType":@"bleStateChanged",@"newState":@"connected"},link(@"bondStateChanged",@"bonded",@"glasses-a",@YES),
-                        link(@"bleStateChanged",@"connected",@"glasses-a",nil),link(@"bleStateChanged",@"connected",@"glasses-a",@"true"),link(@"bleStateChanged",@"connected",@"",@YES),@[],NSNull.null])TIOProtocolObserveLink(ignored);
+                        link(@"bleStateChanged",@"connected",@"glasses-a",nil),link(@"bleStateChanged",@"connected",@"glasses-a",@"true"),link(@"bleStateChanged",@"connected",@"",@YES),
+                        Sent(NO,@"glasses-a",@NO),Sent(YES,@"glasses-a",@YES),Message(@"glasses-a"),@[],NSNull.null])TIOProtocolObserveLink(ignored);
     assert(TIOProtocolLinkState()==TIOProtocolLinkUnknown&&linkPosts==0);
     TIOProtocolObserveLink(link(@"bleStateChanged",@"connecting",@"glasses-a",@NO));assert(TIOProtocolLinkState()==TIOProtocolLinkDown&&linkPosts==1);
     TIOProtocolObserveLink(link(@"bleStateChanged",@"connected",@"glasses-a",@NO));assert(TIOProtocolLinkState()==TIOProtocolLinkDown&&linkPosts==1);
@@ -50,6 +102,7 @@ int main(int argc,char **argv){@autoreleasepool{
     TIOProtocolObserveLink(link(@"bleStateChanged",@"disconnected",@"glasses-a",@NO));assert([lost isEqual:@[@"glasses-a"]]&&TIOProtocolLinkState()==TIOProtocolLinkUp);
     TIOProtocolObserveLink(link(@"mfiStateChanged",@"connected",@"glasses-b",nil));TIOProtocolObserveLink(link(@"bleStateChanged",@"connected",@"glasses-b",@"true"));assert([lost isEqual:(@[@"glasses-a",@"glasses-b",@"glasses-b"])]&&TIOProtocolLinkState()==TIOProtocolLinkUp);
     [NSNotificationCenter.defaultCenter removeObserver:lostToken];
+    TIOProtocolObserveLink(link(@"bleStateChanged",@"disconnected",@"glasses-b",@NO));LinkWithoutItsEvents();
     NSLog(@"PASS: the glasses link follows the stock app's link events, unknown until the first");
     // The caption setup for the RayNeo app: exactly these six keys, and all of them can be saved.
     NSDictionary *setup=@{@"font_size":@2,@"content_width":@100,@"max_lines":@5,@"position":@"center",@"is_display":@YES,@"straight_view":@"original"};
