@@ -54,10 +54,11 @@ static char *num(char *p,unsigned n){char v[10];unsigned k=0;do{v[k++]=(char)('0
 /* Control hint (TransientHint): lit for TIO_HINT_MS after entry and every wheel/press, then hidden. The no-session setup text is status, not a hint, and stays. */
 static void hint_sync(TCControl *c){if(!c->root||!c->hint)return;uint32_t now=stream_tick();bool on=!c->sid||tio_hint_visible(&c->th,now);
  TNWidgets w=tn_lvgl_widgets();if(c->sid&&on)native_text_color(c->hint,tio_hint_color(&c->th,now),0);w.visible(NULL,c->hint,on);}
+#define TC_ZOOM_W 220
 static void render_status(TCControl *c){unsigned lang=tio_lang();if(!c->root)return;char text[80],*p=text;
  const char *state=c->phase==TC_COUNTDOWN?tio_text(TT_CAM_COUNTDOWN,lang):c->phase==TC_CAPTURING?tio_text(TT_CAM_TAKING,lang):c->phase==TC_SAVED?tio_text(TT_CAM_SAVED,lang):c->phase==TC_ERROR?tio_text(TT_CAM_UNAVAILABLE,lang):c->sid?tio_text(TT_CAM_LIVE,lang):tio_text(TT_CAM_OPEN_ON_PHONE,lang);
  while(*state)*p++=*state++;if(c->phase==TC_COUNTDOWN){p=num(p,(c->remaining+999)/1000);*p++='s';}*p=0;native_label_text(c->state,text);
- p=text;p=num(p,c->zoom/100);*p++='.';*p++=(char)('0'+c->zoom/10%10);*p++='x';*p=0;native_label_text(c->title,text);
+ p=text;p=num(p,c->zoom/100);*p++='.';*p++=(char)('0'+c->zoom/10%10);*p++='x';*p=0;tn_lvgl_font(c->title,text,TC_ZOOM_W|TN_LARGE);native_label_text(c->title,text);
  native_label_text(c->hint,c->sid?tio_text(TT_CAM_HINT,lang):tio_text(TT_CAM_SETUP,lang));hint_sync(c);
 }
 static void tick(void *t){TCControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(!c)return;uint32_t now=stream_tick();
@@ -87,7 +88,7 @@ bool tc_slot_open(TCSlot *s){
  c->canvas=w.canvas(NULL,c->root);c->title=w.label(NULL,c->root,26);c->state=w.label(NULL,c->root,24);c->hint=w.label(NULL,c->root,16);
  if(!c->canvas||!c->title||!c->state||!c->hint){close_page(c);(void)dispose(c);return false;}
  w.place(NULL,c->root,0,0,540,180);w.place(NULL,c->canvas,16,18,256,144);
- w.buffer(NULL,c->canvas,c->frame->pixels[0],256,144);w.place(NULL,c->title,298,14,220,32);w.place(NULL,c->state,298,60,220,60);w.place(NULL,c->hint,298,128,226,44);
+ w.buffer(NULL,c->canvas,c->frame->pixels[0],256,144);w.place(NULL,c->title,298,14,TC_ZOOM_W,32);w.place(NULL,c->state,298,60,220,60);w.place(NULL,c->hint,298,128,226,44);
  dc_text_mode(c->state,4);dc_text_mode(c->hint,4);c->phase=TC_WAIT;memset(&c->input,0,sizeof c->input);c->backed=false;tio_hint_init(&c->th);tio_hint_enter(&c->th,stream_tick());
  render_status(c);w.visible(NULL,c->root,true);native_report_activity();nav_screen_on(true);fm_sync(c->app);return true;
 }

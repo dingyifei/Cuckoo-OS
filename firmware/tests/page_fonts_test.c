@@ -43,7 +43,7 @@ static const struct {const char *page;int size;int width[2];} large[]={
  /* the note */
  {"tuner",48,{48,48}},
  /* the zoom */
- {"camera",26,{0,0}},
+ {"camera",26,{72,72}},
  /* a text of 28 px */
  {"mini-app",28,{0,0}},
  /* a text of 28 px */
