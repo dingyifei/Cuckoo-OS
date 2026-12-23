@@ -94,7 +94,7 @@ static const NSTimeInterval kYieldWindow=0.4,kYieldCooldown=1.0,kKeepAlive=11;
 //  - Only starting a new session changes. busy is unchanged, so the OTA gates still wait for the old file while its
 //    session is the current one, and once a new session replaces it TNVPauseForOTA stays NO for the rest of the process
 //    (TNVPauseForOTARule below); fileInFlight was already NO for a failed session; the farewell STOP still waits for
-//    the file's own result; and the file stays on disk (never deleted on timeout).
+//    the file's own result; and the file stays on disk until its own result (TNVTransport.h), never deleted on timeout.
 const NSTimeInterval TNVAbandonFileSeconds=90;
 // The glasses that take a resume START (nav_runtime.h, TN_CAP_RESUME), as they said in the answer to a QUERY since Turbo started. The QUERY goes
 // out after the START, so what one session learns is for the next. Others refuse a flagged START: they never get one, and one that does refuse

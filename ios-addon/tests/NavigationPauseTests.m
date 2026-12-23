@@ -48,13 +48,13 @@ static NSTimeInterval FakeUptime(id self,SEL _cmd){return Now;}
 @implementation FlutterMethodCall
 + (instancetype)methodCallWithMethodName:(NSString *)method arguments:(id)arguments{FlutterMethodCall *c=[self new];c.method=method;c.args=arguments;return c;}
 @end
-static NSData *Last;static NSString *LastNative;static unsigned Natives;
+static NSData *Last;static NSString *LastNative,*LastFolder;static unsigned Natives;
 @interface FakePlugin:NSObject
 @end
 @implementation FakePlugin
 - (void)handleMethodCall:(FlutterMethodCall *)call result:(void(^)(id))result{
  assert([call.method isEqual:@"rayneonet_sendFile"]);assert(!Last);   // one file at a time
- Last=[NSData dataWithContentsOfFile:call.args[@"filePath"]];assert(Last.length>=32);
+ Last=[NSData dataWithContentsOfFile:call.args[@"filePath"]];assert(Last.length>=32);LastFolder=[call.args[@"filePath"] stringByDeletingLastPathComponent];
  LastNative=[NSString stringWithFormat:@"native-%u",++Natives];result(@{@"success":@YES,@"taskId":LastNative});
 }
 @end
@@ -68,9 +68,14 @@ static NSDictionary *NavReply(NSData *packet,unsigned result,BOOL active){
  return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"peer",@"businessId":@15,@"payload":pb}};
 }
 static NSDictionary *FileEvent(NSString *native){return @{@"eventType":@"fileShareSuccess",@"device":@{@"id":@"peer"},@"taskId":native,@"fileName":@"turbo-navigation.tnv",@"role":@"sender"};}
+static NSDictionary *FileFailed(NSString *native){return @{@"eventType":@"fileShareFailed",@"device":@{@"id":@"peer",@"isConnected":@NO},@"taskId":native,@"role":@"sender",@"error":@{@"message":@"disconnect"}};}
+static NSString *Folder(void){return [Root stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/NativeNavigationV1"];}
+static NSArray<NSString *> *Kept(void){return [[NSFileManager.defaultManager contentsOfDirectoryAtPath:Folder() error:nil] sortedArrayUsingSelector:@selector(compare:)];}
+static BOOL There(NSString *path){struct stat st;return !lstat(path.fileSystemRepresentation,&st);}
 static NSDictionary *Frame(unsigned meters){return @{@"phase":@"navigating",@"icon":@3,@"meters":@(meters),@"remainingMeters":@(meters+1000),@"remainingSeconds":@600,@"road":@"Road",@"turn":@"Turn right",@"navPoints":@[@[@100,@900],@[@100,@500],@[@900,@500]],@"navHeading":@90};}
 // The transport hands the native task back on the main queue: run it (real time; the session's clock stands still meanwhile).
 static void Spin(void){NSDate *end=[NSDate dateWithTimeIntervalSinceNow:0.06];while(end.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];}
+static void Spin2(void){__block BOOL done=NO;dispatch_async(dispatch_get_main_queue(),^{done=YES;});while(!done)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];}   // only what is already queued
 static BOOL Active(void){return [TNVStatus()[@"active"] boolValue];}
 static BOOL Busy(void){return [TNVStatus()[@"busy"] boolValue];}
 static BOOL Failed(void){return [TNVStatus()[@"failed"] boolValue];}
@@ -101,12 +106,27 @@ int main(int argc,char **argv){@autoreleasepool{
  // An automatic try waits while the link is known to be down; no word about the link (as before its first event) does not stop it.
  assert(TNVCanStart());Link=TIOProtocolLinkDown;assert(!TNVCanStart());Link=TIOProtocolLinkUp;assert(TNVCanStart());
 
+ // What earlier app runs left behind: 512 files, at which the transport refuses every send, go before the first one. Only our own folders do:
+ // another name, a plain file and a link stay, and nothing outside is touched, neither through the link nor through one inside a folder of ours.
+ NSFileManager *fm=NSFileManager.defaultManager;NSString *outside=[Root stringByAppendingPathComponent:@"outside"],*precious=[outside stringByAppendingPathComponent:@"precious"];
+ assert([fm createDirectoryAtPath:outside withIntermediateDirectories:YES attributes:nil error:nil]&&[@"x" writeToFile:precious atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+ NSString *old=nil;for(int i=0;i<512;i++){old=[Folder() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([fm createDirectoryAtPath:old withIntermediateDirectories:YES attributes:nil error:nil]&&[@"x" writeToFile:[old stringByAppendingPathComponent:@"turbo-navigation.tnv"] atomically:NO encoding:NSUTF8StringEncoding error:nil]);}
+ assert([fm createSymbolicLinkAtPath:[old stringByAppendingPathComponent:@"link"] withDestinationPath:outside error:nil]);
+ NSString *link=NSUUID.UUID.UUIDString,*plain=NSUUID.UUID.UUIDString;assert([fm createSymbolicLinkAtPath:[Folder() stringByAppendingPathComponent:link] withDestinationPath:outside error:nil]);
+ assert([@"x" writeToFile:[Folder() stringByAppendingPathComponent:plain] atomically:NO encoding:NSUTF8StringEncoding error:nil]&&[fm createDirectoryAtPath:[Folder() stringByAppendingPathComponent:@"notes"] withIntermediateDirectories:NO attributes:nil error:nil]);
+ NSArray *foreign=[@[link,plain,@"notes"] sortedArrayUsingSelector:@selector(compare:)];assert(Kept().count==515);
+ assert(TNVStart(Frame(90))&&Last&&There(LastFolder)&&Kept().count==4&&There(precious));Settle();assert([Kept() isEqual:foreign]&&!There(LastFolder));EndSession();assert([Kept() isEqual:foreign]);
+ // Once per app launch: a folder that turns up later stays.
+ old=[Folder() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([fm createDirectoryAtPath:old withIntermediateDirectories:NO attributes:nil error:nil]);
+ Now+=1;assert(TNVStart(Frame(90)));Settle();EndSession();assert(There(old)&&[fm removeItemAtPath:old error:nil]&&[Kept() isEqual:foreign]);
+ for(NSString *name in foreign)assert([fm removeItemAtPath:[Folder() stringByAppendingPathComponent:name] error:nil]);assert(There(precious)&&!Kept().count);Now+=1;
+
  // Control. A failed session whose file gets its result before a new session starts leaves nothing behind: once the
  // new session ends the answer is YES again, as before the bound.
  assert(TNVStart(Frame(90))&&Last&&Op(Last)==TN_START);Spin();assert(!TNVPauseForOTA());
  {NSData *packet=Last;NSString *native=LastNative;Last=nil;
   assert(TNVConsume(NavReply(packet,TN_NO_SESSION,NO)));assert(Failed()&&Busy()&&!TNVPauseForOTA()&&!TNVCanStart());   // the file is still unresolved
-  assert(TNVConsume(FileEvent(native)));assert(!Busy()&&TNVPauseForOTA());}                                           // its result arrives
+  assert(There(LastFolder)&&TNVConsume(FileEvent(native)));assert(!Busy()&&TNVPauseForOTA()&&!Kept().count);}                                           // its result arrives
  assert(TNVCanStart()&&TNVStart(Frame(90))&&Op(Last)==TN_START);Settle();assert(Active()&&!TNVPauseForOTA());
  EndSession();assert(TNVPauseForOTA());assert(![StatusFile()[@"fileLeftBehind"] boolValue]);
 
@@ -118,21 +138,24 @@ int main(int argc,char **argv){@autoreleasepool{
  // It drops with a file under way: no start before that file has its result, however long the link has been back (the fake takes one file at a time).
  Now+=1.1;TNVOffer(Frame(50));TNVPump();assert(Last&&Op(Last)==TN_UPDATE);Spin();
  {NSString *native=LastNative;Last=nil;Link=TIOProtocolLinkDown;Now+=0.05;TNVPump();assert(Failed()&&Busy());
-  Link=TIOProtocolLinkUp;Now+=60;TNVPump();assert(!TNVCanStart()&&!TNVStart(Frame(50))&&!Last);
-  assert(TNVConsume(FileEvent(native)));assert(!Busy()&&TNVCanStart()&&TNVPauseForOTA());}
+  Link=TIOProtocolLinkUp;Now+=60;TNVPump();assert(!TNVCanStart()&&!TNVStart(Frame(50))&&!Last&&There(LastFolder));
+  assert(TNVConsume(FileEvent(native)));assert(!Busy()&&TNVCanStart()&&TNVPauseForOTA()&&!Kept().count);}
+ // The log of 2026-12-22, hours of it: every retry's file fails at once, and none is left behind.
+ for(int i=0;i<600;i++){Now+=61;assert(TNVStart(Frame(50))&&Last);Spin2();NSString *native=LastNative;Last=nil;assert(TNVConsume(FileFailed(native))&&Failed()&&!Busy()&&!Kept().count);}
 
  // A session fails on the 8 s deadline with its file unresolved. It blocks a new session for TNVAbandonFileSeconds and
  // keeps the answer NO meanwhile.
- Now+=1;assert(TNVStart(Frame(80))&&Op(Last)==TN_START);Spin();NSString *stuck=LastNative;Last=nil;
+ Now+=1;assert(TNVStart(Frame(80))&&Op(Last)==TN_START);Spin();NSString *stuck=LastNative,*stuckFolder=LastFolder;Last=nil;
  Now+=8.1;TNVPump();assert(Failed()&&Busy()&&!Active()&&!TNVPauseForOTA());
  Now+=TNVAbandonFileSeconds-1;assert(!TNVCanStart()&&!TNVStart(Frame(80))&&!Last&&!TNVPauseForOTA());
  // Past the bound a new session replaces it, runs, and ends normally. The old file was never accounted for, so the answer
  // stays NO; before the bound it was NO here too (the old session stayed busy until Turbo restarted).
  Now+=1.1;assert(TNVCanStart()&&TNVStart(Frame(80))&&Op(Last)==TN_START);Settle();assert(Active()&&!TNVPauseForOTA());
- EndSession();assert(!Failed()&&!TNVPauseForOTA());
+ EndSession();assert(!Failed()&&!TNVPauseForOTA());assert(There(stuckFolder)&&Kept().count==1);   // no timeout deletes it
  assert([StatusFile()[@"fileLeftBehind"] boolValue]);   // the stop is written at once, with the reason
- // The old file's result arriving late changes nothing: the session that owned it is gone.
- assert(!TNVConsume(FileEvent(stuck)));assert(!TNVPauseForOTA());
+ // The old file's result arriving late changes no answer, because the session that owned it is gone; but its folder goes.
+ {NSMutableDictionary *theirs=[FileEvent(stuck) mutableCopy];theirs[@"role"]=@"receiver";assert(!TNVConsume(theirs)&&!TNVConsume(FileEvent(@"another"))&&There(stuckFolder));}
+ assert(!TNVConsume(FileEvent(stuck)));assert(!TNVPauseForOTA()&&!Kept().count);
  // Nor does another clean session, or time.
  Now+=1;assert(TNVStart(Frame(70)));Settle();EndSession();Now+=3600;TNVPump();assert(!TNVPauseForOTA());
 

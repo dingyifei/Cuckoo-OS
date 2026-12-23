@@ -56,7 +56,23 @@ static void Equivalence(NSURL *root){
   }
  }
 }
+// Music, Pomodoro and diagnostics keep a file whose result never came, too. What earlier app runs left goes before the first send to its folder,
+// or at 512 every send would be refused. Once: what this run leaves stays, for RayNeo may still have it.
+static void Leftovers(void){
+ NSFileManager *fm=NSFileManager.defaultManager;NSURL *root=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];
+ for(int i=0;i<512;i++){NSString *d=[root.path stringByAppendingPathComponent:NSUUID.UUID.UUIDString];assert([fm createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil]&&[@"x" writeToFile:[d stringByAppendingPathComponent:@"turbo-music.tmu"] atomically:NO encoding:NSUTF8StringEncoding error:nil]);}
+ assert([fm createDirectoryAtPath:[root.path stringByAppendingPathComponent:@"notes"] withIntermediateDirectories:NO attributes:nil error:nil]);
+ NSUInteger(^left)(void)=^NSUInteger{return [fm contentsOfDirectoryAtPath:root.path error:nil].count;};__block unsigned sent=0;NSDate *start=NSDate.date;
+ for(int i=0;i<2;i++){TIOGlassesFileTransport *t=[[TIOGlassesFileTransport alloc]initWithRoot:root device:@"peer" currentDevice:^{return @"peer";} call:^BOOL(NSString *m,NSDictionary *a,void(^cb)(id)){sent++;return YES;} fileName:@"turbo-music.tmu" validator:^BOOL(NSData *d){return YES;}];
+  [t send:Packet(1) task:NSUUID.UUID.UUIDString submitted:^(BOOL ok,NSString *n){assert(0);}];assert(sent==i+1&&left()==(NSUInteger)i+2);if(!i)printf("512 leftovers and the first send: %.0f ms\n",-start.timeIntervalSinceNow*1000);}
+ // A root that is a link is refused, and nothing behind it goes.
+ NSURL *link=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];assert([fm createSymbolicLinkAtURL:link withDestinationURL:root error:nil]);__block BOOL refused=NO;
+ TIOGlassesFileTransport *t=[[TIOGlassesFileTransport alloc]initWithRoot:link device:@"peer" currentDevice:^{return @"peer";} call:^BOOL(NSString *m,NSDictionary *a,void(^cb)(id)){assert(0);return NO;} fileName:@"turbo-music.tmu" validator:^BOOL(NSData *d){return YES;}];
+ [t send:Packet(1) task:NSUUID.UUID.UUIDString submitted:^(BOOL ok,NSString *n){refused=!ok;}];assert(refused&&left()==3);
+ [fm removeItemAtURL:link error:nil];[fm removeItemAtURL:root error:nil];
+}
 int main(void){@autoreleasepool{
+ Leftovers();
  NSURL *root=[NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString]];
  NSData *packet=[NSMutableData dataWithLength:24];
  BOOL(^call)(NSString *,NSDictionary *,void(^)(id))=^BOOL(NSString *m,NSDictionary *a,void(^cb)(id)){assert(!"unexpected call");return NO;};

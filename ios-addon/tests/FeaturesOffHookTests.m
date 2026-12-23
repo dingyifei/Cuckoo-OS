@@ -174,6 +174,7 @@ static NSMutableDictionary<NSData *,id> *Events;   // the codec's messages by th
 - (NSData *)encodeSuccessEnvelope:(id)event{NSData *message=[@"made up" dataUsingEncoding:NSUTF8StringEncoding];Events[message]=event;return message;}
 @end
 static id Bridge,Engine;
+static NSTimeInterval Uptime;static NSTimeInterval FakeUptime(id self,SEL cmd){(void)self;(void)cmd;return Uptime;}
 static void Receive(NSDictionary *event){
  static unsigned serial;NSData *message=[[NSString stringWithFormat:@"message %u",++serial] dataUsingEncoding:NSUTF8StringEncoding];Events[message]=event;
  [Seen removeAllObjects];[ToDart removeAllObjects];
@@ -284,6 +285,17 @@ int main(int argc,char **argv){@autoreleasepool{
  // 5. The connection state is followed on both; the camera's own reader only with features.
  Receive(LinkEvent(NO));CHECK(TIOProtocolLinkState()==TIOProtocolLinkDown&&ToDart.count==1&&Drops==1);CHECK([Seen containsObject:@"camera connection"]==Features);
  if(!Features)CHECK(Seen.count==0);
+ // A loss without a link event, through the hook: the failed file says it, and only while no firmware update was authorized. The flash gate's own
+ // reader (TIOOTAFlashObserveLink) gets what it got before.
+ {__block NSUInteger lost=0;id token=[NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolGlassesLostNotification object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;lost++;}];
+  NSMutableDictionary *failed=[File(@"turbo-navigation.tnv") mutableCopy];failed[@"eventType"]=@"fileShareFailed";failed[@"device"]=@{@"id":Peer,@"isConnected":@NO};
+  Uptime=NSProcessInfo.processInfo.systemUptime+100;Method m=class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo),@selector(systemUptime));IMP real=method_setImplementation(m,(IMP)FakeUptime);
+  Receive(LinkEvent(YES));CHECK(TIOProtocolLinkState()==TIOProtocolLinkUp);Uptime+=10;
+  for(Stage=1;Stage<=3;Stage++){Receive(failed);CHECK(TIOProtocolLinkState()==TIOProtocolLinkUp&&!lost);}
+  Stage=2;Receive(LinkEvent(NO));CHECK(TIOProtocolLinkState()==TIOProtocolLinkDown&&lost==1&&Drops==2);Uptime+=10;Receive(Message(7,@"stock"));CHECK(TIOProtocolLinkState()==TIOProtocolLinkDown);
+  Receive(LinkEvent(YES));Uptime+=10;Stage=0;Receive(failed);Receive(failed);CHECK(TIOProtocolLinkState()==TIOProtocolLinkDown&&lost==2&&Drops==2);
+  Uptime+=10;Receive(Message(7,@"stock"));CHECK(TIOProtocolLinkState()==TIOProtocolLinkUp&&lost==2);
+  Receive(LinkEvent(NO));Drops=1;[NSNotificationCenter.defaultCenter removeObserver:token];method_setImplementation(m,real);}
  // 6. The idle check that Authorize asks (the real one). With features off nothing of all the traffic above is left open in it, so it says
  // yes, again and again; each part that is busy still makes it say no, its feature off or not, and so does another thread. The focus bridge
  // and the music player are asked in the way that does not make them (features-off-authorize has the real ones).

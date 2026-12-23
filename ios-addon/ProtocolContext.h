@@ -31,11 +31,20 @@ extern NSString *const TIOProtocolDeviceDidChangeNotification;
 // The glasses link as the stock app's own channel reports it: its bleStateChanged and mfiStateChanged events carry the
 // device's isConnected. TIOProtocolDevice() is only the last device the stock app sent to, and stays set out of range.
 // Unknown until the first such event in this process; up while any device reports connected.
+// A link can be lost, and come back, without such an event. So for glasses that an event has named, other signs count too:
+//  - A file that failed while its device says isConnected NO is a loss. RayNeo reports every file sent since the app was opened in one
+//    burst then; the first one counts, and the rest change and post nothing.
+//  - A message from the glasses, or a file delivered to them (unless its device says isConnected NO), is a link that is up.
+//  - For 2 s after a loss or a return the signs count for nothing: they may still be about the link before. RayNeo's link events always count.
 typedef NS_ENUM(NSInteger,TIOProtocolLink){TIOProtocolLinkUnknown=-1,TIOProtocolLinkDown=0,TIOProtocolLinkUp=1};
 void TIOProtocolObserveLink(NSDictionary *event);   // every decoded rayneonet event, on the main thread
 TIOProtocolLink TIOProtocolLinkState(void);
+// While held says YES the signs count for nothing and only RayNeo's link events do. The channel hook holds them from the moment a firmware
+// update is authorized: the lock reads a loss during an update as the first half of "the glasses have restarted" (TIOLockFlashWatch).
+void TIOProtocolHoldLinkSigns(BOOL(^held)(void));
 extern NSString *const TIOProtocolLinkDidChangeNotification;   // posted when TIOProtocolLinkState() changes
-// Posted at every such event whose device does not say isConnected YES, also while others are up; its object is that device's id.
+// Posted at every link event whose device does not say isConnected YES, also while others are up, and once at a loss that a failed file
+// told; its object is that device's id.
 extern NSString *const TIOProtocolGlassesLostNotification;
 BOOL TIOProtocolSendBusiness(TIOFeature feature,NSInteger business,NSData *payload);
 // The same over a connection the caller has from one of the two functions above; nil refuses.
