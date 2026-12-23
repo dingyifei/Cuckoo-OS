@@ -1,11 +1,12 @@
 // What language, "stay unlocked while worn", the charge limit and the battery levels send by themselves once glasses connect. The
 // user's stored settings are there (as after an update of the app), all four starters run, and nobody taps anything.
-// argv: gate | on | off | drops.
+// argv: gate | on | off | drops | pin.
 // gate: the names are on as on 1.0.37, the glasses are not known: 0 calls, not even the question for their abilities. They become known:
 // each starter sends its message. Their entry goes: silence again, also from the timers that were running. Known again: each sends again.
 // on: a build that asks nothing first sends all of them without any answer. off: the names are off, the glasses known: 0 calls.
 // drops: "stay unlocked while worn" counts a link lost soon after it was switched on, also when the same glasses come back, and goes off
 // after two in a row. A link lost while an update is started doesn't count.
+// pin: the user turns the lock on, on its page: glasses whose head motion is off get "stay unlocked" right after the PIN, if it is wanted.
 // The waits are real: the starters' delays are 2, 3 and 5 s. The limit's slow tries (30 s) are not waited for.
 #import "FeaturesOffHarness.h"
 #import <UIKit/UIKit.h>
@@ -105,7 +106,7 @@ static NSUInteger Seen;static BOOL Accepts;static uint8_t LockFlags=TLK_F_ENABLE
 static void Answer(void){
  for(;Seen<Payloads.count;Seen++){
   TLKCommand q;if(!Lock(Payloads[Seen],&q)||(q.op!=TLK_OP_QUERY&&!Accepts))continue;
-  if(q.op==TLK_OP_MOTION_ON)LockFlags|=TLK_F_MOTION;
+  if(q.op==TLK_OP_SET_PIN)LockFlags|=TLK_F_ENABLED;if(q.op==TLK_OP_MOTION_ON)LockFlags|=TLK_F_MOTION;
   TLKReply r={.request=q.request,.token=q.op==TLK_OP_QUERY?7:0,.client=q.client,.op=q.op,.result=TLK_R_OK,.flags=LockFlags,.fold_min=1,.idle_min=5};
   uint8_t raw[32],wire[74];tlk_reply_encode(raw,&r);CHECK(tlk_reply_decode(raw,32,&r));tlk_carrier(wire,raw,true);
   CHECK(TIOGlassesLockConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}));
@@ -133,14 +134,41 @@ static void Drops(void){
  Lost();CHECK(![LockSettings() boolForKey:@"stayUnlockedWorn"]&&[LockSettings() boolForKey:@"offAfterDrops"]);
  TIOProtocolObserveLink(LinkEvent(YES));CHECK(![Sent(5.6) containsObject:@"stay unlocked"]);
 }
+// The alert with the two PIN fields, caught before UIKit (there is no window to show it in).
+static UIAlertController *Alert;
+static void CatchAlerts(void){
+ method_setImplementation(class_getInstanceMethod(UIViewController.class,@selector(presentViewController:animated:completion:)),
+  imp_implementationWithBlock(^(UIViewController *from,UIViewController *shown,BOOL animated,void(^done)(void)){(void)from;(void)animated;(void)done;if([shown isKindOfClass:UIAlertController.class])Alert=(UIAlertController *)shown;}));
+}
+// The lock commands that turning the lock on sent, in order.
+static NSArray<NSNumber *> *TurnOn(UIViewController *page){
+ UISwitch *on=[UISwitch new];on.on=YES;Alert=nil;SEL changed=NSSelectorFromString(@"enableChanged:");CHECK([page respondsToSelector:changed]);
+ ((void(*)(id,SEL,id))[page methodForSelector:changed])(page,changed,on);CHECK(Alert.textFields.count==2);
+ for(UITextField *f in Alert.textFields)f.text=@"1234";
+ NSUInteger from=Payloads.count;
+ for(UIAlertAction *a in Alert.actions)if([a.title isEqual:TIOText(@"lock.pin.set")]){void(^h)(UIAlertAction *)=[a valueForKey:@"handler"];h(a);}
+ for(int i=0;i<20;i++){Spin(0.05);Answer();}
+ NSMutableArray *ops=[NSMutableArray new];TLKCommand q;for(NSUInteger i=from;i<Payloads.count;i++)if(Lock(Payloads[i],&q)&&q.op!=TLK_OP_QUERY)[ops addObject:@(q.op)];return ops;
+}
+static void Pin(void){
+ const uint8_t off=TLK_F_MOTION_SUPPORTED;CatchAlerts();Accepts=YES;LockFlags=off;
+ CHECK(![Sent(5.6) containsObject:@"stay unlocked"]);   // connected with the lock off: nothing to switch on
+ UIViewController *page=TIOGlassesLockController();[page loadViewIfNeeded];[page viewWillAppear:NO];for(int i=0;i<10;i++){Spin(0.05);Answer();}
+ CHECK([TurnOn(page) isEqual:(@[@(TLK_OP_SET_PIN),@(TLK_OP_MOTION_ON)])]&&LockFlags==(off|TLK_F_ENABLED|TLK_F_MOTION));
+ for(int k=0;k<2;k++){   // head motion still on, or the switch off: the PIN alone
+  LockFlags=k?off:off|TLK_F_MOTION;[LockSettings() setBool:!k forKey:@"stayUnlockedWorn"];[page viewWillAppear:NO];for(int i=0;i<10;i++){Spin(0.05);Answer();}
+  CHECK([TurnOn(page) isEqual:(@[@(TLK_OP_SET_PIN)])]);
+ }
+}
 int main(int argc,char **argv){@autoreleasepool{
- CHECK(argc==2&&(!strcmp(argv[1],"gate")||!strcmp(argv[1],"on")||!strcmp(argv[1],"off")||!strcmp(argv[1],"drops")));Gate=!strcmp(argv[1],"gate");Features=strcmp(argv[1],"off")!=0;
+ CHECK(argc==2&&(!strcmp(argv[1],"gate")||!strcmp(argv[1],"on")||!strcmp(argv[1],"off")||!strcmp(argv[1],"drops")||!strcmp(argv[1],"pin")));Gate=!strcmp(argv[1],"gate");Features=strcmp(argv[1],"off")!=0;
  OwnerSettings();
  TIOLanguageFlagStart();TIOGlassesLockStart();TIOChargeLimitStart();TIOBatteryLevelsStart();   // as Addon.m, here also with the names off
  // The glasses are off since the app started. The Language page knows from last time whose language they use; the lines for them wait.
  Spin(0.05);CHECK(TIOGlassesFollowRayNeo()&&!TIOGlassesOwnLanguage()&&Lines(@"en"));
  StockConnects();
  if(!strcmp(argv[1],"drops"))Drops();
+ else if(!strcmp(argv[1],"pin"))Pin();
  else if(Gate){
   CHECK(!Sent(8).count&&Asked==0&&!TIOGlassesOpen()&&Lines(@"en"));   // connected, not known
   Known(YES);CHECK(AllSent(8)&&Lines(@"zh"));
