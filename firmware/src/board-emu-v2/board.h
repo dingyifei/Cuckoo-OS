@@ -324,6 +324,9 @@ void m8_hook_vm_set_state(void *vm,unsigned state);
  * that page went away (tb_hold_closed). For a 1 s hold that closed a page the board opened, it returns the launcher to the
  * board (stock's own app-list hold step). */
 void tb_page_hold(void *event,bool closed);
+/* The menu's launch hook (music-runtime-v1/menu10.c) calls this before the app list opens anything, board on only: no page
+ * that the board opened is up any more, so its flag ends. */
+void tb_list_launch(void);
 /* Provided by navigation-runtime-v1/nav_service.c: open the TurboIO page of a board app id (TB_APP_FOCUS,
  * TB_APP_NAVIGATE, TB_APP_MUSIC, TB_APP_CAMERA, TB_APP_MYAPPS) through its own open function, making the menu object first
  * when the view manager has none. False when the page cannot open. */

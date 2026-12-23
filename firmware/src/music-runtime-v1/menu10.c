@@ -20,6 +20,7 @@
 #if TIO_BOARD
 #include "../board-emu-v2/tb_select.h"   /* tb_note_app (the name map and the setter's guard) */
 extern bool tb_guard_on(void);   /* the board is on this boot (board-emu-v2/tb_guard.c) */
+extern void tb_list_launch(void);   /* board-emu-v2/board.c */
 #endif
 #if TIO_DISPLAY_RUNTIME
 #include "../display-runtime-v1/native_display_file.h"
@@ -446,7 +447,7 @@ bool m8_hook_launch_id(const char *id){
 #if TIO_BOARD
   if(t&&tb_guard_on()){   /* the board's last app, as on 1.0.6.11 (board on only) */
     static const char *const board[M8_RECORD_TILES]={"TurboDisplay","TurboNavigation","TurboMusic","TurboFocus","TurboTuner","TurboApps","TurboCamera"};
-    (void)tb_note_app(k>=0?board[k]:id);}
+    (void)tb_note_app(k>=0?board[k]:id);tb_list_launch();}
 #endif
   if(k<0)return stock_launch_id(id);
   tgr_knob_cancel(app,stream_tick());

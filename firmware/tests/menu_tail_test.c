@@ -454,6 +454,7 @@ static void unarmed_hooks(bool destroyed,bool broken){
  * TIO_BOARD 1 through firmware_profile.h, as in the device build). */
 static unsigned board_last_app_calls;
 void tio_board_last_app_set(unsigned app){(void)app;board_last_app_calls++;}
+void tb_list_launch(void){}   /* the board's part is in board_v2_test.c */
 bool tb_guard_on(void){return true;}   /* TMG23: the board on, as after the guard's "on" decision */
 #endif
 int main(void){

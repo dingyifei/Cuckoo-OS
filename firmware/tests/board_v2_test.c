@@ -1118,6 +1118,16 @@ static void stage2(uint8_t *bv, uint8_t *vm, const char *dir) {
     CHECK(set_state_calls == sc + 1 && last_state == 0 && !t->from_board);
     vm_state(1); tb_page_hold(&he, true); CHECK(set_state_calls == sc + 1);
     vm_state(0);
+    /* A page of the board that the phone closed leaves the flag behind. The next launch from the app list ends it, so a hold closes that page
+     * into the list. A refusal that waits for its show stays; no view manager and an unarmed board are left alone. */
+    t->from_board = TB_FROM_BOARD_OPEN; vm_state(1); sc = set_state_calls;
+    tb_list_launch(); CHECK(!t->from_board && set_state_calls == sc);
+    { uint32_t home = vm_word(TIO_STOCK_MANAGER_RETURN_HOME); tb_page_hold(&he, true); CHECK(set_state_calls == sc && vm_word(TIO_STOCK_MANAGER_RETURN_HOME) == home); }
+    t->from_board = TB_FROM_BOARD_REFUSED; tb_list_launch(); CHECK(t->from_board == TB_FROM_BOARD_REFUSED);
+    t->from_board = TB_FROM_BOARD_OPEN;
+    { void *kept = tio_view_manager_global; tio_view_manager_global = NULL; tb_list_launch(); tio_view_manager_global = kept; CHECK(t->from_board == TB_FROM_BOARD_OPEN); }
+    t->from_board = TB_FROM_BOARD_NONE;
+    vm_state(0);
     /* Review nit: a show with a dead stock root clears the flag too. */
     t->from_board = TB_FROM_BOARD_OPEN;
     set_board_byte(bv, TB_STOCK_BOARD_DEAD, 1); m8_hook_board_show(bv); set_board_byte(bv, TB_STOCK_BOARD_DEAD, 0);
