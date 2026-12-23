@@ -65,7 +65,7 @@ bool tu_page_draw(TUPage *v,const TUPicture *p){
  words(t[TU_L_WORDS],p);
  t[TU_L_NOTE][0]=p->letter;t[TU_L_NOTE][1]=p->sharp?'#':0;t[TU_L_NOTE][2]=0;
  t[TU_L_OCTAVE][0]=(char)('0'+p->octave%10);t[TU_L_OCTAVE][1]=0;
- for(unsigned i=0;i<TU_LABELS;i++){v->api.text_static(c,v->labels[i],t[i]);v->api.visible(c,v->labels[i],i==TU_L_WORDS||p->note);}
+ for(unsigned i=0;i<TU_LABELS;i++){if(i==TU_L_NOTE)tn_text_large(&v->api,v->labels[i],t[i],TIO_CORE_W);else v->api.text_static(c,v->labels[i],t[i]);v->api.visible(c,v->labels[i],i==TU_L_WORDS||p->note);}
  const TIORect o=tu_octave_rect(p->sharp);v->api.place(c,v->labels[TU_L_OCTAVE],o.x,o.y,o.w,o.h);
  color(v,TU_L_WORDS,p->held&&p->words!=TU_W_A4?TIO_LENS_MID:p->words==TU_W_IN?TIO_LENS_FULL:TIO_LENS_HIGH);
  color(v,TU_L_NOTE,p->held?TIO_LENS_MID:TIO_LENS_FULL);color(v,TU_L_OCTAVE,TIO_LENS_MID);

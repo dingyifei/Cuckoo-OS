@@ -1,6 +1,6 @@
 /* The tuner page next to the text size of RayNeo's pages: the real page (tuner_view.c), the real widgets (nav_lvgl.c) and the real fonts
  * (font_test.c) on stubbed stock. At Small and at Medium, also after a change while the page is open, the words and the octave have
- * turbo-px16 (line height 18) and the large note has stock's 48 px font, while the nodes stock's own pages ask do change. The tables hold
+ * turbo-px16 (line height 18) and the large note has the 12 px table four times (tft_big_font), while the nodes stock's own pages ask do change. The tables hold
  * every word of the page and of its tile, in both languages. Built with the tree's base flags. */
 #include "tuner-v1/tuner_view.h"
 #include "navigation-runtime-v1/nav_lvgl.h"
@@ -55,11 +55,11 @@ void nav_release_always_on(const char *s,uint32_t t){(void)s;(void)t;}
 void nav_screen_on(bool on){(void)on;}
 int nav_force_off(void){return 0;}
 
-static TUPage *page;static const TFTFont *body;
+static TUPage *page;static const TFTFont *body,*hero;
 static const Obj *label(unsigned i){return page->labels[i];}
 static void own_fonts(void){
  assert(label(TU_L_WORDS)->font==body&&label(TU_L_OCTAVE)->font==body&&body->line_height==18);
- assert(label(TU_L_NOTE)->font==&stock[at(48)]&&!strcmp(label(TU_L_NOTE)->text,"F#"));
+ assert(label(TU_L_NOTE)->font==hero&&hero!=&stock[at(48)]&&!strcmp(label(TU_L_NOTE)->text,"F#"));
 }
 static void open_page(void){
  const TNWidgets w=tn_lvgl_widgets();int parent;made=0;memset(page,0,sizeof *page);assert(tu_page_open(page,&w,&parent));
@@ -72,7 +72,7 @@ static void open_page(void){
 int main(void){
  assert(!posix_memalign((void **)&page,64,sizeof *page));
  for(int i=0;i<SIZES;i++){const TFTFont *f=&stock[i];memcpy(node[i]+TIO_STOCK_FONT_NODE_FONT,&f,sizeof f);}
- tft_preload_shim();body=tft_page_font(TIO_FONT_BODY);
+ tft_preload_shim();body=tft_page_font(TIO_FONT_BODY);hero=tft_big_font(&stock[at(48)],"F#",0);
  const TFTFont *stocks[2];
  for(unsigned size=0;size<2;size++){
   assert(tft_text_size(size));stocks[size]=node_font(20);

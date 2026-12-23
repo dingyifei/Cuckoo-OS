@@ -41,7 +41,7 @@ static const struct {const char *page;int size;int width[2];} large[]={
  /* the time */
  {"pomodoro",48,{144,144}},
  /* the note */
- {"tuner",48,{0,0}},
+ {"tuner",48,{48,48}},
  /* the zoom */
  {"camera",26,{0,0}},
  /* a text of 28 px */
@@ -274,6 +274,11 @@ static void tuner(void){
  for(unsigned e=TU_END_NONE;e<=TU_END_BROKEN;e++)for(unsigned state=0;state<=TU_SHOW_HELD;state++)for(int way=-1;way<=1;way++){
   const TUView s={.state=(uint8_t)state,.letter='F',.sharp=true,.octave=2,.tuned=!way,.way=(int8_t)way,.dot_x=200};const TUPicture p=tu_picture(&s,(TUEnd)e,e||way?0:442,lang);assert(tu_page_draw(v,&p));
   char name[32];snprintf(name,sizeof name,"tuner-%u%u%d",e,state,way+1);drawn(name);}
+ /* Every note's letter, with and without its sharp. The octave beside it stands clear of it. */
+ for(char letter='A';letter<='G';letter++)for(int sharp=0;sharp<2;sharp++){
+  const TUView s={.state=TU_SHOW_NOTE,.letter=letter,.sharp=sharp,.octave=4,.tuned=true};const TUPicture p=tu_picture(&s,TU_END_NONE,0,lang);assert(tu_page_draw(v,&p));
+  char name[32];snprintf(name,sizeof name,"tuner-%c%s",letter,sharp?"-sharp":"");drawn(name);
+  const Obj *note=v->labels[TU_L_NOTE],*octave=v->labels[TU_L_OCTAVE];assert(note->x+(note->w+pixel_width(note->font,note->text))/2<=octave->x);}
  assert(tu_page_close(v));end();
 }
 void camera_page(void *parent,void (*each)(const char *));   /* tests/page_fonts_camera.c */
@@ -352,6 +357,8 @@ static void late(void){
  static TFView *focus;const TFocus idle={.status=TF_IDLE,.duration_s=1500,.remaining_ms=1500000};assert(!posix_memalign((void **)&focus,64,sizeof *focus));
  assert(tf_view_open(focus,&w,NULL,&screen)&&tf_view_draw(focus,&idle,false,200000));is_large(focus->labels[TF_L_TIME],48,false);
  /* the tuner */
+ static TUPage *tune;TUView heard={.state=TU_SHOW_NOTE,.letter='E',.octave=2,.tuned=true};TUPicture seen=tu_picture(&heard,TU_END_NONE,0,1);assert(!posix_memalign((void **)&tune,64,sizeof *tune));
+ assert(tu_page_open(tune,&w,&screen)&&tu_page_draw(tune,&seen));is_large(tune->labels[TU_L_NOTE],48,false);
  tft_preload_shim();
  /* navigation: its next text */
  assert(tn_view_update(nav,&trip,false));is_large(nav->distance,32,true);assert(tn_view_close(nav));
@@ -360,6 +367,7 @@ static void late(void){
  /* Pomodoro: its next text */
  assert(tf_view_draw(focus,&idle,false,200000));is_large(focus->labels[TF_L_TIME],48,true);assert(tf_view_close(focus));
  /* the tuner: its next text */
+ heard.letter='A';seen=tu_picture(&heard,TU_END_NONE,0,1);assert(tu_page_draw(tune,&seen));is_large(tune->labels[TU_L_NOTE],48,true);assert(tu_page_close(tune));
 }
 
 int main(void){
