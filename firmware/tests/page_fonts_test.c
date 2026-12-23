@@ -35,7 +35,7 @@ static const struct {const char *page;int size;int width[2];} large[]={
  /* the distance */
  {"navigation",32,{112,112}},
  /* the messages of the PIN page */
- {"lock",32,{0,0}},
+ {"lock",32,{288,224}},
  /* the percentages of the Mac card */
  {"card",32,{0,0}},
  /* the time */
@@ -279,9 +279,10 @@ static void camera(void){begin("camera");camera_page(&screen,drawn);end();}
 static void lock(void){
  static TLKView *v;if(!v)assert(!posix_memalign((void **)&v,64,sizeof *v));begin("lock");const TNWidgets w=tn_lvgl_widgets();assert(tlv_open(v,&w,NULL,&screen));
  static const struct {TLKState state;uint32_t left,now;const char *name;} states[]={{TLK_ENTRY,0,1000,"lock-hint"},{TLK_ENTRY,0,9000,"lock-pin"},{TLK_WRONG,0,9100,"lock-wrong"},{TLK_WAITING,28,9200,"lock-waiting"},
-  {TLK_WAITING,UINT32_MAX,9300,"lock-no-clock"},{TLK_USE_PHONE,0,9400,"lock-phone"},{TLK_UNLOCKED_MSG,0,9500,"lock-unlocked"},{TLK_NOTICE,0,9600,"lock-notice"}};
+  {TLK_WAITING,UINT32_MAX,9300,"lock-no-clock"},{TLK_USE_PHONE,0,9400,"lock-phone"},{TLK_UNLOCKED_MSG,0,9500,"lock-unlocked"},{TLK_NOTICE,0,9600,"lock-notice"},
+  {TLK_WAITING,900,9700,"lock-waiting-longest"},{TLK_NOTICE,1,9800,"lock-notice-one"},{TLK_NOTICE,255,9900,"lock-notice-most"}};   /* for a notice, left is its count */
  for(unsigned i=0;i<sizeof states/sizeof *states;i++){
-  const TLVScene s={.state=states[i].state,.slot=1,.digit=5,.notice=3,.wrong=5,.delay_left=states[i].left,.now_ms=states[i].now,.local=946684800+10*3600,.battery=82};assert(tlv_draw(v,&s,lang));drawn(states[i].name);}
+  const TLVScene s={.state=states[i].state,.slot=1,.digit=5,.notice=(uint8_t)(states[i].state==TLK_NOTICE&&states[i].left?states[i].left:3),.wrong=5,.delay_left=states[i].left,.now_ms=states[i].now,.local=946684800+10*3600,.battery=82};assert(tlv_draw(v,&s,lang));drawn(states[i].name);}
  tlv_close(v);end();
 }
 static void apps(void){
@@ -343,12 +344,15 @@ static void late(void){
  static TNView *nav;TNScene trip=scene("右转","延安西路");assert(!posix_memalign((void **)&nav,64,sizeof *nav));memset(nav,0,sizeof *nav);
  assert(tn_view_open(nav,&w,&screen,&trip));is_large(nav->distance,32,false);
  /* the PIN page */
+ static TLKView *pin;TLVScene wrong={.state=TLK_WRONG,.digit=5,.now_ms=1000,.battery=82};assert(!posix_memalign((void **)&pin,64,sizeof *pin));
+ assert(tlv_open(pin,&w,NULL,&screen)&&tlv_draw(pin,&wrong,1));is_large(pin->labels[TLV_B],32,false);
  /* Pomodoro */
  /* the tuner */
  tft_preload_shim();
  /* navigation: its next text */
  assert(tn_view_update(nav,&trip,false));is_large(nav->distance,32,true);assert(tn_view_close(nav));
  /* the PIN page: its next text */
+ wrong.state=TLK_USE_PHONE;assert(tlv_draw(pin,&wrong,1));is_large(pin->labels[TLV_B],32,true);tlv_close(pin);
  /* Pomodoro: its next text */
  /* the tuner: its next text */
 }
