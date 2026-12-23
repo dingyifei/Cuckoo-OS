@@ -58,18 +58,28 @@ int main(void){@autoreleasepool{
   if([url.absoluteString isEqual:@"https://tiles.openfreemap.org/planet"])d=[NSJSONSerialization dataWithJSONObject:@{@"tiles":@[@"https://tiles.openfreemap.org/planet/v1/{z}/{x}/{y}.pbf"]} options:0 error:nil];
   else if([url.absoluteString hasPrefix:@"https://tiles.openfreemap.org/planet/v1/14/"]&&(signal||![url.absoluteString hasSuffix:@"/2/2.pbf"]))d=body;
   dispatch_async(dispatch_get_global_queue(0,0),^{done(d);});};
- void(^spin)(BOOL(^)(void))=^(BOOL(^until)(void)){NSDate *end=[NSDate dateWithTimeIntervalSinceNow:5];while(!until()&&end.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];};
+ void(^spin)(BOOL(^)(void),double)=^(BOOL(^until)(void),double most){NSDate *end=[NSDate dateWithTimeIntervalSinceNow:most];while(!until()&&end.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];};
  TIORoadTileStore *store=[[TIORoadTileStore alloc]initWithDirectory:dir fetch:fake];store.retryAfter=0.2;__block unsigned landed=0;store.landed=^{landed++;};
  NSArray *six=@[@[@14,@1,@1],@[@14,@2,@1],@[@14,@3,@1],@[@14,@1,@2],@[@14,@2,@2],@[@14,@3,@2]];[store want:six urgent:NO];
- spin(^{return (BOOL)([store.status[@"saved"] intValue]==5&&[store.status[@"failed"] intValue]==1);});
+ spin(^{return (BOOL)([store.status[@"saved"] intValue]==5&&[store.status[@"failed"] intValue]==1);},5);
  assert([store.status[@"saved"] intValue]==5&&[store.status[@"wanted"] intValue]==6&&landed==5&&[[store tile:six[0]] isEqual:body]&&![store tile:six[4]]);
  unsigned before=fetches;[store want:@[six[0]] urgent:YES];assert(fetches==before); // saved tiles are never fetched again
- signal=YES;spin(^{return (BOOL)([store.status[@"saved"] intValue]==6);});assert([store.status[@"saved"] intValue]==6&&[store.status[@"failed"] intValue]==0&&[[store tile:six[4]] isEqual:body]);
+ signal=YES;spin(^{return (BOOL)([store.status[@"saved"] intValue]==6);},5);assert([store.status[@"saved"] intValue]==6&&[store.status[@"failed"] intValue]==0&&[[store tile:six[4]] isEqual:body]);
  // Offline restart: a fresh store reads the saved tiles and the saved tile index without the network.
  TIORoadTileStore *offline=[[TIORoadTileStore alloc]initWithDirectory:dir fetch:^(NSURL *u,void(^done)(NSData *)){assert(0);}];[offline want:six urgent:YES];assert([[offline tile:six[5]] isEqual:body]);
+ // A long way without signal: the tries that fail don't use up the store's 5000 downloads, and the streets load once the signal is back.
+ signal=NO;__block BOOL none=YES;__block unsigned tries=0;NSURL *deep=[dir URLByAppendingPathComponent:@"deep" isDirectory:YES];
+ TIORoadTileStore *far=[[TIORoadTileStore alloc]initWithDirectory:deep fetch:^(NSURL *url,void(^done)(NSData *)){if([url.path isEqual:@"/planet"]){fake(url,done);return;}tries++;done(none?nil:body);}];
+ NSArray *four=@[@[@14,@5,@1],@[@14,@5,@2],@[@14,@5,@3],@[@14,@5,@4]];[far want:@[four[0]] urgent:YES];spin(^{return (BOOL)([far.status[@"failed"] intValue]==1);},5);assert(tries==1);
+ // Asked for again at once, a tile that has just failed keeps its wait; five seconds later it is tried at once.
+ [far want:@[four[0]] urgent:YES];spin(^{return (BOOL)(tries>1);},.1);assert(tries==1&&[far.status[@"failed"] intValue]==1);
+ NSMutableDictionary *failedAt=[far valueForKey:@"_failedAt"];NSString *key=failedAt.allKeys[0];failedAt[key]=@([failedAt[key] doubleValue]-5);[far want:@[four[0]] urgent:YES];assert(tries==2);
+ spin(^{return (BOOL)([far.status[@"downloading"] intValue]==0);},5);[far setValue:@4998 forKey:@"_downloads"];[far want:four urgent:YES];spin(^{return (BOOL)([far.status[@"failed"] intValue]==4&&[far.status[@"downloading"] intValue]==0);},5);assert(tries==5);
+ none=NO;for(NSString *k in failedAt.allKeys)failedAt[k]=@([failedAt[k] doubleValue]-5);[far want:four urgent:YES];spin(^{return (BOOL)([far.status[@"saved"] intValue]==2);},5);
+ assert([far.status[@"saved"] intValue]==2&&tries==7);spin(^{return (BOOL)(tries>7);},.1);assert(tries==7&&[far tile:four[0]]&&![far tile:four[3]]); // 5000 saved: that is the limit
  // Ending the trip deletes every saved tile.
  [store clear];assert(![store tile:six[0]]&&[store.status[@"saved"] intValue]==0);
  for(NSURL *u in [NSFileManager.defaultManager contentsOfDirectoryAtURL:dir includingPropertiesForKeys:nil options:0 error:nil])assert(![u.pathExtension isEqual:@"tile"]);
  [NSFileManager.defaultManager removeItemAtURL:dir error:nil];
- puts("PASS tiles: OpenMapTiles class mapping, ramps/bridges/layers, multi-lines, label-only names, bbox filter, truncation/bit-flip safety, tile cover, route corridor order, saved-tile store with retry/offline/clear");
+ puts("PASS tiles: OpenMapTiles class mapping, ramps/bridges/layers, multi-lines, label-only names, bbox filter, truncation/bit-flip safety, tile cover, route corridor order, saved-tile store with retry/offline/clear, a long time without signal");
 }return 0;}
