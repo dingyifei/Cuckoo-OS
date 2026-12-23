@@ -24,7 +24,9 @@ static void Forms(void){
  SAYS(List((@[@2,@1,@3,@6])),@YES);SAYS(List(@[@2]),@NO);SAYS(List(@[]),@NO);SAYS(List((@[@1,@2,@3,@4,@5,@6])),@YES);SAYS(List((@[@1,@2,@4,@5,@6])),@NO);
  SAYS(Config((@{@"widgets":@[@3]})),@YES);SAYS(Config((@{@"widgets":@[@1]})),@NO);   /* an object instead of a text */
  SAYS(Config((@{@"widgets":@[@1],@"widgets_v2":@[@{@"id":@"3"}]})),@NO);
- for(id bad in @[@[@1,@2,@3,@4,@5,@6,@7],@[@1,@2,@3,@4,@5,@6,@6],@[@3,@3],@[@1,@1],@[@0],@[@7],@[@-3],@[@2.5],@[@"3"],@[@YES],@[@3,NSNull.null],@[@[@3]],@{@"3":@1},@3,@"3",NSNull.null])SAYS(List(bad),unknown);
+ /* newer kinds than the first six, also ones that nobody has seen yet */
+ SAYS(List((@[@2,@7])),@NO);SAYS(List(@[@7]),@NO);SAYS(List((@[@2,@3,@9])),@YES);SAYS(List((@[@1,@2,@3,@4,@5,@6,@7])),@YES);SAYS(List((@[@3,@8,@1000])),@YES);SAYS(List(@[@1000]),@NO);
+ for(id bad in @[@[@7,@7],@[@7,@0],@[@3,@7.5],@[@1,@2,@3,@4,@5,@6,@6],@[@3,@3],@[@1,@1],@[@0],@[@-3],@[@2.5],@[@"3"],@[@YES],@[@3,NSNull.null],@[@[@3]],@{@"3":@1},@3,@"3",NSNull.null])SAYS(List(bad),unknown);
  SAYS(Config(Text((@{@"widgets_v2":@[@{@"id":@"3",@"type":@"native"}]}))),unknown);SAYS(Config(@"{}"),unknown);SAYS(Config(@""),unknown);SAYS(Config(@"[3]"),unknown);SAYS(Config(@"{\"widgets\":[3]"),unknown);SAYS(Config(@3),unknown);
  SAYS((@{@"cmd":@"dashboard_config"}),unknown);SAYS((@{@"cmd":@"dashboard_config",@"payload":@"3"}),unknown);SAYS((@{@"cmd":@3,@"payload":List(@[@3])[@"payload"]}),unknown);
  SAYS((@{@"cmd":@"weather_update",@"payload":List(@[@3])[@"payload"]}),unknown);

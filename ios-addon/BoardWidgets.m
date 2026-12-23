@@ -2,7 +2,7 @@
 #import "A2UIProbe.h"
 #import "DashboardCard.h"
 #include <stdatomic.h>
-enum{Answers=19,Schedule=3};   /* the type of the glasses' answers about their dashboard; one of RayNeo's widget kinds, 1 to 6 */
+enum{Answers=19,Schedule=3};   /* the type of the glasses' answers about their dashboard; one of RayNeo's widget kinds, which are numbered from 1 up: 9 today, and a later release may have more */
 static const double AnswerTime=5;
 static NSString *(^Peer)(void);static double(^Clock)(void);static void(^Changed)(void);
 static NSMutableDictionary<NSString *,NSNumber *> *Known;   /* pair -> the schedule is in its list; in memory only */
@@ -17,7 +17,7 @@ static NSData *Payload(NSDictionary *e){
  NSDictionary *m=e[@"message"];
  return [m isKindOfClass:NSDictionary.class]&&[m[@"businessId"] isEqual:@15]&&[m[@"payload"] isKindOfClass:NSData.class]?m[@"payload"]:nil;
 }
-static BOOL Kind(id n){return [n isKindOfClass:NSNumber.class]&&CFGetTypeID((__bridge CFTypeRef)n)!=CFBooleanGetTypeID()&&[n doubleValue]>=1&&[n doubleValue]<=6&&[n doubleValue]==[n integerValue];}
+static BOOL Kind(id n){return [n isKindOfClass:NSNumber.class]&&CFGetTypeID((__bridge CFTypeRef)n)!=CFBooleanGetTypeID()&&[n doubleValue]>=1&&[n doubleValue]==floor([n doubleValue]);}
 NSNumber *TIOBoardWidgetsHaveSchedule(NSDictionary *event){
  NSDictionary *p=TIOA2UIDecode(Payload(event)),*j=p[@"json"];
  if(![p[@"type"] isEqual:@(Answers)]||![j[@"cmd"] isEqual:@"dashboard_config"]||![j[@"payload"] isKindOfClass:NSDictionary.class])return nil;
