@@ -1,7 +1,7 @@
 # turbo-px16 additions (tmg23n(4b); fonts(2)): the code points the notification card's 16 px table holds beyond
 # tools/font16_codepoints.txt (the base list, unchanged). tools/font16_tables.py pins this file by SHA-256, reads its
-# seven blocks in this order, checks each block against its rule below (a cross-check, never a selection) and selects
-# the union of the base list and the blocks: 3,872 + 1,108 = 4,980 code points.
+# ten blocks in this order, checks each block against its rule below (a cross-check, never a selection) and selects
+# the union of the base list and the blocks: 3,872 + 1,146 = 5,018 code points.
 # One code point per line ('U+XXXX'); '#' lines are comments; '[name]' starts a block. Nothing is selected by range.
 #
 # [gb2312-level1] the GB2312 level 1 hanzi (rows 16-55, bytes B0A1..D7F9; 3,755 hanzi) that the base list lacks: 380.
@@ -20,6 +20,11 @@
 # [cyrillic] U+0400..U+04FF Cyrillic (Russian, Ukrainian, Belarusian, Bulgarian, Serbian, Macedonian, Kazakh...): 249.
 # [ipa] U+0250..U+02AF IPA Extensions and U+02B0..U+02FF Spacing Modifier Letters (stress, length, aspiration and
 #   tone marks), less U+02C7 and U+02C9, which the base list holds: 174.
+# Three blocks of single characters that our and RayNeo's texts or texts from the phone use, each checked against the list in the tool:
+# [signs] 29: U+1E9E capital sharp s, dashes and the minus sign, low and single angle quotes, won, rupee, degree Fahrenheit, thirds,
+#   the arrows and shapes that the base list lacks, the increment and two notes. Unifont draws all but U+20B9 in an 8 px cell.
+# [hanzi] 5: U+3007 (the zero of dates), U+5608, U+54BB, U+8046 and U+8654, which are outside GB2312 level 1.
+# [romanian] U+0218..U+021B, S and T with a comma below: 4.
 [gb2312-level1]
 U+4E2B
 U+4EA2
@@ -1135,3 +1140,44 @@ U+02FC
 U+02FD
 U+02FE
 U+02FF
+[signs]
+U+1E9E
+U+2010
+U+2011
+U+2014
+U+201A
+U+201E
+U+2039
+U+203A
+U+20A9
+U+20B9
+U+2109
+U+2153
+U+2154
+U+2194
+U+2196
+U+2197
+U+2198
+U+2199
+U+21D2
+U+2206
+U+2212
+U+25AA
+U+25AB
+U+25B6
+U+25BC
+U+25C0
+U+25E6
+U+266A
+U+266B
+[hanzi]
+U+3007
+U+54BB
+U+5608
+U+8046
+U+8654
+[romanian]
+U+0218
+U+0219
+U+021A
+U+021B

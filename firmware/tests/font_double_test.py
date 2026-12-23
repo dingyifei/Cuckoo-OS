@@ -32,11 +32,11 @@ import font_tables as G  # noqa: E402
 import font_tables_test as T  # noqa: E402  (the parser and the cmap lookup; no check of that test runs here)
 
 INC = os.path.join(FW, 'src', 'font-v1', 'font_tables.inc')
-PAIRS = (('lat12', 'lat24', 198), ('cjk12', 'cjk24', 3750), ('ext12', 'ext24', 491))
+PAIRS = (('lat12', 'lat24', 198), ('cjk12', 'cjk24', 3750), ('ext12', 'ext24', 532))
 STORED_SHA256 = {   # the C text of each stored table, from its size comment to its TFT_FONT line
     'lat24': '53f75c94d844c1c6575ef496dfdd9c054e2b109567c2e7afee090f3ec3f626a7',
     'cjk24': 'e4faeda23c09bb1faba75d63830d62a6e52f24f8d73e973140f007c3d7b9d3db',
-    'ext24': '789541c62d981485fc22a3685071fe6182539d25483bb8ba44a2b4691571d2f2',
+    'ext24': '20147be24c5be22b97e1d147a78dd6bbef8b3deb451476aff643f927c09ca2e1',
 }
 
 

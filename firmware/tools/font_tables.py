@@ -64,7 +64,8 @@ Tables:
          lat12 or lat24, which every boot installs in the 20 px and 24 px default chains. Appended last, so the tables before it stay byte for byte.
   ext12  the scripts beyond Latin-1 that the latin file draws: every code point of Latin Extended-A U+0100..017F,
          Latin Extended-B U+0180..024F, Greek and Coptic U+0370..03FF and Cyrillic U+0400..04FF that the file has
-         (EXT_BLOCKS; 126 + 115 + 99 + 151 = 491 glyphs, all 6 px cells, as lat12's). The file has no IPA letter. Third in
+         (EXT_BLOCKS; 126 + 115 + 99 + 151 = 491 glyphs, all 6 px cells, as lat12's). The file has no IPA letter. Then 12
+         hanzi and 29 signs by name (EXT_HANZI, EXT_SIGNS, EXT_SAME) from the zh_hans file, in its 6 and 12 px cells. Third in
          the default chains, after cjk12. Appended last, so the tables before it stay byte for byte.
   ext24  no table, only the 24 px font's template over ext12, as lat24 and cjk24; --stored24 writes its stored form too.
 The general expand is expanded(t, n): each pixel an n x n block; box, offsets and advance x n; line height 12n and
@@ -139,6 +140,16 @@ LICENSES = {  # zip member -> (file name under LICENSES/, sha256); copied verbat
 LAT_PUNCT = (0x2018, 0x2019, 0x201C, 0x201D, 0x2024, 0x2025, 0x2026, 0x2027)
 EXT_BLOCKS = ((0x0100, 0x017F), (0x0180, 0x024F), (0x0370, 0x03FF), (0x0400, 0x04FF))   # ext12
 EXT_COUNT = 491
+# ext12 too, drawn from the zh_hans file: single characters outside the sets above that our and RayNeo's texts use (a ramp, "listening", "noisy",
+# names of languages, the pet's words) and the signs that phone texts bring. U+2014, the dash of Chinese texts, is here because the gb2312 codec
+# gives U+2015 for that sign of row 1. The file has none of U+20AC, 20A9, 20B9, 2039, 203A,
+# 2206, 2211, 221A, 221E, 2248, 2260, 2264, 2265 and 2713: at 24 px (and at Small) those come from stock's font.
+EXT_HANZI = (0x3007, 0x5179, 0x531D, 0x549A, 0x54BB, 0x54E6, 0x5608, 0x5662, 0x631D, 0x8046,
+             0x8654, 0x9640)
+EXT_SIGNS = (0x1E9E, 0x2010, 0x2011, 0x2013, 0x2014, 0x201A, 0x201E, 0x2022, 0x2109, 0x2122,
+             0x2153, 0x2154, 0x2194, 0x2196, 0x2197, 0x2198, 0x2199, 0x21D2, 0x25AA, 0x25AB,
+             0x25B6, 0x25BC, 0x25C0, 0x25E6, 0x2665, 0x266A, 0x266B, 0xFFE5)
+EXT_SAME = {0x2212: 0x2013}   # the minus sign: the file has none, and its en dash is the bar of its plus sign, at the same height and width
 RUN_MIN = 8            # consecutive code points that make a FORMAT0_TINY cmap
 CMAP_FORMAT0_TINY = 2  # stock cmap type values (TFT_ABI_CMAP_* in font_abi.h; these are the generator's copies)
 CMAP_SPARSE_TINY = 3
@@ -469,10 +480,15 @@ def tables(chain_scales=(1,)):
                     under=(under[0] * scale, under[1] * scale), table=build_table(lat_icons, cs, scale)))
     # ext12: the third default-chain table, last, so every table before it stays byte for byte.
     ext_codes = sorted(c for lo, hi in EXT_BLOCKS for c in range(lo, hi + 1) if c in lat)
-    assert len(ext_codes) == EXT_COUNT and not set(ext_codes) & (set(lat_codes) | set(cjk_codes)), len(ext_codes)
+    assert len(ext_codes) == EXT_COUNT, len(ext_codes)
+    ext = dict(lat)
+    ext.update((c, zh[c]) for c in EXT_HANZI + EXT_SIGNS)
+    ext.update((c, zh[same]) for c, same in EXT_SAME.items())
+    ext_codes = sorted(ext_codes + list(EXT_HANZI + EXT_SIGNS) + list(EXT_SAME))
+    assert len(set(ext_codes)) == len(ext_codes) and not set(ext_codes) & (set(lat_codes) | set(cjk_codes)), 'ext12 holds a code point twice'
     for scale in chain_scales:
         out.append(dict(name='ext%d' % (12 * scale), codes=ext_codes, line=line * scale, base=base * scale,
-                        under=(under[0] * scale, under[1] * scale), table=build_table(lat, ext_codes, scale)))
+                        under=(under[0] * scale, under[1] * scale), table=build_table(ext, ext_codes, scale)))
         if scale == 1:
             out[-1]['twice'] = dict(name='ext24', line=2 * line, base=2 * base, under=(2 * under[0], 2 * under[1]))
     return out, licences, icons, marks

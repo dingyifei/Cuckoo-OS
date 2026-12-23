@@ -8,7 +8,7 @@ R5, the table:
   - every glyph of the uni16 table decodes, by stock LVGL's fmt_txt rules (tests/font_tables_test.py's decoder, which
     reads the emitted C text), to exactly the pixels and advance of the BDF glyph; every code point 0..0xFFFF finds a
     glyph exactly when it is on the explicit lists, tools/font16_codepoints.txt (the base list: 3,872 code points, the
-    code points of today's tables) and tools/font16_additions.txt (422 in the first three blocks, 686 in the four script blocks), 4,980 in all; metrics line 18
+    code points of today's tables) and tools/font16_additions.txt (422 in the first three blocks, 686 in the four script blocks, 38 by name in the last three), 5,018 in all; metrics line 18
     (a pitch of at least 17, so lines of hanzi do not touch), base 3, underline -2 / 1.
 The additions (read with this test's own reader; each block against this test's own copy of its rule):
   A1  [gb2312-level1] is exactly the GB2312 level 1 hanzi the base list lacks (380), with level 1 derived here from the
@@ -21,6 +21,7 @@ The additions (read with this test's own reader; each block against this test's 
   A4  [latin-ext-a], [greek], [cyrillic] and [ipa] are each exactly this test's own copy of the rule (every
       assigned code point of U+0100..017F, U+0370..03FF, U+0400..04FF, U+0250..02FF that is not Mn, Me or Cf, less the
       base list), every one is in the table at advance 8, and the generator refuses a block with a mark added;
+  A5  [signs], [hanzi] and [romanian] are exactly this test's own copy of the characters, all in the table; the generator refuses a sign too many;
   G1  the table fits stock's fmt_txt fields: fewer than 512 cmaps and every glyph_id_start below 65,536, and the
       generator's guard refuses a table past either limit;
   G2  no selected code point is a combining or format mark (Mn, Me, Cf), and the generator refuses one that passes every
@@ -134,7 +135,9 @@ NAMED_4B = '嗯呃噢喔咦嘞呗嗨嘍喽嗷噗啧哒呦嗒咚嗖欸诶唔咔�
 NAMED_4B_SHA256 = '7c4cab1cb63eaf405e4c951467be3c9769a2ba425773eb76a765bbb5c6cca92b'   # of its 'U+XXXX' lines, sorted
 NAMED_REASON = 'chat interjection, owner-approved exception'
 BLOCKS_4B = (('gb2312-level1', 380), ('symbols', 18), ('named-exceptions', 24),
-             ('latin-ext-a', 128), ('greek', 135), ('cyrillic', 249), ('ipa', 174))   # the last four are the script blocks
+             ('latin-ext-a', 128), ('greek', 135), ('cyrillic', 249), ('ipa', 174),   # the script blocks
+             ('signs', 29), ('hanzi', 5), ('romanian', 4))
+NAMED_F3 = {'signs': 'ẞ‐‑—‚„‹›₩₹℉⅓⅔↔↖↗↘↙⇒∆−▪▫▶▼◀◦♪♫', 'hanzi': '〇咻嘈聆虔', 'romanian': 'ȘșȚț'}
 SCRIPTS_F2 = {'latin-ext-a': (0x0100, 0x017F), 'greek': (0x0370, 0x03FF), 'cyrillic': (0x0400, 0x04FF),
               'ipa': (0x0250, 0x02FF)}   # this test's own copy: one range each, IPA Extensions + modifiers
 MARKS = ((0x0301, 'Mn'), (0x20DD, 'Me'), (0x0600, 'Cf'))   # combining acute, enclosing circle, Arabic number sign
@@ -260,7 +263,7 @@ def table_check(bdf, glyphs):
         return 0, None, None
     t = tables['uni16']
     want = set(explicit_list())
-    check(len(want) == 4980, 'code point list: %d' % len(want))
+    check(len(want) == 5018, 'code point list: %d' % len(want))
     check(t['metrics'] == (18, 3, -2, 1) and t['metrics'][0] >= 17, 'uni16 metrics %s (line pitch must be 17 or more)' % (t['metrics'],))
     check(t['glyph'][:2] == [0, 0], 'uni16: glyph id 0 is not reserved')
     prev_end = -1
@@ -438,6 +441,7 @@ def failclosed_check(base):
                                   ('a named exception from level 1', 'named-exceptions', sorted(d['named-exceptions'] + [0x54C7])),
                                   ('a named exception from the base list', 'named-exceptions', sorted(d['named-exceptions'] + [0x4E2D])),
                                   ('a cyrillic block with a combining mark', 'cyrillic', sorted(d['cyrillic'] + [0x0483])),
+                                  ('a signs block with another sign', 'signs', sorted(d['signs'] + [0x2605])),
                                   ('an ipa block without one letter', 'ipa', d['ipa'][1:])):
             check(refuses(U.check_additions, base, [(n, codes if n == name else c) for n, c in blocks]),
                   'O4: check_additions accepts %s' % what)
@@ -506,6 +510,9 @@ def additions_check(t):
     check(all(ord(c) in found for c in NAMED_4B) and 0x55EF in found, 'A3: a named exception is not in the table')
     # A4: the four script blocks, by this test's own rule, all in the table at advance 8
     adv8 = t['adv8'] if t else set()
+    for name, want in NAMED_F3.items():
+        got, _ = b.get(name, ([], []))
+        check(got == sorted(map(ord, want)) and set(got) <= found, 'A5: the %s block is not this test\'s copy, or not in the table' % name)
     for name, (lo, hi) in SCRIPTS_F2.items():
         got, _ = b.get(name, ([], []))
         rule = [c for c in range(lo, hi + 1)
@@ -522,8 +529,8 @@ def limits_check(t):
     if not check(t is not None, 'G1: no uni16 table'):
         return None
     ncm, top = len(t['cmaps']), max(gid for _, _, _, gid, _ in t['cmaps'])
-    check(ncm < 512 and ncm == 20, 'G1: uni16 has %d cmaps (stock holds at most 511; 20 expected)' % ncm)
-    check(top < 65536 and top == 4978, 'G1: largest glyph_id_start %d (a u16; 4,978 expected)' % top)
+    check(ncm < 512 and ncm == 21, 'G1: uni16 has %d cmaps (stock holds at most 511; 21 expected)' % ncm)
+    check(top < 65536 and top == 5016, 'G1: largest glyph_id_start %d (a u16; 5,016 expected)' % top)
     guard = getattr(U, 'check_limits', None)
     if not check(guard is not None, 'G1: the generator has no check_limits guard'):
         return ncm, top

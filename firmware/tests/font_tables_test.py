@@ -26,7 +26,7 @@ segment and dot-matrix tables equal clock-tables.txt glyph by glyph, with advanc
 lat24, cjk12 and cjk24 equal digests taken of the tables made before the general N x N expand replaced the fixed
 doubling (glyph_dsc words, bitmap bytes and cmaps up to the last font glyph).
 
-ext12 (Latin Extended-A and -B, Greek and Cyrillic from the latin file) decodes like lat12. The shim puts it third
+ext12 (Latin Extended-A and -B, Greek and Cyrillic from the latin file, and 41 single characters by name from the zh_hans one) decodes like lat12. The shim puts it third
 in the default chains, so tft_stock_value has pinned text too. Its 24 px form was never in an image: ext24 is only a reference.
 
 TMG23 (R1, board off = TMG22): lat12 and cjk12, the tables the shim installs in the default chains at every boot, and the
@@ -403,7 +403,13 @@ def main():
     clk_set = set(range(0x30, 0x3B))
     # This test's own copy of ext12's rule: what the latin file draws of Latin Extended-A and -B, Greek and Cyrillic
     ext_set = {c for lo, hi in ((0x0100, 0x024F), (0x0370, 0x04FF)) for c in range(lo, hi + 1) if c in lat}
-    check(len(ext_set) == 491 and not ext_set & (lat_set | cjk_set), 'ext12 set: %d code points' % len(ext_set))
+    check(len(ext_set) == 491, 'ext12 set: %d code points' % len(ext_set))
+    # and of the single characters named for it: from the zh_hans file, the minus sign drawn as that file's en dash
+    named = set(map(ord, '兹咚咻哦噢嘈匝挝聆虔陀〇' '‐‑–—‚„•℉™⅓⅔↔↖↗↘↙⇒▪▫▶▼◀◦♥♪♫ẞ￥'))
+    ext = {**lat, **{c: zh[c] for c in named}, 0x2212: zh[0x2013]}
+    ext_set |= named | {0x2212}
+    check(len(named) == 40 and len(ext_set) == 532 and not ext_set & (lat_set | cjk_set), 'ext12 with its named characters: %d code points' % len(ext_set))
+    check(G.tight(ext[0x2212])[1:5] == (5, 1, 0, 3) and G.tight(zh[0x2B])[1:5] == (5, 5, 0, 1), 'the minus sign is not the bar of the plus sign')
     mark_set = set(range(0xE000 + len(icons), 0xE000 + len(icons) + len(MARKS)))
     for i, name in enumerate(MARKS):
         w, h, rows = read_grid(ICONS_TXT, name)
@@ -418,7 +424,7 @@ def main():
     stored = parse_inc('\n'.join(G.stored24().values()))   # the 24 px reference decodes to the font's pixels doubled
     check(sorted(stored) == sorted(STORED24), 'stored24(): %s' % sorted(stored))
     want = {'lat12': (lat, lat_set, 1), 'lat24': (lat, lat_set, 2), 'cjk12': (zh, cjk_set, 1), 'cjk24': (zh, cjk_set, 2),
-            'ext12': (lat, ext_set, 1), 'ext24': (lat, ext_set, 2),
+            'ext12': (ext, ext_set, 1), 'ext24': (ext, ext_set, 2),
             'clk72': (clock, clk_set, 6), 'ico48': (lat_icons, icon_set, 4), 'tbi24': (lat_icons, icon_set | mark_set, 2)}
     glyphs = 0
     for name, (font, cps, scale) in want.items():
