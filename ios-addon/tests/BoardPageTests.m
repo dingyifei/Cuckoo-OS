@@ -270,10 +270,10 @@ static void Grid(void){
 
 static void Main(void){
  Open(NULL);Tap(@"page-main");CHECK([Top().title isEqual:@"Main"]&&[Header(1) isEqual:@"Clock"]&&[Header(2) isEqual:@"Shown when there is something"]);Readable();
- CHECK([Keys() isEqual:(@[@"preview",@"clock",@"style",@"size",@"position",@"24h",@"item-1",@"item-2",@"item-4",@"item-8",@"item-16",@"item-32",@"item-256",@"item-512",@"item-1024",@"countdown"])]);
+ CHECK([Keys() isEqual:(@[@"preview",@"clock",@"style",@"size",@"position",@"24h",@"item-1",@"item-2",@"item-4",@"item-8",@"item-16",@"item-32",@"item-256",@"item-1024",@"countdown"])]);
  CHECK([Label(@"item-2") isEqual:@"Battery, Always shown at or below 20%"]&&[Value(@"countdown") isEqual:@"15 min"]&&[Value(@"style") isEqual:@"Pixel"]&&[Value(@"size") isEqual:@"Large"]&&[Value(@"position") isEqual:@"Bottom"]);
  TIOBoardLayout want=BuiltIn();
- Turn(@"item-8",NO);want.items&=(uint16_t)~TB_ITEM_TODO;CHECK(Same(Now(),want));Turn(@"item-512",YES);want.items|=TB_ITEM_PLAY;CHECK(Same(Now(),want));
+ Turn(@"item-8",NO);want.items&=(uint16_t)~TB_ITEM_TODO;CHECK(Same(Now(),want));
  Turn(@"24h",NO);want.clock[3]|=TB_FMT_12H;CHECK(Same(Now(),want));
  Tap(@"countdown");CHECK([Titles() isEqual:(@[@"Off",@"5 min",@"15 min",@"30 min"])]&&List().model.current==2);Choose(@"Off");want.items&=(uint16_t)~TB_ITEM_SOON;CHECK(Same(Now(),want)&&[Value(@"countdown") isEqual:@"Off"]);
  // A size that another style or place can't take changes with it, and the row says so until a size is chosen.
@@ -291,9 +291,9 @@ static void Main(void){
  // The example changes the picture and nothing else; what it has no room for says so.
  Open(NULL);Tap(@"page-main");UISegmentedControl *scene=(UISegmentedControl *)Named(Cell(At(0,0)),@"board-example");CHECK(scene.numberOfSegments==3&&[Label(@"item-16") isEqual:@"Next turn"]);
  uint16_t idle=Lens().result.shown;scene.selectedSegmentIndex=1;Fire(scene,UIControlEventValueChanged);CHECK(Lens().result.shown!=idle&&Same(Now(),BuiltIn()));
- Turn(@"item-512",YES);Turn(@"item-1024",YES);unsigned without=TIOBoardItemsWithoutRoom(Lens().result.shown,Lens().result.wanted);CHECK(without);
- static const unsigned items[]={TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_REC,TB_ITEM_PLAY,TB_ITEM_WEATHER};
- for(unsigned i=0;i<8;i++)CHECK([Label([NSString stringWithFormat:@"item-%u",items[i]]) hasSuffix:@"No room in this example"]==((without&items[i])!=0));
+ Turn(@"item-1024",YES);unsigned without=TIOBoardItemsWithoutRoom(Lens().result.shown,Lens().result.wanted);CHECK(without);
+ static const unsigned items[]={TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_REC,TB_ITEM_WEATHER};
+ for(unsigned i=0;i<7;i++)CHECK([Label([NSString stringWithFormat:@"item-%u",items[i]]) hasSuffix:@"No room in this example"]==((without&items[i])!=0));
  CHECK([Label(@"countdown") hasSuffix:@"No room in this example"]==((without&TB_ITEM_SOON)!=0));Readable();
  // The date that another setting hides is off, and on again with one tap; a countdown that the list does not have shows its minutes.
  TIOBoardLayout l=BuiltIn();l.clock[3]|=TB_FMT_NO_DATE;l.soon=10;Open(&l);Tap(@"page-main");CHECK([Value(@"item-1") isEqual:@"Off"]&&[Value(@"countdown") isEqual:@"10 min"]);Tap(@"countdown");CHECK(List().model.current==-1);Back();
@@ -438,6 +438,9 @@ static void Sending(void){
  Back();CHECK(!Link.busy&&Link.outcome==TIOBoardOutcomeCancelled&&Drafts.differs);
  // Closing the whole app over this page is leaving, too.
  [Toy.answers removeAllObjects];Visit();Settled();PressBar();CHECK(Link.busy);[Home viewDidDisappear:NO];CHECK(!Link.busy);
+ // The song line has no row, and a layout that has it keeps it through a change and a send.
+ l=BuiltIn();l.items|=TB_ITEM_PLAY;OpenOn(NULL,^{[Toy store:&l];});Settled();CHECK(Same(Now(),l));Tap(@"page-main");CHECK(!Find(@"item-512"));Turn(@"item-8",NO);Back();l.items&=(uint16_t)~TB_ITEM_TODO;
+ PressBar();Settled();CHECK(Same(Held(),l)&&Same(Now(),l)&&(Held().items&TB_ITEM_PLAY));
 }
 
 static void TwoLayouts(void){
