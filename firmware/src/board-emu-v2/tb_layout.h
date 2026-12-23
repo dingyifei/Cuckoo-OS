@@ -65,7 +65,8 @@
 #define TB_CLOCK_FB_H 56
 #define TB_CLOCK_FB_SIZE 48
 
-/* List block (1x2 cell and up): title at y+4, rows at y+44, y+80, y+116. */
+/* List block (1x2 cell and up): title at y+4, rows at y+44, y+80, y+116; only the rows whose text box ends before the
+ * next grid row begins (two on 3x3 at two cells and on 4x4 at three). */
 #define TB_LIST_TITLE_DY 4
 #define TB_LIST_ROW0_DY 44
 #define TB_LIST_PITCH 36
