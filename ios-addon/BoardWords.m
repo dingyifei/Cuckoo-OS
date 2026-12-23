@@ -223,11 +223,19 @@ static TIOBoardBarLook *StopLook(const TIOBoardBarState *s){
  if(s->work==TIOBoardWorkReset)return Look(symbol,tone,line,T(@"board.reset"),TIOBoardDoReset,YES);
  return quiet?WithSend(symbol,tone,line,YES):Look(symbol,tone,line,T(@"board.sendAgain"),TIOBoardDoSend,YES);
 }
+/* The change on the phone is in memory only. */
+static BOOL NotKept(const TIOBoardBarState *s){return s->writeFailed&&s->differs&&s->phase==TIOBoardPhaseIdle;}
+static TIOBoardBarLook *KeepLook(BOOL send){return WithSend(Warn,TIOBoardToneWarn,T(@"board.bar.notKept"),send);}
+static TIOBoardBarLook *InstallLook(const TIOBoardBarState *s){
+ if(s->updating==TDInstallStopped)return WithSend(Warn,TIOBoardToneWarn,T(@"board.bar.installStopped"),NO);
+ if(s->updating==TDInstallConfirmed&&NotKept(s))return KeepLook(NO);
+ return WithSend(@"arrow.down.circle",TIOBoardToneQuiet,T(s->updating==TDInstallStarted?@"board.bar.installStarted":@"board.bar.updating"),NO);
+}
 TIOBoardBarLook *TIOBoardBar(const TIOBoardBarState *s){
  /* Glasses that were never asked count as not connected everywhere else, so they come first. */
  if(s->unasked)return Look(@"questionmark.circle",TIOBoardToneQuiet,T(@"board.bar.unasked"),T(@"hub.ask.ask"),TIOBoardDoFirstAsk,YES);
- if(s->ability==TIOBoardAbilityNotConnected)return WithSend(@"eyeglasses",TIOBoardToneQuiet,T(@"kit.unavailable.notConnected"),NO);
- if(s->updating)return WithSend(@"arrow.down.circle",TIOBoardToneQuiet,T(@"board.bar.updating"),NO);
+ if(s->ability==TIOBoardAbilityNotConnected)return NotKept(s)?KeepLook(NO):WithSend(@"eyeglasses",TIOBoardToneQuiet,T(@"kit.unavailable.notConnected"),NO);
+ if(s->updating)return InstallLook(s);
  BOOL busy=s->phase!=TIOBoardPhaseIdle;
  if(busy&&s->work==TIOBoardWorkReset)return WithSend(nil,TIOBoardToneQuiet,T(@"board.bar.resetting"),NO);
  if(busy&&s->phase==TIOBoardPhaseChecking)return Look(nil,TIOBoardToneQuiet,T(@"board.bar.checking"),T(@"common.cancel"),TIOBoardDoCancel,NO);
@@ -236,7 +244,7 @@ TIOBoardBarLook *TIOBoardBar(const TIOBoardBarState *s){
   return Look(nil,TIOBoardToneQuiet,line,T(@"common.cancel"),TIOBoardDoCancel,s->canCancel);
  }
  if(s->ability==TIOBoardAbilityAsking)return WithSend(nil,TIOBoardToneQuiet,T(@"board.bar.asking"),NO);
- if(s->ability==TIOBoardAbilityNotKnown)return Look(Warn,TIOBoardToneWarn,T(@"kit.unavailable.noAnswer"),T(@"kit.unavailable.tryAgain"),TIOBoardDoAskStatus,YES);
+ if(s->ability==TIOBoardAbilityNotKnown)return Look(Warn,TIOBoardToneWarn,T(s->refused?@"board.out.blocked":@"kit.unavailable.noAnswer"),T(@"kit.unavailable.tryAgain"),TIOBoardDoAskStatus,YES);
  if(s->ability==TIOBoardAbilityNeedsFirmware)return WithFirmware(s,T(@"kit.unavailable.firmware"));
  if(busy)return WithSend(nil,TIOBoardToneQuiet,T(@"board.bar.reading"),NO);
  BOOL stopped=Stopped(s);
@@ -247,10 +255,11 @@ TIOBoardBarLook *TIOBoardBar(const TIOBoardBarState *s){
  if(s->guard.state==TIOBoardGuardOff)return Look(Warn,TIOBoardToneWarn,T(s->guard.off==2?@"board.bar.offStorage":@"board.bar.off"),T(@"board.reset"),TIOBoardDoReset,YES);
  if(s->guard.state==TIOBoardGuardBackNextStart)return WithSend(Good,TIOBoardToneGood,T(@"board.bar.nextStart"),NO);
  if(s->guard.state==TIOBoardGuardNotKnown)return Look(Warn,TIOBoardToneWarn,T(@"board.bar.notKnown"),T(@"kit.unavailable.tryAgain"),TIOBoardDoRead,YES);
+ if(stopped&&s->work==TIOBoardWorkSend&&s->outcome==TIOBoardOutcomePhoneFault&&NotKept(s))return KeepLook(YES);   /* the send failed for the same reason */
  if(stopped)return StopLook(s);
  if(s->foreign)return WithSend(Warn,TIOBoardToneWarn,T(@"board.out.foreign"),YES);
  if(s->guard.state==TIOBoardGuardSetAside)return WithSend(Warn,TIOBoardToneWarn,T(@"board.bar.aside"),YES);
- if(s->differs)return s->writeFailed?WithSend(Warn,TIOBoardToneWarn,T(@"board.bar.notKept"),YES):WithSend(Quiet,TIOBoardToneQuiet,T(@"board.bar.changed"),YES);
+ if(s->differs)return NotKept(s)?KeepLook(YES):WithSend(Quiet,TIOBoardToneQuiet,T(@"board.bar.changed"),YES);
  if(s->guard.state==TIOBoardGuardUnread)return Look(Quiet,TIOBoardToneQuiet,T(@"board.bar.unread"),T(@"board.readNow"),TIOBoardDoRead,YES);
  return WithSend(Good,TIOBoardToneGood,T(s->builtIn?@"board.bar.builtin":@"kit.saved"),NO);
 }
@@ -259,11 +268,11 @@ NSString *TIOBoardResetReason(const TIOBoardBarState *s){
  switch(s->ability){
   case TIOBoardAbilityNotConnected:return TIOKitUnavailableReason(TIOKitUnavailableNotConnected);
   case TIOBoardAbilityAsking:return T(@"board.reset.asking");
-  case TIOBoardAbilityNotKnown:return TIOKitUnavailableReason(TIOKitUnavailableNoAnswer);
+  case TIOBoardAbilityNotKnown:return s->refused?T(@"board.reset.notYet"):TIOKitUnavailableReason(TIOKitUnavailableNoAnswer);
   case TIOBoardAbilityNeedsFirmware:return TIOKitUnavailableReason(TIOKitUnavailableNeedsFirmware);
   case TIOBoardAbilityReady:break;
  }
- if(s->updating)return T(@"board.reset.updating");
+ if(s->updating)return T(s->updating==TDInstallStopped?@"board.reset.installStopped":@"board.reset.updating");
  if(s->guard.state==TIOBoardGuardUnread)return T(@"board.reset.unread");
  if(s->guard.state==TIOBoardGuardNotKnown)return T(@"board.reset.notYet");
  if(s->phase!=TIOBoardPhaseIdle&&s->work==TIOBoardWorkRead)return T(@"board.reset.asking");   /* the link takes no reset until the reading has ended */

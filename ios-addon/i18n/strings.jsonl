@@ -425,6 +425,7 @@
 {"key":"board.reset.unread","en":"Not read yet","zh":"尚未读取"}
 {"key":"board.reset.notYet","en":"Not ready yet","zh":"尚未就绪"}
 {"key":"board.reset.updating","en":"Updating firmware","zh":"正在更新固件"}
+{"key":"board.reset.installStopped","en":"Install stopped","zh":"安装已停止"}
 {"key":"board.controls","en":"Controls","zh":"操作"}
 {"key":"board.leftEnd","en":"Left end","zh":"左端"}
 {"key":"board.rightEnd","en":"Right end","zh":"右端"}
@@ -541,6 +542,8 @@
 {"key":"board.readNow","en":"Read layout","zh":"读取布局"}
 {"key":"board.bar.unasked","en":"Cuckoo OS hasn't asked these glasses yet","zh":"咕咕OS 尚未询问过这副眼镜"}
 {"key":"board.bar.updating","en":"Not while a firmware update is under way","zh":"固件更新期间不可用"}
+{"key":"board.bar.installStarted","en":"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.","zh":"安装已开始。请保持 RayNeo 打开，直到眼镜重启并重新连接，然后完全关闭并重新打开它。"}
+{"key":"board.bar.installStopped","en":"The install stopped. Close RayNeo completely and open it again.","zh":"安装已停止。请完全关闭并重新打开 RayNeo。"}
 {"key":"board.bar.asking","en":"Asking the glasses…","zh":"正在询问眼镜…"}
 {"key":"board.bar.reading","en":"Reading the glasses' layout…","zh":"正在读取眼镜上的布局…"}
 {"key":"board.bar.unread","en":"The glasses' layout hasn't been read yet","zh":"尚未读取眼镜上的布局"}

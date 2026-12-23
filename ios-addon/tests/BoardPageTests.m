@@ -40,7 +40,7 @@ void TIOAttachInfo(UIViewController *vc,NSString *title,NSString *body){(void)vc
 void TIOStyleResearchTable(UITableViewController *c){TIODesignStyleTable(c);}
 /* The glasses. Able: what they can do while they are connected. */
 static TIOBoardDraft *Drafts;static TIOBoardLink *Link;static TIOBoardToy *Toy;static TIOBoardAbility Able;static TIOBoardWidgetsState Widgets,TodoWidget;static double Time;
-static unsigned Asked,FirstAsks,FirmwareOpened;static BOOL Unasked,NoFirmwarePage;static id Stage;
+static unsigned Asked,FirstAsks,FirmwareOpened;static BOOL Unasked,NoFirmwarePage,Refuses;static TDInstall Install;
 NSString *const TIOBoardDidChangeNotification=@"TIOBoardDidChange";
 TIOBoardDraft *TIOBoardDraftShared(void){return Drafts;}
 TIOBoardLink *TIOBoardLinkShared(void){return Link;}
@@ -49,7 +49,8 @@ static void Changed(void){[NSNotificationCenter.defaultCenter postNotificationNa
 BOOL TIOBoardAskGlasses(void){Asked++;Changed();return YES;}
 TIOBoardWidgetsState TIOBoardWidgetsNow(void){return Widgets;}
 TIOBoardWidgetsState TIOBoardWidgetsTodosNow(void){return TodoWidget;}
-NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":Stage};}
+TDInstall TDGlassesInstall(void){return Install;}
+BOOL TDGlassesRefused(void){return Refuses;}
 BOOL TIOGlassesUnasked(void){return Unasked;}
 void TIOAskGlasses(UIViewController *page){(void)page;FirstAsks++;}
 dispatch_block_t TIOGlassesFirmwareOpener(UIViewController *page){(void)page;return NoFirmwarePage?nil:^{FirmwareOpened++;};}
@@ -94,9 +95,9 @@ static void OpenOn(const TIOBoardLayout *draft,void(^prepare)(void)){
  if([Hub.viewControllers containsObject:Home]){[Hub popToRootViewControllerAnimated:NO];Vanish(Home);}   /* the page of the test before still listens */
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];Drafts=[[TIOBoardDraft alloc]initWithFolder:Folder defaults:Defaults];NSString *pair=[NSString stringWithFormat:@"pair-%u",Checks];[Drafts usePair:pair];
  if(draft)[Drafts setDraft:draft];
- Toy=[TIOBoardToy new];Toy.peer=nil;Able=TIOBoardAbilityReady;Widgets=TodoWidget=TIOBoardWidgetsNotKnown;Asked=FirstAsks=FirmwareOpened=Questions=0;Unasked=NoFirmwarePage=NO;Stage=@0;Answer=nil;Told=[NSMutableArray new];
+ Toy=[TIOBoardToy new];Toy.peer=nil;Able=TIOBoardAbilityReady;Widgets=TodoWidget=TIOBoardWidgetsNotKnown;Asked=FirstAsks=FirmwareOpened=Questions=0;Unasked=NoFirmwarePage=Refuses=NO;Install=TDInstallNone;Answer=nil;Told=[NSMutableArray new];
  if(prepare){Toy.peer=pair;prepare();}
- TIOBoardToy *toy=Toy;Link=[[TIOBoardLink alloc]initWithPeer:^{return toy.peer;} allowed:^BOOL{return [Stage doubleValue]==0;} can:^BOOL{return Able==TIOBoardAbilityReady;} clock:^{return Time;} send:^BOOL(NSData *wire){return [toy take:wire];} drafts:Drafts];
+ TIOBoardToy *toy=Toy;Link=[[TIOBoardLink alloc]initWithPeer:^{return toy.peer;} allowed:^BOOL{return !Install;} can:^BOOL{return Able==TIOBoardAbilityReady;} clock:^{return Time;} send:^BOOL(NSData *wire){return [toy take:wire];} drafts:Drafts];
  Link.changed=^{Changed();};Visit();
 }
 static void Open(const TIOBoardLayout *draft){OpenOn(draft,nil);}
@@ -595,11 +596,19 @@ static void Others(void){
  void(^works)(void)=^{Tap(@"hold");NSString *other=List().model.current?@"Back to Main":@"Last app";TIOBoardLayout was=Now();Choose(other);CHECK(!Same(Now(),was)&&!Toy.ops.count&&Off(@"reset"));};
  Open(&l);CHECK(Says(@"Glasses not connected",Send,NO)&&[Value(@"reset") isEqual:@"Not connected"]);works();[Home.bar press];CHECK(!Toy.ops.count);
  OpenOn(&l,^{Unasked=YES;Toy.peer=nil;});CHECK(Says(@"Cuckoo OS hasn't asked these glasses yet",@"Ask these glasses",YES)&&!FirstAsks);PressBar();CHECK(FirstAsks==1);works();
- OpenOn(&l,^{Stage=@3;});CHECK(Says(@"Not while a firmware update is under way",Send,NO));works();Stage=@0;Changed();CHECK(Toy.ops.count==1);
+ OpenOn(&l,^{Install=TDInstallConfirmed;});CHECK(Says(@"Not while a firmware update is under way",Send,NO));works();Install=TDInstallNone;Changed();CHECK(Toy.ops.count==1);
  // An update state that ends without a word from anybody: seen a little later, and then read. Nothing looks again otherwise, nor once the page is left.
  id(^looks)(void)=^{return [Home valueForKey:@"recheck"];};
- OpenOn(&l,^{Stage=@1;});CHECK(Says(@"Not while a firmware update is under way",Send,NO)&&looks()&&!Toy.ops.count);Stage=@0;CHECK(Comes(^BOOL{return Toy.ops.count==1;})&&!looks());Settled();CHECK(Says(ChangedLine,Send,YES));
- Stage=@1;Changed();CHECK(looks());Tap(@"page-main");CHECK(!looks());Changed();CHECK(!looks());Back();CHECK(looks());Toy.peer=nil;Changed();CHECK(Says(@"Glasses not connected",Send,NO)&&!looks());
+ OpenOn(&l,^{Install=TDInstallConfirmed;});CHECK(Says(@"Not while a firmware update is under way",Send,NO)&&looks()&&!Toy.ops.count);Install=TDInstallNone;CHECK(Comes(^BOOL{return Toy.ops.count==1;})&&!looks());Settled();CHECK(Says(ChangedLine,Send,YES));
+ Install=TDInstallConfirmed;Changed();CHECK(looks());Tap(@"page-main");CHECK(!looks());Changed();CHECK(!looks());Back();CHECK(looks());Install=TDInstallNone;Changed();CHECK(!looks());
+ // An install that starts and stops while the page is open: the line and the Reset row follow by themselves, also over glasses that are gone.
+ OpenOn(&l,^{Install=TDInstallStarted;});CHECK(Says(@"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Updating firmware"]);works();
+ Install=TDInstallStopped;CHECK(Comes(^BOOL{return Bar().tone==TIOBoardToneWarn;})&&Says(@"The install stopped. Close RayNeo completely and open it again.",Send,NO)&&[Value(@"reset") isEqual:@"Install stopped"]&&looks()&&!Toy.ops.count);
+ Toy.peer=nil;Changed();CHECK(Says(@"Glasses not connected",Send,NO)&&looks());
+ // Folded or locked glasses answer that they refuse. A later answer without that, by itself, is enough for the page to read.
+ OpenOn(&l,^{Able=TIOBoardAbilityNotKnown;Refuses=YES;});NSString *unfold=@"Unfold and unlock the glasses, go to their home page, and keep this app open. If that doesn't help, restart the glasses.";
+ CHECK(Says(unfold,@"Try again",YES)&&[Value(@"reset") isEqual:@"Not ready yet"]);works();PressBar();CHECK(Asked==2&&!Toy.ops.count&&Says(unfold,@"Try again",YES));
+ Refuses=NO;Able=TIOBoardAbilityReady;Changed();CHECK(Toy.ops.count==1&&Asked==2);Settled();CHECK(Says(ChangedLine,Send,YES));
  OpenOn(&l,^{Able=TIOBoardAbilityAsking;});CHECK(Says(@"Asking the glasses…",Send,NO));works();
  Able=TIOBoardAbilityNotKnown;Changed();CHECK(Says(@"The glasses didn't answer",@"Try again",YES)&&Asked==1);PressBar();CHECK(Asked==2&&!Toy.ops.count);
  Able=TIOBoardAbilityReady;Changed();CHECK(Toy.ops.count==1);
@@ -613,6 +622,9 @@ static void Others(void){
  [Toy.answers removeAllObjects];[Link leave];[c postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];CHECK(!Link.busy);[c postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];CHECK(Link.busy&&Toy.ops.count==2);Settled();CHECK(Says(BuiltInLine,Send,NO));
  // The draft can't be written: said a moment after the change.
  OpenOn(NULL,^{});Settled();[NSFileManager.defaultManager removeItemAtURL:Folder error:nil];CHECK([NSData.data writeToURL:Folder atomically:YES]);Tap(@"hold");Choose(@"Last app");CHECK(Says(ChangedLine,Send,YES));CHECK(Comes(^BOOL{return Bar().tone==TIOBoardToneWarn;})&&[Bar().line hasPrefix:@"Couldn't save your changes on this phone."]&&Bar().tone==TIOBoardToneWarn);
+ // It stays said after a Send, which the phone stops itself, and when the glasses are gone or an install is confirmed.
+ NSString *full=@"Couldn't save your changes on this phone. Check its free storage.";PressBar();Settled();CHECK(!Link.busy&&Link.outcome==TIOBoardOutcomePhoneFault&&!Count(TB_OP_COMMIT)&&Says(full,Send,YES));
+ Install=TDInstallConfirmed;Changed();CHECK(Says(full,Send,NO));Install=TDInstallNone;Toy.peer=nil;Changed();CHECK(Says(full,Send,NO));
  // In the other language with a page open.
  Open(NULL);TIOSetUILanguageOverride(@"zh");[NSNotificationCenter.defaultCenter postNotificationName:TIOUILanguageDidChangeNotification object:nil];CHECK(Says(@"眼镜未连接",@"发送到眼镜",NO)&&[Value(@"reset") isEqual:@"未连接"]);TIOSetUILanguageOverride(@"en");
 }

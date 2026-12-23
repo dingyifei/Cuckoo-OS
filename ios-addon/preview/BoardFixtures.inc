@@ -58,7 +58,7 @@ UIViewController *TIOBoardPreviewController(NSString *name){
  __weak TIOBoardToy *glasses=toy;__weak TIOBoardLink *answers=link;
  toy.sent=^{dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC/50),dispatch_get_main_queue(),^{NSDictionary *a=glasses.answers.firstObject;if(!a)return;[glasses.answers removeObjectAtIndex:0];[answers consume:a];});};
  TIOBoardHome *home=[[TIOBoardHome alloc]initWithDrafts:drafts link:link];TIOBoardAbility can=any(@[@"firmware"])?TIOBoardAbilityNeedsFirmware:TIOBoardAbilityReady;
- home.ability=^{return can;};home.askGlasses=^{};home.unasked=^{return NO;};home.updating=^{return NO;};home.table.widgets=^{return any(@[@"changed"])?TIOBoardWidgetsAbsent:TIOBoardWidgetsPresent;};
+ home.ability=^{return can;};home.askGlasses=^{};home.unasked=^{return NO;};home.refused=^{return NO;};home.updating=^{return TDInstallNone;};home.table.widgets=^{return any(@[@"changed"])?TIOBoardWidgetsAbsent:TIOBoardWidgetsPresent;};
  NSDateComponents *time=[NSDateComponents new];time.year=2026;time.month=12;time.day=4;time.hour=13;time.minute=47;NSDate *now=[[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] dateFromComponents:time];home.desk.now=^{return now;};
  /* As a tap would, once the page is in and the glasses have been read: a press during the reading does nothing. */
  __weak TIOBoardHome *weak=home;CFTimeInterval made=CACurrentMediaTime();

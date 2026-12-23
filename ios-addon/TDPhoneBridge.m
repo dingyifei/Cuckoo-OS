@@ -130,15 +130,19 @@ BOOL TDGlassesCapsRefresh(void){
  if(!FeaturesAsk()||!TIOGlassesOpen())return NO;
  Follow();return [Driver.runtime query];
 }
-TDAsked TDGlassesAsk(void){
+TDInstall TDGlassesInstall(void){
  NSDictionary *flash=TIOOTAFlashStatus();
- switch([flash[@"stage"]unsignedIntegerValue]){case 0:break;case 1:return TDAskedInstallConfirmed;
+ switch([flash[@"stage"]unsignedIntegerValue]){case 0:return TDInstallNone;case 1:return TDInstallConfirmed;
   /* The glasses said no to the start: the gate still waits, but they won't restart (as in TIOOTAWizardSnapshot). */
-  case 2:return TIOHostAsksFirst()&&TIOGlassesKnown.shared.startRefused&&![flash[@"validatedSlices"]integerValue]?TDAskedInstallStopped:TDAskedInstallStarted;
-  default:return TDAskedInstallStopped;}
+  case 2:return TIOHostAsksFirst()&&TIOGlassesKnown.shared.startRefused&&![flash[@"validatedSlices"]integerValue]?TDInstallStopped:TDInstallStarted;
+  default:return TDInstallStopped;}
+}
+TDAsked TDGlassesAsk(void){
+ switch(TDGlassesInstall()){case TDInstallNone:break;case TDInstallConfirmed:return TDAskedInstallConfirmed;case TDInstallStarted:return TDAskedInstallStarted;case TDInstallStopped:return TDAskedInstallStopped;}
  if(!TIOProtocolConnectedDevice().length||TIOProtocolLinkState()==TIOProtocolLinkDown)return TDAskedNoGlasses;   /* a lost link can't tell silence from absence */
  Follow();return [Driver.runtime ask]?TDAskedOut:TDAskedNotNow;
 }
+BOOL TDGlassesRefused(void){return Driver&&[Driver.peer isEqual:TIOProtocolConnectedDevice()]&&Driver.runtime.refused;}
 BOOL TDGlassesAsking(void){return Driver.runtime.pending;}
 BOOL TDGlassesInstallStarted(void){return [TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]>=2;}
 NSString *TDAskedText(TDAsked asked){
