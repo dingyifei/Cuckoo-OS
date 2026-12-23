@@ -46,6 +46,8 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "ExperimentalOTAFlash.h"
 #import "ResearchUI.h"
 #import "HubPages.h"
+#import "BoardUI.h"
+#import "BoardSend.h"
 #import "BoardFontLicenses.h"
 #import <math.h>
 #import "TIOConfirm.h"
@@ -716,6 +718,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     else if ([key isEqual:@"chargeLimit"]) text=TIOChargeLimitValue();
     else if ([key isEqual:@"reminders"]) text=TIORemindersHubStatus();
     else if ([key isEqual:@"textSize"]) text=TIOTextSizeValue();
+    else if ([key isEqual:@"board"]) text=TIOBoardHubValue();
     else if ([key isEqual:@"firmwareExport"]) text=TIOFirmwareExportHubStatus();
     else if ([key isEqual:@"experimentalOTA"]) {
         NSDictionary *snapshot=TIOOTAWizardSnapshot(@{@"flash":TIOOTAFlashStatus()?:@{},@"feed":TIOExperimentalOTAFeedStatus()?:@{},@"guard":TIOOTAGuardStatus()?:@{},@"prefs":NSUserDefaults.standardUserDefaults.dictionaryRepresentation?:@{},@"startRefused":@(TIOHostAsksFirst()&&TIOGlassesKnown.shared.startRefused)});
@@ -802,6 +805,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     // The same for the charge limit: its row and the card's battery line follow a change, a reply or a retry.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(chargeLimitChanged) name:TIOChargeLimitDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(textSizeChanged) name:TIOTextSizeDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(boardChanged) name:TIOBoardDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(glassesAnswered) name:TDGlassesStatusDidChangeNotification object:nil];
 #if TIO_MAPKIT_ENABLED
     // A running trip shows on Home's strip and Navigation tile. Not -refresh: on the Glasses page it would also ask for the
@@ -815,6 +819,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
 - (void)languageFlagChanged {[self reloadRow:@"languageStatus"];}
 - (void)chargeLimitChanged {[self linkChanged];[self reloadRow:@"chargeLimit"];}
 - (void)textSizeChanged {[self reloadRow:@"textSize"];}
+- (void)boardChanged {[self reloadRow:@"board"];}
 - (void)reloadRow:(NSString *)key {
     [self.sections enumerateObjectsUsingBlock:^(NSDictionary *group,NSUInteger section,BOOL *stop){
         [group[@"rows"] enumerateObjectsUsingBlock:^(NSDictionary *row,NSUInteger index,BOOL *inner){
@@ -1090,6 +1095,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     else if ([key isEqual:@"notifCounts"]) screen=TIONotifReportController();
     else if ([key isEqual:@"focus"]) screen=TIOFocusController();
     else if ([key isEqual:@"menuLayout"]) screen=TIOMenuLayoutController();
+    else if ([key isEqual:@"board"]) screen=TIOBoardController();
     else if ([key isEqual:@"glassesLock"]) screen=TIOGlassesLockController();
     else if ([key isEqual:@"glassesBattery"]) screen=TIOBatteryController();
     else if ([key isEqual:@"chargeLimit"]) {if (!TIOChargeLimitUnavailableReason()) screen=TIOChargeLimitChoiceController();}

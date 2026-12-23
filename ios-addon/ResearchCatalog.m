@@ -33,7 +33,7 @@ static const TIOHubRowDefinition Rows[] = {
     // Glasses: the device, its state and everything stored on it.
     {@"experimentalOTA", @"arrow.down.circle", 0, @"glasses", TIOHubGroupFirmware, @"", TIOFeature_base},
     {@"menuLayout", @"square.grid.3x3", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_menu},
-    {@"dashboardEditor", @"rectangle.3.group", 0, @"glasses", TIOHubGroupOnGlasses, @"TCE1", TIOFeature_cards},
+    {@"board", @"rectangle.3.group", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_board},
     {@"developerApps", @"square.stack.3d.up", 0, @"glasses", TIOHubGroupOnGlasses, @"TAP1", TIOFeature_apps},
     {@"reminders", @"checkmark.circle", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_reminders},
     {@"textSize", @"textformat.size", 0, @"glasses", TIOHubGroupOnGlasses, @"", TIOFeature_menu},
@@ -95,6 +95,8 @@ static const TIOHubRowDefinition Rows[] = {
     {@"imageRXLab", @"photo", 3, @"developer", TIOHubGroupLabs, @"N8W FIX 01", TIOFeature_imageUpload},
     {@"clenchLab", @"waveform.and.magnifyingglass", 3, @"developer", TIOHubGroupLabs, @"CLENCH A1", TIOFeature_clench},
 #endif
+    // Cards for RayNeo's own dashboard, which 1.0.7.22 no longer takes.
+    {@"dashboardEditor", @"rectangle.on.rectangle.angled", 3, @"developer", TIOHubGroupLabs, @"TCE1", TIOFeature_cards},
     {@"dashboardCard", @"chart.bar.xaxis", 3, @"developer", TIOHubGroupLabs, @"TDC1", TIOFeature_cards},
     {@"a2ui", @"rectangle.on.rectangle", 3, @"developer", TIOHubGroupLabs, @"A2UI 7392/8642", TIOFeature_cards},
     {@"subtitleHUD", @"text.bubble", 3, @"developer", TIOHubGroupLabs, @"v1.1", TIOFeature_captions},
@@ -169,7 +171,7 @@ BOOL TIOHubKeyUsesGlasses(NSString *key) {
     switch (TIOHubFeatureOfKey(key)) {
         case TIOFeature_flashCopy: case TIOFeature_glassesShell: case TIOFeature_headingProbe: case TIOFeature_clench: case TIOFeature_crashRecord: case TIOFeature_sensorLog: case TIOFeature_lock:
         case TIOFeature_battery: case TIOFeature_chargeLimit: case TIOFeature_menu: case TIOFeature_display: case TIOFeature_apps:
-        case TIOFeature_camera: case TIOFeature_focus: case TIOFeature_cards: case TIOFeature_music: case TIOFeature_navigation:
+        case TIOFeature_camera: case TIOFeature_focus: case TIOFeature_board: case TIOFeature_cards: case TIOFeature_music: case TIOFeature_navigation:
         case TIOFeature_captions: case TIOFeature_imageUpload: case TIOFeature_reminders: return YES;
         default: return NO;   // Glasses runtime has its own tap, the language choice and the assistant work on the phone
     }
@@ -311,7 +313,7 @@ NSString *TIOHubValue(NSString *key, NSDictionary *facts) {
         id state = facts[@"languageStatus"];
         if ([state isKindOfClass:NSString.class] && [state length]) value = words[state] ?: TIOText(@"hub.status.languageStatus.unavailable");
     }
-    else if ([@[@"glassesLock", @"textSize", @"chargeLimit", @"reminders", @"experimentalOTA", @"firmwareExport", @"appleAI"] containsObject:key]) value = facts[@"text"];
+    else if ([@[@"glassesLock", @"board", @"textSize", @"chargeLimit", @"reminders", @"experimentalOTA", @"firmwareExport", @"appleAI"] containsObject:key]) value = facts[@"text"];
 #if TIO_WIRE_LOG
     else if ([key isEqual:@"wireLog"]) value = facts[@"text"];
 #endif

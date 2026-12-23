@@ -1142,7 +1142,7 @@
 {"key":"hub.row.camera","en":"Camera remote","zh":"遥控拍照"}
 {"key":"hub.row.capture","en":"Save Lifelog text","zh":"保存智记文字"}
 {"key":"hub.row.dashboardCard","en":"Developer dashboard","zh":"开发者仪表盘"}
-{"key":"hub.row.dashboardEditor","en":"Dashboard","zh":"仪表盘"}
+{"key":"hub.row.dashboardEditor","en":"Dashboard cards","zh":"仪表盘卡片"}
 {"key":"hub.row.developerApps","en":"My apps","zh":"我的应用"}
 {"key":"hub.row.diagnosticsRuntime","en":"Glasses runtime","zh":"眼镜运行状态"}
 {"key":"hub.row.displayPhone","en":"Flexible display","zh":"灵活显示"}
@@ -1695,7 +1695,6 @@
 {"key":"从这个模板开始","en":"Start with this template"}
 {"key":"从零到一个原生小应用","en":"From zero to a native app"}
 {"key":"以上是可安装的离线模板，不代表对应在线服务已连接；详情内可复制开发提示词。","en":"These are installable offline templates; they do not mean the corresponding online services are connected. Copy the development prompt from each detail page."}
-{"key":"仪表盘","en":"Dashboard"}
 {"key":"仪表盘与 App SDK 文档","en":"Dashboard and App SDK documentation"}
 {"key":"仪表盘基线已保存，可安装独立文字测试卡","en":"Dashboard baseline saved; a standalone text test card can be installed."}
 {"key":"任务列表格式错误。","en":"Invalid task list format."}
