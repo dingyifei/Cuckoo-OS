@@ -226,7 +226,8 @@ static int take_body(NotifScroll *s, void *label)
   tio_lv_label_set_long_mode(label, TIO_STOCK_LABEL_LONG_WRAP);         /* puts the characters under the dots back */
   const char *f = tio_lv_label_get_text(label);
   const size_t fl = f ? strlen(f) : 0;
-  if (fl <= n) {                                                         /* the dots were the text's own, or no text */
+  /* The dots were the text's own, or no text. Dots that cover exactly the text's last three bytes leave its length as it is: that text ends in others. */
+  if (fl < n || (fl == n && ends_in_dots(f, fl))) {
     tio_lv_label_set_long_mode(label, TIO_STOCK_LABEL_LONG_DOT);
     return 0;                                                            /* before any allocation */
   }
