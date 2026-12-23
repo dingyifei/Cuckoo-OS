@@ -10,6 +10,7 @@
 #include "../navigation-runtime-v1/menu9.h"
 #include "../music-runtime-v1/music_service.h"
 #include "../common-v1/wheel_input.h"
+#include "../dnd-v1/dnd_up.h"
 #include "../menu8-renderer.h"
 #include <string.h>
 #define TF_MESSAGE 0x54465031u
@@ -54,7 +55,8 @@ static bool enter(TFControl *c,TFSlot *s,uint32_t now){if(!c||c->closing||!avail
  return tf_view_draw(c->view,&c->state,false,now);
 }
 static void emit(TFControl *c,unsigned result,const TFCommand *cmd){uint8_t raw[64],out[256];tf_reply(raw,sizeof raw,&c->state,result,cmd);static const char p[]="{\"cmd\":\"turbo_focus_v1\",\"payload\":{\"data\":\"",s[]="\"}}",hex[]="0123456789abcdef";unsigned len=sizeof p-1+128+sizeof s-1,at=0;out[at++]=8;out[at++]=1;out[at++]=16;out[at++]=6;out[at++]=26;out[at++]=(uint8_t)((len&127)|128);out[at++]=(uint8_t)(len>>7);memcpy(out+at,p,sizeof p-1);at+=sizeof p-1;for(unsigned i=0;i<64;i++){out[at++]=hex[raw[i]>>4];out[at++]=hex[raw[i]&15];}memcpy(out+at,s,sizeof s-1);at+=sizeof s-1;(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,at,NULL);}
-static bool auto_enter(TFControl *c,uint32_t now,bool explicit){if(!home())return false;void *vm=manager(),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);if(!vm)return false;
+/* Not under Do Not Disturb's overlay: it covers the page, and the page's hold would keep the panel lit under it. A due reminder waits (tick). */
+static bool auto_enter(TFControl *c,uint32_t now,bool explicit){if(!home()||dnd_overlay_up())return false;void *vm=manager(),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);if(!vm)return false;
  /* Head-up must not steal an open menu. An explicit phone request or a due
   * reminder may briefly replace the idle menu, never another business/page. */
  if(!explicit&&!c->view&&*(uint32_t *)((uint8_t *)vm+TIO_STOCK_MANAGER_STATE)!=0)return false;

@@ -11,6 +11,7 @@
 #include "../focus-v1/focus_service.h"
 #include "../focus-v1/focus_menu.h"
 #include "../app-runtime-v1/app_service.h"
+#include "../dnd-v1/dnd_up.h"
 #include <string.h>
 TIO_PAGES_CHECK;
 typedef struct {
@@ -113,7 +114,8 @@ void tc_native_message(const TIONativeMessage *m){
    * resurrect the view after the phone stopped or entered the background. */
   int32_t age=(int32_t)(now-q.a);if(age< -250||age>1500){a.result=TC_STALE;emit(&a);return;}
   if(c&&c->sid&&c->sid!=q.sid){a.result=TC_BUSY;emit(&a);return;}
-  if(!s||!tc_slot_open(s)){a.result=TC_BUSY;emit(&a);return;}c=s->control;
+  /* Not under Do Not Disturb's overlay, which would take the shutter and Back. A session that runs stays: without the overlay its page works again. */
+  if(!s||((!c||!c->sid)&&dnd_overlay_up())||!tc_slot_open(s)){a.result=TC_BUSY;emit(&a);return;}c=s->control;
   if(!c->sid){c->sid=q.sid;c->seq=0;c->event=0;c->phase=TC_LIVE;if(!c->hold)c->hold=nav_always_on("turbo_camera_v1");
    /* The page may have been open for longer than the hint lifetime (glasses-first flow): the controls are usable now. */
    tio_hint_usable(&c->th,false,true,now);if(tn_lvgl_widgets().idle(NULL))render_status(c);}

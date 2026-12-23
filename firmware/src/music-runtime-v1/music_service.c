@@ -38,7 +38,7 @@ extern uint32_t stream_tick(void);
 extern void *nav_ensure_menu(void *),nav_set_state(void *,unsigned);
 extern const char *nav_top_app(void);
 extern void *nav_monitors(void),*nav_link(void *),*nav_input(void *);
-extern bool nav_bonded(void *),nav_folded(void *),tio_business_idle(void);
+extern bool nav_bonded(void *),nav_folded(void *),tio_business_idle(void),lock_native_locked(void);
 extern int nav_connection(unsigned),nav_force_off(void),tdp_rnlink_send(unsigned,const uint8_t *,unsigned,void *);
 extern uint32_t nav_always_on(const char *);
 extern void nav_release_always_on(const char *,uint32_t),nav_screen_on(bool);
@@ -178,9 +178,10 @@ static bool enter(Control *c){if(!owns(c)||!paired()||c->closing)return false;
  fail:c->api.destroy(NULL,c->root);c->root=NULL;release(c);return false;
 }
 /* The page also goes when Do Not Disturb's overlay comes up over it: stock shows the overlay at a key and leaves the menu as it is. The page's hold
- * would refuse stock's screen-off after the overlay, and the overlay takes the keys that could close the page. */
+ * would refuse stock's screen-off after the overlay, and the overlay takes the keys that could close the page. And it goes when the glasses lock, which
+ * leaves the launcher on top as well: behind the lock it would draw on unseen, and its own timeout would turn the PIN screen dark. */
 static void tick(void *timer){Control *c=*(Control **)((uint8_t *)timer+TIO_STOCK_TIMER_USER);if(!c)return;uint32_t now=stream_tick();
- if(c->root&&!c->closing&&(uint32_t)(now-c->last_check)>=1000){c->last_check=now;if(!owns(c)||!paired()||dnd_overlay_up())close_view(c,by_itself(c));}
+ if(c->root&&!c->closing&&(uint32_t)(now-c->last_check)>=1000){c->last_check=now;if(!owns(c)||!paired()||dnd_overlay_up()||lock_native_locked())close_view(c,by_itself(c));}
  if(c->root&&!c->closing){if(c->music.awake&&((c->waiting&&(uint32_t)(now-c->music.wake_tick)>30000)||(!c->waiting&&tm_expired(&c->music,now)))){release(c);if(owns(c))(void)nav_force_off();c->music.awake=false;tm_fb_hide(&c->fb);}   /* asleep: no feedback left for the wake press */
   if(c->music.awake&&(uint32_t)(now-c->last_frame)>=33)(void)render(c,now);
  }
@@ -206,8 +207,8 @@ TIOImageResult tm_file_receive(const TIONativeFile *f,TIOCopyEnqueue enqueue){st
 bool tm_message_is_ours(const TIONativeMessage *m){return m&&m->id==TM_MESSAGE;}
 void tm_message_dispatch(const TIONativeMessage *m){TMPacket q;if(!tm_message_is_ours(m)||m->release||m->reserved||m->context||!paired()||!tm_decode(m->data,m->bytes,&q))return;
  void *vm=manager(),*app=ptr(vm,TIO_STOCK_MANAGER_MENU);if(!app&&home())app=nav_ensure_menu(vm);Control *c=control(slot_of(app));if(!c){emit(NULL,TM_ACK,TM_BUSY,q.sid,q.generation,q.sequence);return;}
- /* Not under Do Not Disturb's overlay (see tick): the launcher is on top there too. */
- enum TMResult r=TM_OK;if(q.op==TM_OPEN&&(!home()||dnd_overlay_up()||c->closing||tn_slot_visible(navslot(app))||m8_tail_busy(app)))r=TM_BUSY;
+ /* Not under Do Not Disturb's overlay and not behind the PIN lock (see tick): the launcher is on top there too. */
+ enum TMResult r=TM_OK;if(q.op==TM_OPEN&&(!home()||dnd_overlay_up()||lock_native_locked()||c->closing||tn_slot_visible(navslot(app))||m8_tail_busy(app)))r=TM_BUSY;
  bool duplicate=q.sid==c->music.sid&&q.sequence==c->music.sequence&&q.crc==c->music.last_crc,was_playing=c->music.playing;
  if(r==TM_OK){r=tm_receive(&c->music,&q,stream_tick());if(r==TM_OK&&!duplicate){if(q.op==TM_OPEN){c->waiting=false;if(!enter(c)){close_view(c,CLOSE_QUIET);r=TM_BUSY;}
     /* The answer to this OPEN says how the page is now. A "closed" still waiting is older, but would go out under the new song's number. */

@@ -125,6 +125,8 @@ void *nav_link(void *m){assert(m==&monitors);return &link_object;}
 void *nav_input(void *m){assert(m==&monitors);return &input_object;}
 bool nav_bonded(void *l){assert(l==&link_object);return true;}
 static bool link_lost,folded,hold_refused;   /* closed_case */
+static bool pin_locked;   /* lock_case */
+bool lock_native_locked(void){return pin_locked;}
 int nav_connection(unsigned which){(void)which;return link_lost?0:1;}
 bool nav_folded(void *i){assert(i==&input_object);return folded;}
 static bool screen_on=true;
@@ -648,8 +650,11 @@ static void closed_case(void){
 /* ---- the music page and Do Not Disturb ---------------------------------------------------------------------------------------- */
 /* Stock hides the menu, and the page with it, when Do Not Disturb comes up. The phone's next song must not open the page under the overlay: BUSY, no
  * hold, no lit panel, no change of the launcher. Once the overlay is hidden the next OPEN opens it. */
+static void overlay(bool up){
+  void *p=dnd_view;memcpy(dnd_manager+TIO_STOCK_FOCUS_MGR_OVERLAY,&p,sizeof p);p=dnd_root;memcpy(dnd_view+TIO_STOCK_FOCUS_OVERLAY_ROOT,&p,sizeof p);
+  tio_focus_manager=dnd_manager;dnd_hidden=!up;}
 static void dnd_case(void){
-  {void *p=dnd_view;memcpy(dnd_manager+TIO_STOCK_FOCUS_MGR_OVERLAY,&p,sizeof p);p=dnd_root;memcpy(dnd_view+TIO_STOCK_FOCUS_OVERLAY_ROOT,&p,sizeof p);}
+  overlay(false);tio_focus_manager=NULL;
   armed();dispatch_ok(music_state(TM_OPEN,1,true));tm_slot_hidden(&stale_music);(void)closed_copies(TM_BUSY,1);assert(!tm_slot_visible(&stale_music));
   tio_focus_manager=dnd_manager;dnd_hidden=false;const Counts c=n;
   {TIONativeMessage m=music_song(TM_OPEN,2,2,true);tm_message_dispatch(&m);uint8_t r[32];assert(reply_data(r,sizeof r)==32&&r[5]==TM_ACK&&r[6]==TM_BUSY);}
@@ -660,6 +665,31 @@ static void dnd_case(void){
   clock_ms+=5000;run_timers();assert(tm_slot_visible(&stale_music)&&n.releases==c.releases);
   dnd_hidden=false;clock_ms+=1000;run_timers();assert(!tm_slot_visible(&stale_music)&&n.releases==c.releases+1);
   assert(closed_copies(TM_BUSY,2)&&n.holds==c.holds+1);tio_focus_manager=NULL;
+}
+
+/* ---- the music page and the PIN lock ------------------------------------------------------------------------------------------------- */
+/* Behind the lock the launcher is still on top. A new song opens no page there: BUSY, no hold, no lit panel. A page that is up when the glasses lock
+ * goes within a second, tells the phone, and never turns the PIN screen dark. */
+static void lock_case(void){
+  armed();pin_locked=true;const Counts c=n;
+  {TIONativeMessage m=music_song(TM_OPEN,1,1,true);tm_message_dispatch(&m);uint8_t r[32];assert(reply_data(r,sizeof r)==32&&r[5]==TM_ACK&&r[6]==TM_BUSY);}
+  for(unsigned i=0;i<30;i++){clock_ms+=100;run_timers();}
+  assert(!tm_slot_visible(&stale_music)&&n.holds==c.holds&&n.screen==c.screen&&n.set_state==c.set_state&&n.widgets==c.widgets);
+  pin_locked=false;dispatch_ok(music_song(TM_OPEN,2,2,true));assert(tm_slot_visible(&stale_music)&&n.holds==c.holds+1);clock_ms+=5000;run_timers();assert(tm_slot_visible(&stale_music));
+  pin_locked=true;clock_ms+=1000;run_timers();assert(!tm_slot_visible(&stale_music)&&n.releases==c.releases+1);
+  assert(closed_copies(TM_BUSY,2));clock_ms+=60000;run_timers();assert(n.force_off==c.force_off&&n.holds==c.holds+1);pin_locked=false;
+}
+
+/* ---- the camera page and Do Not Disturb ---------------------------------------------------------------------------------------------- */
+/* The phone's OPEN gets BUSY under the overlay, which takes the shutter and Back. A session that runs stays when the overlay comes up: holding the crown
+ * ends Do Not Disturb, and the viewfinder is there again. */
+static uint8_t camera_open(uint32_t sid,uint32_t seq){TIONativeMessage m=camera_message(TC_OPEN,sid,seq,clock_ms);tc_native_message(&m);TCPacket q=camera_reply();assert(q.op==TC_OPEN&&q.sid==sid);return q.result;}
+static void camera_dnd_case(void){
+  armed();overlay(true);const Counts c=n;
+  assert(camera_open(3,1)==TC_BUSY&&!tc_native_visible(menu)&&n.holds==c.holds&&n.screen==c.screen&&n.set_state==c.set_state&&n.widgets==c.widgets);
+  overlay(false);assert(camera_open(3,2)==TC_OK&&tc_native_visible(menu)&&n.holds==c.holds+1);
+  overlay(true);for(unsigned i=0;i<30;i++){clock_ms+=100;run_timers();}
+  assert(tc_native_visible(menu)&&n.releases==c.releases&&camera_open(3,3)==TC_OK);tio_focus_manager=NULL;
 }
 
 /* ---- the armed focus page ------------------------------------------------------------------------------------------------------ */
@@ -678,6 +708,17 @@ static void focus_done_case(void){
     assert(focus_seconds(270)>=50);(void)focus_seconds(30);assert(!focus_seconds(600));}
   focus_opens=false;
 }
+/* Under Do Not Disturb's overlay the page would only keep the panel lit: the timer runs, but no page comes, at the start, at a wake or at the end. The
+ * reminder is not used up: it comes once the overlay is gone, within its five minutes. */
+static void focus_dnd_case(void){
+  focus_opens=true;armed();overlay(true);const Counts c=n;focus_start(5,0);
+  screen_on=false;(void)focus_seconds(3);screen_on=true;(void)focus_seconds(3);screen_on=false;(void)focus_seconds(1500);
+  assert(!tf_slot_visible(&stale_focus)&&n.holds==c.holds&&n.screen==c.screen&&n.set_state==c.set_state);
+  uint8_t r[TF_BYTES];assert(reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_DONE&&(r[7]&1));   /* the phone knows */
+  overlay(false);(void)focus_seconds(1);assert(tf_slot_visible(&stale_focus)&&n.holds==c.holds+1&&n.screen==c.screen+1);
+  tf_slot_hidden(&stale_focus);screen_on=true;(void)focus_seconds(3);assert(!tf_slot_visible(&stale_focus)&&n.holds==c.holds+1);   /* once */
+  tio_focus_manager=NULL;focus_opens=false;
+}
 
 int main(void){
   unsigned runs=0;
@@ -694,7 +735,10 @@ int main(void){
   event_case();
   closed_case();
   dnd_case();
+  lock_case();
+  camera_dnd_case();
   focus_done_case();
+  focus_dnd_case();
   reset(FILL,false);
   printf("PASS unarmed services: app, camera, focus and music on %u unarmed menus (fill intact or canary smashed with stale slots, "
          "menu held or made by stock, and canary smashed under an open music or camera page): menu and stale slots byte-identical, "
@@ -706,6 +750,7 @@ int main(void){
          "the press's own CLOCK is not shown again, also after a skip in between, nothing when asleep, on the wake press (nor what showed at the sleep), on back or on the waiting card, never a wake; "
          "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press; "
          "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN; an OPEN under Do Not Disturb's overlay is BUSY and lights nothing, and an open page goes when the overlay comes up; "
-         "a focus round nobody answers is told to the phone for five minutes\n",runs);
+         "behind the PIN lock an OPEN is BUSY too and an open page goes; the camera's OPEN is BUSY under the overlay, and a running session stays; "
+         "under the overlay the focus timer brings no page, and its reminder waits; a focus round nobody answers is told to the phone for five minutes\n",runs);
   return 0;
 }

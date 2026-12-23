@@ -320,6 +320,16 @@ static void page_comes_back(void){
  /* The tuner opened while the page is away: the page waits until the tuner is gone, and no try is used up. */
  begin(218);away(12);h=holds;talking=true;run_check();assert(kept());tuner_up=true;talking=false;away(30);assert(kept()&&holds==h&&!states_set);
  tuner_up=false;away(1);assert(shown());finish();
+ /* A trip started while Do Not Disturb's overlay is up: the glasses take it, but the page under the overlay closes at the next check and lets the panel go. Once the
+  * overlay is gone the page comes. The same when a key brings the overlay up over the open page. */
+ is_folded=talking=dark=pin=state_stuck=false;reset();dnd(true);start_visible(219);seq_next=3;run_check();assert(kept()&&!ctl()->view);h=holds;away(30);assert(kept()&&holds==h);
+ dnd(false);away(1);assert(shown()&&holds==h+1);away(12);dnd(true);run_check();assert(kept());away(30);assert(kept()&&holds==h+1);dark=true;away(5);dnd(false);away(5);assert(kept());
+ dark=false;away(1);assert(shown());finish();
+ /* Do Not Disturb turned on over the open page, with a check between the overlay and the way home: still the wearer's close, also for a resume START. */
+ begin(220);away(12);dnd(true);run_check();assert(kept()&&!ctl()->by_wearer);to_board();dnd(false);h=holds;away(15);assert(kept()&&ctl()->by_wearer&&holds==h);
+ linked=false;run_check();linked=true;assert(send_resume(221,1).result==TN_OK&&!last.awake&&kept()&&holds==h);assert(tn_slot_open(slot)&&shown());finish();
+ /* Home long after the overlay closed the page says nothing about the page. */
+ begin(222);away(12);dnd(true);run_check();away(5);to_board();dnd(false);away(1);assert(shown());finish();tio_focus_manager=NULL;
  printf("PASS nav_service page: back by itself after another page, the assistant, a fold and the PIN, not after the Back key, not on a dark panel, not under Do Not Disturb, not over the tuner, three tries\n");
 }
 
