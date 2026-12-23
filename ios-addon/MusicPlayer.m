@@ -278,6 +278,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
 - (void)renewPage{
  if(!_bridge.active)return;
  if(self.playing||_demo){[self showOnGlasses];return;}
+ if(!_state&&![self nothingPlays])return;   // a feed that only pauses: the page keeps its song
  _unshown=YES;_offered=NO;[self offerToPage];
 }
 /* The glasses said that nothing plays. No song is not enough for that: a lost link and a feed that only pauses give none either, and the page

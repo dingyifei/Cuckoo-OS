@@ -375,6 +375,11 @@ int main(int argc,char **argv){@autoreleasepool{
   }
   // A6: the feed only paused, and then the glasses say that nothing plays: the page that still has the old song gets the card, once.
   BridgeActive=Awake=YES;Publish(@"Then gone",180000,0,YES);unsigned a6=sent(interrupt);Stopped=NO;unsigned a6Gone=sent(^{clear();clear();});assert(!a6&&a6Gone==1);
+  // The lyrics switch while the feed only pauses: the page keeps its song, no card goes to it.
+  BridgeActive=Awake=YES;Publish(@"Kept",180000,0,YES);interrupt();
+  unsigned aSwitch=sent(^{[NSUserDefaults.standardUserDefaults setBool:NO forKey:@"TurboSpotifyLyricsV1"];[player syncLyricsPreference];
+   [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"TurboSpotifyLyricsV1"];[player syncLyricsPreference];});
+  printf("A6b lyrics switch in a feed pause: OPEN +%u, keeps the song %d\n",aSwitch,clockSays(@"Kept"));assert(!aSwitch&&clockSays(@"Kept"));Stopped=NO;clear();
   // A7: a song that does not play is not opened by itself after the back key either, nor with the switch off, when it starts to play.
   Publish(@"Closed",180000,0,YES);BridgeActive=NO;((TMMusicBridge *)[player valueForKey:@"bridge"]).command(@{@"event":@(TM_VIEW_CLOSED),@"result":@(TM_OK),@"request":@300});
   unsigned a7=sent(^{Publish(@"After back",180000,0,NO);Publish(@"After back",180000,0,YES);});assert(!a7);
