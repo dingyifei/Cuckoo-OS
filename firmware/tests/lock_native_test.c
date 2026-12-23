@@ -790,6 +790,18 @@ int main(void){
  ms+=100;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_NOTICE&&!c->svc.lock.notice_dark&&c->cover&&screen);   /* shown again */
  assert(key(0x49)==0&&c->svc.lock.state==TLK_NOTICE);   /* its release */
  ms+=100;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_UNLOCKED);do_tick();assert(!c->cover);
+ /* 24. An undismissed notice comes back after the glasses lock again, with later wrong tries added; Dismiss on the phone ends
+  *     it, up or dark, and leaves the panel as it is. */
+ ms+=100;(void)op(TLK_OP_LOCK_NOW,NULL);key(TIO_STOCK_KEY_CONFIRM);enter_pin(BAD);ms+=2000;do_tick();folded=true;do_tick();
+ r=op(TLK_OP_UNLOCK,NULL);assert(c->svc.lock.state==TLK_NOTICE&&c->svc.lock.notice==1);
+ pmu+=c->svc.lock.rec.fold_min*60;folded=false;do_tick();assert(c->svc.lock.state==TLK_DARK&&c->dark&&c->locked&&!c->cover&&!screen);
+ ms+=100;key(TIO_STOCK_KEY_CONFIRM);enter_pin(BAD);ms+=2000;do_tick();enter_pin(PIN);ms+=100;do_tick();
+ assert(c->svc.lock.state==TLK_NOTICE&&c->svc.lock.notice==2&&!strcmp(shown(c->view.labels[TLV_B]),"2 wrong tries")&&!c->locked&&screen);
+ r=op(TLK_OP_ACK_FAILURES,NULL);assert(r.result==TLK_R_OK&&r.unacked==0&&c->svc.lock.state==TLK_UNLOCKED&&!c->cover&&!c->locked&&!c->dark&&screen&&!holds_held());
+ (void)op(TLK_OP_LOCK_NOW,NULL);ms+=100;key(TIO_STOCK_KEY_CONFIRM);enter_pin(BAD);ms+=2000;do_tick();enter_pin(PIN);ms+=100;do_tick();
+ ms+=TLK_ENTRY_TIMEOUT_MS;do_tick();assert(c->svc.lock.state==TLK_NOTICE&&c->svc.lock.notice_dark&&!screen);
+ {int on=screen_on_calls;r=op(TLK_OP_ACK_FAILURES,NULL);assert(c->svc.lock.state==TLK_UNLOCKED&&screen_on_calls==on&&!screen&&!c->locked);}
+ assert(key(TIO_STOCK_KEY_CONFIRM)==TIO_STOCK_KEY_CONFIRM);   /* the next press is stock's */
  /* TMG24: a boot that gets neither a timer nor an anchor node gives back what it took, the media block included, and every
   * retry (each keypad read, here) does the same: no block is left behind. */
  {_Static_assert(sizeof(AnchorNode)!=MEDIA_STUB_BYTES,"the hook tells the anchor node from the media block by size");

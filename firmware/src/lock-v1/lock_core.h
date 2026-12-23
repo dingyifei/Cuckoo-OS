@@ -45,7 +45,8 @@ typedef struct {
  bool dirty;             // rec changed; the caller writes it
  bool screen_on;
  uint8_t slot,digit,digits[TLK_PIN_LEN];
- uint8_t notice;         // wrong tries shown by the failure notice
+ uint8_t notice;         // wrong tries the failure notice shows; kept over locking again until a press on it or the phone's
+                         // Dismiss (tlk_phone_ack) clears it. In RAM only: a restart drops it
  uint32_t shown_ms;      // when the current locked screen (or its last input) started
  uint32_t lit_ms;        // when the PIN screen was lit (tlk_entry_lit); input counts from lit_ms + TLK_ENTRY_GRACE_MS
  bool lit;               // the PIN screen (or "Unlocked") has been lit since it was opened
@@ -99,6 +100,6 @@ bool tlk_phone_lock(TLK *);
 bool tlk_phone_set_pin(TLK *,const uint8_t pin[TLK_PIN_LEN],const uint8_t salt[TLK_SALT_LEN],uint32_t now_s);
 bool tlk_phone_set_time(TLK *,unsigned fold_min,unsigned idle_min);
 bool tlk_phone_disable(TLK *);
-bool tlk_phone_ack(TLK *);
+bool tlk_phone_ack(TLK *);   // clears the phone's count and the failure notice; locks and unlocks nothing
 void tlk_pin_hash(const uint8_t salt[TLK_SALT_LEN],const uint8_t pin[TLK_PIN_LEN],uint8_t out[TLK_HASH_LEN]);
 #endif
