@@ -43,8 +43,7 @@ STEPS = [
     ('tile_picture', None, py(T / 'tile_picture_host_test.py', '--stock', STOCK, '--out', OUT)),   # stock's tile pictures shrunk for the menu, against a second writing
     ('native_status', 'tmg4-native-status', py(T / 'native_status_host_test.py', '--out', OUT)),
     ('native', 'tmg4-native', py(T / 'native_host_test.py', '--out', OUT)),
-    # TMG24: the board store's and the device tree's remote tests over the real remote_native.c (emuOnly store, device
-    # compile-out).
+    # The board's stored layout over the real remote_native.c, in the device's form and in the emulator's with its trace.
     ('board_store_native', None, py(T / 'board_store_native_host_test.py', '--out', OUT)),
     # The twin is test.py's separate group tmg9-wheel-hook (in FIRMWARE_GROUPS), not a tmg4-host step.
     ('tmg9_wheel', 'tmg9-wheel-hook', py(T / 'tmg9_wheel_host_test.py', '--out', OUT)),

@@ -1,12 +1,13 @@
-/* EMU-ONLY board: global-remote-v1/remote_native.c compiled
- * with TIO_EMU_ONLY=1 on the host, its 32-bit timer field reads adapted by tests/board_store_native_host_test.py (the same
- * shim as native_host_test.py), against a fake tap_fs_* file layer. It checks the two exports (the getter never allocates
- * and never loads; the default with serial 0 without a controller, a block or a load; prepare makes the controller, the
- * block and the first load, and traces who made the controller), tb_cfg_message end to end with wire messages (the reply
- * sent through tdp_rnlink_send, built in the block's area; the gate; the OTA byte; the test token off), the real file
- * calls (the 1,041-byte read, a short or oversize file, a failed write and the magic zeroed with "r+b", a failed kill),
- * the controller timer's 10 s retry and the token's expiry, and that other families' messages pass untouched.
- * Host only; no device, no stock bytes. */
+/* The board's stored layout: global-remote-v1/remote_native.c compiled for the host, its 32-bit timer field reads adapted by
+ * tests/board_store_native_host_test.py (the same shim as native_host_test.py), against a fake tap_fs_* file layer. The
+ * runner builds it twice: in the device's form, where not one line may be logged, and in the emulator's, whose trace lines are
+ * checked too. It checks the two exports (the getter never allocates and never loads; the default with serial 0 without a
+ * controller, a block or a load; prepare makes the controller, the block and the first load), tb_cfg_message end to end with
+ * wire messages (the reply sent through tdp_rnlink_send, built in the block's area; the gate, also when it closes in the
+ * middle of a transfer; the OTA byte; the token), the real file calls (the 1,041-byte read, a short or oversize file, a
+ * failed write and the magic zeroed with "r+b", a failed kill), a volume that is not mounted yet, the controller timer's
+ * 10 s retry and the token's expiry, the last-app memory, and that other families' messages pass untouched. The boot guard is the real tb_guard.c on its own two files: a stored layout is checked and drawn only while its
+ * record has it in use. Host only; no device, no stock bytes. */
 #include <assert.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -16,15 +17,21 @@
 #include <stdbool.h>
 static void (*host_timer_callback(void *))(void *);
 static void *host_timer_user(void *);
+/* Every call of the record checker in tb_cfg.h goes through here, so the test can count the records checked. */
+#include "board-emu-v2/tb_check.h"
+static unsigned records_checked;
+static unsigned counted_check(const uint8_t *p, size_t n, unsigned flags, size_t *offset) { records_checked++; return tb_record_check(p, n, flags, offset); }
+#define tb_record_check counted_check
 #include "remote_native_host.inc"
-#if !TIO_EMU_ONLY || !TIO_BOARD_STORE
-#error "this test builds remote_native.c as an emuOnly tree: TIO_EMU_ONLY=1, TIO_BOARD_STORE 1"
+#undef tb_record_check
+#if !TIO_BOARD_STORE
+#error "this test needs the stored layout in remote_native.c: TIO_BOARD_STORE 1"
 #endif
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
-typedef struct {void (*callback)(void *);void *user;} HostTimer;
-static HostTimer timer;
+typedef struct {uint8_t pad[16];void (*callback)(void *);void *user;uint32_t period;} HostTimer;   /* the two pointers where tb_guard.c's host layout has them */
+static HostTimer timer, guard_timer;   /* the controller's and the boot guard's */
 static unsigned allocations, frees, live_blocks;
 static bool fail_alloc_at_size;
 static size_t fail_size;
@@ -47,26 +54,38 @@ void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, .
   log_n++;
 }
 static bool logged(const char *s) { for (int i = 0; i < 64 && i < log_n; i++) if (strstr(log_text[i], s)) return true; return false; }
+/* A trace line that must be there, or must not. Without the trace (TB_TRACE 0) no line of any kind may be: reset() looks too,
+ * and main() ends with one. */
+#define LOG(s) (TB_TRACE ? logged(s) : log_n == 0)
+#define NOLOG(s) (TB_TRACE ? !logged(s) : log_n == 0)
 int td_gettid(void) { return 3; }
 static void (*host_timer_callback(void *p))(void *) { return ((HostTimer *)p)->callback; }
 static void *host_timer_user(void *p) { return ((HostTimer *)p)->user; }
 void *stream_memalign(size_t al, size_t n) { (void)al; if (fail_alloc_at_size && n == fail_size) return NULL; allocations++; live_blocks++; return malloc(n); }
 void stream_free(void *p) { frees++; live_blocks--; free(p); }
-void *stream_timer_next(void *previous) { return !previous && timer.user ? &timer : NULL; }
-void *stream_timer_create(void (*cb)(void *), uint32_t period, void *user) { assert(period == 1000 && !timer.user); timer = (HostTimer){cb, user}; return &timer; }
+void *stream_timer_next(void *previous) { return !previous && timer.user ? &timer : previous != &guard_timer && guard_timer.user ? &guard_timer : NULL; }
+void *stream_timer_create(void (*cb)(void *), uint32_t period, void *user)
+{
+  HostTimer *t = cb == tick ? &timer : &guard_timer;
+  assert(period == 1000 && !t->user);
+  *t = (HostTimer){.callback = cb, .user = user, .period = period};
+  return t;
+}
+void stream_timer_period(void *t, uint32_t period) { ((HostTimer *)t)->period = period; }
 uint32_t stream_tick(void) { return now_ms; }
-uint32_t tap_random(void) { return 77; }
+static uint32_t host_random = 77;
+uint32_t tap_random(void) { return host_random; }
 void *nav_monitors(void) { return app; }
 void *nav_input(void *p) { return p; }
 void *nav_link(void *p) { return p; }
 void *fm_system(void *p) { return p; }
-unsigned tgr_ota_status(void *p) { (void)p; return blocked ? 1 : 0; }
+static unsigned host_ota;   /* another OTA status than 1: 2 is what a cancelled update leaves */
+unsigned tgr_ota_status(void *p) { (void)p; return host_ota ? host_ota : blocked ? 1 : 0; }
 bool nav_bonded(void *p) { return p != NULL && !host_unbonded; }
 bool lock_native_locked(void) { return host_locked; }
 uint16_t *lock_knob_detent_slot(void) { return NULL; }   /* TMG24: no lock state, the detent is read from the files */
 bool lock_on_ui_thread(void) { return true; }   /* TMG24 F6: the inject's thread check */
-bool tb_guard_on(void){return false;}   /* the text size waits for it (native_remote_test.c) */
-int tft_text_size(unsigned size){(void)size;assert(!"no text size in this test");return 0;}
+int tft_text_size(unsigned size){(void)size;return 1;}
 bool lock_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 bool battery_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 void lock_boot_early(void) { host_boots++; }
@@ -119,15 +138,40 @@ int tdp_rnlink_send(unsigned business, const uint8_t *p, unsigned n, void *ctx)
   return 0;
 }
 
-/* ---- the fake file layer: the menu, tile and language families' files and the two board banks ---- */
+/* ---- the fake file layer: the menu, tile and language families' files, the two board banks and the boot guard's two ---- */
 typedef struct { uint8_t bytes[1200]; int len; size_t pos; bool writing; } File;
-static File files[4][2];
+static File files[5][2];
 static int file_error, open_fail_board, write_fail_board, kill_fail;
 static size_t chunk;
-static unsigned board_reads, board_writes, board_kills;
+static unsigned board_reads, board_writes, board_kills, guard_writes;
+/* The volume. mounted: every file is there, stock's lstat gives the root as a directory of mode 0777 and statfs says littlefs.
+ * Not mounted: every path is "no such file", lstat gives the bare mount directory, mode 0444, and statfs another file system.
+ * lstat_fail and statfs_fail: that call answers -1. */
+static bool mounted = true, lstat_fail, statfs_fail;
+static unsigned lstats, statfss;
+int re_lstat(const char *path, void *out)
+{
+  uint32_t st[40] = {0};
+  assert(!strcmp(path, "/mnt/nand_data"));
+  lstats++;
+  if (lstat_fail) { file_error = 5; return -1; }
+  st[2] = 0x4000u | (mounted ? 0777u : 0444u);
+  memcpy(out, st, sizeof st);
+  return 0;
+}
+int tap_fs_statfs(const char *path, void *out)
+{
+  uint32_t w[16] = {0};
+  assert(!strcmp(path, "/mnt/nand_data"));
+  statfss++;
+  if (statfs_fail) { file_error = 5; return -1; }
+  w[0] = mounted ? 0x0a732923u : 0x01021994u; w[2] = 4096; w[4] = 100;
+  memcpy(out, w, sizeof w);
+  return 0;
+}
 void *tap_fs_fopen(const char *path, const char *mode)
 {
-  unsigned family = strstr(path, "turbo_board_v1_") ? 3 : strstr(path, "turbo_tiles_") ? 1 : strstr(path, "turbo_lang_") ? 2 : 0;
+  unsigned family = strstr(path, "turbo_board_guard_v1_") ? 4 : strstr(path, "turbo_board_v1_") ? 3 : strstr(path, "turbo_tiles_") ? 1 : strstr(path, "turbo_lang_") ? 2 : 0;
   size_t n = strlen(path);
   unsigned bank = (unsigned)(path[n - 5] - '0');
   assert(bank < 2);
@@ -135,9 +179,10 @@ void *tap_fs_fopen(const char *path, const char *mode)
     assert(!strncmp(path, "/mnt/nand_data/turbo_board_v1_", 30));
     if (open_fail_board & (1 << bank)) { file_error = 5; return NULL; }
   }
+  if (!mounted) { if (family == 3 && strcmp(mode, "rb")) board_writes++; file_error = 2; return NULL; }
   File *f = &files[family][bank];
   f->pos = 0;
-  if (mode[0] == 'w') { f->writing = true; f->len = 0; if (family == 3) board_writes++; }
+  if (mode[0] == 'w') { f->writing = true; f->len = 0; if (family == 3) board_writes++; if (family == 4) guard_writes++; }
   else if (!strcmp(mode, "r+b")) {
     if (family == 3) board_kills++;
     if (f->len < 0) { file_error = 2; return NULL; }
@@ -180,17 +225,48 @@ int tap_fs_fsync(int fd) { (void)fd; return 0; }
 int tap_fs_fclose(void *p) { (void)p; return 0; }
 int *tap_fs_errno(void) { return &file_error; }
 
-static void reset(void)
+/* The boot guard's record of this build (board_guard_glue_test.py's test identity) in one bank, the other absent. */
+static void seed_guard(unsigned count, unsigned off, unsigned clean_off, unsigned retries, unsigned layout)
+{
+  const TBGRecord r = {{1, 2, 3, 4, 5, 6, 7}, (uint8_t)layout, (uint8_t)count, (uint8_t)off, (uint8_t)clean_off, (uint8_t)retries};
+  tbg_encode(files[4][0].bytes, &r, 7);
+  files[4][0].len = TBG_BYTES; files[4][1].len = -1;
+}
+static TBGRecord guard_file(void)   /* the record the next start will read */
+{
+  uint32_t gen[2] = {0, 0}; TBGRecord r[2]; bool ok[2];
+  for (unsigned b = 0; b < 2; b++) ok[b] = tbg_decode(files[4][b].bytes, files[4][b].len, &r[b], &gen[b]);
+  assert(ok[0] || ok[1]);
+  return r[!ok[0] || (ok[1] && gen[1] > gen[0])];
+}
+static void power_off(void)   /* the memory is gone, the files stay */
 {
   if (timer.user) { Control *c = timer.user; if (c->board) stream_free(c->board); stream_free(c); }
-  timer = (HostTimer){0};
+  if (guard_timer.user) stream_free(guard_timer.user);
+  timer = guard_timer = (HostTimer){0};
+}
+static void zero_counts(void)
+{
+  allocations = frees = live_blocks = 0; board_reads = board_writes = board_kills = guard_writes = 0; sends = 0; lstats = statfss = 0;
+  records_checked = 0;
+}
+/* The start's decision, as the board's constructor asks for it. What the guard itself did isn't counted. */
+static bool decide(void) { bool on = tb_guard_allow(); zero_counts(); return on; }
+
+static void reset_undecided(void)
+{
+  CHECK(TB_TRACE || log_n == 0);
+  power_off();
   memset(app, 0, sizeof app);
   m8_tail_arm(app);
-  for (unsigned a = 0; a < 4; a++) for (unsigned b = 0; b < 2; b++) files[a][b] = (File){.len = -1};
-  allocations = frees = live_blocks = 0; board_reads = board_writes = board_kills = 0; sends = 0;
-  blocked = host_locked = host_unbonded = host_unconnected = host_folded = false; host_top = "com.rayneo.liteos.launcher"; stock_pref_force_sync = 0; open_fail_board = write_fail_board = kill_fail = 0; chunk = 0; now_ms = 100;
+  for (unsigned a = 0; a < 5; a++) for (unsigned b = 0; b < 2; b++) files[a][b] = (File){.len = -1};
+  blocked = host_locked = host_unbonded = host_unconnected = host_folded = false; host_top = "com.rayneo.liteos.launcher"; stock_pref_force_sync = 0; host_ota = 0; host_random = 77; open_fail_board = write_fail_board = kill_fail = 0; chunk = 0; now_ms = 100;
+  mounted = true; lstat_fail = statfs_fail = false;
   fail_alloc_at_size = false; log_n = 0; host_boots = 0;
+  zero_counts();
 }
+/* A start on which the board runs with the stored layout in use, the state of every test that is not about the guard. */
+static void reset(void) { reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_USED); CHECK(decide()); }
 static void seed(unsigned bank, const uint8_t *rec, size_t n, uint32_t gen)
 {
   File *f = &files[3][bank];
@@ -235,6 +311,46 @@ static bool send(unsigned op, uint32_t sid, uint32_t a, uint32_t b, uint32_t c, 
   return rk && tb_cfg_decode(rr, rk, out, true) && out->seq == q.seq && out->op == op;
 }
 static const uint8_t *getrec(size_t *n, uint32_t *s) { return tio_board_record(n, s); }
+
+/* Starts of the glasses, one after the other, with the real guard and the real store on the same files. A start whose board has
+ * the fault ends right after the show; any other runs for 16 minutes with the phone connected and is then switched off.
+ * One letter a start: S the stored layout, B the built-in one, - no board of ours; small when the start ended early. */
+enum { NO_FAULT, LAYOUT_DRAWN, LAYOUT_CHECKED, BOARD };
+static char one_start(unsigned fault)
+{
+  size_t n, dn; uint32_t s;
+  power_off();
+  now_ms = 28000;
+  bool on = decide(), stored = false, early = false;
+  if (on) {
+    tio_board_record_prepare();
+    stored = getrec(&n, &s) != tb_strip_default(&dn);
+    early = fault == BOARD || (fault == LAYOUT_DRAWN && stored) || (fault == LAYOUT_CHECKED && records_checked);
+  }
+  if (!early)
+    for (int i = 0; i < 16 * 60; i++) {
+      now_ms += 1000;
+      if (timer.user) timer.callback(&timer);
+      if (guard_timer.user) guard_timer.callback(&guard_timer);
+    }
+  return !on ? '-' : stored ? early ? 's' : 'S' : early ? 'b' : 'B';
+}
+static bool starts_are(unsigned fault, const char *want)
+{
+  char got[32] = "";
+  for (unsigned i = 0; want[i]; i++) got[i] = one_start(fault);
+  if (strcmp(got, want)) printf("  starts %s, expected %s\n", got, want);
+  return !strcmp(got, want);
+}
+/* A whole send of a record of at most 208 bytes; COMMIT's reply in *a. */
+static bool send_layout(const uint8_t *r, size_t n, TBCfgPacket *a)
+{
+  uint32_t crc = tb_cfg_crc32(r, n);
+  if (!send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, a) || a->result != TB_R_OK) return false;
+  uint32_t gen = a->a;
+  return send(TB_OP_BEGIN, TOK, (uint32_t)n, crc, gen, NULL, 0, a) && a->result == TB_R_OK &&
+         send(TB_OP_CHUNK, TOK, 0, 0, 0, r, n, a) && a->result == TB_R_OK && send(TB_OP_COMMIT, TOK, (uint32_t)n, crc, 0, NULL, 0, a);
+}
 
 /* --replay FRAMES [SEED] [--ota-from N] [--then FRAMES2 ...]: the harness's expected trace. Boots with SEED's bank files
  * (none: a fresh partition), makes the controller as the first board show does (TB_CFG_EARLY_CONTROL 1; with 0 the first
@@ -313,27 +429,28 @@ int main(int argc, char **argv)
   reset();
   CHECK(getrec(&n, &s) == def && n == dn && s == 0 && allocations == 0 && board_reads == 0);
   /* A controller made by another path (a settings family): no block, the default with serial 0, the trace says "other". */
-  CHECK(control() && allocations == 1 && logged("control made by=other"));
+  CHECK(control() && allocations == 1 && LOG("control made by=other"));
   CHECK(getrec(&n, &s) == def && s == 0 && board_reads == 0 && allocations == 1 && !find()->board);
   timer.callback(&timer);   /* the controller's tick with no block: nothing */
   CHECK(board_reads == 0 && allocations == 1);
   /* prepare: the block and the first load (two reads), serial 1, the default (nothing stored) */
   tio_board_record_prepare();
   CHECK(find()->board && allocations == 3 && frees == 1 && board_reads == 2 && live_blocks == 2);   /* the controller, the block, a scratch made and freed */
-  CHECK(getrec(&n, &s) == def && s == 1 && logged("store load by=prepare bank0=0 bank1=0 ready=1"));
+  CHECK(getrec(&n, &s) == def && s == 1 && LOG("store load by=prepare bank0=0 bank1=0 ready=1"));
   tio_board_record_prepare();   /* once only */
   CHECK(board_reads == 2 && live_blocks == 2);
 
   /* prepare from the board with nothing made yet: "control made by=board"; a stored record is served at once */
   reset(); seed(1, r1, n1, 4);
   tio_board_record_prepare();
-  CHECK(logged("control made by=board") && !logged("control made by=other"));
+  CHECK(LOG("control made by=board") && NOLOG("control made by=other"));
   const uint8_t *p = getrec(&n, &s);
   CHECK(n == n1 && !memcmp(p, r1, n1) && s == 1 && p == find()->board->slot[1] + TB_FILE_HEAD);
-  CHECK(logged("record serial=1 len=") && logged("fgen=4"));
+  CHECK(LOG("record serial=1 len=") && LOG("fgen=4"));
 
   /* A transfer through tb_cfg_message (test token off: tap_random 77), the reply built in the block's area. */
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.sid == TOK && a.a == 4 && a.b == n1);
+  CHECK(a.c == (1024u | 2u << 16 | 1u << 26));   /* the most a record may have, the record version, and the guard's count: this start's mark */
   CHECK(reply_from == find()->board->reply + TB_CFG_RAW_MAX && host_boots == 1);
   uint32_t crc = tb_cfg_crc32(r2, n2);
   CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 4, NULL, 0, &a) && a.result == TB_R_OK);
@@ -343,10 +460,10 @@ int main(int argc, char **argv)
   p = getrec(&n, &s);
   CHECK(n == n2 && !memcmp(p, r2, n2) && s == 2 && find()->board->active == 0);
   CHECK(files[3][0].len == (int)(n2 + 16) && !memcmp(files[3][0].bytes + 12, r2, n2) && files[3][1].len == (int)(n1 + 16));
-  CHECK(logged("record serial=2") && logged("by=message"));
+  CHECK(LOG("record serial=2") && LOG("by=message"));
   /* GET: the bytes in the reply and in the trace */
   CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.b == n2 && a.length == n2 && !memcmp(a.data, r2, n2));
-  CHECK(logged("cfg get off=0 data="));
+  CHECK(LOG("cfg get off=0 data="));
   /* the OTA byte: BEGIN, COMMIT and RESET BLOCKED */
   stock_pref_force_sync = 1;
   CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n1, 0, 5, NULL, 0, &a) && a.result == TB_R_BLOCKED);
@@ -360,7 +477,7 @@ int main(int argc, char **argv)
   CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == GATED(TB_R_OK));
   host_locked = false;
   /* The gate's trace line names the first failing condition, in gate_top()'s order (harness request; TB_TRACE). */
-#if TB_CFG_GATE && (!defined(TB_TRACE) || TB_TRACE)
+#if TB_CFG_GATE && TB_TRACE
   {
     static const char *const want[] = {"refused=ota gate_ota=1 ota_byte=0 top=- op=5", "refused=bonded", "refused=connection", "refused=folded", "refused=pin",
                                        "refused=top gate_ota=0 ota_byte=0 top=com.rayneo.liteos.ota op=5",
@@ -369,14 +486,14 @@ int main(int argc, char **argv)
       blocked = k == 0; host_unbonded = k <= 1; host_unconnected = k <= 2; host_folded = k <= 3; host_locked = k <= 4;
       host_top = k == 5 ? "com.rayneo.liteos.ota" : k == 6 ? NULL : "com.rayneo.liteos.launcher";
       log_n = 0;
-      CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && logged(want[k]) && logged("tid=3"));
+      CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && LOG(want[k]) && LOG("tid=3"));
     }
     blocked = true; stock_pref_force_sync = 1; log_n = 0;   /* both OTA readings, told apart */
-    CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && logged("refused=ota gate_ota=1 ota_byte=1"));
+    CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && LOG("refused=ota gate_ota=1 ota_byte=1"));
     stock_pref_force_sync = 0;
     blocked = host_unbonded = host_unconnected = host_folded = host_locked = false; host_top = "com.rayneo.liteos.launcher";
     log_n = 0;
-    CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && !logged("cfg gate"));
+    CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && NOLOG("cfg gate"));
   }
 #endif
   /* RESET: the default with the block's serial */
@@ -410,10 +527,10 @@ int main(int argc, char **argv)
   files[3][1].len = 1041; memset(files[3][1].bytes + n2 + 16, 0, 1041 - (n2 + 16));
   chunk = 7;
   tio_board_record_prepare();
-  p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1) && find()->board->file_gen == 3 && logged("bank0=3 bank1=2"));
+  p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1) && find()->board->file_gen == 3 && LOG("bank0=3 bank1=2"));
   reset(); seed(0, r1, n1, 3); seed(1, r2, n2, 9); open_fail_board = 2;
   tio_board_record_prepare();
-  CHECK(!find()->board->ready && logged("bank1=1"));
+  CHECK(!find()->board->ready && LOG("bank1=1"));
   p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1) && s == 1);   /* what it has */
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE);
   open_fail_board = 0;
@@ -421,12 +538,179 @@ int main(int argc, char **argv)
   for (int i = 0; i < 9; i++) timer.callback(&timer);
   CHECK(board_reads == rd && !find()->board->ready);
   timer.callback(&timer);
-  CHECK(board_reads == rd + 2 && find()->board->ready && logged("store load by=retry"));
+  CHECK(board_reads == rd + 2 && find()->board->ready && LOG("store load by=retry"));
   p = getrec(&n, &s); CHECK(n == n2 && !memcmp(p, r2, n2) && s == 2);   /* the retry swapped to the newer bank */
+
+  /* Storage that is not mounted yet is not "nothing stored": the built-in layout is drawn, no op is accepted and nothing is
+   * written, by either way to a first load. The timer finds the volume later, and the newest stored layout goes in. */
+  for (int by_message = 0; by_message < 2; by_message++) {
+    reset(); mounted = false; seed(0, r1, n1, 6); seed(1, r2, n2, 7);
+    if (!by_message) tio_board_record_prepare();
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE && a.sid == 0);
+    CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n1, tb_cfg_crc32(r1, n1), 0, NULL, 0, &a) && a.result == TB_R_SESSION);
+    CHECK(send(TB_OP_RESET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_SESSION);
+    CHECK(!find()->board->ready && board_writes == 0 && board_kills == 0 && LOG("bank0=1 bank1=1 ready=0"));
+    CHECK(getrec(&n, &s) == def && n == dn && s == 1);
+    mounted = true;
+    for (int i = 0; i < 9; i++) timer.callback(&timer);
+    CHECK(!find()->board->ready);
+    timer.callback(&timer);
+    p = getrec(&n, &s); CHECK(find()->board->ready && n == n2 && !memcmp(p, r2, n2) && s == 2);
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 7 && a.b == n2);
+  }
+  /* Mounted with nothing stored: ready, generation 0. lstat alone answers; statfs, a walk over the volume, is not asked, so one
+   * that fails changes nothing. Only when lstat has no answer does statfs decide. */
+  for (int k = 0; k < 4; k++) {
+    reset(); statfs_fail = k == 1 || k == 3; lstat_fail = k >= 2;
+    tio_board_record_prepare();
+    CHECK(find()->board->ready == (k < 3) && lstats == 2 && statfss == (k < 2 ? 0u : 2u));
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == (k < 3 ? TB_R_OK : TB_R_STORAGE) && a.a == 0 && a.b == 0);
+    CHECK(getrec(&n, &s) == def && s == 1 && board_writes == 0);
+  }
+
+#if !TB_CFG_TEST_TOKEN
+  /* A random number 0 gives token 1, and it is accepted: 0 would be "no token". */
+  reset(); host_random = 0;
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.sid == 1);
+  CHECK(a.a == 0 && a.b == 0 && a.c == (1024u | 2u << 16 | 1u << 26));
+  CHECK(send(TB_OP_GET, 1, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.b == 0);
+  CHECK(send(TB_OP_GET, 0, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_SESSION);
+#endif
+
+  /* The first start of a build: the guard's record knows of no layout. With nothing stored the two files are looked for once
+   * and nothing is written; the board sees serial 0. */
+  reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_NONE); CHECK(decide());
+  tio_board_record_prepare(); tio_board_record_prepare();
+  CHECK(board_reads == 2 && guard_writes == 0 && records_checked == 0 && guard_file().layout == TBG_LAY_NONE);
+  CHECK(getrec(&n, &s) == def && s == 0);
+  /* With a layout stored, the record says that it is in use before it is checked and drawn. */
+  reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_NONE); seed(1, r1, n1, 4); CHECK(decide());
+  tio_board_record_prepare();
+  CHECK(board_reads == 4 && guard_writes == 1 && records_checked == 1 && guard_file().layout == TBG_LAY_USED && guard_file().count == 1);
+  p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1) && s != 0);
+  tio_board_record_prepare();
+  CHECK(board_reads == 4 && guard_writes == 1);
+
+  /* The layout is set aside: the show opens no layout file and asks nothing about the volume, now and at a later show; the
+   * controller's timer neither. The block is there, so the last app is remembered. */
+  reset_undecided(); seed_guard(1, 0, 0, 0, TBG_LAY_SUSPENDED); seed(0, r1, n1, 3); CHECK(decide());
+  tio_board_record_prepare(); tio_board_record_prepare();
+  for (int i = 0; i < 20; i++) timer.callback(&timer);
+  CHECK(find()->board && !find()->board->loaded && board_reads == 0 && lstats == 0 && statfss == 0);
+  tio_board_last_app_set(TB_APP_CAMERA);
+  CHECK(tio_board_last_app() == TB_APP_CAMERA && getrec(&n, &s) == def && s == 0);
+  /* The phone can read it. It is not checked then either, and the board sees no change. */
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 3 && (a.b & 0xffffu) == n1 && board_reads == 2);
+  CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.length == n1 && !memcmp(a.data, r1, n1));
+  tio_board_record_prepare();
+  CHECK(board_reads == 2 && records_checked == 0 && guard_writes == 0 && getrec(&n, &s) == def && s == 0 && tio_board_last_app() == TB_APP_CAMERA);
+
+  /* A message before the guard's decision reads the files, unchecked. The board's show comes after the decision: with the
+   * layout in use it loads again, with the check; with the layout set aside it doesn't. */
+  for (int aside = 0; aside < 2; aside++) {
+    reset_undecided(); seed_guard(0, 0, 0, 0, aside ? TBG_LAY_SUSPENDED : TBG_LAY_USED); seed(0, r1, n1, 3);
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && (a.b & 0xffffu) == n1);
+    CHECK(board_reads == 2 && records_checked == 0 && getrec(&n, &s) == def && s == 0);
+    CHECK(decide());
+    tio_board_record_prepare();
+    p = getrec(&n, &s);
+    CHECK(board_reads == (aside ? 0u : 2u) && records_checked == (aside ? 0u : 1u) && (aside ? p == def && s == 0 : n == n1 && !memcmp(p, r1, n1) && s != 0));
+  }
+
+  /* The boot guard has the board off: the layout that may have switched it off can be read and removed, and no other is taken.
+   * Nothing is checked on such a start, and a RESET gives the board one try at the next one. */
+  reset_undecided(); seed_guard(TBG_K, TBG_OFF_CRASH, 0, 0, TBG_LAY_SUSPENDED); seed(0, r1, n1, 3); CHECK(!decide());
+  crc = tb_cfg_crc32(r2, n2);
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 3);
+  CHECK(a.b == (n1 | 1u << 16 | 1u << 17) && a.c == (1024u | 2u << 16 | 1u << 24 | 3u << 26));   /* set aside, not on; off after crashes, count 3 */
+  CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && a.result == TB_R_BLOCKED && a.a == 1);
+  CHECK(send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a) && a.result == TB_R_ORDER);
+  CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && a.a == 1);
+  CHECK(send(TB_OP_GET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_OK && a.length == n1 && !memcmp(a.data, r1, n1));
+  CHECK(board_writes == 0 && guard_writes == 0);
+  CHECK(send(TB_OP_RESET, TOK, 0, 0, 3, NULL, 0, &a) && a.result == TB_R_OK && a.a == 4);
+  CHECK(board_writes == 1 && guard_writes == 1 && board_kills == 1 && memcmp(files[3][0].bytes, "TBF1", 4));
+  CHECK(records_checked == 0 && getrec(&n, &s) == def && s == 0);
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.b == 1u << 17 && a.c == (1024u | 2u << 16 | 2u << 26));   /* back at the next start */
+  CHECK(starts_are(NO_FAULT, "BB"));
+
+  /* Without anyone at the phone. A layout that ends each start it is drawn or checked on: three starts, then the built-in layout
+   * for good, and never without the board. The layout stays in its file. */
+  for (unsigned fault = LAYOUT_DRAWN; fault <= LAYOUT_CHECKED; fault++) {
+    reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_NONE); seed(0, r1, n1, 3);
+    CHECK(starts_are(fault, "sssBBBBBBBBBBBBBBBBB"));
+    TBGRecord g = guard_file();
+    CHECK(g.layout == TBG_LAY_SUSPENDED && g.count == 0 && !g.off && files[3][0].len == (int)(n1 + 16) && !memcmp(files[3][0].bytes + 12, r1, n1));
+    /* The phone hears it, sends another layout, and that one is in use from now on. The bad one is not even checked again. */
+    CHECK(one_start(fault) == 'B' && send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.b == (n1 | 1u << 16) && getrec(&n, &s) == def);
+    CHECK(send_layout(r2, n2, &a) && a.result == TB_R_OK && a.a == 4);
+    p = getrec(&n, &s); CHECK(n == n2 && !memcmp(p, r2, n2) && s != 0);
+    CHECK(memcmp(files[3][0].bytes, "TBF1", 4) && starts_are(NO_FAULT, "SSS") && records_checked == 1);
+    /* Sent again, the bad one gets three starts, as the first time, and a RESET ends it for good. */
+    CHECK(send_layout(r1, n1, &a) && a.result == TB_R_OK && starts_are(fault, "sssB"));
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && send(TB_OP_RESET, TOK, 0, 0, a.a, NULL, 0, &a) && a.result == TB_R_OK);
+    CHECK(getrec(&n, &s) == def && starts_are(fault, "BBBB") && guard_file().layout == TBG_LAY_NONE);
+  }
+  /* A board that fails with any layout: four starts with a layout stored and three without, then RayNeo's dashboard, with the
+   * guard's two tries after three clean starts each. */
+  reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_NONE); seed(0, r1, n1, 3);
+  CHECK(starts_are(BOARD, "sssb---b---b--------"));
+  reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_NONE);
+  CHECK(starts_are(BOARD, "bbb---b---b---------"));
+  /* A layout that works stays, and so does the built-in one. The guard's record is written twice a start, mark and clear. */
+  reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_USED); seed(0, r1, n1, 3);
+  CHECK(starts_are(NO_FAULT, "SSSSSSSSSS") && guard_writes == 1 && board_writes == 0);   /* the clear; the mark came before the count */
+  reset_undecided(); seed_guard(0, 0, 0, 0, TBG_LAY_NONE);
+  CHECK(starts_are(NO_FAULT, "BBBBBBBBBB") && guard_writes == 1 && board_writes == 0);
+
+  /* The gate closes in the middle of a transfer: the PIN lock, then the OTA status a cancelled update leaves, with the OTA byte
+   * already clear. Nothing goes on while it is closed, and nothing is lost: open again before the token's 120 s, the transfer
+   * ends as usual. Later than that it is gone. */
+  for (int late = 0; late < 2; late++) {
+    reset(); seed(0, r1, n1, 3); tio_board_record_prepare();
+    size_t half = n2 / 2;
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK);
+    CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, half, &a) && a.a == half);
+    now_ms += 1000; timer.callback(&timer);
+#if TB_CFG_GATE
+    for (int why = 0; why < 2; why++) {
+      host_locked = !why; host_ota = why ? 2 : 0;
+      CHECK(send(TB_OP_CHUNK, TOK, (uint32_t)half, 0, 0, r2 + half, n2 - half, &a) && a.result == TB_R_BLOCKED);
+      CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_BLOCKED && board_writes == 0);
+      timer.callback(&timer);
+    }
+    host_ota = 0;
+#endif
+    now_ms += late ? TB_CFG_TOKEN_MS - 1000 : TB_CFG_TOKEN_MS - 1001;
+    CHECK(send(TB_OP_CHUNK, TOK, (uint32_t)half, 0, 0, r2 + half, n2 - half, &a) && a.result == (late ? TB_R_SESSION : TB_R_OK));
+    CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == (late ? TB_R_SESSION : TB_R_OK));
+    p = getrec(&n, &s);
+    CHECK(late ? n == n1 && !memcmp(p, r1, n1) && board_writes == 0 : n == n2 && !memcmp(p, r2, n2));
+  }
+
+  /* The last-app memory: a byte in the block. Without a controller or a block it is 0, and setting it makes neither. */
+  reset();
+  CHECK(tio_board_last_app() == 0);
+  tio_board_last_app_set(TB_APP_CAMERA);
+  CHECK(!timer.user && allocations == 0 && tio_board_last_app() == 0);
+  CHECK(control() && !find()->board);
+  tio_board_last_app_set(TB_APP_CAMERA);
+  CHECK(allocations == 1 && !find()->board && tio_board_last_app() == 0);
+  tio_board_record_prepare();
+  CHECK(tio_board_last_app() == 0 && tb_app_rememberable(TB_APP_CAMERA) && tb_app_rememberable(TB_APP_NONE));
+  tio_board_last_app_set(TB_APP_CAMERA);
+  CHECK(tio_board_last_app() == TB_APP_CAMERA);
+  unsigned refused = 0;   /* a name it must not remember leaves it; 0 clears it */
+  for (unsigned id = 1; id < 256 && !refused; id++) if (!tb_app_rememberable(id)) refused = id;
+  CHECK(refused != 0);
+  tio_board_last_app_set(refused);
+  CHECK(tio_board_last_app() == TB_APP_CAMERA);
+  tio_board_last_app_set(TB_APP_NONE);
+  CHECK(tio_board_last_app() == 0);
 
   /* No heap for the block: no block, STORAGE on the stack; the getter still serves the default. */
   reset(); fail_alloc_at_size = true; fail_size = sizeof(TBCfgBlock);
-  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE && find() && !find()->board && logged("store block none=heap"));
+  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE && find() && !find()->board && LOG("store block none=heap"));
   CHECK(getrec(&n, &s) == def && s == 0);
   /* The gate shut before any block exists: BLOCKED from the stack, nothing made (no gate: the controller, the block, OK). */
   reset(); blocked = true;
@@ -437,6 +721,18 @@ int main(int argc, char **argv)
 #endif
   blocked = false;
 
+  /* The message goes on to the remote's families after tb_cfg_message (menu10.c m8_hook_message): they leave every board op
+   * alone, one of 74 bytes, the size of their own messages, included. No second reply, nothing made. */
+  reset();
+  for (unsigned op = 0; op < TB_OPS; op++) {
+    uint8_t wire[TB_CFG_WIRE_MAX], raw[TB_CFG_RAW_MAX];
+    TBCfgPacket q = {(uint8_t)op, 0, op == TB_OP_QUERY ? 0u : TOK, 1, 0, 0, 0, op == TB_OP_CHUNK ? r2 : NULL, op == TB_OP_CHUNK ? 16 : 0};
+    size_t k = tb_cfg_packet(raw, sizeof raw, &q, false), w = tb_cfg_wrap(wire, sizeof wire, raw, k, false);
+    CHECK(op == TB_OP_CHUNK ? w > TB_CFG_WIRE_MIN : w == TB_CFG_WIRE_MIN);
+    TIONativeMessage m = {.id = TIO_STOCK_MESSAGE_RNLINK, .bytes = (unsigned)w, .data = wire};
+    tgr_native_message(&m);
+    CHECK(sends == 0 && allocations == 0 && board_reads == 0);
+  }
   /* Other families' messages pass untouched: no lock call, nothing made, no reply. A bad board packet: traced, no reply. */
   reset();
   {
@@ -452,7 +748,7 @@ int main(int argc, char **argv)
     m.id = TIO_STOCK_MESSAGE_RNLINK; wire[20] ^= 1;   /* a hex digit changed: the CRC fails after the tag matched */
     if (wire[20] < '0' || (wire[20] > '9' && wire[20] < 'a') || wire[20] > 'f') wire[20] = '0';
     tb_cfg_message(&m);
-    CHECK(host_boots == 1 && sends == 0 && allocations == 0 && logged("cfg refused=codec"));
+    CHECK(host_boots == 1 && sends == 0 && allocations == 0 && LOG("cfg refused=codec"));
   }
   reset();
   CHECK(live_blocks == 0);

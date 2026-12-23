@@ -1,13 +1,16 @@
 /* Host test of the TMG23 boot guard's state machine (src/board-emu-v2/tb_guard.h): the record codec, bank choice, corrupt
- * banks, failing I/O, a power cut between banks, the K count and its clear, probation, and the identity reset. The I/O is two
- * in-memory banks with switches for a missing file, a failed read, a failed write and a write cut short. */
+ * banks, failing I/O, a power cut between banks, the K count and its clear, probation, the identity reset, setting a stored
+ * layout aside, and the same storage under this code and TMG28's (tmg28_guard.h). The I/O is two in-memory banks with
+ * switches for a missing file, a failed read, a failed write and a write cut short. */
 #include <stdio.h>
 #include <stdlib.h>
 #include "board-emu-v2/tb_guard.h"
+#include "tmg28_guard.h"
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
 
+enum { F_NONE = 0, F_REFUSE, F_GARBLE, F_CUT_KEEP, F_CUT_TORN, F_KINDS };   /* one write's fault, see fake_write */
 typedef struct {
   uint8_t data[2][64];
   int len[2];            /* -1 = no file */
@@ -16,6 +19,8 @@ typedef struct {
   bool heal[2];          /* a write to this bank ends its read failures (a rewrite on fresh blocks) */
   int cut[2];            /* >= 0: the next write to this bank stores only this many bytes and fails (a power cut) */
   unsigned writes;
+  unsigned fault[3], wn; /* the faults of this start's first and second write (index 1, 2), and its writes so far */
+  bool lost;             /* the power went during a write: nothing more reaches the storage on this start */
 } Fake;
 static int fake_read(void *ctx, unsigned b, uint8_t *p, size_t cap) {
   Fake *f = ctx;
@@ -30,7 +35,11 @@ static int fake_read(void *ctx, unsigned b, uint8_t *p, size_t cap) {
 static bool fake_write(void *ctx, unsigned b, const uint8_t *p, size_t n) {
   Fake *f = ctx;
   f->writes++;
-  if (f->write_fail[b]) return false;
+  unsigned k = ++f->wn < 3 ? f->fault[f->wn] : F_NONE;
+  if (f->lost || f->write_fail[b] || k == F_REFUSE) return false;
+  if (k == F_CUT_KEEP) { f->lost = true; return false; }                                                  /* the old file stays */
+  if (k == F_CUT_TORN) { f->lost = true; memcpy(f->data[b], p, 10); f->len[b] = 10; return false; }       /* a part of the new one */
+  if (k == F_GARBLE) { memcpy(f->data[b], p, n); f->data[b][n - 1] ^= 0x5a; f->len[b] = (int)n; return true; }   /* reads back bad */
   if (f->heal[b]) f->read_fail[b] = false;
   if (f->cut[b] >= 0) { memcpy(f->data[b], p, (size_t)f->cut[b]); f->len[b] = f->cut[b]; f->cut[b] = -1; return false; }
   memcpy(f->data[b], p, n);
@@ -40,8 +49,8 @@ static bool fake_write(void *ctx, unsigned b, const uint8_t *p, size_t n) {
 static void fake_init(Fake *f) { memset(f, 0, sizeof *f); f->len[0] = f->len[1] = -1; f->cut[0] = f->cut[1] = -1; }
 static TBGIO io_of(Fake *f) { TBGIO io = {f, fake_read, fake_write}; return io; }
 
-static const uint8_t ID_A[TBG_ID_BYTES] = {1, 2, 3, 4, 5, 6, 7, 8};
-static const uint8_t ID_B[TBG_ID_BYTES] = {9, 9, 9, 9, 9, 9, 9, 9};
+static const uint8_t ID_A[TBG_ID_BYTES] = {1, 2, 3, 4, 5, 6, 7};
+static const uint8_t ID_B[TBG_ID_BYTES] = {9, 9, 9, 9, 9, 9, 9};
 #define N 900000u
 #define L 180000u
 
@@ -71,11 +80,20 @@ static TBGRecord stored(Fake *f) {
 static void test_codec(void) {
   TBGRecord r, back;
   tbg_fresh(&r, ID_A);
-  r.count = 2; r.off = 1; r.clean_off = 3; r.retries = 2;
+  CHECK(r.layout == TBG_LAY_NONE);
+  r.count = 2; r.off = 1; r.clean_off = 3; r.retries = 2; r.layout = TBG_LAY_USED;
   uint8_t p[TBG_BYTES];
   uint32_t g = 0;
   tbg_encode(p, &r, 7);
+  CHECK(sizeof r == 12 && p[22] == ID_A[6] && p[23] == TBG_LAY_USED);   /* the layout stands after the identity's 7 bytes */
   CHECK(tbg_decode(p, TBG_BYTES, &back, &g) && g == 7 && !memcmp(&back, &r, sizeof r));
+  for (unsigned v = 0; v < 256; v++) {   /* in an older build's record byte 23 is a part of the identity: any value decodes, as it is */
+    r.layout = (uint8_t)v;
+    uint8_t q[TBG_BYTES];
+    tbg_encode(q, &r, 7);
+    CHECK(tbg_decode(q, TBG_BYTES, &back, &g) && back.layout == v && !memcmp(back.id, ID_A, TBG_ID_BYTES));
+  }
+  r.layout = TBG_LAY_USED;
   CHECK(!tbg_decode(p, TBG_BYTES - 1, &back, &g));
   CHECK(!tbg_decode(p, TBG_BYTES + 1, &back, &g));
   for (unsigned i = 0; i < TBG_BYTES; i++) {   /* every single-bit flip is refused */
@@ -590,21 +608,25 @@ static void test_round3(void) {
 /* TMG24: the first TMG24 boot over every state another build may have left in the guard record ("another build's record
  * becomes a fresh TMG24 record"). The two identities are the real ones: TMG23's build (identity fe7eaaea2f6977bb..., the
  * TMG23 candidate ZIP's identity.sha256) and TMG24's (833417f5328574ab..., the TMG24 candidate's); the guard compares
- * their first TBG_ID_BYTES. For each state: the decision, the bytes of every bank afterwards (byte for byte against
- * tbg_encode of the expected record and generation), the record returned, and no crash (the runner builds with ASan and
- * UBSan). tb_guard.c's glue reads a bank of 29 bytes at most (TBG_BYTES + 1); the fake does the same. */
-static const uint8_t ID_TMG23[TBG_ID_BYTES] = {0xfe, 0x7e, 0xaa, 0xea, 0x2f, 0x69, 0x77, 0xbb};
-static const uint8_t ID_TMG24[TBG_ID_BYTES] = {0x83, 0x34, 0x17, 0xf5, 0x32, 0x85, 0x74, 0xab};
+ * their first TBG_ID_BYTES. TMG23 wrote eight of them: the eighth (ID8_TMG23) stands where this code has the layout. For
+ * each state: the decision, the bytes of every bank afterwards (byte for byte against tbg_encode of the expected record and
+ * generation), the record returned, and no crash (the runner builds with ASan and UBSan). tb_guard.c's glue reads a bank of
+ * 29 bytes at most (TBG_BYTES + 1); the fake does the same. */
+static const uint8_t ID_TMG23[TBG_ID_BYTES] = {0xfe, 0x7e, 0xaa, 0xea, 0x2f, 0x69, 0x77}, ID8_TMG23 = 0xbb;
+static const uint8_t ID_TMG24[TBG_ID_BYTES] = {0x83, 0x34, 0x17, 0xf5, 0x32, 0x85, 0x74};
 static void put_rec(Fake *f, unsigned b, const TBGRecord *r, uint32_t gen) { tbg_encode(f->data[b], r, gen); f->len[b] = TBG_BYTES; }
-static TBGRecord rec_of(const uint8_t *id, unsigned count, unsigned off, unsigned clean_off, unsigned retries) {
-  TBGRecord r; memcpy(r.id, id, TBG_ID_BYTES); r.count = (uint8_t)count; r.off = (uint8_t)off; r.clean_off = (uint8_t)clean_off; r.retries = (uint8_t)retries; return r;
+static TBGRecord rec_lay(const uint8_t *id, unsigned count, unsigned off, unsigned clean_off, unsigned retries, unsigned layout) {
+  TBGRecord r; memcpy(r.id, id, TBG_ID_BYTES); r.layout = (uint8_t)layout; r.count = (uint8_t)count; r.off = (uint8_t)off; r.clean_off = (uint8_t)clean_off; r.retries = (uint8_t)retries; return r;
 }
+static TBGRecord rec_of(const uint8_t *id, unsigned count, unsigned off, unsigned clean_off, unsigned retries) { return rec_lay(id, count, off, clean_off, retries, TBG_LAY_NONE); }
+/* A record as TMG23's build wrote it, all eight identity bytes. */
+static TBGRecord rec_tmg23(unsigned count, unsigned off, unsigned clean_off, unsigned retries) { return rec_lay(ID_TMG23, count, off, clean_off, retries, ID8_TMG23); }
 static bool bank_is(const Fake *f, unsigned b, const TBGRecord *r, uint32_t gen) {
   uint8_t want[TBG_BYTES]; tbg_encode(want, r, gen);
   return f->len[b] == (int)TBG_BYTES && !memcmp(f->data[b], want, TBG_BYTES);
 }
 static bool rec_eq(const TBGRecord *a, const TBGRecord *b) {
-  return !memcmp(a->id, b->id, TBG_ID_BYTES) && a->count == b->count && a->off == b->off && a->clean_off == b->clean_off && a->retries == b->retries;
+  return !memcmp(a->id, b->id, TBG_ID_BYTES) && a->layout == b->layout && a->count == b->count && a->off == b->off && a->clean_off == b->clean_off && a->retries == b->retries;
 }
 static unsigned first_tmg24_boot(Fake *f, bool mounted, TBGRecord *r, TBGStored *s, unsigned *load) {
   TBGIO io = io_of(f);
@@ -630,7 +652,7 @@ static void test_tmg23_to_tmg24(void) {
           for (unsigned layout = 0; layout < 3; layout++)     /* 0: bank 0 only, 1: bank 1 only, 2: both (bank 1 newer) */
             for (int mounted = 0; mounted < 2; mounted++) {
               Fake f; fake_init(&f);
-              const TBGRecord old = rec_of(ID_TMG23, count, off, clean, retries), older = rec_of(ID_TMG23, 0, 0, 0, 0);
+              const TBGRecord old = rec_tmg23(count, off, clean, retries), older = rec_tmg23(0, 0, 0, 0);
               unsigned newest = layout == 0 ? 0u : 1u;
               uint32_t gen = 41;
               if (layout == 2) { put_rec(&f, 0, &older, gen - 1); put_rec(&f, 1, &old, gen); }
@@ -651,7 +673,7 @@ static void test_tmg23_to_tmg24(void) {
   for (unsigned kind = 0; kind < 13; kind++)
     for (int mounted = 0; mounted < 2; mounted++) {
       Fake f; fake_init(&f);
-      const TBGRecord old = rec_of(ID_TMG23, 1, 0, 0, 0);
+      const TBGRecord old = rec_tmg23(1, 0, 0, 0);
       put_rec(&f, 0, &old, 9);
       uint8_t *p = f.data[0];
       switch (kind) {
@@ -682,7 +704,7 @@ static void test_tmg23_to_tmg24(void) {
     }
   /* 4. a good TMG23 record in bank 1 next to a damaged bank 0: the good one is taken, so the identity rule gives the
    *    fresh record (count 1, not the damaged rule's K), written over the damaged bank 0 with generation + 1 */
-  { Fake f; fake_init(&f); const TBGRecord old = rec_of(ID_TMG23, 2, TBG_OFF_CRASH, 1, 1);
+  { Fake f; fake_init(&f); const TBGRecord old = rec_tmg23(2, TBG_OFF_CRASH, 1, 1);
     put_rec(&f, 1, &old, 77); memset(f.data[0], 0, TBG_BYTES); f.len[0] = 13;
     TBGRecord r; TBGStored s; unsigned load;
     CHECK(first_tmg24_boot(&f, true, &r, &s, &load) == TBG_ON && load == TBG_LOAD_GOOD && rec_eq(&r, &fresh_on));
@@ -692,7 +714,7 @@ static void test_tmg23_to_tmg24(void) {
    *    read-back then finds bank 1's generation 5 newer, so the store does not hold: OFF_WRITE this boot (off, toward
    *    stock). The next boot reads bank 1's TMG23 record as the newest good one and takes the identity rule: on, count 1,
    *    generation 6 in bank 0. Asserted as the code behaves (two boots, then normal). */
-  { Fake f; fake_init(&f); const TBGRecord a = rec_of(ID_TMG23, 1, 0, 0, 0), b = rec_of(ID_TMG23, 2, 0, 0, 0);
+  { Fake f; fake_init(&f); const TBGRecord a = rec_tmg23(1, 0, 0, 0), b = rec_tmg23(2, 0, 0, 0);
     put_rec(&f, 0, &a, 5); put_rec(&f, 1, &b, 5);
     TBGRecord r; TBGStored s; unsigned load;
     CHECK(first_tmg24_boot(&f, true, &r, &s, &load) == TBG_OFF_WRITE && load == TBG_LOAD_DAMAGED && rec_eq(&r, &fresh_damaged));
@@ -708,7 +730,7 @@ static void test_tmg23_to_tmg24(void) {
       for (unsigned bad = 0; bad < 2; bad++)
         for (int heal = 0; heal < 2; heal++) {
           Fake f; fake_init(&f);
-          const TBGRecord old = rec_of(ID_TMG23, count, off, off ? TBG_CLEAN_OFF : 0, 1);
+          const TBGRecord old = rec_tmg23(count, off, off ? TBG_CLEAN_OFF : 0, 1);
           put_rec(&f, bad ^ 1u, &old, 30);
           f.read_fail[bad] = true; f.heal[bad] = heal != 0;
           TBGRecord r; TBGStored s; unsigned load;
@@ -723,17 +745,287 @@ static void test_tmg23_to_tmg24(void) {
   { Fake f; fake_init(&f); f.read_fail[0] = f.read_fail[1] = true; TBGRecord r; TBGStored s; unsigned load;
     CHECK(first_tmg24_boot(&f, true, &r, &s, &load) == TBG_OFF_READ && load == TBG_LOAD_ERROR && f.writes == 0); cases++; }
   /* 8. the mark cannot be written over a TMG23 record: OFF_WRITE this boot, the TMG23 bank untouched */
-  { Fake f; fake_init(&f); const TBGRecord old = rec_of(ID_TMG23, 0, 0, 0, 0); put_rec(&f, 0, &old, 3); f.write_fail[1] = true;
+  { Fake f; fake_init(&f); const TBGRecord old = rec_tmg23(0, 0, 0, 0); put_rec(&f, 0, &old, 3); f.write_fail[1] = true;
     TBGRecord r; TBGStored s; unsigned load;
     CHECK(first_tmg24_boot(&f, true, &r, &s, &load) == TBG_OFF_WRITE && bank_is(&f, 0, &old, 3)); cases++; }
   /* 9. after the first TMG24 boot the record is TMG24's: a second, clean boot clears it, and a later TMG23 record cannot
    *    reappear through the guard (it only ever writes this build's identity) */
-  { Fake f; fake_init(&f); const TBGRecord old = rec_of(ID_TMG23, TBG_K, TBG_OFF_CRASH, 0, TBG_RETRIES); put_rec(&f, 0, &old, 12);
+  { Fake f; fake_init(&f); const TBGRecord old = rec_tmg23(TBG_K, TBG_OFF_CRASH, 0, TBG_RETRIES); put_rec(&f, 0, &old, 12);
     TBGRecord r;
     CHECK(boot(&f, ID_TMG24, true, true, &r) == TBG_ON && r.count == 0 && !memcmp(r.id, ID_TMG24, TBG_ID_BYTES));
     CHECK(boot(&f, ID_TMG24, false, false, &r) == TBG_ON && r.count == 1 && !memcmp(r.id, ID_TMG24, TBG_ID_BYTES)); cases++; }
   CHECK(cases == 1 + 4 * 3 * 4 * 3 * 3 * 2 + 13 * 2 + 1 + 1 + 4 * 3 * 2 * 2 + 1 + 1 + 1);
   printf("tmg23->tmg24: %u record states, each with its decision and bank bytes\n", cases);
+}
+
+/* ---- a stored layout ---- */
+/* This build's record with a layout, the only bank there is. */
+static void with_layout(Fake *f, unsigned count, unsigned off, unsigned clean_off, unsigned retries, unsigned layout) {
+  const TBGRecord r = rec_lay(ID_A, count, off, clean_off, retries, layout);
+  fake_init(f); put_rec(f, 0, &r, 5);
+}
+static bool stored_is(Fake *f, unsigned count, unsigned off, unsigned clean_off, unsigned retries, unsigned layout) {
+  const TBGRecord want = rec_lay(ID_A, count, off, clean_off, retries, layout), got = stored(f);
+  return rec_eq(&got, &want);
+}
+static void test_set_aside(void) {
+  Fake f; TBGIO io; TBGRecord r; TBGStored s;
+  /* three starts that crash with the layout in use; the fourth sets it aside and marks itself in one write */
+  with_layout(&f, 0, 0, 0, 0, TBG_LAY_USED);
+  for (unsigned k = 1; k <= TBG_K; k++) CHECK(boot(&f, ID_A, false, true, &r) == TBG_ON && r.layout == TBG_LAY_USED && stored_is(&f, k, 0, 0, 0, TBG_LAY_USED));
+  unsigned w = f.writes;
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_ON_BUILTIN && f.writes == w + 1);
+  CHECK(r.layout == TBG_LAY_SUSPENDED && r.count == TBG_K && stored_is(&f, TBG_K, 0, 0, 0, TBG_LAY_SUSPENDED));
+  /* it crashes too: the board goes off, as without a layout, and the way back is the usual one, with the layout still set aside */
+  CHECK(boot(&f, ID_A, false, true, &r) == TBG_OFF_TRIPPED && stored_is(&f, TBG_K, TBG_OFF_CRASH, 0, 0, TBG_LAY_SUSPENDED));
+  for (unsigned c = 1; c <= TBG_CLEAN_OFF; c++) CHECK(boot(&f, ID_A, true, true, NULL) == TBG_OFF_STAYS && stored_is(&f, TBG_K, TBG_OFF_CRASH, c, 0, TBG_LAY_SUSPENDED));
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON_PROBATION && stored_is(&f, TBG_K, 0, 0, 1, TBG_LAY_SUSPENDED));
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED && stored_is(&f, TBG_K, TBG_OFF_CRASH, 0, 1, TBG_LAY_SUSPENDED));
+
+  /* the fourth start stays up: the count is cleared, the layout stays set aside, and three more crashes trip: no second try */
+  with_layout(&f, 0, 0, 0, 0, TBG_LAY_USED);
+  for (unsigned k = 1; k <= TBG_K; k++) CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON);
+  CHECK(boot(&f, ID_A, true, false, NULL) == TBG_ON_BUILTIN && stored_is(&f, 0, 0, 0, 0, TBG_LAY_SUSPENDED));
+  for (unsigned k = 1; k <= TBG_K; k++) CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON && stored_is(&f, k, 0, 0, 0, TBG_LAY_SUSPENDED));
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED && stored_is(&f, TBG_K, TBG_OFF_CRASH, 0, 0, TBG_LAY_SUSPENDED));
+
+  /* the one write is refused, or cut: the board is off on this start, and the next one tries again */
+  for (unsigned k = F_REFUSE; k < F_KINDS; k++) {
+    with_layout(&f, TBG_K, 0, 0, 0, TBG_LAY_USED); f.fault[1] = k; f.wn = 0;
+    CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_WRITE && stored_is(&f, TBG_K, 0, 0, 0, TBG_LAY_USED));
+    f.fault[1] = F_NONE; f.lost = false;
+    CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON_BUILTIN && stored_is(&f, TBG_K, 0, 0, 0, TBG_LAY_SUSPENDED));
+  }
+  /* the probation after a storage error keeps the layout in use; when it crashes, the built-in layout gets its start */
+  with_layout(&f, 0, TBG_OFF_ERROR, TBG_CLEAN_OFF, 0, TBG_LAY_USED);
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON_PROBATION && stored_is(&f, TBG_K, 0, 0, 0, TBG_LAY_USED));
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON_BUILTIN && stored_is(&f, TBG_K, 0, 0, 0, TBG_LAY_SUSPENDED));
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED);
+  /* the phone sends a layout on the built-in start: in use again with the count as it is, so a crash sets that one aside */
+  with_layout(&f, TBG_K, 0, 0, 0, TBG_LAY_USED); io = io_of(&f);
+  unsigned d = tbg_boot(&io, true, ID_A, &r, &s, NULL);
+  CHECK(d == TBG_ON_BUILTIN && tbg_layout_put(&io, d, &r, &s, TBG_LAY_USED) && stored_is(&f, TBG_K, 0, 0, 0, TBG_LAY_USED));
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON_BUILTIN && boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED);
+}
+/* One bank unreadable, the other good, with each state of the layout: a crash trip sets the layout aside, because the lost
+ * record may have said so; an error trip keeps it. Every other field as without a layout. */
+static void test_unreadable_layout(void) {
+  for (unsigned i = 0; i < 4 * 3 * 4 * 3 * 3; i++)
+    for (unsigned bad = 0; bad < 2; bad++)
+      for (int how = 0; how < 3; how++) {   /* the rewrite repairs the bank; it is refused; it lands and the bank still can't be read */
+        const unsigned count = i % 4, off = i / 4 % 3, clean_off = i / 12 % 4, retries = i / 48 % 3, layout = i / 144;
+        const TBGRecord good = rec_lay(ID_A, count, off, clean_off, retries, layout);
+        Fake f; fake_init(&f); put_rec(&f, bad ^ 1u, &good, 30);
+        f.read_fail[bad] = true; f.heal[bad] = how == 0; f.write_fail[bad] = how == 1;
+        const bool due = off && clean_off == TBG_CLEAN_OFF, crash = off == TBG_OFF_CRASH || due || count;   /* as test_round3 */
+        const TBGRecord want = rec_lay(ID_A, count, crash ? TBG_OFF_CRASH : TBG_OFF_ERROR, 0,
+                                       off == TBG_OFF_CRASH && due && retries < TBG_RETRIES ? retries + 1 : retries, crash ? TBG_LAY_SUSPENDED : layout);
+        TBGIO io = io_of(&f); TBGRecord r; TBGStored s;
+        CHECK(tbg_boot(&io, true, ID_A, &r, &s, NULL) == (how ? TBG_OFF_READ : TBG_OFF_TRIPPED) && rec_eq(&r, &want) && f.writes == 1);
+        CHECK(bank_is(&f, bad ^ 1u, &good, 30) && (how == 1 ? f.len[bad] == -1 : bank_is(&f, bad, &want, 31)));
+      }
+}
+/* The phone's two writes, on every decision (9 is none) and every record. A layout stored: in use, only with the board on.
+ * None stored any more: only from in use. A RESET: none, and an off record becomes one marked try at the next start. The count
+ * never goes down but for that try. Refused, or a write that fails: the record stays as it was, in memory and stored. */
+static void test_layout_put_and_reset(void) {
+  for (unsigned d = 0; d <= 9; d++)
+    for (unsigned i = 0; i < 4 * 3 * 4 * 3 * 3; i++)
+      for (unsigned what = 0; what < 5; what++)   /* put 0 to 3, reset */
+        for (int broken = 0; broken < 2; broken++) {
+          const TBGRecord was = rec_lay(ID_A, i % 4, i / 4 % 3, i / 12 % 4, i / 48 % 3, i / 144);
+          const bool on = d == 0 || d == 1 || d == 8, known = on || d == 2 || d == 3;
+          Fake f; fake_init(&f); put_rec(&f, 1, &was, 8); f.write_fail[0] = broken;
+          TBGIO io = io_of(&f); TBGRecord r = was, want = was; TBGStored s = {8, 1};
+          bool allowed, ok;
+          if (what == 4) {
+            allowed = known;
+            want.layout = TBG_LAY_NONE;
+            if (was.off) { want.off = 0; want.clean_off = 0; want.count = 2; }
+            ok = tbg_reset(&io, d, &r, &s);
+          } else {
+            allowed = on && (what == TBG_LAY_USED || (what == TBG_LAY_NONE && was.layout != TBG_LAY_SUSPENDED));
+            want.layout = (uint8_t)what;
+            ok = tbg_layout_put(&io, d, &r, &s, what);
+          }
+          const bool write = allowed && !rec_eq(&want, &was);
+          CHECK(ok == (allowed && !(write && broken)) && f.writes == (write ? 1u : 0u));
+          if (write && !broken) CHECK(rec_eq(&r, &want) && s.bank == 0 && s.generation == 9 && bank_is(&f, 0, &want, 9));
+          else CHECK(rec_eq(&r, &was) && s.bank == 1 && s.generation == 8 && f.len[0] == -1);
+          CHECK(bank_is(&f, 1, &was, 8) && (r.count >= was.count || (what == 4 && was.off && was.count == 3 && r.count == 2)));
+        }
+  /* a RESET on an off start: the clean start is not counted into it afterwards, and the next start is the one try */
+  Fake f; TBGRecord r; TBGStored s;
+  with_layout(&f, TBG_K, TBG_OFF_CRASH, 1, TBG_RETRIES, TBG_LAY_SUSPENDED);
+  TBGIO io = io_of(&f);
+  unsigned d = tbg_boot(&io, true, ID_A, &r, &s, NULL);
+  CHECK(d == TBG_OFF_STAYS && tbg_reset(&io, d, &r, &s) && stored_is(&f, TBG_K - 1, 0, 0, TBG_RETRIES, TBG_LAY_NONE));
+  unsigned w = f.writes;
+  CHECK(tbg_clear(&io, d, &r, &s, N, L, N, L) == 1 && f.writes == w);
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_ON && stored_is(&f, TBG_K, 0, 0, TBG_RETRIES, TBG_LAY_NONE));
+  CHECK(boot(&f, ID_A, false, true, NULL) == TBG_OFF_TRIPPED && stored(&f).retries == TBG_RETRIES);
+}
+/* What the phone reads: bit 16 set aside, 17 the board doesn't run, 18 not known; bits 24-25 off, 26-27 count, 28-29
+ * clean_off, 30-31 retries. The numbers are written out here, because the phone has them too. */
+static void test_report(void) {
+  CHECK(TBG_REP_SUSPENDED == 0x10000u && TBG_REP_NOT_ON == 0x20000u && TBG_REP_UNKNOWN == 0x40000u);
+  for (unsigned d = 0; d <= 9; d++)
+    for (unsigned i = 0; i < 4 * 3 * 4 * 3 * 3; i++) {
+      const unsigned count = i % 4, off = i / 4 % 3, clean_off = i / 12 % 4, retries = i / 48 % 3, layout = i / 144;
+      const TBGRecord r = rec_lay(ID_A, count, off, clean_off, retries, layout);
+      const uint32_t fields = off * 0x1000000u + count * 0x4000000u + clean_off * 0x10000000u + retries * 0x40000000u;
+      uint32_t want = 0x60000u;                                                   /* off-write, off-read, off-unmounted, off-notimer */
+      if (d == 0 || d == 1 || d == 8) want = fields + (layout == 2 ? 0x10000u : 0u);
+      if (d == 2 || d == 3) want = fields + (layout == 2 ? 0x30000u : 0x20000u);
+      CHECK(tbg_report(d, &r) == want);
+    }
+}
+
+/* ---- against TMG28's own code (tmg28_guard.h) ---- */
+static const uint8_t ID8_A[T28_ID_BYTES] = {1, 2, 3, 4, 5, 6, 7, 8};       /* the same build as ID_A */
+static const uint8_t ID8_B[T28_ID_BYTES] = {9, 9, 9, 9, 9, 9, 9, 9};       /* another one, as ID_B */
+_Static_assert(TBG_K == T28_K && TBG_RETRIES == T28_RETRIES && TBG_CLEAN_OFF == T28_CLEAN_OFF && TBG_BYTES == T28_BYTES, "TMG28's limits");
+static T28IO io28_of(Fake *f) { T28IO io = {f, fake_read, fake_write}; return io; }
+static void put28(Fake *f, unsigned b, const uint8_t *id, unsigned count, unsigned off, unsigned clean_off, unsigned retries, uint32_t gen) {
+  T28Record r; memcpy(r.id, id, T28_ID_BYTES); r.count = (uint8_t)count; r.off = (uint8_t)off; r.clean_off = (uint8_t)clean_off; r.retries = (uint8_t)retries;
+  t28_encode(f->data[b], &r, gen); f->len[b] = T28_BYTES;
+}
+/* Without a stored layout every start is TMG28's: the same decision, the same writes, the same bank and the same bytes, apart
+ * from byte 23 and the CRC over it. Byte 23 never says that a layout is in use; a crash trip from one unreadable bank says
+ * "set aside" all the same. Both codes run side by side, each on its own storage, from no record and from every
+ * record another build may have left, through every state they reach. One start: no read fault, one or both banks
+ * unreadable once, or one bank unreadable for the whole start; the storage shown mounted or not; any fault on the first
+ * write; then a crash, or 15 minutes without the phone, or with it and any fault on the second write. */
+typedef struct { Fake was, is; } Twin;   /* the storage under TMG28's code and under this code */
+typedef struct { unsigned reads, mounted, w1, end; } Start;
+#define TWIN_READS 6u
+#define TWIN_ENDS (2u + F_KINDS)
+#define TWIN_STATES 4096u
+static void twin_faults(Fake *f, const Start *o) {
+  for (unsigned b = 0; b < 2; b++) { f->fail_once[b] = o->reads < 4 && (o->reads >> b & 1); f->read_fail[b] = o->reads == 4 + b; }
+  f->fault[1] = o->w1; f->fault[2] = o->end >= 2 ? o->end - 2 : F_NONE; f->wn = 0; f->lost = false;
+}
+static bool twin_same(const Fake *was, const Fake *is) {
+  for (unsigned b = 0; b < 2; b++) {
+    if (was->len[b] != is->len[b]) return false;
+    if (was->len[b] > 0 && memcmp(was->data[b], is->data[b], (size_t)was->len[b] < 23 ? (size_t)was->len[b] : 23)) return false;
+    T28Record a; TBGRecord c; uint32_t g;
+    bool good = tbg_decode(is->data[b], is->len[b], &c, &g);
+    if (good != t28_decode(was->data[b], was->len[b], &a, &g)) return false;
+    if (good && !memcmp(c.id, ID_A, TBG_ID_BYTES) && c.layout != TBG_LAY_NONE && c.layout != TBG_LAY_SUSPENDED) return false;
+  }
+  return was->writes == is->writes && was->lost == is->lost;
+}
+static bool twin_start(Twin *t, const Start *o) {
+  T28IO wio = io28_of(&t->was); TBGIO io = io_of(&t->is);
+  T28Record wr; TBGRecord r; T28Stored ws; TBGStored s; unsigned wl, l;
+  memset(&wr, 0, sizeof wr); memset(&r, 0, sizeof r);
+  twin_faults(&t->was, o); twin_faults(&t->is, o);
+  unsigned wd = t28_boot(&wio, o->mounted, ID8_A, &wr, &ws, &wl), d = tbg_boot(&io, o->mounted, ID_A, &r, &s, &l);
+  bool same = wd == d && wl == l && ws.bank == s.bank && ws.generation == s.generation && twin_same(&t->was, &t->is);
+  t->was.fail_once[0] = t->was.fail_once[1] = t->is.fail_once[0] = t->is.fail_once[1] = false;
+  if (o->end && !t->is.lost) {
+    uint32_t link = o->end >= 2 ? L : 0;
+    same = same && t28_clear(&wio, wd, &wr, &ws, N, link, N, L) == tbg_clear(&io, d, &r, &s, N, link, N, L);
+    same = same && ws.bank == s.bank && ws.generation == s.generation && twin_same(&t->was, &t->is);
+  }
+  return same && !memcmp(wr.id, r.id, TBG_ID_BYTES) && wr.count == r.count && wr.off == r.off && wr.clean_off == r.clean_off && wr.retries == r.retries;
+}
+/* What tells two states apart for the next start: each bank's record or that it is missing or bad, and which is newer. */
+static uint64_t twin_key(const Fake *f) {
+  uint64_t k = 0; uint32_t g[2] = {0, 0};
+  for (unsigned b = 0; b < 2; b++) {
+    TBGRecord r; unsigned v = 1;                       /* 1 bad, 2 missing, else the record */
+    if (f->len[b] < 0) v = 2;
+    else if (tbg_decode(f->data[b], f->len[b], &r, &g[b]))
+      v = 4u | (memcmp(r.id, ID_A, TBG_ID_BYTES) ? 8u : (unsigned)r.layout << 12) | (unsigned)r.count << 4 | (unsigned)r.off << 6 | (unsigned)r.clean_off << 8 | (unsigned)r.retries << 10;
+    else g[b] = 0;
+    k = k << 16 | v;
+  }
+  return k << 8 | (g[0] && g[1] ? (uint8_t)(g[0] - g[1]) : 0u);
+}
+static void test_as_tmg28(void) {
+  static Twin todo[TWIN_STATES]; static uint64_t seen[TWIN_STATES * 4]; static const uint64_t empty = 0;
+  unsigned n = 0, starts = 0, differ = 0;
+  memset(seen, 0, sizeof seen);
+#define TWIN_ADD(t) do { \
+    uint64_t key = twin_key(&(t).is); unsigned h = (unsigned)(key * 0x9e3779b97f4a7c15u >> 50); \
+    while (seen[h] != empty && seen[h] != key) h = (h + 1) % (TWIN_STATES * 4); \
+    if (seen[h] == empty) { seen[h] = key; if (n < TWIN_STATES) todo[n] = (t); n++; } } while (0)
+  Twin t;
+  fake_init(&t.was); fake_init(&t.is); TWIN_ADD(t);
+  for (unsigned i = 0; i < 4 * 3 * 4 * 3; i++) {
+    fake_init(&t.was);
+    put28(&t.was, 0, ID8_B, i % 4, i / 4 % 3, i / 12 % 4, i / 48, 5); put28(&t.was, 1, ID8_B, 0, 0, 0, 0, 4);
+    t.is = t.was; TWIN_ADD(t);
+  }
+  for (unsigned i = 0; i < n && i < TWIN_STATES; i++)
+    for (unsigned c = 0; c < TWIN_READS * 2 * F_KINDS * TWIN_ENDS; c++) {
+      Start o = {c % TWIN_READS, c / TWIN_READS % 2, c / (TWIN_READS * 2) % F_KINDS, c / (TWIN_READS * 2 * F_KINDS)};
+      t = todo[i];
+      starts++;
+      if (!twin_start(&t, &o)) {
+        if (!differ++) printf("  not TMG28's: state %u, reads %u, mounted %u, write %u, end %u\n", i, o.reads, o.mounted, o.w1, o.end);
+        continue;
+      }
+      TWIN_ADD(t);
+    }
+#undef TWIN_ADD
+  CHECK(!differ && n > 500 && n <= TWIN_STATES);
+  printf("no layout stored: %u starts over %u states, as TMG28's code but for byte 23 and the CRC\n", starts, n);
+}
+/* Back to TMG28: it reads every record this code can write, in either bank and beside an older or a newer one, as another
+ * build's. So it starts fresh and on, and never finds the storage damaged. */
+static void test_back_to_tmg28(void) {
+  unsigned cases = 0;
+  for (unsigned i = 0; i < 4 * 3 * 4 * 3 * 3; i++)
+    for (unsigned where = 0; where < 4; where++) {   /* bank 0 alone, bank 1 alone, bank 0 the newer, bank 1 the newer */
+      Fake f; fake_init(&f);
+      const TBGRecord r = rec_lay(ID_A, i % 4, i / 4 % 3, i / 12 % 4, i / 48 % 3, i / 144), other = rec_lay(ID_A, 3, 0, 0, 0, TBG_LAY_USED);
+      put_rec(&f, where & 1, &r, 60);
+      if (where >= 2) put_rec(&f, (where & 1) ^ 1u, &other, 59);
+      T28IO io = io28_of(&f); T28Record back; T28Stored s; unsigned load;
+      CHECK(t28_boot(&io, true, ID8_B, &back, &s, &load) == T28_ON && load == T28_LOAD_GOOD);
+      CHECK(back.count == 1 && !back.off && !back.clean_off && !back.retries && !memcmp(back.id, ID8_B, T28_ID_BYTES));
+      CHECK(s.generation == 61 && s.bank == ((where & 1) ^ 1u) && f.writes == 1);
+      cases++;
+    }
+  printf("back to TMG28: %u records of this code, each another build's and none damaged\n", cases);
+}
+/* From TMG28: its record is another build's whatever its eighth identity byte is, so the start is fresh and no layout is in
+ * use, also when one bank can't be read. */
+static void test_from_tmg28(void) {
+  for (unsigned v = 0; v < 256; v++)
+    for (unsigned i = 0; i < 4 * 3 * 4 * 3; i++)
+      for (int unreadable = 0; unreadable < 2; unreadable++) {
+        Fake f; fake_init(&f);
+        uint8_t id[T28_ID_BYTES]; memcpy(id, ID8_B, sizeof id); id[7] = (uint8_t)v;
+        put28(&f, 0, id, i % 4, i / 4 % 3, i / 12 % 4, i / 48, 12); put28(&f, 1, id, 0, 0, 0, 0, 11);
+        f.fail_once[1] = unreadable;
+        TBGIO io = io_of(&f); TBGRecord r; TBGStored s;
+        const TBGRecord want = unreadable ? rec_of(ID_A, 0, TBG_OFF_ERROR, 0, 0) : rec_of(ID_A, 1, 0, 0, 0);
+        CHECK(tbg_boot(&io, true, ID_A, &r, &s, NULL) == (unreadable ? TBG_OFF_TRIPPED : TBG_ON));
+        CHECK(rec_eq(&r, &want) && bank_is(&f, 1, &want, 13));
+      }
+}
+/* A value above 2 with this build's identity, which this build never writes: read as SUSPENDED, the state in which the stored
+ * layout stays unused, and everything else as with SUSPENDED. */
+static void test_layout_unknown(void) {
+  for (unsigned v = TBG_LAY_SUSPENDED + 1; v < 256; v++)
+    for (unsigned i = 0; i < 4 * 3 * 4 * 3; i++)
+      for (int unreadable = 0; unreadable < 2; unreadable++) {
+        Fake f[2]; TBGRecord r[2]; TBGStored s[2]; unsigned d[2];
+        for (unsigned k = 0; k < 2; k++) {
+          fake_init(&f[k]);
+          const TBGRecord rec = rec_lay(ID_A, i % 4, i / 4 % 3, i / 12 % 4, i / 48, k ? TBG_LAY_SUSPENDED : v);
+          put_rec(&f[k], 0, &rec, 12);
+          f[k].fail_once[1] = unreadable;
+          TBGIO io = io_of(&f[k]);
+          d[k] = tbg_boot(&io, true, ID_A, &r[k], &s[k], NULL);
+        }
+        CHECK(r[0].layout == TBG_LAY_SUSPENDED && d[0] == d[1] && rec_eq(&r[0], &r[1]) && f[0].writes == f[1].writes);
+        CHECK(f[0].len[1] == f[1].len[1] && !memcmp(f[0].data[1], f[1].data[1], TBG_BYTES));
+      }
 }
 
 int main(void) {
@@ -749,8 +1041,16 @@ int main(void) {
   test_unreadable();
   test_round3();
   test_tmg23_to_tmg24();
-  CHECK(tbg_on(TBG_ON) && tbg_on(TBG_ON_PROBATION) && !tbg_on(TBG_OFF_TRIPPED) && !tbg_on(TBG_OFF_NOTIMER));
-  CHECK(!strcmp(tbg_name(TBG_OFF_NOTIMER), "off-notimer") && !strcmp(tbg_name(99), "?"));
+  test_set_aside();
+  test_unreadable_layout();
+  test_layout_put_and_reset();
+  test_report();
+  test_as_tmg28();
+  test_back_to_tmg28();
+  test_from_tmg28();
+  test_layout_unknown();
+  CHECK(tbg_on(TBG_ON) && tbg_on(TBG_ON_PROBATION) && tbg_on(TBG_ON_BUILTIN) && !tbg_on(TBG_OFF_TRIPPED) && !tbg_on(TBG_OFF_NOTIMER) && !tbg_on(9));
+  CHECK(!strcmp(tbg_name(TBG_OFF_NOTIMER), "off-notimer") && !strcmp(tbg_name(TBG_ON_BUILTIN), "builtin") && !strcmp(tbg_name(9), "?") && !strcmp(tbg_name(99), "?"));
   if (failures) { printf("%d failures\n", failures); return 1; }
   printf("PASS board_guard_test\n");
   return 0;

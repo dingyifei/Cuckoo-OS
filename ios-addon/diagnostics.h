@@ -58,8 +58,13 @@
 /* The glasses shell's read-only commands, Tier A (TSQ: requests, turbo_shell_v1 replies; shell-v1, TMG27). Bit 22 goes on the
  * phone first: a phone that does not know it refuses the whole status. */
 #define TD_CAP_SHELL_A (1u<<22)
+/* The dashboard board is there. The glasses clear it on a start whose boot guard has switched the board off; before the
+ * guard's decision, about 30 s after a start, it is set. */
+#define TD_CAP_BOARD (1u<<23)
+/* The glasses take a layout for the board (the TBS:/TBR: family), with the board on or off. */
+#define TD_CAP_BOARD_STORE (1u<<24)
 /* What this glasses status says it can do; the state bits come on top of it. */
-#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_CAP_KNOB_FAST|TD_CAP_TEXT_SIZE|TD_CAP_WEAR_PROBE|TD_CAP_SHELL_A)
+#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_CAP_KNOB_FAST|TD_CAP_TEXT_SIZE|TD_CAP_WEAR_PROBE|TD_CAP_SHELL_A|TD_CAP_BOARD|TD_CAP_BOARD_STORE)
 /* A state, not a capability: this start runs on the controller file embedded in the AP, because stock could not use
  * /mnt/nand_resource/bt_controller.bin (btc-fallback-v1). Clear on every healthy start. */
 #define TD_STATE_OWN_BTC (1u<<18)
