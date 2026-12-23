@@ -9,6 +9,7 @@ that stock can reach with the tail unarmed and asserts that each is
   inert    the BoardView hooks: they reach board state only through tb_tail(), and tail_arm runs once, in the
            constructor hook, after tb_guard_allow();
   board    a function only board code calls (so it runs only with the tail armed);
+  report   an explicitly listed statement that asks whether the board is off (tb_guard_off()), to tell the phone;
   data     an explicitly listed store or declaration with no call (each with its reason);
   store    the stored layout (#if TIO_BOARD_STORE), which must also work while the board is off: a layout that switched it
            off can then be read, replaced and removed. Only at the places listed in STORE_PLACES, with exactly the calls
@@ -27,6 +28,8 @@ BOARD_ONLY = {'fm_board_live', 'tn_board_open', 'tio_board_record', 'tio_board_r
               'tio_board_last_app_set'}
 # #if TIO_BOARD regions inside a stock-reachable function that are data, not entry points: (file, function, reason).
 DATA = {('focus-v1/focus_service.c', 'tf_live'): 'one bool store into the caller\'s struct (pomodoro_paused); no call, reads nothing new'}
+# #if TIO_BOARD regions that tell the phone the guard's decision: (file, function): the whole region.
+REPORTS = {('diagnostics-v1/diagnostics_service.c', 'enrich'): 'if(tb_guard_off())s->caps&=~TD_CAP_BOARD;'}
 # The functions with a #if TIO_BOARD_STORE region, and every call in it.
 STORE_PLACES = {('music-runtime-v1/menu10.c', 'm8_hook_message'): ['tb_cfg_message'],
                 ('global-remote-v1/remote_native.c', 'tick'): ['board_tick'],
@@ -144,6 +147,9 @@ for path in sorted(SRC.rglob('*')):
         elif (rel, fn) in DATA:
             kind = 'data: ' + DATA[(rel, fn)]
             if re.search(r'\w+\s*\(', re.sub(r'/\*.*?\*/', '', body, flags=re.S)): fails.append('%s:%d listed as data but calls something' % (rel, start)); kind = 'BAD'
+        elif (rel, fn) in REPORTS:
+            kind = 'report'
+            if no_comments(body).strip() != REPORTS[(rel, fn)]: fails.append('%s:%d in %s: the region is not exactly %s' % (rel, start, fn, REPORTS[(rel, fn)])); kind = 'BAD'
         elif 'tb_guard_on()' in stmt:
             kind = 'gated'
         else:
@@ -182,6 +188,10 @@ for path in sorted(SRC.rglob('*.c')):
             if re.search(r'\b%s\s*\(' % f, l) and not any(s <= k <= e for s, e in spans):
                 if not re.search(r'#\s*(if|elif)\s+TIO_BOARD', ''.join(text.split('\n')[max(0, k - 40):k])):
                     fails.append('%s:%d calls or defines %s outside any TIO_BOARD region' % (rel, k, f))
+
+for rel, fn in REPORTS:
+    n = sum(r[0] == rel and r[2] == fn for r in rows)
+    if n != 1: fails.append('%s %s: %d regions that report the guard, expected one' % (rel, fn, n))
 
 # The BoardView hooks (board.c): inert without the tail; tail_arm once, after tb_guard_allow.
 board = (SRC / 'board-emu-v2/board.c').read_text()
