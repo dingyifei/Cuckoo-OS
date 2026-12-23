@@ -243,9 +243,37 @@ static void arrows(void)
   CHECK(TB_EDGE_ICON_X + TB_ICON48 / 2 == 270 && TB_EDGE_OPEN_NAME_Y + TB_TEXT_H <= TB_GRID_Y_END);
 }
 
+static bool inside(TBRect a, TBRect c) { return a.x >= c.x && a.y >= c.y && a.x + a.w <= c.x + c.w && a.y + a.h <= c.y + c.h; }
+/* Every part of a tile lies inside its cell, on every grid and in every cell. */
+static void tile_shapes(void)
+{
+  for (unsigned grid = 0; grid < TB_GRID_COUNT; grid++) {
+    TBGridDef g;
+    CHECK(tb_grid_def(grid, &g));
+    for (unsigned row = 0; row < g.rows; row++)
+      for (unsigned col = 0; col < g.cols; col++) {
+        TBRect c;
+        CHECK(tb_span(grid, row, col, 1, 1, &c));
+        TBTileShape s = tb_tile_shape(c);
+        CHECK(inside(s.icon, c) && inside(s.caret, c) && (!s.named || inside(s.name, c)));
+        CHECK(!s.named || s.kind != TB_SHAPE_TILE || (s.icon.y + s.icon.h <= s.name.y && s.caret.y == s.name.y + 26));
+      }
+  }
+  /* The 2x4 cell and Main's 66 px slot have the same shape; a lower cell has its own. */
+  TBRect c = {40, 56, 106, 74};
+  for (c.h = 74; c.h >= 66; c.h -= 8) {
+    TBTileShape s = tb_tile_shape(c);
+    CHECK(s.icon.y == 63 && s.name.y == 93 && s.caret.y == 119);
+  }
+  c.h = 56;
+  TBTileShape s = tb_tile_shape(c);
+  CHECK(s.icon.y == 57 && s.name.y == 82 && s.caret.y == 108);
+}
+
 int main(void)
 {
   grids();
+  tile_shapes();
   main_rows();
   chips();
   pager();
