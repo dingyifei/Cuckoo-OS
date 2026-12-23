@@ -34,7 +34,7 @@ apple_args=()
 # --pins-dir DIR (only with --build-only, for the gate): the pins of a release whose firmware is this tree's, already made from
 # the gate's own build; no firmware is built or read then.
 # The package goes to $TURBO_INPUTS/package, the same folder every run: the new package takes the old one's place only after
-# it passed every check. --out <new-directory> puts it there instead. The label names the run in its report and the timings.
+# it passed every check, and only when a signed-* folder beside it holds the old one's IPA: the old package is deleted. --out <new-directory> puts it there instead. The label names the run in its report and the timings.
 host=''
 release=''
 wire_log=0
@@ -193,6 +193,19 @@ gate_passed() {
   gate_passed_on "$commit" || return 1
   cmp "$BUILT/fw/$1" "$ED/build/gate/fw-build/$1" >&2 || { echo 'the firmware of this commit is not the one that the last full gate run tested' >&2; return 1; }
 }
+# The package in the fixed folder, which a run without --out replaces and deletes, is kept somewhere: a signed-* folder beside it has the
+# same IPA, byte for byte. What is no package folder is left to check_final.
+package_kept() {
+  local old=$TURBO_INPUTS/package kept
+  [[ ! -L $old && -f $old/report.json && -f $old/TurboIO-local-only.ipa ]] || return 0
+  for kept in "$TURBO_INPUTS"/signed-*/TurboIO-local-only.ipa; do
+    ! cmp -s "$old/TurboIO-local-only.ipa" "$kept" || return 0
+  done
+  printf "PACKAGE FAIL: %s holds a package that no signed-* folder beside it has, and a run without --out replaces it. Keep it first (cp -Rc '%s' '%s/signed-<date-time>-<name>'), or delete it\n" "$old" "$old" "$TURBO_INPUTS" >&2
+  return 1
+}
+# Asked before anything is built, and again before the move (check_final).
+[[ $build_only == 1 || -n $out_dir ]] || package_kept || exit 1
 # Where the TMG ZIP comes from follows from the label of the release alone (phone_pins.py --source): "released" or "tree". No
 # answer, or any other, stops the run.
 firmware=''
@@ -352,6 +365,7 @@ check_final() {
   [[ -e "$FINAL" || -L "$FINAL" ]] || return 0
   [[ -z $out_dir ]] || { echo 'PACKAGE FAIL: output already exists' >&2; exit 1; }
   [[ ! -L "$FINAL" && -d "$FINAL" && -f "$FINAL/report.json" && -f "$FINAL/TurboIO-local-only.ipa" ]] || { printf 'PACKAGE FAIL: %s is not a package folder of this script, so it is not replaced\n' "$FINAL" >&2; exit 1; }
+  package_kept || exit 1
 }
 check_final
 # Built and checked next to the final folder, on the same volume, so the move at the end is one rename.

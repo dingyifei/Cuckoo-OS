@@ -1285,7 +1285,7 @@ const arg=n=>process.argv[process.argv.indexOf(n)+1],out=arg('--out'),ipa=out+'/
 fs.mkdirSync(out);fs.mkdirSync(out+'/Payload/Runner.app',{recursive:true});
 fs.writeFileSync(out+'/Payload/Runner.app/Info.plist','<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>TIOHostProfile</key><string>ios1037</string></dict></plist>');
 fs.copyFileSync(arg('--firmware'),out+'/Payload/Runner.app/TurboWeReadCandidate.zip');fs.copyFileSync(arg('--stock-firmware'),out+'/Payload/Runner.app/TurboStockFirmware.zip');
-if(fail==='package')process.exit(1);if(fail==='link'){const fixed=process.env.TURBO_INPUTS+'/package';fs.renameSync(fixed,fixed+'-moved');fs.symlinkSync(fixed+'-moved',fixed);}if(fail==='signal')process.kill(process.ppid,'SIGTERM');
+if(fail==='package')process.exit(1);if(fail==='link'){const fixed=process.env.TURBO_INPUTS+'/package';fs.renameSync(fixed,fixed+'-moved');fs.symlinkSync(fixed+'-moved',fixed);}if(fail==='replaced')fs.appendFileSync(process.env.TURBO_INPUTS+'/package/TurboIO-local-only.ipa','X');if(fail==='signal')process.kill(process.ppid,'SIGTERM');
 fs.writeFileSync(out+'/signing-entitlements.plist','x');
 execFileSync('python3',['-I','-c','import pathlib,sys,zipfile\\nout=pathlib.Path(sys.argv[1])\\nwith zipfile.ZipFile(sys.argv[2],"w") as z:\\n    z.comment=("|"+sys.argv[3]).encode()\\n    for p in sorted(out.joinpath("Payload").rglob("*")): z.write(p,p.relative_to(out))',out,ipa,process.env.STAND_IN_IPA]);
 const packages=process.argv.includes('--pins-dir')?JSON.parse(fs.readFileSync(arg('--pins-dir')+'/firmware-pins-'+arg('--release')+'.json')).packages:${JSON.stringify(packages)};
@@ -1318,28 +1318,37 @@ python3 "$@" || exit 1
  return {root,at,inputs,tmp,calls,pinsCalls,put,names,ipa,start,fixed,run,failed,git,commitAll};
 };
 test('turbo-package.sh: one output folder, replaced only by a package that passed; --out takes a new path; --build-only leaves nothing',()=>{
- const {root,at,inputs,tmp,calls,pinsCalls,put,names,ipa,start,fixed,run,failed,git,commitAll}=packageRig();
+ const {root,at,inputs,tmp,calls,pinsCalls,put,names,ipa,start,fixed,run,failed,git,commitAll}=packageRig(),addon=at('repo/ios-addon/build/mapkit/TurboIOPrivateAddon.dylib');
+ const keep=name=>fs.cpSync(fixed,path.join(inputs,name),{recursive:true}),unsaved=/PACKAGE FAIL: \S+\/inputs\/package holds a package that no signed-\* folder beside it has, and a run without --out replaces it\. Keep it first \(cp -Rc '\S+\/inputs\/package' '\S+\/inputs\/signed-<date-time>-<name>'\), or delete it\n/;
  commitAll();git('tag','-a','app/c41','-m','x');   // the checkout of a released phone build
  try{
   // --build-only: no log, no package, no codesign call; it takes no --out.
   let r=run('',['--build-only']);assert.equal(r.status,0,r.stderr);assert.match(r.stdout,/^built \S+\/build\/mapkit\/TurboIOPrivateAddon\.dylib \(/);assert.deepEqual(names(tmp),[]);assert.deepEqual(names(inputs),start);assert.ok(!fs.existsSync(calls));
   assert.equal(run('',['--build-only','--out',at('other')]).status,2);assert.ok(!fs.existsSync(at('other')));assert.deepEqual(names(tmp),[]);
-  // Two runs, one folder: the second package stands in it, without Payload, and nothing is left next to it.
+  // Two runs, one folder: the second package stands in it, without Payload, and nothing is left next to it. The first one must be kept
+  // before that, byte for byte, in a signed-* folder: without it nothing is built. --build-only and --out replace nothing and don't ask.
   for(const text of ['one','two']){
+   if(text==='two'){
+    fs.rmSync(addon);fs.mkdirSync(path.join(inputs,'signed-0-empty'));fs.mkdirSync(path.join(inputs,'signed-0-other'));fs.writeFileSync(path.join(inputs,'signed-0-other/TurboIO-local-only.ipa'),'other');keep('copy-of-one');
+    failed(run(text),unsaved);assert.equal(ipa(fixed),'one');assert.ok(!fs.existsSync(addon)&&!fs.existsSync(calls));
+    for(const args of [['--build-only'],['--out',at('beside')]]){r=run(text,args);assert.equal(r.status,0,r.stderr);assert.equal(ipa(fixed),'one');}
+    for(const d of ['signed-0-empty','signed-0-other','copy-of-one'])fs.rmSync(path.join(inputs,d),{recursive:true});fs.rmSync(at('beside'),{recursive:true});keep('signed-1');}
    r=run(text);assert.equal(r.status,0,r.stderr);assert.equal(r.stdout.split('\n')[0],fixed);assert.equal(ipa(fixed),text);
    assert.deepEqual(names(fixed),['TurboIO-local-only.ipa','logs','report.json','signing-entitlements.plist']);
-   assert.deepEqual(names(inputs),[...start,'baseline','package'].sort());assert.deepEqual(names(tmp),[]);
+   assert.deepEqual(names(inputs),[...start,'baseline','package',...(text==='two'?['signed-1']:[])].sort());assert.deepEqual(names(tmp),[]);
    const logs=names(path.join(fixed,'logs'));assert.ok(logs.includes('report.log')&&logs.includes('addon-flags.txt')&&!logs.includes('addon'),logs.join());
    const report=JSON.parse(fs.readFileSync(path.join(fixed,'logs/harness-report.json')));assert.equal(report.status,'PASS');assert.equal(report.output,fixed);assert.equal(report.label,'out-test');assert.ok(report.stages.length>5);
   }
   // A run that fails, early or at the last check, or is stopped, leaves the old package and removes its own folder.
-  const before=names(inputs);
+  keep('signed-2');const before=names(inputs);
   failed(run('three',[],'tag-rule'),/PACKAGE FAIL: phone-pins /);assert.equal(ipa(fixed),'two');
   for(const step of ['package','codesign','unzip','report']){failed(run('three',[],step),new RegExp('PACKAGE FAIL: '+step+' '));assert.equal(ipa(fixed),'two');assert.deepEqual(names(inputs),before);}
   failed(run('three',[],'signal'),/^logs: /,143);assert.equal(ipa(fixed),'two');assert.deepEqual(names(inputs),before);
   // The fixed folder is checked again before the move: here it became a link during the run.
   failed(run('three',[],'link'),/is not a package folder of this script/);assert.ok(fs.lstatSync(fixed).isSymbolicLink());assert.equal(ipa(fixed+'-moved'),'two');
   fs.unlinkSync(fixed);fs.renameSync(fixed+'-moved',fixed);
+  // And here another run put its package there, which nobody has kept yet.
+  failed(run('three',[],'replaced'),unsaved);assert.equal(ipa(fixed),'twoX');assert.deepEqual(names(inputs),before);fs.rmSync(fixed,{recursive:true});fs.cpSync(path.join(inputs,'signed-2'),fixed,{recursive:true});
   // Another run that takes the folder over right after the move: this run prints its own digest and writes nothing more into the folder.
   r=run('two',[],'overlap');assert.equal(r.status,0,r.stderr);assert.ok(r.stdout.includes('\nipaSHA256 '+sha256(fs.readFileSync(path.join(fixed,'TurboIO-local-only.ipa')))+'\n'),r.stdout);
   assert.equal(fs.readFileSync(path.join(fixed,'logs/harness-report.json'),'utf8'),'other\n');
@@ -1358,7 +1367,7 @@ test('turbo-package.sh: one output folder, replaced only by a package that passe
   for(const file of ['notes.txt','report.json','TurboIO-local-only.ipa']){
    fs.mkdirSync(fixed);fs.writeFileSync(path.join(fixed,file),'mine');failed(run('four'),/is not a package folder of this script/);assert.ok(!fs.existsSync(calls));assert.deepEqual(names(fixed),[file]);fs.rmSync(fixed,{recursive:true});}
   // With two releases for this host a build names its own, and a release for another host is refused; nothing is built before that.
-  const list=JSON.parse(fs.readFileSync(at('repo/ios-addon/releases.json'),'utf8')),addon=at('repo/ios-addon/build/mapkit/TurboIOPrivateAddon.dylib');fs.rmSync(addon);
+  const list=JSON.parse(fs.readFileSync(at('repo/ios-addon/releases.json'),'utf8'));fs.rmSync(addon);
   list.releases.c42=list.releases.c41;list.releases.c40={...list.releases.c41,hosts:['1099-full']};put('repo/ios-addon/releases.json',JSON.stringify(list));
   failed(run('',['--build-only']),/PACKAGE FAIL: no single release to build for this host; pass --release cN\n/,2);
   failed(run('',['--release','c40','--build-only']),/PACKAGE FAIL: release c40 is not built for --host 1037-full/,2);assert.ok(!fs.existsSync(addon));
