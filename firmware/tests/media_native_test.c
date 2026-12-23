@@ -89,6 +89,8 @@ static uint32_t word(TMedia *m, unsigned w) { uint32_t v[TMC_WORDS_PER_PAGE]; pa
 static unsigned byte(uint32_t v, unsigned i) { return (v >> (8 * i)) & 255u; }
 static TMedia *boot(void) { TMedia *m = media_boot(); assert(m); block = m; guard = false; return m; }
 
+static TMNRecord uplinked(unsigned i) { uint8_t raw[32]; TMNRecord r; assert(i < sends && i < 128 && tmn_unuplink(sent[i], sent_len[i], raw) && tmn_decode(raw, 32, &r)); return r; }
+
 static uint32_t notify_ms(void *ctx) { return *(uint32_t *)ctx; }
 
 // ---- TMG25 remote commands -------------------------------------------------------------------------------------------------
@@ -541,6 +543,28 @@ int main(void) {
     assert(word(u, TMC_W_EU_KINDS) == (3u | 0xffffu << 16) && word(u, TMC_W_EU_SAME) == (1u | 2u << 16));
     assert(word(u, TMC_W_EU_GROUPS) == 123456 && word(u, TMC_W_ANCS_EVENTS) == (5u | 0xffffu << 16));
     puts("wake-up counter pages 14 and 15: PASS"); }
+
+  // 6c. What the phone holds at the end is whole, whatever was lost on the way.
+  { TMedia *u = boot(); guard = true; now_ms = 300000; media_tick(u, true); assert(u->ams.installed);
+    u->ams.snap.have_state = true; u->ams.snap.play = TMN_PLAY_PLAYING; u->ams.snap.rate100 = 100; u->ams.phase = TMA_READY; u->ams.snap.track_generation = 1;
+    memset(u->ams.snap.title, 't', u->ams.snap.title_len = TMN_TITLE_BYTES); memset(u->ams.snap.artist, 'a', u->ams.snap.artist_len = TMN_ARTIST_BYTES);
+    enum { SET = 1 + TMN_TITLE_PAGES + TMN_TEXT_PAGES };   /* TRACK, the title's pages, the artist's; then the state */
+    // The link goes after the first records of the set: the next link gets the set from its TRACK record on.
+    now_ms = 301000; media_tick(u, true); sends = 0; now_ms += TMU_SETTLE_MS; media_tick(u, true); assert(sends == TMU_PER_TICK && uplinked(0).kind == TMN_TRACK && uplinked(sends - 1).kind == TMN_TITLE);
+    connected = 0; now_ms += 250; media_tick(u, true); assert(sends == TMU_PER_TICK); connected = 1;
+    sends = 0; for (unsigned i = 0; i < 8; i++) { now_ms += 250; media_tick(u, true); }
+    assert(sends == SET + 1 && uplinked(0).kind == TMN_TRACK && uplinked(1).kind == TMN_TITLE && !uplinked(1).page && uplinked(SET).kind == TMN_STATE);
+    // Stock refuses the record that says "paused", twice: it is tried again, once a tick, until it is out, with no query and no other change.
+    u->ams.snap.play = TMN_PLAY_PAUSED; u->ams.snap.rate100 = 0; now_ms += 2000; send_result = -12; sends = 0; media_tick(u, true); now_ms += 250; media_tick(u, true);
+    send_result = 0; assert(sends == 2 && u->cnt.send_fails == 2); now_ms += 250; media_tick(u, true);
+    assert(sends == 3 && uplinked(2).kind == TMN_STATE && uplinked(2).play == TMN_PLAY_PAUSED); now_ms += 250; media_tick(u, true); assert(sends == 3);
+    // The same inside a set: no page is left out.
+    tmu_query(&u->up); send_result = -12; sends = 0; now_ms += 250; media_tick(u, true); assert(sends == 1); send_result = 0;
+    now_ms += 250; media_tick(u, true); send_result = -12; now_ms += 250; media_tick(u, true); send_result = 0; assert(sends == 1 + TMU_PER_TICK + 1);
+    const TMNRecord lost = uplinked(sends - 1); now_ms += 250; media_tick(u, true); const TMNRecord again = uplinked(1 + TMU_PER_TICK + 1);
+    assert(lost.kind == TMN_TITLE && lost.page == TMU_PER_TICK - 1 && again.kind == lost.kind && again.page == lost.page);
+    for (unsigned i = 0; i < 8; i++) { now_ms += 250; media_tick(u, true); } assert(sends == SET + 1 + 2 && uplinked(sends - 1).kind == TMN_STATE);
+    puts("a lost link and a refused send: PASS"); }
 
   // 7. TMG25: glasses that hold an OFF record (stored by TMG24 or an earlier candidate) install all the same and send the
   // feed. The record is still read, for the counters only (TMC_W_INSTALL byte 3 reads its 0, TMC_W_SWITCH_GEN its
