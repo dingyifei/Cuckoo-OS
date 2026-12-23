@@ -84,6 +84,12 @@ static void Vanish(UIViewController *v){[v viewWillDisappear:NO];for(UIViewContr
 - (id)objectForKey:(NSString *)key{return _all[key];}
 - (void)setObject:(id)value forKey:(NSString *)key{if(!_all)_all=[NSMutableDictionary new];_all[key]=value;}
 @end
+/* In the app a pushed page loads at once and appears a moment later, with the next layout. */
+static UIViewController *Pushed(UINavigationController *nav,void(^push)(void)){
+ __block UIViewController *page=nil;Method m=class_getInstanceMethod(Nav.class,@selector(pushViewController:animated:));
+ IMP was=method_setImplementation(m,imp_implementationWithBlock(^(Nav *n,UIViewController *v,BOOL animated){(void)n;(void)animated;page=v;}));push();method_setImplementation(m,was);
+ CHECK(page!=nil);(void)nav;[page loadViewIfNeeded];return page;
+}
 static NSURL *Folder;static NSUserDefaults *Defaults;static TIOBoardHome *Home;static Nav *Hub;
 static NSDate *Clock(void){NSDateComponents *c=[NSDateComponents new];c.year=2026;c.month=12;c.day=4;c.hour=13;c.minute=47;return [[NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian] dateFromComponents:c];}
 /* Another visit to the page. */
@@ -409,6 +415,26 @@ static void SomebodyElse(void){
  }
  // The edit mode ends with the old draft.
  Open(NULL);[Home toggleEdit];Replaced();[Home.desk stands:0];CHECK(!Home.editing&&!Home.table.tableView.editing);
+}
+
+/* The draft is replaced after a page has loaded and before it appears: it keeps the rows that it had, for UIKit counts them before it asks for them,
+ * does nothing any more, and leaves. */
+static void ReplacedOnTheWay(void){
+ for(int kind=0;kind<3;kind++){
+  Open(NULL);if(kind==2)Tap(@"page-left-1");__block UIViewController *under=Hub.topViewController;
+  TIOBoardList *page=(TIOBoardList *)Pushed(Hub,^{if(kind==0)[Home.table openMain];else if(kind==1)[Home.table openSide:TIO_SIDE_LEFT index:1];else [(TIOBoardSideEditor *)under openRow:0 col:0];});
+  UITableView *t=page.tableView;page.view.frame=CGRectMake(0,0,390,800);NSInteger sections=[t numberOfSections];NSUInteger drawn=page.drawn.count;CHECK(sections>1&&drawn==(NSUInteger)sections);
+  TIOBoardLayout l=Replaced();[Home.desk stands:0];CHECK(Hub.topViewController==Home);
+  [page viewWillAppear:YES];CHECK(page.drawn.count==drawn&&[t numberOfSections]==sections);[t layoutIfNeeded];
+  /* The pop came while UIKit was still pushing: the page is there after all. */
+  [Hub pushViewController:page animated:NO];CHECK(Hub.topViewController==Home&&Same(Now(),l));
+  for(NSInteger s=0;s<sections;s++)for(NSInteger i=0;i<[t numberOfRowsInSection:s];i++)[page tableView:t didSelectRowAtIndexPath:At(i,s)];
+  CHECK(Hub.topViewController==Home&&!Questions&&Same(Now(),l));
+ }
+ /* A page that stays, and has a group less before UIKit asked for the rows. */
+ TIOBoardLayout l=BuiltIn();CHECK(tio_board_choose(&l.left[1],0,0,TB_BLK_CLOCK,0));Open(&l);Tap(@"page-left-1");TIOBoardSideEditor *side=(TIOBoardSideEditor *)Top();
+ TIOBoardChooser *c=(TIOBoardChooser *)Pushed(Hub,^{[side openRow:0 col:0];});c.view.frame=CGRectMake(0,0,390,800);CHECK([c.tableView numberOfSections]==5);
+ CHECK([c editPage:^BOOL(TIOBoardPage *page){return tio_board_block_remove(page,tio_board_block_at(page,0,0));}]);CHECK([c.tableView numberOfSections]==4);
 }
 
 static TIOBoardBarLook *Bar(void){return Home.bar.look;}
@@ -754,7 +780,9 @@ static void OnScreen(void){
  TIOBoardLayout own=BuiltIn();CHECK(tio_board_choose(&own.left[1],0,3,TB_BLK_SHORTCUT,TB_APP_TODO));
  OpenOn(&own,^{});Settled();UITableView *t=Home.table.tableView;object_setClass(t,ShownTable.class);Home.view.frame=CGRectMake(0,0,390,2400);[t reloadData];[Home.view layoutIfNeeded];
  NSIndexPath *at=Find(@"page-left-1");CHECK([t cellForRowAtIndexPath:at]!=nil);
- Measured=Nested=0;CHECK(Do(@"page-left-1",@"Move left"));CHECK(!Nested&&!Measured&&Comes(^BOOL{return Measured>0;})&&Measured==1&&!Nested);CHECK([[Row1([t cellForRowAtIndexPath:at]) accessibilityLabel] isEqual:@"Left 1, 2 × 2, 4 blocks"]);
+ Measured=Nested=0;CHECK(Do(@"page-left-1",@"Move left"));CHECK(!Nested&&Measured);CHECK(Comes(^BOOL{return Measured>1;})&&!Nested);CHECK([[Row1([t cellForRowAtIndexPath:at]) accessibilityLabel] isEqual:@"Left 1, 2 × 2, 4 blocks"]);
+ /* A longer value that takes a second line, without a line of its own under the title. */
+ Measured=Nested=0;Able=TIOBoardAbilityNotKnown;Changed();CHECK(!Nested&&Measured&&[Value(@"reset") isEqual:@"The glasses didn't answer"]);Able=TIOBoardAbilityReady;Changed();Settled();
  /* The glasses refuse the page. */
  Toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){
   if(q->op==TB_OP_COMMIT){uint8_t rec[TB_REC_MAX];TIOBoardLayout l=Now();size_t n=tio_board_encode(&l,1,rec,NULL,NULL);a->result=TB_R_RECORD;a->a=TB_CHK_SIZE;for(size_t o=0;o<n&&!a->b;o++){TIOBoardPlace p=tio_board_place(rec,n,o);if(p.at==TIO_AT_LEFT&&p.page==1)a->b=(uint32_t)o;}}
@@ -766,7 +794,7 @@ static void OnScreen(void){
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();NowPlaying();TwoLayouts();Resetting();Guards();BitsToCome();Others();LargestText();Picture();InPlace();OnScreen();Kept();
+ FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();ReplacedOnTheWay();Sending();NowPlaying();TwoLayouts();Resetting();Guards();BitsToCome();Others();LargestText();Picture();InPlace();OnScreen();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}
