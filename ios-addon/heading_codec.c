@@ -65,6 +65,7 @@ bool thd_snapshot_decode(const uint8_t *p,size_t n,uint32_t session,THDSnapshot 
   .age=get16(b+0x60),.fresh=b[0x62]!=0,.mode=b[0x64],.sensor=b[0x65]};
  get3f(out->acceleration,b+0x10);get3f(out->rate,b+0x1c);get3f(out->rate_corrected,b+0x28);get3f(out->field,b+0x34);get3f(out->corrected,b+0x40);
  out->counted=b[0x63]&&(out->corrected[0]!=0||out->corrected[1]!=0||out->corrected[2]!=0);if(!out->counted||out->compass==0)out->compass=NAN;
+ if(out->mode==THD_MODE_NONE)out->heading=NAN;
  return true;
 }
 /* The length of the text, or -1. */

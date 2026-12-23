@@ -3332,7 +3332,7 @@
 {"key":"headingProbe.row.cells","en":"Filled cells","zh":"已填格数"}
 {"key":"headingProbe.cells","en":"%u of %u","zh":"%u / %u"}
 {"key":"headingProbe.row.try","en":"Last try","zh":"上次尝试"}
-{"key":"headingProbe.try.none","en":"None","zh":"无"}
+{"key":"headingProbe.try.none","en":"None since the last (re)start","zh":"（重新）开始后无"}
 {"key":"headingProbe.try.accepted","en":"Accepted","zh":"已接受"}
 {"key":"headingProbe.try.refused","en":"Refused: %@","zh":"已拒绝：%@"}
 {"key":"headingProbe.cause.2","en":"no solution (2)","zh":"无法求解（2）"}
@@ -3379,6 +3379,7 @@
 {"key":"headingProbe.text.noDetails","en":"The glasses sent no details of their calibration.","zh":"眼镜没有发来校准详情。"}
 {"key":"headingProbe.text.stage","en":"Stage %@, left and right %@, up and down %@, cells %u + %u","zh":"阶段 %@，左右 %@，上下 %@，格数 %u + %u"}
 {"key":"headingProbe.text.try","en":"Last try: %@, for stage %u, refused in a row %u, residual %.2f µT, compass set aside after a jump: %@","zh":"上次尝试：%@，阶段 %u，连续拒绝 %u 次，残差 %.2f µT，突变后停用指南针：%@"}
+{"key":"headingProbe.text.try.none","en":"Last try: %@, compass set aside after a jump: %@","zh":"上次尝试：%@，突变后停用指南针：%@"}
 {"key":"headingProbe.text.offset","en":"Offset %@ µT, field without it %.1f to %.1f µT","zh":"偏移 %@ µT，去除后磁场 %.1f 至 %.1f µT"}
 {"key":"headingProbe.text.readings","en":"Compass readings used: %lu, not used: %@, the last one %u","zh":"可用指南针读数：%lu 个，不可用：%@，最后一个 %u"}
 {"key":"headingProbe.text.sensors","en":"Sensors at %.3f s: acceleration %@ m/s², compass %@ µT, corrected %@ µT, rate of turn %@ rad/s, corrected %@ rad/s; heading then %@, from this reading alone %@, read at %.3f s","zh":"传感器 %.3f 秒：加速度 %@ m/s²，指南针 %@ µT，校正后 %@ µT，角速度 %@ rad/s，校正后 %@ rad/s；当时朝向 %@，仅凭此读数 %@，读取于 %.3f 秒"}

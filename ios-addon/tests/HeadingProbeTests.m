@@ -51,7 +51,7 @@ static void Details(TIOHeadingProbe *t,Say w){CHECK(Give(t,Diagnostics(w)));}
 static NSMutableData *Snapshot(double at){
  NSMutableData *d=[NSMutableData new];uint8_t *b=Body(d,THD_SENSORS,THD_SNAPSHOT_BODY);uint64_t time=(uint64_t)(at*1e6),compass=time-20000;memcpy(b,&time,8);memcpy(b+8,&compass,8);
  for(int i=0;i<15;i++){float f=(float)i+0.5f;memcpy(b+0x10+4*i,&f,4);}
- float alone=123.5f,heading=120;memcpy(b+0x4c,&alone,4);memcpy(b+0x50,&heading,4);b[0x62]=b[0x63]=1;return d;
+ float alone=123.5f,heading=120;memcpy(b+0x4c,&alone,4);memcpy(b+0x50,&heading,4);b[0x62]=b[0x63]=b[0x64]=1;return d;
 }
 static BOOL Log(TIOHeadingProbe *t,double at,NSString *text){
  NSData *u=[text dataUsingEncoding:NSISOLatin1StringEncoding];NSMutableData *d=[NSMutableData new];uint8_t *b=Body(d,THD_LOGS,(uint16_t)(12+u.length));uint64_t time=(uint64_t)(at*1e6);uint16_t n=(uint16_t)u.length;memcpy(b,&time,8);b[8]=6;memcpy(b+10,&n,2);memcpy(b+12,u.bytes,u.length);return Give(t,d);
@@ -256,15 +256,25 @@ static void Readings(void){
  for(NSString *part in @[@"90.0",@"12.3",@"-4.0",@"80.2",@"7.0",@"72",@"-3",@"5.000",@"0.500 1.500 2.500",@"9.50 10.50 11.50",@"12.50 13.50 14.50",@"3.5000 4.5000 5.5000",@"6.5000 7.5000 8.5000",@"120.0",@"123.5",@"4.980"])CHECK([all containsString:part]);
  // A later one doesn't change the mark. A reading that didn't count shows as none.
  NSMutableData *none=Snapshot(6);((uint8_t *)none.mutableBytes)[THD_HEADER+0x63]=0;CHECK(Give(t,none)&&t.marks[1].snapshot.time==5000000&&[t mark]);CHECK(![TIOHeadingMarkDetail(t.marks[2]) containsString:@"12.50 13.50"]&&[TIOHeadingMarkDetail(t.marks[2]) containsString:@"9.50 10.50 11.50"]);
+ // Before the first direction the sensors' line has none either, not north.
+ NSMutableData *before=Snapshot(7);memset((uint8_t *)before.mutableBytes+THD_HEADER+0x4c,0,8);((uint8_t *)before.mutableBytes)[THD_HEADER+0x64]=0;CHECK(Give(t,before)&&[t mark]);NSString *line=TIOHeadingSnapshotText(t.marks[3].snapshot);
+ NSString *without=[NSString stringWithFormat:s(@"headingProbe.text.sensors"),7.0,@"0.500 1.500 2.500",@"9.50 10.50 11.50",@"12.50 13.50 14.50",@"3.5000 4.5000 5.5000",@"6.5000 7.5000 8.5000",@"–",@"–",6.98];CHECK([line isEqual:without]&&[TIOHeadingMarkDetail(t.marks[3]) hasSuffix:line]);
  // The glasses' details in the text.
  Details(t,(Say){.still=1,.turn=44,.tilt=22,.stage=1,.next=3,.tried=2,.result=4,.cause=5,.refusals=2,.jumped=1});NSString *text=[t text];
  for(NSString *part in @[[NSString stringWithFormat:s(@"headingProbe.text.stage"),TIOHeadingStage(1),Of(44,60),Of(22,40),4u,2u],[NSString stringWithFormat:s(@"headingProbe.text.try"),One(@"headingProbe.try.refused",s(@"headingProbe.cause.5")),2u,2u,1.25,s(@"headingProbe.yes")],
   [NSString stringWithFormat:s(@"headingProbe.text.offset"),@"1.50 -20.00 33.25",44.5,47.25],[NSString stringWithFormat:s(@"headingProbe.text.readings"),120ul,[@[[NSString stringWithFormat:s(@"headingProbe.text.reason"),8u,12ul],[NSString stringWithFormat:s(@"headingProbe.text.reason"),9u,3ul]] componentsJoinedByString:@" · "],1u]])CHECK([text containsString:part]);
  CHECK(![text containsString:s(@"headingProbe.text.noDetails")]&&![text containsString:s(@"headingProbe.text.log")]);
- // The log: a repeated line stays once, with its last numbers; 40 lines at most; printable text only; the end of the test keeps it, a new one doesn't.
+ // No result is none since the last start over at most: a refusal may have come before it. Its other fields are cleared, so they are not told.
+ Tell(t,(Why){.reason=4,.cells=8});Log(t,0.5,@"[Navigation] hard-iron candidate residual rejected level=1 residual=9.000");Tell(t,(Why){.reason=4});Details(t,(Say){.still=1,.next=1});text=[t text];NSString *none0=s(@"headingProbe.try.none");
+ CHECK(t.restarts==1&&[text containsString:Two(@"headingProbe.text.try.none",none0,s(@"headingProbe.no"))]&&![text containsString:@"1.25 µT"]&&[text containsString:@"residual=9.000"]);
+ [t stop];CHECK([t start]);Tell(t,(Why){.valid=1,.mode=1});
+ // The log: the line that comes every second stays once in a row, with its last numbers; 40 lines at most; printable text only; the end of the test keeps it, a new one doesn't.
  CHECK(Log(t,1,@"[Navigation] grid norm raw=1\n")&&Log(t,2,@"[Navigation] grid norm raw=2\n")&&Log(t,3.25,@"[Navigation] grid norm raw=3 x=4\n")&&Log(t,4,@"[Navigation] ready level=1\n")&&Log(t,5,@"[Navigation] grid norm raw=5\n")&&Log(t,6,@"\n")&&Log(t,7,@"a\u00e4\tb"));
  text=[t text];NSString *head=s(@"headingProbe.text.log");NSArray *log=[[text substringFromIndex:NSMaxRange([text rangeOfString:head])+1] componentsSeparatedByString:@"\n"];
  CHECK(([log isEqual:@[@"3.2 [Navigation] grid norm raw=3 x=4 (×3)",@"4.0 [Navigation] ready level=1",@"5.0 [Navigation] grid norm raw=5",@"7.0 a??b"]]));
+ // Any other line stays, also one that differs from the one before only in a number.
+ NSArray *states=@[@"[Navigation] heading state mode=invalid invalid_reason=4 confidence=0.00",@"[Navigation] heading state mode=invalid invalid_reason=6 confidence=0.00",@"[Navigation] calibration state ready=0 stable=0 stage=none hard=none",@"[Navigation] calibration state ready=1 stable=1 stage=coarse hard=ready",@"[Navigation] grid norm unavailable: no accepted samples grids=0/0 epoch=2",@"[Navigation] grid norm raw=1"];
+ for(NSString *l in states)CHECK(Log(t,8,l));text=[t text];for(NSString *l in states)CHECK(([text containsString:[NSString stringWithFormat:@"\n8.0 %@",l]]));CHECK([text rangeOfString:@"×2"].location==NSNotFound);
  for(int i=0;i<100;i++)CHECK(Log(t,10+i,[NSString stringWithFormat:@"%c%c %@",'a'+i%26,'a'+i/26,[@"" stringByPaddingToLength:170 withString:@"x" startingAtIndex:0]]));
  [t stop];text=[t text];log=[[text substringFromIndex:NSMaxRange([text rangeOfString:head])+1] componentsSeparatedByString:@"\n"];CHECK(log.count==40&&[log.lastObject hasPrefix:@"109.0 vd"]);for(NSString *l in log)CHECK(l.length<=200);
  CHECK((![text containsString:@"glasses-1"]&&![text containsString:[NSString stringWithFormat:@"%u",Command(0).session]]&&![text containsString:@"headingProbe."]&&![text containsString:@"%"]));

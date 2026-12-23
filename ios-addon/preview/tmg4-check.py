@@ -258,7 +258,7 @@ HEADING_PROBE['heading-marks']=HEADING_PROBE['heading-running']   # the same, sc
 HEADING_PROBE['heading-details']=HEADING_PROBE['heading-rejected']   # the same, scrolled to the calibration
 # The rows the glasses' word on their calibration fills: Stage, Left and right, Up and down, Last try.
 HEADING_DETAILS={'heading-running':(('1 of 3','1 / 3'),('36° of 40°','36° / 40°'),('17° of 25°','17° / 25°'),('Accepted','已接受')),
-    'heading-uncalibrated':(('0 of 3','0 / 3'),('28° of 30°','28° / 30°'),('9° of 15°','9° / 15°'),('None','无')),
+    'heading-uncalibrated':(('0 of 3','0 / 3'),('28° of 30°','28° / 30°'),('9° of 15°','9° / 15°'),('None since the last (re)start','（重新）开始后无')),
     'heading-rejected':(('0 of 3','0 / 3'),('41° of 30°','41° / 30°'),('18° of 15°','18° / 15°'),("Refused: readings don't fit each other (4)",'已拒绝：读数互不相符（4）'))}
 HEADING_DETAILS['heading-marks']=HEADING_DETAILS['heading-running'];HEADING_DETAILS['heading-details']=HEADING_DETAILS['heading-rejected']
 LOCALIZED_TITLE+=tuple(HEADING_PROBE)

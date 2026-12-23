@@ -1494,6 +1494,17 @@ static void TestHeadingFrames(void) {
     for (NSUInteger i = 0; i < 2; i++) failures += Differs(@"heading, no clear number", r[at++][@"value"][@"message"][@"payload"], @{@"$hidden": @"bytes", @"len": @(value.length)});
     failures += Differs(@"beside a heading value", r[at][@"value"][@"message"][@"extra"], @{@"$hidden": @"bytes", @"len": @(value.length)}); failures += Differs(@"a text beside it", r[at][@"value"][@"message"][@"title"], Len(6)); if (!IsFull(r[at][@"value"][@"message"][@"payload"], value)) failures++;
     for (NSString *t in @[@"quince", HexOf([@"quince" dataUsingEncoding:NSUTF8StringEncoding])]) if ([FileText() containsString:t]) { fprintf(stderr, "in the file: %s\n", t.UTF8String); failures++; }
+    // The same the other way round, with 88 inside: in an event, a level deeper, and in the reply to a call with another number. And beside it,
+    // the reply to a call with 88, which stays in full.
+    Fresh(dir = TempDir(), 0, 0); TIOWireLogStart();
+    TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"messageReceived", @"businessId": @21, @"message": @{@"businessId": @88, @"payload": value}}));
+    TIOWireLogNativeToDart(link, Envelope(@{@"eventType": @"messageReceived", @"businessId": @88, @"payload": value, @"message": @{@"businessId": @21, @"message": @{@"businessId": @88, @"payload": value}}}));
+    void (^answer)(id, NSDictionary *) = ^(id business, NSDictionary *reply) { ((void (^)(id))TIOWireLogWrapBridgeResult(@"com.rayneo/sdk", to(business, start), ^(id r) { (void)r; }))(reply); };
+    NSArray *replies = @[@{@"businessId": @88, @"payload": value}, @{@"message": @{@"businessId": @88, @"payload": value}}, @{@"businessId": @88, @"message": @{@"payload": value}}];
+    for (NSDictionary *reply in replies) answer(@13, reply);
+    TIOWireLogDrainForTest(); if ([FileText() containsString:HexOf(value)] || Records(dir).count != 8) { fprintf(stderr, "a heading value where the numbers differ, or %lu records\n", (unsigned long)Records(dir).count); failures++; }
+    for (NSDictionary *reply in replies) answer(@88, reply);
+    TIOWireLogStop(); TIOWireLogDrainForTest(); if ([FileText() componentsSeparatedByString:HexOf(value)].count != 4) { fprintf(stderr, "replies to a heading command not in full\n"); failures++; }
     if (failures) { fprintf(stderr, "heading frames: %d faults\n", failures); abort(); }
     // Two minutes of a test as the glasses send it: 13 values a second, after every 12 the two long messages, and about one log line a second.
     // The file limits hold with these records as with any other.

@@ -85,7 +85,7 @@ NSString *TIOHeadingMarkDetail(TIOHeadingMark *m){
  NSMutableArray<NSNumber *> *_reasons;   /* beside _times: the reason of an invalid value, -1 for a valid one */
  NSUInteger _why[256];uint8_t _calibratedFirst;uint16_t _cellsMost;   /* _why: invalid values by reason */
  BOOL _told,_sensed;NSTimeInterval _toldAt;THDSnapshot _snapshot;double _phoneError;
- NSMutableArray<NSString *> *_log;NSString *_logStart;NSUInteger _logTimes;   /* the last line's words before its first number, and how often it came in a row */
+ NSMutableArray<NSString *> *_log;NSString *_logStart;NSUInteger _logTimes;   /* of the last line when it is a periodic one: its words before the first number, and how often it came in a row */
  NSMutableArray<NSNumber *> *_times;NSMutableArray<TIOHeadingMark *> *_marks;
 }
 - (instancetype)init{
@@ -197,12 +197,16 @@ NSString *TIOHeadingMarkDetail(TIOHeadingMark *m){
  if(!_running)return;
  _hasPhone=error>=0&&degrees>=0&&degrees<=360;_phone=_hasPhone?fmod(degrees,360):0;_phoneError=error;   /* a NaN fails each of them */
 }
-/* Stock repeats one line about every second with new numbers. A line that differs from the one before only from its first number on takes that
- * one's place, so that the others stay. */
+/* Stock writes its "grid norm" line about every second with new numbers. One that follows another takes its place, so that the others stay. The
+ * glasses write any other line only when something happened, so each of them stays, however alike two are. */
+static NSString *Periodic(NSString *text){
+ if(![text hasPrefix:@"[Navigation] grid norm "])return nil;
+ NSUInteger digit=[text rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location;return digit==NSNotFound?text:[text substringToIndex:digit];
+}
 - (void)keep:(THDLog)l{
- NSString *text=@(l.text),*start=text;NSUInteger digit=[text rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location;if(digit!=NSNotFound)start=[text substringToIndex:digit];
+ NSString *text=@(l.text),*start=Periodic(text);
  if(!text.length)return;
- if([start isEqual:_logStart]){_logTimes++;[_log removeLastObject];}else{_logStart=start;_logTimes=1;}
+ if(start&&[start isEqual:_logStart]){_logTimes++;[_log removeLastObject];}else{_logStart=start;_logTimes=1;}
  NSString *line=[NSString stringWithFormat:@"%.1f %@%@",l.time/1e6,text,l.cut?@"…":@""];
  [_log addObject:_logTimes>1?[line stringByAppendingFormat:@" (×%lu)",(unsigned long)_logTimes]:line];
  if(_log.count>LogLimit)[_log removeObjectAtIndex:0];
@@ -242,10 +246,11 @@ NSString *TIOHeadingMarkDetail(TIOHeadingMark *m){
 /* What the glasses told about their calibration last. */
 - (NSArray<NSString *> *)diagnosticLines{
  if(!_told)return @[TIOText(@"headingProbe.text.noDetails")];
- THDDiagnostics d=_diagnostics;NSMutableArray<NSString *> *not=[NSMutableArray new];
+ THDDiagnostics d=_diagnostics;NSString *jumped=TIOText(d.jumped?@"headingProbe.yes":@"headingProbe.no");NSMutableArray<NSString *> *not=[NSMutableArray new];
  for(unsigned i=THD_READING_TAKEN;i<THD_READINGS;i++)if(d.count[i])[not addObject:[NSString stringWithFormat:Format(@"headingProbe.text.reason"),i+1,(unsigned long)d.count[i]]];
  return @[[NSString stringWithFormat:Format(@"headingProbe.text.stage"),TIOHeadingStage(d.stage),TIOHeadingRange(d.turn,d.next,YES),TIOHeadingRange(d.tilt,d.next,NO),(unsigned)d.turn_cells,(unsigned)d.tilt_cells],
-  [NSString stringWithFormat:Format(@"headingProbe.text.try"),TIOHeadingTry(d),(unsigned)d.tried,(unsigned)d.refusals,d.residual,TIOText(d.jumped?@"headingProbe.yes":@"headingProbe.no")],
+  d.result==THD_TRY_NONE?[NSString stringWithFormat:Format(@"headingProbe.text.try.none"),TIOHeadingTry(d),jumped]:   /* its other fields are cleared then */
+   [NSString stringWithFormat:Format(@"headingProbe.text.try"),TIOHeadingTry(d),(unsigned)d.tried,(unsigned)d.refusals,d.residual,jumped],
   [NSString stringWithFormat:Format(@"headingProbe.text.offset"),Three(d.offset,2),d.weakest,d.strongest],
   [NSString stringWithFormat:Format(@"headingProbe.text.readings"),(unsigned long)d.count[0],not.count?[not componentsJoinedByString:@" · "]:@"0",(unsigned)d.reading]];
 }

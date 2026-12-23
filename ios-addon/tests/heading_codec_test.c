@@ -89,7 +89,7 @@ static void diagnostics(void){
  unsigned turn=0,tilt=0;static const unsigned need[3][2]={{30,15},{40,25},{60,40}};for(unsigned n=0;n<256;n++){bool is=n>=1&&n<=3;CHECK(thd_stage_range((uint8_t)n,&turn,&tilt)==is&&(!is||(turn==need[n-1][0]&&tilt==need[n-1][1])));}
 }
 static void snapshot(void){
- uint8_t p[THD_SNAPSHOT+1]={0},*b=message(p,0x87,102);THDSnapshot s;CHECK(THD_SNAPSHOT==118&&thd_snapshot_decode(p,THD_SNAPSHOT,Session,&s)&&!s.counted&&!s.fresh&&isnan(s.compass));
+ uint8_t p[THD_SNAPSHOT+1]={0},*b=message(p,0x87,102);THDSnapshot s;CHECK(THD_SNAPSHOT==118&&thd_snapshot_decode(p,THD_SNAPSHOT,Session,&s)&&!s.counted&&!s.fresh&&isnan(s.compass)&&isnan(s.heading));
  put(b,5000000000,8);put(b+8,4999980000,8);for(unsigned i=0;i<15;i++)putf(b+0x10+4*i,(float)i+0.5f);
  putf(b+0x4c,123.5f);putf(b+0x50,120);putf(b+0x54,3.5f);putf(b+0x58,8);putf(b+0x5c,0.9f);put(b+0x60,20,2);b[0x62]=b[0x63]=b[0x64]=1;b[0x65]=THD_SENSOR_TDK;
  CHECK(thd_snapshot_decode(p,THD_SNAPSHOT,Session,&s)&&s.time==5000000000&&s.compass_time==4999980000&&s.age==20&&s.fresh&&s.counted&&s.mode==1&&s.sensor==2);
@@ -97,6 +97,9 @@ static void snapshot(void){
  CHECK(s.compass==123.5f&&s.heading==120&&s.step==3.5f&&s.swing==8&&s.confidence==0.9f);
  b[0x63]=0;CHECK(thd_snapshot_decode(p,THD_SNAPSHOT,Session,&s)&&!s.counted&&isnan(s.compass)&&s.fresh);b[0x63]=1;
  putf(b+0x4c,0);CHECK(thd_snapshot_decode(p,THD_SNAPSHOT,Session,&s)&&s.counted&&isnan(s.compass));putf(b+0x4c,5);memset(b+0x40,0,12);CHECK(thd_snapshot_decode(p,THD_SNAPSHOT,Session,&s)&&!s.counted&&isnan(s.compass));
+ /* Mode 0: the glasses give no direction, and the number there is none. 0 with a mode is north. */
+ b[0x64]=0;CHECK(thd_snapshot_decode(p,THD_SNAPSHOT,Session,&s)&&s.mode==THD_MODE_NONE&&isnan(s.heading));putf(b+0x50,0);CHECK(thd_snapshot_decode(p,THD_SNAPSHOT,Session,&s)&&isnan(s.heading));
+ for(uint8_t mode=1;mode<=2;mode++){b[0x64]=mode;CHECK(thd_snapshot_decode(p,THD_SNAPSHOT,Session,&s)&&s.mode==mode&&s.heading==0);}
  CHECK(thd_snapshot_decode(p,THD_SNAPSHOT,Session,NULL)&&!thd_snapshot_decode(p,THD_SNAPSHOT,Session+1,&s)&&!thd_snapshot_decode(p,THD_SNAPSHOT,0,&s));
 }
 static size_t line(uint8_t *p,const char *text,size_t length){uint8_t *b=message(p,0x85,12+length);put(b,7000001,8);b[8]=6;put(b+10,length,2);memcpy(b+12,text,length);return THD_HEADER+12+length;}

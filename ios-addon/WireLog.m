@@ -860,11 +860,13 @@ static id FrameSafe(id v, id business, BOOL link, int depth) {
     id safe = TextSafe(v, nil, show, depth);
     if (![v isKindOfClass:NSDictionary.class] || ![safe isKindOfClass:NSMutableDictionary.class] || IsOwnMark(v)) return safe;
     NSDictionary *map = v; NSMutableDictionary *out = safe;
-    id own = BusinessOf(map);
-    for (NSString *k in ProtocolByteKeys()) if (map[k]) out[k] = FrameValue(map[k], own ?: business);
+    id own = BusinessOf(map), number = own ?: business;
+    // The heading channel's bytes stay only when no number above names another channel.
+    if (business && [number isEqual:@(THD_BUSINESS)]) number = OneBusiness(business, number);
+    for (NSString *k in ProtocolByteKeys()) if (map[k]) out[k] = FrameValue(map[k], number);
     link = link && !own;
     id message = map[@"message"], why = map[@"errorMessage"];
-    if ([message isKindOfClass:NSDictionary.class] || (link && [message isKindOfClass:NSString.class])) out[@"message"] = FrameSafe(message, own ?: business, link, depth + 1);
+    if ([message isKindOfClass:NSDictionary.class] || (link && [message isKindOfClass:NSString.class])) out[@"message"] = FrameSafe(message, number, link, depth + 1);
     if ([why isKindOfClass:NSString.class]) out[@"errorMessage"] = JV(why, depth + 1);
     return out;
 }

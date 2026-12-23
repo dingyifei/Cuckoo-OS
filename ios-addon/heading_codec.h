@@ -51,8 +51,9 @@
  *     0x10 the acceleration (3 f32, m/s2)   0x1c and 0x28  the rate of turn as read, and with the gyro's zero off (3 f32 each, rad/s)
  *     0x34 the compass reading as read (3 f32, uT)
  *     0x40 the same with the offset and the soft iron off (3 f32). All zero when this sample brought no new reading or the head moved hard.
- *     0x4c the direction from this reading alone, carried on to the acceleration's time; 0x50 the direction the glasses give; 0x54 the first
- *          minus the second before they took it in (f32, degrees). The first and the last are 0 when the reading didn't count.
+ *     0x4c the direction from this reading alone, carried on to the acceleration's time; 0x50 the direction the glasses give, or 0 while the
+ *          mode at 0x64 is 0 and they give none; 0x54 the first minus the second before they took it in (f32, degrees). The first and the last
+ *          are 0 when the reading didn't count.
  *     0x58 how far the field points away from where it did (f32, degrees)          0x5c the confidence (f32)
  *     0x60 the reading's age (u16, ms)      0x62 a fresh reading, under 160 ms     0x63 a new one      0x64 the mode      0x65 the motion sensor
  *   The direction can be worked out again from these (0x0c0da5a0). a is the acceleration and m the compass reading at 0x40, both turned by the
@@ -84,7 +85,8 @@ enum {THD_REASON_NONE=0,THD_REASON_COMPASS=2,THD_REASON_MOTION=3,THD_REASON_CALI
  * looking around ends it, not moving away. */
 enum {THD_SENSOR_ST=1,THD_SENSOR_TDK=2};
 enum {THD_CELLS=24+19,THD_STAGES=3};
-/* TRIED, CONFIRMED and UNCONFIRMED (a stored calibration, checked against the field) are set on the way: stock overwrites or clears them in the
+/* NONE: no try since the glasses started or last started over. A refusal that made them start over leaves NONE behind.
+ * TRIED, CONFIRMED and UNCONFIRMED (a stored calibration, checked against the field) are set on the way: stock overwrites or clears them in the
  * same step, so they are not expected here. */
 enum {THD_TRY_NONE=0,THD_TRY_TRIED=1,THD_TRY_ACCEPTED=2,THD_TRY_UNSOLVED=3,THD_TRY_REFUSED=4,THD_TRY_CONFIRMED=5,THD_TRY_UNCONFIRMED=6};
 /* UNSOLVED: no offset came out. NARROW: the readings are too alike to determine one. MISFIT: they don't fit one offset, the residual is over
@@ -104,7 +106,7 @@ typedef struct {int16_t result;uint8_t type,state;bool active;} THDResult;
 typedef struct {uint64_t time;float offset[3],quality,turn,tilt,strength,residual,determined,weakest,strongest;uint32_t count[THD_READINGS];uint16_t turn_cells,tilt_cells,row;
  uint8_t ready,refusals,stage,next,tried,result,cause,reading;bool still,jumped;} THDDiagnostics;   /* still: the gyro's zero is known */
 /* The numbers as they came. counted: this sample brought a new compass reading and corrected holds it. compass is NaN when that reading gave no
- * direction. */
+ * direction, and heading is NaN when the glasses gave none (mode 0). */
 typedef struct {uint64_t time,compass_time;float acceleration[3],rate[3],rate_corrected[3],field[3],corrected[3],compass,heading,step,swing,confidence;uint16_t age;uint8_t mode,sensor;bool fresh,counted;} THDSnapshot;
 typedef struct {uint64_t time;uint8_t level;bool cut;char text[THD_LOG_TEXT+1];} THDLog;
 /* The command's THD_COMMAND bytes. 0, with nothing written, for another type or session 0. */
