@@ -309,7 +309,7 @@ static const NSTimeInterval kEndNoGPS=45,kEndRestDrive=120,kEndRest=90;
     NSArray *at=self.display[@"tnrLocation"],*end=self.guide.points.lastObject;if(self.rerouting||now-self.lastFixAt<need||at.count!=2||!end)return NO;
     double lat=[at[0] doubleValue],lon=[at[1] doubleValue],endLat=[end[0] doubleValue],endLon=[end[1] doubleValue],near=NearEnd(self.mode);
     CLLocationCoordinate2D newest=self.fix.coordinate;if(TIOGuideDistance(newest.latitude,newest.longitude,endLat,endLon)>2*near+self.fix.horizontalAccuracy)return NO;
-    double left=TIOGuideProgress(self.guide,TIOGuideSnap(self.guide,lat,lon,self.snapStep)).remainingMeters;
+    double left=TIOGuideProgress(self.guide,TIOGuideSnapMoving(self.guide,lat,lon,self.snapStep,[self.display[@"navHeading"] doubleValue],[self.display[@"navSpeed"] doubleValue])).remainingMeters;
     return self.noRoute?left<=2*near&&TIOGuideDistance(lat,lon,endLat,endLon)<=near:left<=near;
 }
 static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s, and on foot or standing (where iOS may pause between fixes)
@@ -522,7 +522,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 }
 - (void)updateAt:(double)lat lon:(double)lon course:(double)course speed:(double)speed now:(NSTimeInterval)now{
     if(!self.navigating||self.arrived||!self.guide)return;self.lastOffer=now;
-    TIOGuideSnapResult s=TIOGuideSnap(self.guide,lat,lon,self.snapStep);
+    TIOGuideSnapResult s=TIOGuideSnapMoving(self.guide,lat,lon,self.snapStep,course,speed);
     // A poor fix may lie this far off by itself: no new route for that (a street between tall buildings).
     double off=self.simulated?0:s.offRoute-TIOGuideFixSlack(self.fix.horizontalAccuracy);
     if(self.noRoute&&off<=TIOGuideOffRouteMeters){self.noRoute=NO;if([self.note isEqual:TIOText(@"nav.note.rerouteFail")]||[self.note isEqual:TIOText(@"nav.note.timeout")])self.note=nil;} // back on the old route

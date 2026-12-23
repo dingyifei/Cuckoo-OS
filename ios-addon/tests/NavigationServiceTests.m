@@ -133,7 +133,7 @@ static double Elapsed(TIONavigationService *s){return [[s valueForKey:@"simElaps
 // and TNVNormalizeCoordinates). The road map is off, so TIORoadMap returns the frame unchanged. *hint is the snap step
 // the service carries between frames. observedAt (wall time) is checked against the clock separately.
 static NSDictionary *Expected(TIOGuideRoute *guide,NSInteger *hint,double lat,double lon,double course,double speed,NSTimeInterval locationAt,BOOL simulated,BOOL simDone,BOOL rerouting,NSString *destination){
-    TIOGuideSnapResult s=TIOGuideSnap(guide,lat,lon,*hint);if(s.offRoute<=TIOGuideOffRouteMeters)*hint=s.step;
+    TIOGuideSnapResult s=TIOGuideSnapMoving(guide,lat,lon,*hint,course,speed);if(s.offRoute<=TIOGuideOffRouteMeters)*hint=s.step;
     BOOL arrive=TIOGuideArrived(guide,s,lat,lon)||(simulated&&simDone);
     TIOGuideProgressResult p=TIOGuideProgress(guide,s);NSInteger icon=arrive?TIOGuideIconArrive:rerouting?TIOGuideIconUnknown:TIOGuideIcon(guide,s.step);
     NSString *key=rerouting&&!arrive?@"nav.turn.rerouting":TIOGuideTurnKey(icon),*turn=TIOTextForLanguage(key,TIOLangEnglish); // the glasses are set to English (main); no step of the route here is an exit
@@ -219,6 +219,23 @@ static void TheTripKeepsItsPlan(void){
     // Off the route it still finds its own new one, and after its end the page can plan again.
     for(int i=0;i<3;i++){w.now+=1;[s locationManager:w.locator didUpdateLocations:@[Fix(Detour[0][0],Detour[0][1],5,0,10)]];}assert(s.rerouting&&w.requests.count==2&&w.requests.lastObject.destination==to);[w answer:DetourRoute()];assert(s.guide&&s.guide!=guide);
     [s endTripWithReason:@"test"];[s setDestination:other name:@"Pier 39"];[s planFrom:Start() mode:ModeWalk];assert(s.destination==other&&s.planning&&w.requests.count==3);[s pageClosed];
+}
+
+// Up a street, a U-turn, and back on its other side, 12 m away, to a destination half way down.
+static void PastTheDestinationToTheUTurn(void){
+    const double lat0=37.79,lon0=-122.41,k=111319.49*cos(lat0*M_PI/180);CLLocationCoordinate2D(^at)(double,double)=^(double x,double y){return CLLocationCoordinate2DMake(lat0+y/111319.49,lon0+x/k);};
+    CLLocationCoordinate2D line[4]={at(0,0),at(0,600),at(12,600),at(12,300)};FakeStep *up=[FakeStep new],*down=[FakeStep new];FakeRoute *route=[FakeRoute new];
+    up.line=[MKPolyline polylineWithCoordinates:line count:2];up.text=@"Make a U-turn";down.line=[MKPolyline polylineWithCoordinates:line+1 count:3];down.text=@"The destination is on your right";route.line=[MKPolyline polylineWithCoordinates:line count:4];route.list=@[up,down];
+    World *w=[World new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];Page *page=[Page new];[s attachPage:page];[s pageWillAppear:page];
+    [s setDestination:[[MKMapItem alloc]initWithPlacemark:[[MKPlacemark alloc]initWithCoordinate:line[3]]] name:@"Coit Tower"];[s planFrom:line[0] mode:ModeWalk];[w answer:route];[s startSimulated:NO mode:ModeWalk];
+    void(^go)(double,double,double)=^(double x,double y,double course){w.now+=1;CLLocationCoordinate2D c=at(x,y);[s locationManager:w.locator didUpdateLocations:@[Fix(c.latitude,c.longitude,8,course,1.4)]];};
+    // The error puts it nearer to the way back, right beside the destination: the U-turn is still to come, and the trip goes on.
+    for(int y=0;y<=590;y+=10){go(y<100?0:7,y,0);assert(!s.arrived&&[s.display[@"segment"] isEqual:@0]&&[s.display[@"icon"] isEqual:@(TIOGuideIconUTurn)]);}
+    // Fixes that stop there are no arrival either, also with an error so large that the position is shown as it came.
+    go(16,300,0);w.now+=46;[s tick];assert(!s.arrived&&[w.offers.lastObject[@"turn"] isEqual:@"No GPS"]);
+    // Turned round, it is on the way back, and there the destination is the end.
+    go(0,595,0);go(6,600,90);for(int y=590;y>330;y-=10){go(12,y,180);assert(!s.arrived&&[s.display[@"segment"] isEqual:@1]);}
+    go(12,310,180);assert(s.arrived);[s endTripWithReason:@"test"];[s pageClosed];
 }
 
 int main(void){@autoreleasepool{
@@ -485,7 +502,7 @@ int main(void){@autoreleasepool{
     assert([TIOTextForLanguage(@"nav.busy.captions",@"en") hasPrefix:@"Live captions"]&&[TIOTextForLanguage(@"nav.busy.captions",@"zh") hasPrefix:@"实时字幕"]);
     assert([TIOTextForLanguage(@"nav.busy.subtitleHUD",@"en") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"en")]&&[TIOTextForLanguage(@"nav.busy.subtitleHUD",@"zh") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"zh")]);
 
-    InTheGlassesLanguage();TheTripKeepsItsPlan();
+    InTheGlassesLanguage();TheTripKeepsItsPlan();PastTheDestinationToTheUTurn();
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
     puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; with no position the glasses say No GPS once and guidance returns with the next fix; standing near the end, or no position there, is the arrival; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag; the busy note names Live captions or the subtitle navigation test");
 }return 0;}
