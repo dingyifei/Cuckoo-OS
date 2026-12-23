@@ -1,0 +1,7 @@
+{"header": {"flags": 28, "beyond_left": [3, 0], "beyond_right": [5, 0], "edge": [50, 30], "beyond_l2": [1, 0], "generation": 7},
+ "main": {"mode": 1, "items": 10240, "soon": 7, "clock": [5, 2, 2, 6], "slots": [[2, 10, 1, 0, 0, 0], [8, 128, 7, 0, 0, 0]],
+  "page": {"grid": "2x2", "title": 7, "status": 6, "blocks": [["clock", 0, 0, 2, 1, 3], ["event", 0, 1, 1, 1, 0], ["count", 1, 1, 1, 1, 0]]}},
+ "left": [{"grid": "3x3", "title": 0, "status": 0, "blocks": [["todo_list", 0, 1, 2, 2, 0], ["shortcut", 0, 0, 1, 1, "list"], ["todo1", 2, 0, 1, 3, 0]]}],
+ "right": [{"grid": "2x1", "title": 5, "status": 1, "blocks": []},
+  {"grid": "4x4", "title": 6, "status": 13, "blocks": [["sched_list", 0, 0, 4, 2, 0], ["weather", 3, 3, 1, 1, 0]]}],
+ "layer2": [{"grid": "1x2", "title": 8, "status": 4, "blocks": [["clock", 0, 1, 1, 1, 0]]}]}
