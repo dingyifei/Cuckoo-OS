@@ -516,9 +516,11 @@ def kind_units(ctx, fr):
 
 
 # --- route and music: TurboIO's own packets as files on stock's file share (business 0x11) ---------------
-# The board's turn and now-playing lines read TSLive (focus_menu_native.c tile_live): the navigation slot's route session
-# (nav_service.c, nav_runtime.c) and the music slot's state (music_service.c, music.c). The phone sends both as files through
-# stock's file share (ios-addon TNVTransport.m: rayneonet_sendFile of "turbo-navigation.tnv"; MusicBridge.m: "turbo-music.tmu").
+# The board's turn line reads the navigation slot's route session (focus_menu_native.c tile_live; nav_service.c, nav_runtime.c).
+# Its song line does not read the music packets below: it shows the song that the glasses read from the iPhone themselves
+# (media_song), which no frame of this tool sets. The music packets drive the Music page (music_service.c, music.c). The phone
+# sends routes and music as files through stock's file share (ios-addon TNVTransport.m: rayneonet_sendFile of
+# "turbo-navigation.tnv"; MusicBridge.m: "turbo-music.tmu").
 # Stock 1.0.6.11 receives business 0x11 in ft_on_file_transfer_recv 0x105136d8: the payload is a protobuf-c
 # filetransfer.TransferMessage (its protobuf-c descriptor; no PbMsg, no cmd string), oneof 1 file_info_sync {1 uuid, 2 file_name,
 # 3 file_size (uint64), 4 md5, 5 bus_id}, 4 file_chunk {1 uuid, 2 chunk_id, 3 chunk_start (uint64), 4 chunk_size, 5 chunk_data}.
@@ -610,8 +612,8 @@ def kind_music(ctx, fr):
     after the last packet; 1 and 2: 30 and 60 s after the wake), event_ack, title (at most 95 bytes) and artist (at most 79).
     sid, gen and seq (each 1..2^32-1) default to 1, 1 and the last seq + 1. Refused as the firmware refuses (unless the frame
     says "expect_refused": true): an op other than open after a close or with another sid or generation (NO_SESSION), a seq
-    not above the last of the sid, a lower sid or generation (STALE). The board shows the title while playing is set and the
-    last accepted packet is under 30 s old (C4). An open opens the music view (music_service.c enter)."""
+    not above the last of the sid, a lower sid or generation (STALE). An open opens the music view (music_service.c enter).
+    The board's song line does not come from these packets: it shows the iPhone's own song for as long as it plays (media_song)."""
     what = 'music'
     op = fr.get('op', 'open')
     if op not in TM_OPS or op in ('cover', 'lyrics'):
