@@ -8,7 +8,10 @@
  *   <scratch>/cfg --replay DIR [SEED]     runs DIR/frames.bin (written by tools/board_record.py frames) through the codec and
  *                                         the session with the test token, against a fresh fake partition or one seeded
  *                                         from SEED/turbo_board_v1_{0,1}.cfg; prints one trace line per packet as the
- *                                         firmware does and compares each result with DIR/expect.tsv (OK or refused). */
+ *                                         firmware does and compares each result with DIR/expect.tsv (OK or refused).
+ *   <scratch>/cfg --load BANK0 BANK1      loads two given bank files as the firmware does with a layout in use ("-": no such
+ *                                         file) and prints one line: each bank's state (0 absent, 1 unreadable, 2 not sound,
+ *                                         3 sound), which one is in use, and its generation, length and CRC-32. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -799,7 +802,33 @@ static void getter_rules(void)
 
 #include "board_v2_cfg_guard.inc"
 
-/* ---- --replay ---- */
+/* ---- --load, --replay ---- */
+/* A bank of the fake partition from a file; false when the file is longer than a bank here can be. */
+static bool bank_from(unsigned bank, FILE *s)
+{
+  fk.len[bank] = (int)fread(fk.data[bank], 1, sizeof fk.data[bank], s);
+  bool all = fgetc(s) == EOF && !ferror(s);
+  fclose(s);
+  return all;
+}
+static int load(char **banks)
+{
+  fake_reset();
+  for (unsigned bank = 0; bank < 2; bank++) {
+    if (!strcmp(banks[bank], "-")) continue;
+    FILE *s = fopen(banks[bank], "rb");
+    if (!s || !bank_from(bank, s)) { printf("load: can't take %s\n", banks[bank]); return 2; }
+  }
+  blk = malloc(sizeof *blk); tb_cfg_init(blk);
+  uint8_t st[2];
+  (void)tb_cfg_load(blk, &io, st);
+  size_t n, dn; uint32_t s;
+  const uint8_t *d = tb_strip_default(&dn), *p = tb_cfg_record(blk, &n, &s, d, dn);
+  printf("load: bank0=%u bank1=%u ready=%u active=%u newest=%u fgen=%u len=%u crc32=%08x\n", st[0], st[1], blk->ready, blk->active,
+         blk->newest, blk->file_gen, p == d ? 0u : (unsigned)n, p == d ? 0u : tb_cfg_crc32(p, n));
+  free(blk);
+  return fails ? 1 : 0;
+}
 static int replay(const char *dir, const char *seed)
 {
   char path[1024];
@@ -818,7 +847,7 @@ static int replay(const char *dir, const char *seed)
     for (unsigned bank = 0; bank < 2; bank++) {
       snprintf(path, sizeof path, "%s/turbo_board_v1_%u.cfg", seed, bank);
       FILE *s = fopen(path, "rb");
-      if (s) { fk.len[bank] = (int)fread(fk.data[bank], 1, sizeof fk.data[bank], s); fclose(s); }
+      if (s && !bank_from(bank, s)) { printf("%s is too long\n", path); return 2; }
     }
   blk = malloc(sizeof *blk); tb_cfg_init(blk);
   uint8_t st[2];
@@ -873,6 +902,7 @@ static int replay(const char *dir, const char *seed)
 int main(int argc, char **argv)
 {
   if (argc > 2 && !strcmp(argv[1], "--replay")) return replay(argv[2], argc > 3 ? argv[3] : NULL);
+  if (argc == 4 && !strcmp(argv[1], "--load")) return load(argv + 2);
   codec();
   session();
   store();
