@@ -223,10 +223,18 @@ size_t tap_fs_fwrite(const void *in, size_t size, size_t n, void *h)
 }
 int tap_fs_ferror(void *p) { (void)p; return 0; }
 int tap_fs_feof(void *p) { File *f = p; return f->pos == (size_t)f->len; }
-int tap_fs_fflush(void *p) { (void)p; return 0; }
-int tap_fs_fileno(void *p) { (void)p; return 5; }
-int tap_fs_fsync(int fd) { (void)fd; return 0; }
-int tap_fs_fclose(void *p) { (void)p; return 0; }
+/* The end of a board bank that was written: its bytes are in, then the flush (1), the sync (2) or the close (3) fails. */
+static int fail_end;
+static File *ending;
+static int end_of(void *p, int step)
+{
+  ending = p;
+  return fail_end == step && ending->writing && ending >= &files[3][0] && ending <= &files[3][1] ? -1 : 0;
+}
+int tap_fs_fflush(void *p) { return end_of(p, 1); }
+int tap_fs_fileno(void *p) { ending = p; return 5; }
+int tap_fs_fsync(int fd) { assert(fd == 5 && ending); return end_of(ending, 2); }
+int tap_fs_fclose(void *p) { return end_of(p, 3); }
 int *tap_fs_errno(void) { return &file_error; }
 
 /* The boot guard's record of this build (board_guard_glue_test.py's test identity) in one bank, the other absent. */
@@ -527,6 +535,15 @@ int main(int argc, char **argv)
   unsigned rd = board_reads;
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && board_reads == rd + 2 && find()->board->ready);
   p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1));
+  /* The bytes go in, then the flush, the sync or the close fails, for the layout and for the zeros over its magic: not
+   * stored, and not known to be gone either. */
+  for (fail_end = 1; fail_end <= 3; fail_end++) {
+    CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a) && a.result == TB_R_OK);
+    CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_STORAGE && a.b == 1 && !find()->board->ready);
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 3);
+    p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1));
+  }
+  fail_end = 0;
 
   /* The real read: an oversize file (1,041 bytes) is bad; reads in small pieces; an unreadable bank and the 10 s retry. */
   reset(); seed(0, r1, n1, 3); seed(1, r2, n2, 9);
