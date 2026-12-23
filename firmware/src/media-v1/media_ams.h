@@ -72,6 +72,9 @@ typedef struct {
     uint8_t evidence_kind, blocked_bits, find_status, subscribe_call, subscribe_status, eu_found;
     uint8_t track_call, track_status, player_call, player_status, fail_site, fail_phase, fail_status;
     uint8_t pre_status;                /* status of the claimed completion before our result (0xff: none) */
+    /* The last setup step that was refused or failed, which ended AMS on that link only: TMC_FAIL_*, the phase then, the
+     * GATT status or the low byte of the call's return; and how many links ended so since boot (stops at 255). */
+    uint8_t link_site, link_phase, link_status, link_fails;
     volatile uint8_t off_reason, off_phase; volatile uint32_t off_ms;
     volatile uint32_t overdue, overdue_ms; volatile uint8_t overdue_phase;   /* steps past their deadline; the last one's tick and phase */
     uint32_t bad_first, bad_last, bad_last_ms;
@@ -121,7 +124,7 @@ enum { TMA_PASS = 0, TMA_CLAIM = 1 };
 /* LVGL thread. Install: once per boot (install_done latches it). The caller has checked the five words, the guard, the switch and the
  * anchor; publish_words stores them. Returns false when the latch was already set. */
 bool tma_install(TMAState *, void (*publish_words)(void *), void *);
-void tma_disable(TMAState *);                                    /* any thread: failure, switch off, displaced anchor */
+void tma_disable(TMAState *);                                    /* any thread: an unexpected completion, a displaced anchor */
 void tma_disable_why(TMAState *, unsigned reason, uint32_t now_ms); /* LVGL: the same, with its reason first (TMC_OFF_*) */
 void tma_count_init(TMAState *);                                  /* once, at boot: every status 0xff (not happened) */
 void tma_tick(TMAState *, uint32_t now_ms);                      /* LVGL: a step past its 30 s deadline is marked overdue, once */
