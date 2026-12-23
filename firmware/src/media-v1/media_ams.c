@@ -111,8 +111,9 @@ static void settle(TMAState *t, const TMAStock *s) {
   if (mask) { s->restore(t->stock_ctx, mask); t->ours &= (uint8_t)~mask; }
 }
 
-/* site: TMC_FAIL_*, status: the GATT status or call return (0xff none). The first failure's reason is stored before the
- * flag; plain stores only (no call on this thread: the LVGL tick stamps the time when it first sees it). */
+/* Off for the boot, on every link: only for TMC_FAIL_UNEXPECTED, a completion no step of ours waits for, which means that our
+ * own bookkeeping is wrong. What the iPhone or the link refuses ends the link only (link_fail). The first failure's reason
+ * is stored before the flag; plain stores only (no call on this thread: the LVGL tick stamps the time when it first sees it). */
 static void fail(TMAState *t, unsigned site, unsigned status) {
   if (!t->cnt.fail_site && !__atomic_load_n(&t->disabled, __ATOMIC_ACQUIRE)) {
     t->cnt.fail_phase = t->phase; t->cnt.fail_status = (uint8_t)status; t->cnt.fail_site = (uint8_t)site;
@@ -120,12 +121,22 @@ static void fail(TMAState *t, unsigned site, unsigned status) {
   tma_disable(t); t->deadline = 0;
 }
 
-/* Stop on this link only. A search that ended without a usable AMS service, or that stock refused, ends here without fail():
- * it is the iPhone's answer or the link's state, not a fault of ours. STOPPED blocks the start check and, with no pause_from,
- * the resume; the disconnect goes back to IDLE, and the next link searches again. No fail_site then: it means off for the
- * boot, to the phone too. The counts are ams_absent (with pre_status) and discover_fails. */
+/* Stop on this link only. A search that ended without a usable AMS service, or that stock refused, and a setup step that was
+ * refused or failed (link_fail) end here without fail(): it is the iPhone's answer or the link's state, not a fault of ours.
+ * STOPPED blocks the start check and, with no pause_from, the resume; the disconnect goes back to IDLE, and the next link
+ * searches again. No fail_site then: it means off for the boot, to the phone too. The counts are ams_absent (with
+ * pre_status), discover_fails and link_fails. */
 static void stop_link(TMAState *t) {
   t->phase = TMA_STOPPED; t->deadline = 0; set_stopped(t, true);
+}
+/* A setup step was refused at once or ended with a status. site: TMC_FAIL_*, status: the GATT status or the low byte of the
+ * call's return (0xff none). Nothing is tried again on this link (pause_from 0); the next one starts afresh. No cap over
+ * links: a link that drops during the start looks the same as a refusal, and must not turn the feature off. */
+static void link_fail(TMAState *t, unsigned site, unsigned status) {
+  t->cnt.link_site = (uint8_t)site; t->cnt.link_phase = t->phase; t->cnt.link_status = (uint8_t)status;
+  if (t->cnt.link_fails < 255) t->cnt.link_fails++;
+  t->pause_from = 0;
+  stop_link(t);
 }
 
 /* The Remote Command characteristic, looked up in the AMS range right after the Entity Update one (the first start
@@ -176,7 +187,7 @@ static void next_op(TMAState *t, const TMAStock *s, unsigned phase) {
     rc_subscribe(t, s);
     return;
   }
-  if (r) { fail(t, site, (unsigned)r & 0xffu); stop_link(t); return; }
+  if (r) { link_fail(t, site, (unsigned)r & 0xffu); return; }
   t->pending = phase == TMA_SUBSCRIBE ? TMA_W_SUBSCRIBE : TMA_W_WRITE;
   t->phase = (uint8_t)phase; arm(t, s);
 }
@@ -263,7 +274,7 @@ static int own_completion(TMAState *t, const TMAStock *s, unsigned expect, unsig
     if (expect == TMA_SUBSCRIBE) t->cnt.subscribe_done_ms = now; else if (expect == TMA_WRITE_TRACK) t->cnt.track_done_ms = now; else t->cnt.player_done_ms = now; }
   unsigned site = expect == TMA_SUBSCRIBE ? TMC_FAIL_SUBSCRIBE_DONE : expect == TMA_WRITE_TRACK ? TMC_FAIL_TRACK_DONE : TMC_FAIL_PLAYER_DONE;
   if (expect == TMA_SUBSCRIBE) t->cnt.subscribe_status = status; else if (expect == TMA_WRITE_TRACK) t->cnt.track_status = status; else t->cnt.player_status = status;
-  if (status) { fail(t, site, status); stop_link(t); }        /* never passed on: status 3/4 would start pairing */
+  if (status) link_fail(t, site, status);                       /* never passed on: status 3/4 would start pairing */
   else next_op(t, s, then);
   settle(t, s);
   return TMA_CLAIM;
@@ -373,7 +384,7 @@ static void resume(TMAState *t, const TMAStock *s, uint8_t status, int busy) {
   /* The step ticks describe this resume (TMC_W_DONE_DELTAS): a write-phase resume skips the subscribe, so its subscribe step
    * reads 0 ms at the resume's tick; a SUBSCRIBE-phase resume sets them in next_op's subscribe, as the first start does. */
   if (from == TMA_WRITE_TRACK) { t->cnt.subscribe_ms = t->cnt.subscribe_done_ms = now; t->cnt.track_done_ms = t->cnt.player_done_ms = 0; }
-  next_op(t, s, from);                                             /* a refused call fails as on the first start (disabled) */
+  next_op(t, s, from);                                             /* a refused call ends this link, as on the first start */
 }
 
 void tma_after(TMAState *t, const TMAStock *s, void *conn, unsigned kind, uint8_t status, bool was_completion) {
