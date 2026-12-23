@@ -235,6 +235,23 @@ static void c94(void)
   CHECK(!tb_soon(start, start - 60, 0));
   CHECK(tb_soon_minutes(start, start - 12 * 60) == 12 && tb_soon_minutes(start, start - 12 * 60 + 1) == 12 &&
         tb_soon_minutes(start, start - 12 * 60 - 1) == 13 && tb_soon_minutes(start, start - 1) == 1);
+  /* Which event counts down: the earliest that has not started and is near enough, also while another one runs. */
+  {
+    const int64_t nine = 9 * 3600;
+    TBEventTime e[4] = {{9 * 3600, 10 * 3600, 0, 0}, {10 * 3600, 11 * 3600, 0, 0}};
+    CHECK(tb_next_event(e, 2, nine + 45 * 60 + 1) == 0 && tb_soon_event(e, 2, nine + 45 * 60, 15) == -1);
+    CHECK(tb_soon_event(e, 2, nine + 45 * 60 + 1, 15) == 1 && tb_soon_minutes(e[1].start, nine + 45 * 60 + 1) == 15);
+    CHECK(tb_soon_event(e, 2, nine + 59 * 60, 15) == 1 && tb_soon_minutes(e[1].start, nine + 59 * 60) == 1);
+    CHECK(tb_soon_event(e, 2, 10 * 3600, 15) == -1 && tb_soon_event(e, 2, 10 * 3600 + 1, 15) == -1);   /* started */
+    CHECK(tb_soon_event(e, 2, nine + 50 * 60, 0) == -1 && tb_soon_event(e, 0, nine + 50 * 60, 15) == -1);
+    CHECK(tb_soon_event(e, 2, nine - 600, 15) == 0 && tb_soon_event(e, 1, nine - 600, 15) == 0);       /* nothing runs yet */
+    e[0] = (TBEventTime){0, 24 * 3600, 0, 0}; e[1] = (TBEventTime){14 * 3600, 15 * 3600, 0, 0};          /* a whole-day event */
+    CHECK(tb_soon_event(e, 2, 14 * 3600 - 600, 15) == 1 && tb_soon_minutes(e[1].start, 14 * 3600 - 600) == 10);
+    /* Two in reach: the earlier start, wherever it stands in the list; the first one on a tie. The offset counts. */
+    e[0] = (TBEventTime){10 * 3600 + 300, 11 * 3600, 0, 0}; e[1] = (TBEventTime){10 * 3600, 11 * 3600, 0, 0};
+    e[2] = (TBEventTime){10 * 3600, 12 * 3600, 0, 0}; e[3] = (TBEventTime){2 * 3600 - 60, 3 * 3600, 8 * 3600, 0};
+    CHECK(tb_soon_event(e, 3, 10 * 3600 - 300, 15) == 1 && tb_soon_event(e, 4, 10 * 3600 - 300, 15) == 3);
+  }
   CHECK(tb_fmt_n(s, sizeof s, "in {n} min", 12) == 9 && !strcmp(s, "in 12 min"));
   CHECK(tb_fmt_n(s, sizeof s, "{n} \xe5\x88\x86\xe9\x92\x9f\xe5\x90\x8e", 3) && !strcmp(s, "3 \xe5\x88\x86\xe9\x92\x9f\xe5\x90\x8e"));
   /* The timer: MM:SS, seconds rounded up. */

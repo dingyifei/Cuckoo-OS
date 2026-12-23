@@ -153,7 +153,8 @@ bool tn_slot_visible(TNNavSlot *s){(void)s;return false;}bool tu_service_visible
 
 /* ---- widgets: any call but the idle query counts ----------------------------------------------------------------- */
 static int widget_objects[8];
-static bool w_idle(void *c){(void)c;return true;}
+static bool widgets_busy;   /* camera_shot_case: a picture is being drawn */
+static bool w_idle(void *c){(void)c;return !widgets_busy;}
 static void *w_make(void *c,void *parent){(void)c;(void)parent;n.widgets++;return &widget_objects[0];}
 /* track_row_case: each label its own object, in creation order, and the text last written to each kept. */
 static bool label_distinct;static int label_objects[4];static unsigned label_made;static char label_text[4][TM_CUR_CAP];static const void *label_font[4];static int label_box[4][4];   /* the font set last, NULL while the label keeps the one it was made with */
@@ -174,7 +175,8 @@ static void w_clip(void *c,void *o){(void)c;(void)o;n.widgets++;}
 static void w_color(void *c,void *o,uint32_t rgb){(void)c;n.widgets++;if(label_distinct&&o==&label_objects[2])track_rgb=rgb;}
 TNWidgets tn_lvgl_widgets(void){return (TNWidgets){NULL,w_idle,w_make,w_make,w_label,w_place,w_buffer,w_text,w_visible,w_destroy,w_clip,w_color,NULL};}
 void dc_text_mode(void *o,int mode){(void)o;(void)mode;n.widgets++;}
-void native_label_text(void *o,const char *s){(void)o;(void)s;n.widgets++;}
+static char camera_says[80];   /* camera_shot_case: the state on the camera page, its second label */
+void native_label_text(void *o,const char *s){n.widgets++;if(label_distinct&&o==&label_objects[1]){assert(strlen(s)<sizeof camera_says);strcpy(camera_says,s);}}
 void native_text_color(void *o,uint32_t a,uint32_t b){(void)o;(void)a;(void)b;n.widgets++;}
 /* TMG24: the music page's 16 px rows take the card font (notif-v1 notif_card_font_guarded) through the stock setter: a widget call too. */
 struct TFTFont;static const int32_t card_font_stub[9]={0,0,0,18,3};   /* an lv_font_t-sized stand-in: line_height 18 at byte 12 */
@@ -215,9 +217,9 @@ int tap_runner_remove(TAPRunner *r,unsigned slot){(void)r;(void)slot;n.runner_re
 bool tap_shelf_open(TAPRunner *r){(void)r;n.shelf_opens++;return true;}
 
 /* ---- the phone link: every reply is kept ------------------------------------------------------------------------- */
-static uint8_t reply_wire[1024];static unsigned reply_bytes;
+static uint8_t reply_wire[1024];static unsigned reply_bytes;static bool send_refused;   /* the link takes nothing */
 int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned bytes,void *ctx){
-  assert(business==15&&!ctx&&bytes<=sizeof reply_wire);memcpy(reply_wire,p,bytes);reply_bytes=bytes;n.replies++;return 0;}
+  assert(business==15&&!ctx&&bytes<=sizeof reply_wire);if(send_refused)return -1;memcpy(reply_wire,p,bytes);reply_bytes=bytes;n.replies++;return 0;}
 static unsigned nibble(uint8_t c){assert((c>='0'&&c<='9')||(c>='a'&&c<='f'));return c<='9'?c-'0':c-'a'+10u;}
 /* The data bytes of the last JSON reply (app, focus, music): the hex string after "data":" */
 static size_t reply_data(uint8_t *out,size_t cap){
@@ -731,6 +733,40 @@ static void camera_dnd_case(void){
   assert(tc_native_visible(menu)&&n.releases==c.releases&&camera_open(3,3)==TC_OK);tio_focus_manager=NULL;
 }
 
+/* A press sends the shutter and shows "Taking"; the phone's next STATE says what became of it. */
+static bool camera_shows(unsigned what){return !strcmp(camera_says,tio_text(what,0));}
+static void camera_state(uint32_t seq,unsigned phase){
+  static uint8_t raw[TC_RAW_MAX],wire[TC_WIRE_MAX];const TCPacket q={.op=TC_STATE,.sid=3,.seq=seq,.a=phase,.b=100};
+  size_t len=tc_packet(raw,sizeof raw,&q,false);assert(len);len=tc_wrap(wire,sizeof wire,raw,len,false);assert(len);
+  const TIONativeMessage m={.id=TIO_STOCK_MESSAGE_RNLINK,.data=wire,.bytes=(uint32_t)len};tc_native_message(&m);
+  const TCPacket a=camera_reply();assert(a.op==TC_STATE&&a.result==TC_OK);}
+static void camera_wait(unsigned ms){for(;ms;ms-=100){clock_ms+=100;run_timers();}}
+static bool camera_press(void){   /* a press: whether the shutter went out */
+  const unsigned replies=n.replies;HostEvent e=key(TIO_STOCK_KEY_CONFIRM);assert(tc_native_event(&e));
+  if(n.replies==replies)return false;
+  const TCPacket q=camera_reply();assert(n.replies==replies+1&&q.op==TC_SHUTTER&&q.sid==3);return true;}
+static void camera_page(void){armed();label_distinct=true;label_made=0;assert(camera_open(3,1)==TC_OK&&camera_shows(TT_CAM_LIVE));camera_wait(1000);}
+static void camera_shot_case(void){
+  /* No answer: "Taking" for 5 s, then the page is live again and the next press sends. Not while a picture is being drawn. */
+  camera_page();assert(camera_press()&&camera_shows(TT_CAM_TAKING));
+  camera_wait(4900);assert(camera_shows(TT_CAM_TAKING)&&!camera_press());
+  camera_wait(100);assert(camera_shows(TT_CAM_LIVE));
+  camera_wait(500);assert(camera_press()&&camera_shows(TT_CAM_TAKING));
+  widgets_busy=true;camera_wait(6000);assert(camera_shows(TT_CAM_TAKING));widgets_busy=false;camera_wait(100);assert(camera_shows(TT_CAM_LIVE));
+  /* The phone is taking it: that lasts until the phone says otherwise. */
+  camera_page();assert(camera_press());camera_wait(100);camera_state(2,TC_CAPTURING);
+  camera_wait(10000);assert(camera_shows(TT_CAM_TAKING)&&!camera_press());camera_state(3,TC_SAVED);assert(camera_shows(TT_CAM_SAVED));
+  /* A shutter that the link does not take: the page stays as it was, live or saved, and the next press sends. */
+  for(int saved=0;saved<2;saved++){
+    camera_page();if(saved)camera_state(2,TC_SAVED);const unsigned was=saved?TT_CAM_SAVED:TT_CAM_LIVE;
+    send_refused=true;assert(!camera_press()&&camera_shows(was));camera_wait(6000);assert(camera_shows(was));
+    send_refused=false;assert(camera_press()&&camera_shows(TT_CAM_TAKING));}
+  /* The wait of a page that closed is not the next session's. */
+  camera_page();assert(camera_press());camera_wait(1000);tc_slot_hidden(&stale_camera);camera_wait(1000);assert(!tc_native_visible(menu));
+  label_made=0;assert(camera_open(3,1)==TC_OK);camera_state(2,TC_CAPTURING);camera_wait(8000);assert(camera_shows(TT_CAM_TAKING));
+  label_distinct=false;
+}
+
 /* ---- the armed focus page ------------------------------------------------------------------------------------------------------ */
 /* `seconds` of the focus timer's tick, one a second; returns how many records went to the phone. */
 static unsigned focus_seconds(unsigned seconds){const unsigned replies=n.replies;for(unsigned i=0;i<seconds;i++){clock_ms+=1000;run_timers();}return n.replies-replies;}
@@ -756,6 +792,16 @@ static void focus_dnd_case(void){
   uint8_t r[TF_BYTES];assert(reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_DONE&&(r[7]&1));   /* the phone knows */
   overlay(false);(void)focus_seconds(1);assert(tf_slot_visible(&stale_focus)&&n.holds==c.holds+1&&n.screen==c.screen+1);
   tf_slot_hidden(&stale_focus);screen_on=true;(void)focus_seconds(3);assert(!tf_slot_visible(&stale_focus)&&n.holds==c.holds+1);   /* once */
+  tio_focus_manager=NULL;focus_opens=false;
+}
+/* A reminder that had to wait comes up to five minutes after the end of the round: still at 4 min 50 s, no more at 5 min. */
+static void focus_late_case(void){
+  focus_opens=true;
+  for(int late=0;late<2;late++){
+    armed();overlay(true);focus_start(5,0);(void)focus_seconds(1500);uint8_t r[TF_BYTES];
+    (void)focus_seconds(late?299:289);assert(reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_DONE&&!tf_slot_visible(&stale_focus));
+    overlay(false);(void)focus_seconds(1);assert(tf_slot_visible(&stale_focus)==!late);
+    (void)focus_seconds(60);assert(tf_slot_visible(&stale_focus)==!late);}
   tio_focus_manager=NULL;focus_opens=false;
 }
 /* What the running round may cost. The page holds the panel for ten seconds, not for the round; the phone hears of the round every 5 s, not at every tick;
@@ -817,8 +863,10 @@ int main(void){
   dnd_case();
   lock_case();
   camera_dnd_case();
+  camera_shot_case();
   focus_done_case();
   focus_dnd_case();
+  focus_late_case();
   focus_length_case();
   focus_limits_case();
   reset(FILL,false);
@@ -834,7 +882,8 @@ int main(void){
          "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press; "
          "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN; an OPEN under Do Not Disturb's overlay is BUSY and lights nothing, and an open page goes when the overlay comes up; "
          "behind the PIN lock an OPEN is BUSY too and an open page goes; the camera's OPEN is BUSY under the overlay, and a running session stays; "
-         "under the overlay the focus timer brings no page, and its reminder waits; a focus round nobody answers is told to the phone for five minutes, and after a stop or a turn on a finished round the length shown is the one that starts; "
+         "a shutter press without an answer leaves \"Taking\" after 5 s, one that the phone confirms stays, and one that the link refuses changes nothing; "
+         "under the overlay the focus timer brings no page, and its reminder waits, up to five minutes; a focus round nobody answers is told to the phone for five minutes, and after a stop or a turn on a finished round the length shown is the one that starts; "
          "a focus page lets the panel go after 10 s, tells the phone every 5 s, opens once for a repeated start and not over the music page, and its reminder comes over an open menu\n",runs);
   return 0;
 }
