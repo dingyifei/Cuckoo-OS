@@ -106,6 +106,10 @@
       "status": "run",
       "group": "menu-layout"
     },
+    "tests/BoardRecordTests.m": {
+      "status": "run",
+      "group": "board-record"
+    },
     "NativeNavigationTests.m": {
       "status": "run",
       "group": "session"
