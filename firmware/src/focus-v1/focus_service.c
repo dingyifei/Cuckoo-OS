@@ -60,12 +60,14 @@ static bool auto_enter(TFControl *c,uint32_t now,bool explicit){if(!home())retur
  if(!explicit&&!c->view&&*(uint32_t *)((uint8_t *)vm+TIO_STOCK_MANAGER_STATE)!=0)return false;
  if(!app)app=nav_ensure_menu(vm);TNNavSlot *n=navslot(app);return n&&enter(c,n->focus,now);
 }
+/* The five minutes after the end of a round. */
+static bool reminds(const TFControl *c,uint32_t now){return (uint32_t)(now-c->completion_time)<300000;}
 static void tick(void *t){TFControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(!c||c->magic!=TF_MAGIC)return;uint32_t now=stream_tick();tf_tick(&c->state,now);bool screen=focus_screen_on();
  if(c->view&&!owns(c))hide(c);
  if(c->closing&&tn_lvgl_widgets().idle(NULL)&&(!c->view||tf_view_close(c->view))){if(c->view){stream_free(c->view);c->view=NULL;}c->closing=false;c->slot=NULL;c->app=NULL;}
  if(!c->closing){
   if(c->state.pending&&c->completion_seen!=c->state.completion_id){c->completion_seen=c->state.completion_id;c->completion_time=now;}
-  if(c->state.pending&&c->state.notified_id!=c->state.completion_id&&(uint32_t)(now-c->completion_time)<300000&&auto_enter(c,now,true)){c->state.notified_id=c->state.completion_id;}
+  if(c->state.pending&&c->state.notified_id!=c->state.completion_id&&reminds(c,now)&&auto_enter(c,now,true)){c->state.notified_id=c->state.completion_id;}
   if(screen&&!c->screen&&(c->state.status==TF_RUNNING||c->state.status==TF_PAUSED)){(void)auto_enter(c,now,false);}
   if(c->view){bool compact=c->state.status==TF_RUNNING&&(uint32_t)(now-c->shown)>=3000&&!tf_view_hint(c->view,now);   /* a wheel turn or press lights the hint, so the full page shows for it */
    if(screen&&(c->state.dirty||compact!=c->compact||tf_view_due(c->view,now,compact))&&tf_view_draw(c->view,&c->state,compact,now)){c->state.dirty=false;c->compact=compact;}
@@ -74,7 +76,8 @@ static void tick(void *t){TFControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(!c||c->mag
  }
  c->screen=focus_screen_on();
  stream_timer_period(t,c->view&&c->screen?(tf_view_hint(c->view,now)?50:250):1000);   /* 50 ms while the hint fades: gone at 3000 ms, not at the next 250 ms tick */
- if(paired()&&(c->state.status==TF_RUNNING||c->state.status==TF_PAUSED||c->state.pending)&&(uint32_t)(now-c->last_emit)>=5000){c->last_emit=now;emit(c,TF_OK,NULL);}
+ /* A finished round is told only while its reminder can still come: nothing but the wearer's next step ends `pending`, and that may never come. */
+ if(paired()&&(c->state.status==TF_RUNNING||c->state.status==TF_PAUSED||(c->state.pending&&reminds(c,now)))&&(uint32_t)(now-c->last_emit)>=5000){c->last_emit=now;emit(c,TF_OK,NULL);}
 }
 TFSlot *tf_slot_create(void *app){TFSlot *s=stream_memalign(8,sizeof *s);if(s){memset(s,0,sizeof *s);s->app=app;}return s;}
 void tf_slot_hidden(TFSlot *s){TFControl *c=control(false);if(c&&c->slot==s&&!c->transitioning)hide(c);}

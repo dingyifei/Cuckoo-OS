@@ -184,12 +184,13 @@ static void r_delete(void *o){(void)o;n.widgets++;}
 static void r_hidden(void *o,bool h){(void)o;(void)h;n.widgets++;}
 static bool r_configure(void *o,void *parent){(void)o;(void)parent;n.widgets++;return true;}
 const M8RenderAPI m8_native_api={.create_root=r_create,.delete_root=r_delete,.hidden=r_hidden,.configure_root=r_configure};
-bool tf_view_open(TFView *v,const TNWidgets *api,void *a,void *b){(void)v;(void)api;(void)a;(void)b;n.widgets++;return false;}
+static bool focus_opens;   /* the armed focus cases: the page can come up */
+bool tf_view_open(TFView *v,const TNWidgets *api,void *a,void *b){(void)api;(void)a;(void)b;n.widgets++;if(!focus_opens)return false;v->root=&widget_objects[3];v->open=true;return true;}
 void tf_view_enter(TFView *v,uint32_t now){(void)v;(void)now;n.widgets++;}
 void tf_view_input(TFView *v,uint32_t now){(void)v;(void)now;n.widgets++;}
 bool tf_view_hint(const TFView *v,uint32_t now){(void)v;(void)now;return false;}
 bool tf_view_due(const TFView *v,uint32_t now,bool compact){(void)v;(void)now;(void)compact;return false;}
-bool tf_view_draw(TFView *v,const TFocus *s,bool compact,uint32_t now){(void)v;(void)s;(void)compact;(void)now;n.widgets++;return false;}
+bool tf_view_draw(TFView *v,const TFocus *s,bool compact,uint32_t now){(void)v;(void)s;(void)compact;(void)now;n.widgets++;return focus_opens;}
 bool tf_view_close(TFView *v){(void)v;n.widgets++;return true;}
 
 /* ---- the app runtime below the service: one installed app in slot 0 ---------------------------------------------- */
@@ -661,6 +662,23 @@ static void dnd_case(void){
   assert(closed_copies(TM_BUSY,2)&&n.holds==c.holds+1);tio_focus_manager=NULL;
 }
 
+/* ---- the armed focus page ------------------------------------------------------------------------------------------------------ */
+/* `seconds` of the focus timer's tick, one a second; returns how many records went to the phone. */
+static unsigned focus_seconds(unsigned seconds){const unsigned replies=n.replies;for(unsigned i=0;i<seconds;i++){clock_ms+=1000;run_timers();}return n.replies-replies;}
+static void focus_start(uint32_t sid,uint32_t revision){
+  uint8_t r[TF_BYTES];TIONativeMessage m=focus_message(TF_START,sid,1,revision);tf_message_dispatch(&m);assert(reply_data(r,sizeof r)==TF_BYTES&&r[5]==TF_OK&&r[6]==TF_RUNNING);}
+/* A round that ended and that nobody answers: the phone hears of it every 5 s for the five minutes in which the reminder can still come, then no
+ * more, whether the page was left alone or closed. */
+static void focus_done_case(void){
+  focus_opens=true;
+  for(int closed=0;closed<2;closed++){
+    armed();focus_start(5,0);assert(tf_slot_visible(&stale_focus));(void)focus_seconds(1500);
+    uint8_t r[TF_BYTES];(void)focus_seconds(10);assert(reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_DONE&&(r[7]&1));
+    if(closed){tf_slot_hidden(&stale_focus);(void)focus_seconds(2);assert(!tf_slot_visible(&stale_focus));}
+    assert(focus_seconds(270)>=50);(void)focus_seconds(30);assert(!focus_seconds(600));}
+  focus_opens=false;
+}
+
 int main(void){
   unsigned runs=0;
   /* SMASHED first: there a skipped canary check finds live slots and fails an assertion; in FILL it would follow the fill
@@ -676,6 +694,7 @@ int main(void){
   event_case();
   closed_case();
   dnd_case();
+  focus_done_case();
   reset(FILL,false);
   printf("PASS unarmed services: app, camera, focus and music on %u unarmed menus (fill intact or canary smashed with stale slots, "
          "menu held or made by stock, and canary smashed under an open music or camera page): menu and stale slots byte-identical, "
@@ -686,6 +705,7 @@ int main(void){
          "TMG25 feedback on the armed page: a lens press, a wheel step, a phone command and a CLOCK flip show their glyph and word for 1000 ms, "
          "the press's own CLOCK is not shown again, also after a skip in between, nothing when asleep, on the wake press (nor what showed at the sleep), on back or on the waiting card, never a wake; "
          "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press; "
-         "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN; an OPEN under Do Not Disturb's overlay is BUSY and lights nothing, and an open page goes when the overlay comes up\n",runs);
+         "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN; an OPEN under Do Not Disturb's overlay is BUSY and lights nothing, and an open page goes when the overlay comes up; "
+         "a focus round nobody answers is told to the phone for five minutes\n",runs);
   return 0;
 }
