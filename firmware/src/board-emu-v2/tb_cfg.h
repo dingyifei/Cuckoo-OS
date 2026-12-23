@@ -28,6 +28,10 @@ enum { TB_OP_QUERY, TB_OP_BEGIN, TB_OP_CHUNK, TB_OP_COMMIT, TB_OP_ABORT, TB_OP_G
 enum { TB_R_OK, TB_R_INVALID, TB_R_SESSION, TB_R_BUSY, TB_R_ORDER, TB_R_CRC, TB_R_RECORD, TB_R_STORAGE, TB_R_BLOCKED,
        TB_RESULTS };
 #define TB_CFG_CAP TB_REC_MAX                         /* QUERY's c: cap in bits 0..15, record version in bits 16..23 */
+/* In b of a good QUERY answer: this firmware shows the iPhone's song on Main (TB_ITEM_PLAY) whether or not the Music page was
+ * opened. Older firmware leaves the bit 0, and a phone that does not know it ignores it. */
+#define TB_CFG_SONG (1u << 19)
+_Static_assert(!(TB_CFG_SONG & (0xffffu | TBG_REP_SUSPENDED | TBG_REP_NOT_ON | TBG_REP_UNKNOWN)), "clear of the length and of the guard's bits");
 #define TB_CFG_TOKEN_MS 120000u                       /* a token is valid 120 s from its QUERY */
 #define TB_CFG_RETRY_TICKS 10u                        /* the controller's 1 s timer retries a load every 10 ticks */
 typedef struct { uint8_t op, result; uint32_t sid, seq, a, b, c; const uint8_t *data; size_t length; } TBCfgPacket;
@@ -354,8 +358,8 @@ static inline void tb_cfg_expire(TBCfgBlock *b, uint32_t now)
 
 /* One request that passed the codec. env: the time, the token a QUERY issues (nonzero), the gate, the OTA byte and the guard.
  * The reply is built in *a; a GET reply's data points into the active slot. Three replies say more than their result:
- *   QUERY    a the generation, b the stored layout's length (0..15) and tbg_report's bits 16 to 18, c the cap (0..15), the record
- *            version (16..23) and tbg_report's bits 24 to 31;
+ *   QUERY    a the generation, b the stored layout's length (0..15), tbg_report's bits 16 to 18 and TB_CFG_SONG (19), c the cap
+ *            (0..15), the record version (16..23) and tbg_report's bits 24 to 31;
  *   BLOCKED  a = 1: the board doesn't run on this start, so no layout is taken (BEGIN and COMMIT: the one stored may be what
  *            switched it off). a = 0: the gate or an update;
  *   STORAGE  b = 0: nothing was stored. 1: not known. 2: the layout file is done and the guard's record is not; a repeat is safe. */
@@ -381,7 +385,7 @@ static inline void tb_cfg_handle(TBCfgBlock *b, const TBCfgPacket *q, const TBCf
     s->issued = e->now;
     a->sid = s->token;
     a->a = b->file_gen;
-    a->b = (uint32_t)tb_cfg_active_len(b) | (e->g->report & (TBG_REP_SUSPENDED | TBG_REP_NOT_ON | TBG_REP_UNKNOWN));
+    a->b = (uint32_t)tb_cfg_active_len(b) | (e->g->report & (TBG_REP_SUSPENDED | TBG_REP_NOT_ON | TBG_REP_UNKNOWN)) | TB_CFG_SONG;
     a->c = TB_CFG_CAP | (uint32_t)TB_REC_VERSION << 16 | (e->g->report & 0xff000000u);
     return;
   }
