@@ -199,7 +199,8 @@ static void AllStates(void) {
         if ([look.line isEqual:Zh ? @"已保存到眼镜" : @"Saved on the glasses"]) assert(reachable && s.guard.state == TIOBoardGuardNormal && !s.differs && !s.foreign && !s.builtIn);
         NSString *reason = TIOBoardResetReason(&s);
         if (reason) Whole(reason);
-        BOOL can = !s.unasked && !s.updating && ability == TIOBoardAbilityReady && (s.guard.state == TIOBoardGuardOff || (!s.builtIn || s.foreign)) && s.guard.state != TIOBoardGuardNotKnown && s.guard.state != TIOBoardGuardUnread;
+        BOOL can = !s.unasked && !s.updating && ability == TIOBoardAbilityReady && (s.guard.state == TIOBoardGuardOff || (!s.builtIn || s.foreign)) && s.guard.state != TIOBoardGuardNotKnown && s.guard.state != TIOBoardGuardUnread
+            && !(phase && work == TIOBoardWorkRead);   // the link takes no reset then
         assert(!reason == can);
     }
     assert(lines.count > 45);

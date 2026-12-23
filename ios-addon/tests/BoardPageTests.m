@@ -507,6 +507,9 @@ static void Resetting(void){
  OpenOn(NULL,^{[Toy store:&l];});Settled();CHECK(!Off(@"reset"));Tap(@"reset");CHECK([AskedTitle isEqual:@"Reset to the built-in layout?"]&&[AskedMessage isEqual:@"Your layout is removed from the glasses and from this phone."]&&!Count(TB_OP_RESET));
  Reply(0);Pump(1);CHECK(Count(TB_OP_RESET)==1&&Says(@"Going back to the built-in layout…",Send,NO)&&Same(Now(),l)&&!Do(@"page-left-1",@"Move left")&&Same(Now(),l));Settled();
  CHECK(Same(Now(),BuiltIn())&&!Toy.stored.length&&Says(BuiltInLine,Send,NO)&&[Told.lastObject isEqual:BuiltInLine]&&Off(@"reset")&&!Find(@"undo"));
+ // On a second visit the layout is read again. No reset can go out until that has ended, so none is offered.
+ OpenOn(NULL,^{[Toy store:&l];});Settled();Back();Visit();CHECK(Link.busy&&Off(@"reset")&&[Value(@"reset") isEqual:@"Asking…"]);Settled();CHECK(!Off(@"reset"));
+ Tap(@"reset");Reply(0);Settled();CHECK(Count(TB_OP_RESET)==1&&Same(Now(),BuiltIn())&&Says(BuiltInLine,Send,NO));
  // The glasses can't: the draft stays.
  OpenOn(NULL,^{[Toy store:&l];});Settled();Toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){if(q->op==TB_OP_RESET)a->result=TB_R_STORAGE;return YES;};Tap(@"reset");Reply(0);Settled();
  CHECK(Same(Now(),l)&&[Bar().line hasPrefix:@"Not reset."]&&[Bar().button isEqual:@"Reset layout"]&&!Bar().primary);PressBar();CHECK(Questions==2);
