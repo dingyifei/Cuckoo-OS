@@ -720,6 +720,23 @@ static void focus_dnd_case(void){
   tf_slot_hidden(&stale_focus);screen_on=true;(void)focus_seconds(3);assert(!tf_slot_visible(&stale_focus)&&n.holds==c.holds+1);   /* once */
   tio_focus_manager=NULL;focus_opens=false;
 }
+/* What the running round may cost. The page holds the panel for ten seconds, not for the round; the phone hears of the round every 5 s, not at every tick;
+ * a START that comes twice is one press; and the page never comes up over another page of ours. The due reminder does come over an open menu, a wake doesn't. */
+static void focus_limits_case(void){
+  focus_opens=true;armed();const Counts c=n;focus_start(5,0);assert(n.holds==c.holds+1);
+  (void)focus_seconds(8);assert(n.releases==c.releases);(void)focus_seconds(3);assert(n.releases==c.releases+1&&tf_slot_visible(&stale_focus));
+  assert(focus_seconds(20)==4&&n.holds==c.holds+1);
+  tf_slot_hidden(&stale_focus);(void)focus_seconds(2);assert(!tf_slot_visible(&stale_focus));
+  {TIONativeMessage m=focus_message(TF_START,5,1,0);const unsigned replies=n.replies;tf_message_dispatch(&m);assert(n.replies==replies+1);}   /* the same one again */
+  assert(!tf_slot_visible(&stale_focus)&&n.holds==c.holds+1);
+  const uint32_t closed=0,open=4;uint8_t *state=manager_bytes+TIO_STOCK_MANAGER_STATE;memcpy(state,&open,sizeof open);
+  screen_on=false;(void)focus_seconds(2);screen_on=true;(void)focus_seconds(2);assert(!tf_slot_visible(&stale_focus));
+  (void)focus_seconds(1500);assert(tf_slot_visible(&stale_focus)&&n.holds==c.holds+2&&focus_drawn.status==TF_DONE);
+  memcpy(state,&closed,sizeof closed);
+  armed();dispatch_ok(music_state(TM_OPEN,1,true));assert(tm_slot_visible(&stale_music));
+  const Counts m=n;focus_start(5,0);(void)focus_seconds(3);assert(!tf_slot_visible(&stale_focus)&&tm_slot_visible(&stale_music)&&n.set_state==m.set_state);
+  focus_opens=false;
+}
 /* The length on the page that is ready is the one a press starts, and it starts a focus round: after a stopped round, a stopped break and a turn of the knob
  * on a finished round. A press on a finished round starts what comes next, as before. */
 static void focus_press(unsigned key_code){clock_ms+=1000;HostEvent e=key(key_code);assert(tf_handle_event(&e));clock_ms+=1000;run_timers();}
@@ -764,6 +781,7 @@ int main(void){
   focus_done_case();
   focus_dnd_case();
   focus_length_case();
+  focus_limits_case();
   reset(FILL,false);
   printf("PASS unarmed services: app, camera, focus and music on %u unarmed menus (fill intact or canary smashed with stale slots, "
          "menu held or made by stock, and canary smashed under an open music or camera page): menu and stale slots byte-identical, "
@@ -776,6 +794,7 @@ int main(void){
          "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press; "
          "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN; an OPEN under Do Not Disturb's overlay is BUSY and lights nothing, and an open page goes when the overlay comes up; "
          "behind the PIN lock an OPEN is BUSY too and an open page goes; the camera's OPEN is BUSY under the overlay, and a running session stays; "
-         "under the overlay the focus timer brings no page, and its reminder waits; a focus round nobody answers is told to the phone for five minutes, and after a stop or a turn on a finished round the length shown is the one that starts\n",runs);
+         "under the overlay the focus timer brings no page, and its reminder waits; a focus round nobody answers is told to the phone for five minutes, and after a stop or a turn on a finished round the length shown is the one that starts; "
+         "a focus page lets the panel go after 10 s, tells the phone every 5 s, opens once for a repeated start and not over the music page, and its reminder comes over an open menu\n",runs);
   return 0;
 }
