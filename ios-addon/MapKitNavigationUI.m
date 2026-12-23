@@ -148,7 +148,7 @@ static NSString *LensSymbol(NSInteger icon){
 @property UIView *topCard,*sheet,*grabber,*pillHolder,*pill;
 @property UIStackView *titleRow,*buttonRow,*sheetContent,*sheetFooter;
 @property BOOL footnotesInContent;
-@property NSLayoutConstraint *buttonRatio,*pillWidth,*restHeight;
+@property NSLayoutConstraint *buttonRatio,*pillWidth,*pillStart,*pillEnd,*restHeight;
 @property UIScrollView *sheetScroll;
 @property TIONavLensView *lensView;
 @property BOOL collapsed;
@@ -192,7 +192,7 @@ static NSString *LensSymbol(NSInteger icon){
     [c setTitleTextAttributes:@{NSFontAttributeName:font,NSForegroundColorAttributeName:TIODesignColor(TIODesignColorLabel)} forState:UIControlStateNormal];
     [c setTitleTextAttributes:@{NSFontAttributeName:font,NSForegroundColorAttributeName:TIODesignColor(TIODesignColorLabel)} forState:UIControlStateSelected];
     [c setTitleTextAttributes:@{NSFontAttributeName:font,NSForegroundColorAttributeName:TIODesignColor(TIODesignColorLabelTertiary)} forState:UIControlStateDisabled];
-    c.backgroundColor=TIODesignColor(TIODesignColorBgSunken);c.selectedSegmentTintColor=TIODesignColor(TIODesignColorBgRaised);
+    c.backgroundColor=TIODesignColor(TIODesignColorBgSunken);   // the selected segment keeps the system's colour: bg-raised is darker than the track in dark, and looked like a hole
 }
 - (void)viewDidLoad{
     [super viewDidLoad];self.title=TIOText(@"hub.row.navigation");self.view.backgroundColor=TIODesignColor(TIODesignColorBg);self.view.tintColor=TIODesignColor(TIODesignColorAccent);
@@ -333,6 +333,7 @@ static NSString *LensSymbol(NSInteger icon){
     BOOL large=UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory);
     self.titleRow.axis=large?UILayoutConstraintAxisVertical:UILayoutConstraintAxisHorizontal;self.titleRow.alignment=large?UIStackViewAlignmentFill:UIStackViewAlignmentTop;
     self.buttonRow.axis=large?UILayoutConstraintAxisVertical:UILayoutConstraintAxisHorizontal;self.buttonRow.distribution=UIStackViewDistributionFill;self.buttonRatio.active=!large;self.pillWidth.active=!large;
+    self.pillStart.active=self.pillEnd.active=NO;(large?self.pillStart:self.pillEnd).active=YES;
     // Large text: the footnotes join the scrolling details, under the title and metrics and above Options, so the footer is
     // only the buttons and a status such as a lost connection stays near the top rather than under the whole group.
     if(large!=self.footnotesInContent){
@@ -575,7 +576,11 @@ static NSString *LensSymbol(NSInteger icon){
     if([key isEqual:self.pillKey])return;self.pillKey=key;
     [self.pill removeFromSuperview];UIView *pill=TIODesignStatusPill(status,word);pill.translatesAutoresizingMaskIntoConstraints=NO;pill.accessibilityLabel=spoken;self.pill=pill;
     [self.pillHolder addSubview:pill];
-    [NSLayoutConstraint activateConstraints:@[[pill.leadingAnchor constraintEqualToAnchor:self.pillHolder.leadingAnchor],[pill.trailingAnchor constraintEqualToAnchor:self.pillHolder.trailingAnchor],[pill.topAnchor constraintEqualToAnchor:self.pillHolder.topAnchor],[pill.bottomAnchor constraintEqualToAnchor:self.pillHolder.bottomAnchor]]];
+    // The pill hugs its word: at the end of the title's line, or at the start of its own line at the large sizes. A stack view has no size of its own, so the word hugs.
+    for(UIView *v in pill.subviews)if([v isKindOfClass:UILabel.class])[v setContentHuggingPriority:UILayoutPriorityRequired-1 forAxis:UILayoutConstraintAxisHorizontal];
+    BOOL under=self.titleRow.axis==UILayoutConstraintAxisVertical;self.pillStart=[pill.leadingAnchor constraintEqualToAnchor:self.pillHolder.leadingAnchor];self.pillEnd=[pill.trailingAnchor constraintEqualToAnchor:self.pillHolder.trailingAnchor];
+    self.pillStart.active=under;self.pillEnd.active=!under;
+    [NSLayoutConstraint activateConstraints:@[[pill.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.pillHolder.leadingAnchor],[pill.trailingAnchor constraintLessThanOrEqualToAnchor:self.pillHolder.trailingAnchor],[pill.topAnchor constraintEqualToAnchor:self.pillHolder.topAnchor],[pill.bottomAnchor constraintEqualToAnchor:self.pillHolder.bottomAnchor]]];
 }
 - (void)refresh{
     TIONavigationService *s=self.service;[self syncTrip];
