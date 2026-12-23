@@ -510,6 +510,18 @@ static void ByItself(void){
   assert(asked==(k?TM_CLOCK:TM_QUERY)&&MusicOps[TM_OPEN]==opens&&MusicGone()&&[p.bridgeStatus isEqual:TIOText(@"music.bridge.noSession")]);
   MusicOverride=nil;Feed(@"Up again",YES);assert(SpinUntil(3,^BOOL{return MusicShows("Up again");}));
  }
+ // The back key on an older page counts: on the song before, while the next one's OPEN waits, and on a page from before the app started again, while
+ // the bridge has none up. No later song opens the page; "Show on glasses" does.
+ for(int k=0;k<2;k++){
+  Feed(k?@"Page of before":@"Song before",YES);assert(SpinUntil(3,^BOOL{return MusicShows(k?"Page of before":"Song before");}));Spin(.3);
+  uint32_t sid=GM->sid,gen=GM->generation;opens=MusicOps[TM_OPEN];TMMusicBridge *bridge=[p valueForKey:@"bridge"];
+  if(k)Route(MusicReply(TM_VIEW_CLOSED,TM_BUSY,0,sid--,gen,0,529));else{[bridge changed];assert(SpinUntil(2,^BOOL{return TMMusicFileInFlight();}));Feed(@"Next, waiting",YES);assert(MusicOps[TM_OPEN]==opens);}
+  assert(bridge.active==!k);GM->active=GM->awake=false;for(int i=0;i<3;i++)Route(MusicReply(TM_VIEW_CLOSED,TM_OK,0,sid,gen,0,530+k));
+  BOOL noted=[NSUserDefaults.standardUserDefaults boolForKey:@"TurboMusicClosedByWearerV1"];Spin(.8);unsigned waited=MusicOps[TM_OPEN]-opens;Feed(@"Next but one",YES);Spin(.8);
+  printf("L4 Back on %s: noted %d, OPEN %u, the song after it: page %s\n",k?"a page of an earlier start":"the song before",noted,waited,GM->active?"up":"closed");
+  assert(noted&&MusicOps[TM_OPEN]==opens&&!GM->active);
+  p.glasses=YES;assert(SpinUntil(3,^BOOL{return MusicShows("Next but one");})&&![NSUserDefaults.standardUserDefaults boolForKey:@"TurboMusicClosedByWearerV1"]);
+ }
  // A bridge that failed takes no song. It is not counted as shown: once the bridge is right again it opens the page when it next starts to play.
  MusicOverride=^NSDictionary *(unsigned op,NSData *data){const uint8_t *b=data.bytes;return MusicReply(TM_ACK,TM_BAD,0,U32(b+8),U32(b+12),U32(b+16),0);};
  Feed(@"Refused",YES);assert(SpinUntil(3,^BOOL{return ![[p valueForKey:@"bridge"] active];}));MusicOverride=nil;

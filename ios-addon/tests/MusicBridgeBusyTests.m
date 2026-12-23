@@ -3,7 +3,7 @@
 // tried again 0.5 s later, at most 3 times; any other BUSY (the navigation page, no recent CLOSE) goes quiet as before. A
 // -reopen asked for while the CLOSE is in flight survives the CLOSE's completion; a -close asked for later wins over a retry.
 // -closeForTrip closes the page after a lost packet too. -whenAwake: looks at the page and changes nothing there; a lost link takes back an
-// OPEN that has not gone out.
+// OPEN that has not gone out. The back key on an older page counts, once.
 // Virtual time: the bridge's clock and the link run on VNow, the glasses model answers from music.c. No wall-clock waits.
 #import "MusicBridge.h"
 #import "ProtocolContext.h"
@@ -330,6 +330,33 @@ int main(void){
   at=Logged;[TB close];Step(1);link(TIOProtocolLinkDown);[TB reopen];Step(1);CHECK(!Count(at,TM_OPEN,-1));link(TIOProtocolLinkUp);Step(1);CHECK(Count(at,TM_OPEN,TM_OK)==1&&TB.active);
   // The lost link does not take back a CLOSE.
   Fresh();[TB changed];[TB close];link(TIOProtocolLinkDown);Step(1);CHECK(GM.active&&TB.closing);link(TIOProtocolLinkUp);Step(1);CHECK(!GM.active&&!TB.active);
+
+  // 10. The wearer closes a page that is not the bridge's newest one: the glasses put the numbers of the page's own song into the event, and send
+  // it up to three times. The owner hears of it once, and the page that was on its way does not stay.
+  __block unsigned told=0;void(^count)(NSDictionary *)=^(NSDictionary *q){if([q[@"event"] unsignedIntValue]==TM_VIEW_CLOSED)told++;};
+  void(^back)(uint32_t,uint32_t,unsigned,uint32_t)=^(uint32_t sid,uint32_t gen,unsigned result,uint32_t request){for(int i=0;i<3;i++)[TB consume:MusicReply(TM_VIEW_CLOSED,result,0,sid,gen,1,request)];};
+  NSArray *next=@[@{@"ms":@0,@"text":@"next"}];
+  // The next song's OPEN waits behind a clock packet: it never goes out. Opened again, the song has its lyrics.
+  Fresh();TB.command=count;Step(1);{at=Logged;uint32_t sid=GM.sid,gen=GM.generation;[TB changed];CHECK(TB.busy);[TB openWithCover:nil lyrics:next];
+   GM.active=GM.awake=false;told=0;back(sid,gen,TM_OK,90);CHECK(told==1&&!TB.active&&[TB.note isEqual:TIOText(@"music.bridge.noSession")]);
+   Step(25);CHECK(told==1&&Logged==at+1&&Log[at].op==TM_CLOCK&&!TB.busy&&!GM.active);
+   [TB reopen];Step(2);CHECK(GM.active&&GM.lyrics_ready&&TB.active&&Count(at,TM_OPEN,TM_OK)==1);}
+  // That OPEN is out: a CLOSE follows it, also when a third song waits behind it already. The page is still closing when it arrives: BUSY, and quiet.
+  for(int k=0;k<3;k++){
+   Fresh();TB.command=count;Step(1);at=Logged;uint32_t sid=GM.sid,gen=GM.generation;[TB openWithCover:nil lyrics:next];CHECK(TB.busy);if(k==1)[TB openWithCover:nil lyrics:next];
+   GM.active=GM.awake=false;if(k==2)ClosingUntil=VNow+.4;told=0;back(sid,gen,TM_OK,91);CHECK(told==1);Step(25);
+   CHECK(told==1&&!GM.active&&!TB.active&&!TB.busy&&Count(at,TM_OPEN,-1)==1&&Count(at,TM_CLOSE,TM_OK)==(k<2)&&!Count(at,TM_CLOCK,-1));
+   [TB reopen];Step(2);CHECK(GM.active&&GM.lyrics_ready&&TB.active&&!TB.busy);
+  }
+  // A page from before the app started again, and nothing opened since.
+  memset(&GM,0,sizeof GM);TB=[TMMusicBridge new];TB.clock=^NSTimeInterval{return VNow;};TB.command=count;at=Logged;told=0;back(5,3,TM_OK,92);
+  CHECK(told==1&&!TB.active);Step(3);CHECK(Logged==at&&told==1);
+  // The newer page is confirmed: a late copy of the old close changes nothing, not even when it comes once more while the next song waits.
+  Fresh();TB.command=count;{uint32_t sid=GM.sid,gen=GM.generation;[TB openWithCover:nil lyrics:nil];Step(1);CHECK(GM.active&&GM.generation==gen+1);told=0;at=Logged;
+   back(sid,gen,TM_OK,93);CHECK(!told&&TB.active);[TB openWithCover:nil lyrics:nil];back(sid,gen,TM_OK,93);Step(2);CHECK(!told&&TB.active&&GM.active&&GM.generation==gen+2&&!Count(at,TM_CLOSE,-1));}
+  // An older page that closed by itself (TM_BUSY) is not the wearer's word: the next song's OPEN goes on, waiting or out.
+  for(int k=0;k<2;k++){Fresh();TB.command=count;Step(1);uint32_t sid=GM.sid,gen=GM.generation;if(k)[TB changed];[TB openWithCover:nil lyrics:nil];GM.active=GM.awake=false;told=0;back(sid,gen,TM_BUSY,94);
+   Step(2);CHECK(!told&&TB.active&&GM.active&&GM.generation==gen+1);}
 
   [NSFileManager.defaultManager removeItemAtPath:Root error:nil];
   printf("music-bridge-busy: PASS (%u checks)\n",Checks);
