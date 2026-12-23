@@ -607,6 +607,7 @@ static const TIOStringRow Rows[]={
     {"board.style.5","Segment","数码管"},
     {"board.style.6","Dots","点阵"},
     {"board.style.7","Analog","指针"},
+    {"board.todos","To-dos won't show: the to-do widget is off in RayNeo's dashboard settings.","待办不会显示：RayNeo 的仪表盘设置中未开启待办组件。"},
     {"board.two.glasses","Use the glasses' layout","使用眼镜上的布局"},
     {"board.two.message","The one on this phone has not been sent.","手机上的布局尚未发送。"},
     {"board.two.phone","Keep this phone's","保留手机上的布局"},

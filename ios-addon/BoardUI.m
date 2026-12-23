@@ -549,7 +549,7 @@ static NSString *const SceneKeys[]={@"board.example.idle",@"board.example.busy",
 
 @interface TIOBoardTable:TIOBoardList
 @property(nonatomic) int shown;                                    /* the page in the picture, counted from Main */
-@property(nonatomic,copy) TIOBoardWidgetsState(^widgets)(void);    /* whether the glasses pass events on; nil: not known */
+@property(nonatomic,copy) TIOBoardWidgetsState(^widgets)(void),(^todos)(void);    /* whether the glasses pass events on, and to-dos; nil: not known */
 @property(nonatomic,copy) TIOBoardBarState(^state)(void);          /* of the glasses and the link */
 @property(nonatomic,strong) UITableViewCell *bar;                  /* the line and the button when they stand among the rows; nil: they are below the list */
 @property(nonatomic,copy) BOOL(^twoLayouts)(void);                 /* the glasses hold another layout than the last known one, and which to keep is not answered */
@@ -607,7 +607,9 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
 }
 - (NSString *)note{
  const TIOBoardLayout *l=self.desk.layout;
- if(tio_board_uses_schedule(l)&&_widgets&&_widgets()==TIOBoardWidgetsAbsent)return TIOText(@"board.schedule");
+ BOOL events=tio_board_uses_schedule(l)&&_widgets&&_widgets()==TIOBoardWidgetsAbsent,todos=tio_board_uses_todos(l)&&_todos&&_todos()==TIOBoardWidgetsAbsent;
+ if(events&&todos)return [@[TIOText(@"board.schedule"),TIOText(@"board.todos")] componentsJoinedByString:@"\n"];
+ if(events||todos)return TIOText(events?@"board.schedule":@"board.todos");
  return tio_board_has_kept_parts(l)?TIOText(@"board.kept"):nil;
 }
 - (NSArray<TIOBoardGroup *> *)groups{
@@ -737,7 +739,7 @@ static const double Recheck=5;
  if(!(self=[super initWithNibName:nil bundle:nil]))return nil;
  _link=link;_desk=[[TIOBoardDesk alloc]initWithDrafts:drafts];_table=[[TIOBoardTable alloc]initWithDesk:_desk];_bar=[TIOBoardBarView new];
  _ability=^{return TIOBoardAbilityNow();};_askGlasses=^{(void)TIOBoardAskGlasses();};_unasked=^{return TIOGlassesUnasked();};_updating=^{return Updating();};
- _table.widgets=^{return TIOBoardWidgetsNow();};
+ _table.widgets=^{return TIOBoardWidgetsNow();};_table.todos=^{return TIOBoardWidgetsTodosNow();};
  __weak typeof(self) weak=self;_desk.replaced=^{[weak replaced];};_desk.locked=^BOOL{TIOBoardHome *s=weak;return s&&[s sending];};_desk.edited=^{[weak edited];};
  _table.drew=^{[weak drew];};_table.state=^TIOBoardBarState{TIOBoardHome *s=weak;return s?[s state]:(TIOBoardBarState){0};};_table.reset=^{[weak reset];};
  _table.twoLayouts=^BOOL{TIOBoardHome *s=weak;return s&&s->_link.question==TIOBoardQuestionTwoLayouts;};

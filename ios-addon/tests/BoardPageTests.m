@@ -37,7 +37,7 @@ void TIOChoose(UIViewController *from,NSString *title,NSString *message,NSArray<
 void TIOAttachInfo(UIViewController *vc,NSString *title,NSString *body){(void)vc;InfoTitle=title;InfoBody=body;}
 void TIOStyleResearchTable(UITableViewController *c){TIODesignStyleTable(c);}
 /* The glasses. Able: what they can do while they are connected. */
-static TIOBoardDraft *Drafts;static TIOBoardLink *Link;static TIOBoardToy *Toy;static TIOBoardAbility Able;static TIOBoardWidgetsState Widgets;static double Time;
+static TIOBoardDraft *Drafts;static TIOBoardLink *Link;static TIOBoardToy *Toy;static TIOBoardAbility Able;static TIOBoardWidgetsState Widgets,TodoWidget;static double Time;
 static unsigned Asked,FirstAsks,FirmwareOpened;static BOOL Unasked,NoFirmwarePage;static id Stage;
 NSString *const TIOBoardDidChangeNotification=@"TIOBoardDidChange";
 TIOBoardDraft *TIOBoardDraftShared(void){return Drafts;}
@@ -46,6 +46,7 @@ TIOBoardAbility TIOBoardAbilityNow(void){return Toy.peer?Able:TIOBoardAbilityNot
 static void Changed(void){[NSNotificationCenter.defaultCenter postNotificationName:TIOBoardDidChangeNotification object:nil];}
 BOOL TIOBoardAskGlasses(void){Asked++;Changed();return YES;}
 TIOBoardWidgetsState TIOBoardWidgetsNow(void){return Widgets;}
+TIOBoardWidgetsState TIOBoardWidgetsTodosNow(void){return TodoWidget;}
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":Stage};}
 BOOL TIOGlassesUnasked(void){return Unasked;}
 void TIOAskGlasses(UIViewController *page){(void)page;FirstAsks++;}
@@ -91,7 +92,7 @@ static void OpenOn(const TIOBoardLayout *draft,void(^prepare)(void)){
  if([Hub.viewControllers containsObject:Home]){[Hub popToRootViewControllerAnimated:NO];Vanish(Home);}   /* the page of the test before still listens */
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];Drafts=[[TIOBoardDraft alloc]initWithFolder:Folder defaults:Defaults];NSString *pair=[NSString stringWithFormat:@"pair-%u",Checks];[Drafts usePair:pair];
  if(draft)[Drafts setDraft:draft];
- Toy=[TIOBoardToy new];Toy.peer=nil;Able=TIOBoardAbilityReady;Widgets=TIOBoardWidgetsNotKnown;Asked=FirstAsks=FirmwareOpened=Questions=0;Unasked=NoFirmwarePage=NO;Stage=@0;Answer=nil;Told=[NSMutableArray new];
+ Toy=[TIOBoardToy new];Toy.peer=nil;Able=TIOBoardAbilityReady;Widgets=TodoWidget=TIOBoardWidgetsNotKnown;Asked=FirstAsks=FirmwareOpened=Questions=0;Unasked=NoFirmwarePage=NO;Stage=@0;Answer=nil;Told=[NSMutableArray new];
  if(prepare){Toy.peer=pair;prepare();}
  TIOBoardToy *toy=Toy;Link=[[TIOBoardLink alloc]initWithPeer:^{return toy.peer;} allowed:^BOOL{return [Stage doubleValue]==0;} can:^BOOL{return Able==TIOBoardAbilityReady;} clock:^{return Time;} send:^BOOL(NSData *wire){return [toy take:wire];} drafts:Drafts];
  Link.changed=^{Changed();};Visit();
@@ -329,6 +330,10 @@ static void Controls(void){
  l=BuiltIn();l.main_mode=1;l.main_page=l.left[1];Open(&l);CHECK(Off(@"page-main")&&[Value(@"page-main") isEqual:@"Can't be changed here"]&&[Lens().accessibilityValue hasPrefix:@"Main, Tools"]&&Footer(1));Readable();
  // Events that the glasses don't pass on, only when the layout shows some and it is known.
  Open(NULL);CHECK(!Footer(1));Widgets=TIOBoardWidgetsPresent;Changed();CHECK(!Footer(1));Widgets=TIOBoardWidgetsAbsent;Changed();CHECK([Footer(1) isEqual:TIOText(@"board.schedule")]);
+ // To-dos the same way, alone and with the events; not for a layout that shows none.
+ TodoWidget=TIOBoardWidgetsAbsent;Changed();CHECK([Footer(1) isEqual:([NSString stringWithFormat:@"%@\n%@",TIOText(@"board.schedule"),TIOText(@"board.todos")])]);
+ Widgets=TIOBoardWidgetsPresent;Changed();CHECK([Footer(1) isEqual:TIOText(@"board.todos")]);TodoWidget=TIOBoardWidgetsPresent;Changed();CHECK(!Footer(1));
+ l=BuiltIn();l.items&=(uint16_t)~TB_ITEM_TODO;while(l.nr)tio_board_page_remove(&l,TIO_SIDE_RIGHT,0);Open(&l);TodoWidget=TIOBoardWidgetsAbsent;Changed();CHECK(!Footer(1));
 }
 
 static NSIndexPath *Target(NSInteger from,NSInteger row,NSInteger section){UITableViewController *t=Top();return [t tableView:t.tableView targetIndexPathForMoveFromRowAtIndexPath:At(from,Home.table.pagesGroup) toProposedIndexPath:At(row,section)];}

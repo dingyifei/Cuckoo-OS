@@ -1,11 +1,13 @@
 #import <Foundation/Foundation.h>
-/* Whether the schedule is among the widgets of RayNeo's own dashboard. The glasses pass events on to our dashboard only then. It is
- * read and never changed. */
+/* Whether the schedule and the to-dos are among the widgets of RayNeo's own dashboard. The glasses pass events and to-dos on to our dashboard
+ * only then. The list is read and never changed. */
 typedef NS_ENUM(NSInteger,TIOBoardWidgetsState){TIOBoardWidgetsNotKnown,TIOBoardWidgetsPresent,TIOBoardWidgetsAbsent};
-/* For the glasses connected now. Main thread. */
+/* The schedule, and the to-dos, for the glasses connected now. Main thread. */
 TIOBoardWidgetsState TIOBoardWidgetsNow(void);
+TIOBoardWidgetsState TIOBoardWidgetsTodosNow(void);
 /* What the glasses' answer about their widget list says: YES, NO, or nil for any other message and any form that is not known. */
 NSNumber *TIOBoardWidgetsHaveSchedule(NSDictionary *event);
+NSNumber *TIOBoardWidgetsHaveTodos(NSDictionary *event);
 /* The answer to our own question. Any thread. */
 BOOL TIOBoardWidgetsIsOurs(NSDictionary *event);
 /* Learns from the answers to RayNeo's own questions; the message goes on unchanged. Main thread. */

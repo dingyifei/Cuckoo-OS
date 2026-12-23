@@ -261,6 +261,15 @@ static void Schedule(void){
  CHECK(tio_board_block_put(&l.main_page,&event,-1)&&tio_board_uses_schedule(&l));
  l.main_mode=0;l.items=0;l.slot[0][0]=l.slot[0][1]=0;CHECK(!tio_board_uses_schedule(&l));
 }
+static void Todos(void){
+ TIOBoardLayout none=Layout(@"empty"),l;CHECK(!tio_board_uses_todos(&none));
+ l=none;l.items=0x7fff&~TB_ITEM_TODO;l.soon=15;CHECK(!tio_board_uses_todos(&l));l.items=TB_ITEM_TODO;CHECK(tio_board_uses_todos(&l));
+ l=none;l.slot[0][0]=TB_SLOT_UPPER;l.slot[0][1]=TB_BLK_TODO1;CHECK(tio_board_uses_todos(&l));l.slot[0][1]=TB_BLK_EVENT;CHECK(!tio_board_uses_todos(&l));
+ TBBlock event={TB_BLK_EVENT,0,0,1,1,0},tile={TB_BLK_SHORTCUT,0,1,1,1,TB_APP_TODO},first={TB_BLK_TODO1,0,0,1,1,0},list={TB_BLK_TODO_LIST,0,0,1,1,0};
+ l=none;tio_board_page_add(&l,TIO_SIDE_LEFT,TB_GRID_1X2);CHECK(tio_board_block_put(&l.left[0],&event,-1)&&tio_board_block_put(&l.left[0],&tile,-1)&&!tio_board_uses_todos(&l));   /* the tile only opens To-do */
+ CHECK(tio_board_block_put(&l.left[0],&first,0)&&tio_board_uses_todos(&l));CHECK(tio_board_block_put(&l.left[0],&list,0)&&tio_board_uses_todos(&l));
+ l=none;l.main_mode=1;l.items=TB_ITEM_TODO;CHECK(!tio_board_uses_todos(&l));CHECK(tio_board_block_put(&l.main_page,&first,-1)&&tio_board_uses_todos(&l));
+}
 static BOOL Drawn(TIOBoardLayout *l,unsigned style,unsigned size,unsigned position,unsigned as,unsigned at){
  l->clock[0]=(uint8_t)style;l->clock[1]=(uint8_t)size;l->clock[2]=(uint8_t)position;TBClockPick p=tio_board_clock_drawn(l);return p.style==as&&p.size==at;
 }
@@ -278,7 +287,7 @@ static void Clocks(void){
 int main(int argc,char **argv){
  @autoreleasepool{
   CHECK(argc==2,"usage: board-record FOLDER");Folder=@(argv[1]);
-  Fixtures();Random();Refusals();Same();Edits();RandomEdits();Places();Schedule();Clocks();
+  Fixtures();Random();Refusals();Same();Edits();RandomEdits();Places();Schedule();Todos();Clocks();
   printf("board-record: all %u checks passed\n",Checks);
  }
  return 0;

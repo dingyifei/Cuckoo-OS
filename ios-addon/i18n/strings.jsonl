@@ -409,6 +409,7 @@
 {"key":"board.delete.message","en":"Its %ld blocks are removed.","zh":"其中的 %ld 项内容会一并移除。"}
 {"key":"board.delete.message.one","en":"Its block is removed.","zh":"其中的内容会一并移除。"}
 {"key":"board.schedule","en":"Events won't show: the schedule widget is off in RayNeo's dashboard settings.","zh":"日程不会显示：RayNeo 的仪表盘设置中未开启日程组件。"}
+{"key":"board.todos","en":"To-dos won't show: the to-do widget is off in RayNeo's dashboard settings.","zh":"待办不会显示：RayNeo 的仪表盘设置中未开启待办组件。"}
 {"key":"board.kept","en":"This layout has parts this app can't change. They are kept.","zh":"此布局含有本应用无法更改的部分，会予以保留。"}
 {"key":"board.undo","en":"Undo changes","zh":"撤销更改"}
 {"key":"board.undo.title","en":"Undo your changes?","zh":"撤销你的更改？"}

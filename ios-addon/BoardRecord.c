@@ -159,16 +159,20 @@ TIOBoardPlace tio_board_place(const uint8_t *rec, size_t n, size_t off)
 }
 
 static bool shows_events(unsigned type) { return type == TB_BLK_EVENT || type == TB_BLK_SCHED_LIST; }
-bool tio_board_uses_schedule(const TIOBoardLayout *l)
+static bool shows_todos(unsigned type) { return type == TB_BLK_TODO1 || type == TB_BLK_TODO_LIST; }
+/* A block of such a kind on a page or in a slot, or the items of Main that show the same. */
+static bool uses(const TIOBoardLayout *l, bool (*shows)(unsigned), bool item)
 {
   const TIOBoardPage *pages[PAGES_MAX];
   unsigned n = in_order(l, pages);
   for (unsigned i = 0; i < n; i++)
-    for (unsigned k = 0; k < pages[i]->n; k++) if (shows_events(pages[i]->block[k].type)) return true;
+    for (unsigned k = 0; k < pages[i]->n; k++) if (shows(pages[i]->block[k].type)) return true;
   if (l->main_mode) return false;   /* a hand-made Main is drawn from its page: the slots and the items wait */
-  for (unsigned i = 0; i < 2; i++) if (l->slot[i][0] && shows_events(l->slot[i][1])) return true;
-  return (l->items & TB_ITEM_EVENT) || ((l->items & TB_ITEM_SOON) && l->soon);
+  for (unsigned i = 0; i < 2; i++) if (l->slot[i][0] && shows(l->slot[i][1])) return true;
+  return item;
 }
+bool tio_board_uses_schedule(const TIOBoardLayout *l) { return uses(l, shows_events, (l->items & TB_ITEM_EVENT) || ((l->items & TB_ITEM_SOON) && l->soon)); }
+bool tio_board_uses_todos(const TIOBoardLayout *l) { return uses(l, shows_todos, l->items & TB_ITEM_TODO); }
 TBClockPick tio_board_clock_drawn(const TIOBoardLayout *l)
 {
   uint8_t rec[PAGES_AT] = {0};
