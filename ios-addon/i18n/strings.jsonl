@@ -664,8 +664,8 @@
 {"key":"lock.state.unknown","en":"Not read yet","zh":"尚未读取"}
 {"key":"lock.state.unlocked","en":"Unlocked","zh":"已解锁"}
 {"key":"lock.worn.offAfterDrops","en":"Turned off: the glasses lost the connection twice right after head motion was switched on.","zh":"已关闭：开启头部动作后，眼镜连续两次断开连接。"}
-{"key":"lock.wrong.many","en":"%u wrong tries since last unlock","zh":"上次解锁后输错 %u 次"}
-{"key":"lock.wrong.one","en":"1 wrong try since last unlock","zh":"上次解锁后输错 1 次"}
+{"key":"lock.wrong.many","en":"%u wrong tries while locked","zh":"锁定期间输错 %u 次"}
+{"key":"lock.wrong.one","en":"1 wrong try while locked","zh":"锁定期间输错 1 次"}
 {"key":"shell.cmd.brstate","en":"Recovery backup refresh: counter, records and state","zh":"恢复备份刷新：计数、记录和状态"}
 {"key":"shell.cmd.cat","en":"Contents of one file, up to 64 KB","zh":"单个文件的内容，最多 64 KB"}
 {"key":"shell.cmd.df","en":"Free space of the three storage areas","zh":"三个存储区的剩余空间"}

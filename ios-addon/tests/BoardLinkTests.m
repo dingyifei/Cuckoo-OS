@@ -384,6 +384,36 @@ static void Unreadable(void){
  Case=@"a newer layout goes away";Ready(a,b);newer=YES;Change=^(const TBCfgPacket *q,int k,TBCfgPacket *r,uint8_t *d){(void)k;(void)r;if(newer&&q->op==TB_OP_GET)d[4]=3;};Read(TIOBoardOutcomeForeign);newer=NO;Read(TIOBoardOutcomeNone);CHECK(!Drafts.foreign&&Link.question==TIOBoardQuestionNone);Press(TIOBoardOutcomeSaved);
  Case=@"a newer layout, reset";Ready(a,b);newer=YES;Read(TIOBoardOutcomeNone);ResetIt(TIOBoardOutcomeResetDone);
 }
+/* Bits 19 to 23 of b in the answer to a QUERY have no meaning yet: later glasses may set them, and this app reads such an answer as it
+ * does one without them. Every state of the glasses is read, and a layout sent and reset, with each bit alone and with all five; what the
+ * link says and shows, the draft, the packets and what the glasses hold are the same. */
+static NSString *Picture(void){
+ TIOBoardGuard g=Link.guard;TIOBoardLayout d=Drafts.draft;NSMutableString *s=[NSMutableString new];
+ [s appendFormat:@"outcome %ld question %ld result %u code %u at %zu step %lu/%lu guard %ld %u %u %u %u",(long)Link.outcome,(long)Link.question,Link.result,Link.code,Link.offset,(unsigned long)Link.step,(unsigned long)Link.steps,(long)g.state,g.off,g.count,g.cleanOff,g.retries];
+ [s appendFormat:@" builtIn %d foreign %d differs %d pending %d changes %lu bytes %lu packets",Drafts.builtIn,Drafts.foreign,Drafts.differs,!!Drafts.pending,(unsigned long)Changes,(unsigned long)BytesOut];
+ for(int op=0;op<TB_OPS;op++)[s appendFormat:@" %d",Count[op]];
+ [s appendFormat:@" draft %@ base %@ held %@",[NSData dataWithBytes:&d length:sizeof d],Drafts.base,Held()];return s;
+}
+static void BitsToCome(void){
+ static const uint32_t bits[]={0,1u<<19,1u<<20,1u<<21,1u<<22,1u<<23,31u<<19};enum{IN_USE,BUILT_IN,SET_ASIDE,OFF,NOT_KNOWN,STATES};
+ _Static_assert(!((31u<<19)&(0xffffu|TBG_REP_SUSPENDED|TBG_REP_NOT_ON|TBG_REP_UNKNOWN)),"bits that no firmware uses yet");
+ static const TIOBoardGuardState says[STATES]={TIOBoardGuardNormal,TIOBoardGuardNormal,TIOBoardGuardSetAside,TIOBoardGuardOff,TIOBoardGuardNotKnown};
+ TIOBoardLayout a=Sized(206,1),b=Sized(302,2);
+ for(int state=0;state<STATES;state++)for(int work=0;work<3;work++){
+  NSArray *plain=nil;
+  for(unsigned i=0;i<7;i++){
+   Case=[NSString stringWithFormat:@"bits to come %06x, state %d, work %d",bits[i],state,work];
+   if(state==BUILT_IN){Fresh();Draft(b);CHECK([Drafts flush]);App();}else Ready(a,b);
+   if(state==SET_ASIDE)SetAside();if(state==OFF)SwitchOff();if(state==NOT_KNOWN)Early();
+   __block int seen=0;uint32_t more=bits[i];
+   Change=^(const TBCfgPacket *q,int k,TBCfgPacket *r,uint8_t *d){(void)k;(void)d;if(q->op!=TB_OP_QUERY||r->result)return;CHECK(!(r->b&31u<<19));r->b|=more;seen++;};
+   NSMutableArray *now=[NSMutableArray new];CHECK([Link read]);Run();[now addObject:Picture()];
+   CHECK(seen&&Link.outcome==TIOBoardOutcomeNone&&Link.guard.state==says[state],"outcome %ld guard %ld",(long)Link.outcome,(long)Link.guard.state);
+   if(work){CHECK(work==1?[Link sendDraft:NO]:[Link reset]);Run();[now addObject:Picture()];}
+   if(!i)plain=now;else CHECK([now isEqual:plain],"\n%s\nwithout the bits:\n%s",[now componentsJoinedByString:@"\n"].UTF8String,[plain componentsJoinedByString:@"\n"].UTF8String);
+  }
+ }
+}
 static void Guards(void){
  /* the glasses' word for every decision and record, read by the phone */
  for(unsigned d=TBG_ON;d<=TBG_ON_BUILTIN;d++)for(unsigned n=0;n<4*3*4*3*3*2;n++){
@@ -509,6 +539,6 @@ int main(void){@autoreleasepool{
  NSString *own=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"tio-board-link-%d",getpid()]];Suite=[own stringByAppendingPathComponent:@"settings"];Folder=[NSURL fileURLWithPath:[own stringByAppendingPathComponent:@"drafts"] isDirectory:YES];
  [NSFileManager.defaultManager removeItemAtPath:own error:nil];CHECK([NSFileManager.defaultManager createDirectoryAtPath:own withIntermediateDirectories:YES attributes:nil error:nil]);atexit(Tidy);
  Defaults=[[NSUserDefaults alloc]initWithSuiteName:Suite];
- RoundTrips();Losses();Waits();Refusals();Storage();PendingNotWritten();Sessions();Leaving();NothingGoesOut();Unreadable();Guards();Cuts();Forms();Storm();Forget();
+ RoundTrips();Losses();Waits();Refusals();Storage();PendingNotWritten();Sessions();Leaving();NothingGoesOut();Unreadable();BitsToCome();Guards();Cuts();Forms();Storm();Forget();
  printf("board-link: %u checks\n",Checks);
 }return 0;}

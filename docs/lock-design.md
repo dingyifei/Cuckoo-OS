@@ -81,7 +81,7 @@ All screens follow the glasses rules in `docs/design-system/README.md`: 540×180
 
 **Waiting.** Band M "3 wrong tries", band B "Try again in 0:30", counting down. Knob input is ignored. The remaining delay is kept across a reboot (§7).
 
-**Failure notice.** After an unlock that follows wrong tries: band M "since last unlock", band B "3 wrong tries". A press dismisses it and shows whatever was on screen before the lock. Until then it comes back at every unlock, also when the glasses have locked again in between, and later wrong tries are added to it. Left untouched for 30 s (the PIN entry timeout; a turn counts as a touch), it goes dark once and stays dark; the next press or turn shows it again instead of dismissing it. The phone page shows its own count until the user dismisses it there, and that Dismiss also ends the notice on the glasses. A press on the glasses leaves the phone's count.
+**Failure notice.** After an unlock that follows wrong tries: band M "while locked", band B "3 wrong tries". A press dismisses it and shows whatever was on screen before the lock. Until then it comes back at every unlock, also when the glasses have locked again in between, and later wrong tries are added to it. Left untouched for 30 s (the PIN entry timeout; a turn counts as a touch), it goes dark once and stays dark; the next press or turn shows it again instead of dismissing it. The phone page shows its own count until the user dismisses it there, and that Dismiss also ends the notice on the glasses. A press on the glasses leaves the phone's count.
 
 **After unlock.** The cover lifts and the page underneath is as it was. Notifications that arrived while locked are not shown later.
 
@@ -93,7 +93,7 @@ A row "Glasses lock" on the Glasses page (Cuckoo › Glasses), always shown (hid
 
 The page (inset grouped, per the phone rules in `docs/design-system/SPEC.md`):
 
-- **State card** at the top: symbol plus word ("Off", "Unlocked", "Locked", or "Not read yet"), one line under it ("Locks 5 min after folding"), and its one action: **Unlock glasses** (the one filled button) while locked, **Lock now** (secondary) while unlocked, **Read again** before the glasses have answered. When there were wrong tries: `status-warn` "3 wrong tries since last unlock" with a "Dismiss" button. What the card's actions and the reads did ("Waiting for the glasses…", "The glasses did not answer…") shows on the card.
+- **State card** at the top: symbol plus word ("Off", "Unlocked", "Locked", or "Not read yet"), one line under it ("Locks 5 min after folding"), and its one action: **Unlock glasses** (the one filled button) while locked, **Lock now** (secondary) while unlocked, **Read again** before the glasses have answered. When there were wrong tries: `status-warn` "3 wrong tries while locked" with a "Dismiss" button. The count goes on over unlocks until Dismiss. What the card's actions and the reads did ("Waiting for the glasses…", "The glasses did not answer…") shows on the card.
 - One group, **Lock**:
   - **Lock with PIN** switch, the feature itself. Turning it on asks for a new 4-digit PIN twice, then sets it. Turning it off asks for confirmation.
   - **After folding** and **When idle**: 1 to 240 minutes each, defaults 5 and 5, chosen on a list page. Glasses without head motion add "Also while worn" under When idle.
@@ -113,13 +113,13 @@ One new command family, `TLK:` (phone to glasses, record magic `TLK1`) and `TKA:
 
 | Op | Does |
 |---|---|
-| QUERY | Returns enabled, locked, wrong tries since last unlock, seconds of delay remaining, the two times, and a token |
+| QUERY | Returns enabled, locked, wrong tries since the last unlock, wrong tries not yet dismissed on the phone, seconds of delay remaining, the two times, and a token |
 | UNLOCK | Unlocks; clears the knob wrong-try count and delay |
 | LOCK_NOW | Locks |
 | SET_PIN | Sets or replaces the PIN (4 digits) and enables the lock |
 | SET_TIME | Sets the fold delay and idle time |
 | DISABLE | Turns the lock off |
-| ACK_FAILURES | Clears the "wrong tries since last unlock" count and the failure notice on the glasses |
+| ACK_FAILURES | Clears the count of wrong tries not yet dismissed on the phone, and the failure notice on the glasses |
 | MOTION_ON | Switches the motion hook on until the next reboot (§7). QUERY reports whether it is on. |
 | DIAG | Reads the head-motion check (below) and changes nothing |
 
@@ -243,7 +243,7 @@ Not used: forwarding the raw sensor stream to the main processor, although that 
 
 ## 8. Stored data
 
-One file in the existing two-copy, CRC'd, generation-numbered pattern under `/mnt/nand_data/`: `turbo_lock_v1_{0,1}.cfg`, holding enabled, fold and idle minutes, salt, salted PIN hash, wrong-try count, wrong tries since last unlock, delay step and delay-until.
+One file in the existing two-copy, CRC'd, generation-numbered pattern under `/mnt/nand_data/`: `turbo_lock_v1_{0,1}.cfg`, holding enabled, fold and idle minutes, salt, salted PIN hash, wrong-try count, wrong tries not yet dismissed on the phone, delay step and delay-until.
 
 Start-up rules:
 

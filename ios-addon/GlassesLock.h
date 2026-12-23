@@ -12,7 +12,7 @@ typedef struct {
  BOOL lockOn;                 /* the "Lock with PIN" switch */
  BOOL damaged;                /* both copies of the lock record damaged: the glasses stay locked until the phone unlocks or sets a PIN */
  BOOL showUnlock,showLockNow; /* the filled "Unlock glasses" while locked, the secondary "Lock now" while unlocked */
- unsigned wrong;              /* wrong tries since the last unlock not yet dismissed on the phone; 0 hides the warning */
+ unsigned wrong;              /* wrong tries not yet dismissed on the phone, also from before earlier unlocks; 0 hides the warning */
  unsigned foldMin,idleMin;
  BOOL motionSupported,motionOn;
 } TIOLockModel;

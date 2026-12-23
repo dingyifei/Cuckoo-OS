@@ -117,7 +117,7 @@ bool tlv_layout(TLKView *v,const TLVScene *s,unsigned lang){
   break;
  case TLK_USE_PHONE:put(f->text[TLV_B],tio_text(TT_LOCK_USE_PHONE,lang));break;
  case TLK_UNLOCKED_MSG:put(f->text[TLV_B],tio_text(TT_LOCK_UNLOCKED,lang));break;   // phone unlock
- case TLK_NOTICE:    // band M: "since last unlock"; band B: the count
+ case TLK_NOTICE:    // band M: "while locked"; band B: the count. The tries may be from before an earlier unlock
   put(f->text[TLV_M],tio_text(TT_LOCK_SINCE,lang));tries(f->text[TLV_B],s->notice,lang);
   break;
  default:break;

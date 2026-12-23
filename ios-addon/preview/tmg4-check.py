@@ -457,11 +457,11 @@ def check_bench(screen,report,lang,stem,size):
     assert (han(card['bench-note-tile']['status']) if lang=='zh-Hans' else not han(card['bench-note-tile']['status'])),'note language in '+str(stem)
     assert '30' in card['bench-note-tile']['status'] and ('Live view' in card['bench-note-camera']['status'] or '实时取景' in card['bench-note-camera']['status']),'on-screen notes in '+str(stem)
     assert not card['bench-note-route']['status'].strip()=='' ,'route note in '+str(stem)
-LOCK_WORDS={'en':{'off':'Off','unlocked':'Unlocked','locked':'Locked','unknown':'Not read yet','wrong':'wrong tries since last unlock',
+LOCK_WORDS={'en':{'off':'Off','unlocked':'Unlocked','locked':'Locked','unknown':'Not read yet','wrong':'wrong tries while locked',
                   'always':'This phone can always unlock the glasses.','group':'Lock','idle':'Also while worn','noMotion':'Worn glasses lock after this time too.','motionUnsupported':'Head motion: not supported on this firmware','update':'close RayNeo and open it again, then unlock','min':'%d min','folding':'Locks %d min after folding',
                   'offLine':'do not ask for a PIN','lock-unlock':'Unlock glasses','lock-lock-now':'Lock now','lock-read':'Read again','dismiss':'Dismiss',
                   'saved':'Saved on the glasses','notSaved':'Not saved','storage':'could not save the setting','noReply':'did not answer'},
-    'zh-Hans':{'off':'关闭','unlocked':'已解锁','locked':'已锁定','unknown':'尚未读取','wrong':'上次解锁后输错',
+    'zh-Hans':{'off':'关闭','unlocked':'已解锁','locked':'已锁定','unknown':'尚未读取','wrong':'锁定期间输错',
                'always':'这部手机始终可以解锁眼镜。','group':'锁定','idle':'佩戴时也计时','noMotion':'佩戴时也会在这段时间后锁定。','motionUnsupported':'头部动作：此固件不支持','update':'请关闭 RayNeo 并重新打开，再解锁','min':'%d 分钟','folding':'折叠 %d 分钟后锁定',
                'offLine':'不会要求输入 PIN','lock-unlock':'解锁眼镜','lock-lock-now':'立即锁定','lock-read':'重新读取','dismiss':'知道了',
                'saved':'已保存到眼镜','notSaved':'未保存','storage':'眼镜无法保存设置','noReply':'眼镜没有回应'}}
