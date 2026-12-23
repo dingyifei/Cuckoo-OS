@@ -34,6 +34,8 @@ static void SyncPillText(void) {
 static void SyncPill(void) {
     BOOL on = TIOWireLogActive();
     if (!on) { Pill.hidden = YES; return; }
+    // The window of a scene that went away would never be drawn again: it is hidden and let go, and a new one is made below.
+    if (Pill && (!Pill.windowScene || ![UIApplication.sharedApplication.connectedScenes containsObject:Pill.windowScene])) { Pill.hidden = YES; Pill = nil; PillLabel = nil; }
     if (Pill) { SyncPillText(); Pill.frame = PillFrame(Pill.windowScene); Pill.hidden = NO; return; }
     UIWindowScene *scene = nil;
     for (UIScene *s in UIApplication.sharedApplication.connectedScenes)
