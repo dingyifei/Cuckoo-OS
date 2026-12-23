@@ -375,7 +375,8 @@ void tb_sel_caret(TBCur *c,const TBBlock *b,const TBRect *r){
 /* The selection marks, drawn after every block (so a data update's walk over the blocks never reaches them): the caret
  * (24 x 3, full) under the selected tile or data block, or the group's bar (full) while a group of two or more is
  * selected and no item. On a full-frame hand-made Main whose last stop is selected, the black plate with the
- * last stop's icon, name and caret, over the blocks (all drawn dim). */
+ * last stop's icon, name and caret, over the blocks (all drawn dim). The same plate takes "Did not open" on a full-frame
+ * page with no tile selected. */
 static void marks(TBCur *c,const TBPage *pg,const TBCtx *x){
   if(x->msel==TB_MSEL_LAST){
     if(tb_page_frame(pg)==TB_FRAME_FULL){
@@ -388,6 +389,13 @@ static void marks(TBCur *c,const TBPage *pg,const TBCtx *x){
     return;
   }
   int item=sel_block(x);
+  /* "Did not open" on a full-frame page (it has no status row) with no tile selected to show it in place of its name. */
+  if(x->msg&&tb_page_frame(pg)==TB_FRAME_FULL&&(item<0||!tb_is_tile(tb_block(pg,(unsigned)item).type))){
+    TBRect p={TB_PLATE_X,TB_PLATE_Y,TB_PLATE_W,TB_PLATE_H};
+    (void)tb_box(c,p.x,p.y,p.w,p.h,0,true);
+    centred_in(c,&p,TIO_LENS_HIGH,tb_str(TT_BOARD_NOT_OPEN,x->lang));
+    return;
+  }
   if(item>=0&&(unsigned)item<pg->n){
     TBBlock b=tb_block(pg,(unsigned)item);
     TBRect r;

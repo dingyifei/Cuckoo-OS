@@ -599,6 +599,40 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     tio_board_last_app_set(0); CHECK(host_last_app == 0);
   }
 
+  /* ---- "Did not open" on a full-frame page: there is no status row, so with no tile selected (the page's only tile, or a
+   * to-do block) it stands on the black plate in the middle; a selected tile shows it in place of its name. ---- */
+  {
+    static const uint8_t two_apps[2] = {TB_APP_PROMPTER, TB_APP_TODO};
+    P4 one = p4_tiles(TB_GRID_3X3, TB_TITLE_NONE, TB_STATUS_TIME, 1, two_apps), two = p4_tiles(TB_GRID_3X3, TB_TITLE_NONE, TB_STATUS_TIME, 2, two_apps);
+    P4 only = p4(TB_GRID_3X3, TB_TITLE_NONE, TB_STATUS_TIME), first = only;
+    p4_add(&only, TB_BLK_TODO1, 0, 0, 1, 3, 0);
+    p4_add(&first, TB_BLK_TODO1, 0, 0, 1, 3, 0); p4_add(&first, TB_BLK_SHORTCUT, 1, 0, 1, 1, TB_APP_PROMPTER);
+    const P4 *const pages[4] = {&one, &two, &only, &first};
+    for (unsigned i = 0; i < 4; i++) {
+      R4 d = {F, TB_BEYOND_DOWN, TB_BEYOND_UP, TB_BEYOND_LIST, 0, NULL, pages[i], 1, NULL, 0, NULL, 0};
+      r4_use(&d);
+      go_page(bv, -1);
+      int oc = open_calls;
+      for (int k = 0; k < 3 && open_calls == oc; k++) CHECK(click());
+      CHECK(open_calls == oc + 1 && !strcmp(last_open, i < 2 ? "com.rayneo.liteos.prompter" : "com.rayneo.liteos.todo") && t->launch_ms);
+      CHECK(!text_obj("Did not open"));
+      probe_run(7);
+      CHECK(t->msg_ms && text_obj("Did not open"));
+      Obj *plate = NULL;
+      for (uint16_t k = 0; k < view()->n; k++)
+        if (box_at(view()->kids[k], TB_PLATE_X, TB_PLATE_Y, TB_PLATE_W, TB_PLATE_H, 0)) plate = view()->kids[k];
+      CHECK((plate != NULL) == (i != 1));
+      if (i != 1) {
+        int w = tb_text_px("Did not open");
+        CHECK(label_at("Did not open", TB_PLATE_X + (TB_PLATE_W - w) / 2, TB_PLATE_Y + (TB_PLATE_H - TB_TEXT_H) / 2, TIO_LENS_HIGH));
+        CHECK(kid(view()->n - 1u) == text_obj("Did not open") && kid(view()->n - 2u) == plate);   /* over the blocks */
+      } else CHECK(!text_obj("Prompter"));
+      s4b_render(dir, i == 0 ? "4b-3x3-msg-tile" : i == 3 ? "4b-3x3-msg-todo" : "4b-3x3-msg");
+      probe_run(9);
+      CHECK(!t->msg_ms && !text_obj("Did not open"));
+    }
+  }
+
   /* ---- B11.5, B11.12: the schedule's own list ---- */
   {
     R4 d = {F, TB_BEYOND_DOWN, TB_BEYOND_UP, TB_BEYOND_LIST, 0, NULL, &tools, 1, &today, 1, l2, 1};
