@@ -158,6 +158,12 @@ static void Readable(void){
  }
 }
 
+/* The contrast of two colors as WCAG counts it. */
+static double Light(UIColor *color,UIUserInterfaceStyle look){
+ CGFloat c[4];[[color resolvedColorWithTraitCollection:[UITraitCollection traitCollectionWithUserInterfaceStyle:look]] getRed:c green:c+1 blue:c+2 alpha:c+3];
+ double sum=0;for(int i=0;i<3;i++)sum+=(double[]){.2126,.7152,.0722}[i]*(c[i]<=.04045?c[i]/12.92:pow((c[i]+.055)/1.055,2.4));return sum;
+}
+static double Contrast(UIColor *a,UIColor *b,UIUserInterfaceStyle look){double x=Light(a,look),y=Light(b,look);return (MAX(x,y)+.05)/(MIN(x,y)+.05);}
 static void FirstPage(void){
  Open(NULL);
  CHECK([Home.title isEqual:@"Dashboard"]&&[InfoTitle isEqual:@"Dashboard"]&&[InfoBody containsString:@"The ends\n"]&&[InfoBody containsString:@"If there is only one to pick, the click opens it."]);
@@ -167,6 +173,8 @@ static void FirstPage(void){
  CHECK([Header(1) isEqual:@"Pages"]&&!Footer(1)&&[Value(@"leftEnd") isEqual:@"Dimmer"]&&[Value(@"rightEnd") isEqual:@"Brighter"]&&[Value(@"hold") isEqual:@"Back to Main"]);
  // The picture: Main first, then by the pager, a swipe and VoiceOver, never past an end.
  TIOBoardLensView *lens=Lens();UIPageControl *pager=(UIPageControl *)Named(Cell(At(0,0)),@"board-pager");
+ /* Each dot is seen on the row, 3 to 1 or better. */
+ for(NSNumber *look in @[@(UIUserInterfaceStyleLight),@(UIUserInterfaceStyleDark)])for(UIColor *dot in @[pager.pageIndicatorTintColor,pager.currentPageIndicatorTintColor])CHECK(Contrast(dot,TIODesignColor(TIODesignColorBgRaised),look.integerValue)>=3);
  CHECK(lens.pos==0&&pager.numberOfPages==6&&pager.currentPage==2&&pager.accessibilityElementsHidden&&[Caption() isEqual:@"Main · example data"]);
  CHECK(lens.isAccessibilityElement&&(lens.accessibilityTraits&UIAccessibilityTraitAdjustable)&&[lens.accessibilityLabel isEqual:@"Glasses preview"]&&[lens.accessibilityValue hasPrefix:@"Main, Pixel clock, Bottom, Date, "]);
  [lens accessibilityIncrement];CHECK(lens.pos==1&&pager.currentPage==3&&[Caption() isEqual:@"Right 1 · example data"]&&[lens.accessibilityValue isEqual:@"Right 1, Today, 1 row, 2 columns, To-do list, Schedule"]);
