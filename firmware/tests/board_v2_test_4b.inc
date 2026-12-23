@@ -484,7 +484,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     top_app = "com.rayneo.liteos.recorder"; probe_run(1);
     CHECK(host_last_app == TB_APP_PROMPTER);
     back_to_board(bv);
-    /* Memory switches Lifelog the moment it opens, and Assist asks for a session. As the left end's app each needs a click: a
+    /* Lifelog is switched the moment its tile opens, and Assist asks for a session. As the left end's app each needs a click: a
      * further turn after the settle time opens nothing. Opened so, or from the app list, it is not the last app. */
     static const uint8_t starts[] = {TB_APP_MEMORY, TB_APP_ASSIST};
     for (unsigned i = 0; i < sizeof starts; i++) {
