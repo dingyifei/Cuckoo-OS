@@ -730,6 +730,33 @@ static void ink_box(int *x0, int *y0, int *x1, int *y1) {
   }
 }
 
+/* The names on the tiles, in both languages: each fits the name's place in a cell of every grid whole, and every character
+ * is in the board's own tables, so none is drawn in stock's font. The tile that switches Lifelog has the launcher's word. */
+static void tile_names(void) {
+  for (unsigned lang = 0; lang < 2; lang++) {
+    for (unsigned app = TB_APP_NONE + 1; app < TB_TARGETS; app++) {
+      const char *name = tb_target_name(app, lang);
+      CHECK(*name);
+      for (unsigned grid = 0; grid < TB_GRID_COUNT; grid++) {
+        TBRect cell; char label[TB_TXT];
+        CHECK(tb_span(grid, 0, 0, 1, 1, &cell));
+        TBTileShape s = tb_tile_shape(cell);
+        CHECK(!s.named || (tb_fit(name, s.name.w, label, sizeof label) <= s.name.w && !strcmp(label, name)));
+      }
+      const uint8_t *c = (const uint8_t *)name;
+      while (*c) {
+        unsigned n = *c < 0x80 ? 1 : *c < 0xe0 ? 2 : *c < 0xf0 ? 3 : 4;
+        uint32_t cp = n == 1 ? *c : *c & (0x7fu >> n);
+        for (unsigned k = 1; k < n; k++) cp = cp << 6 | (c[k] & 0x3fu);
+        const TFTFont *from = NULL;
+        CHECK(glyph_of(&font24[0], cp, &from) && (from == &font24[0] || from == &font24[1]));
+        c += n;
+      }
+    }
+    CHECK(!strcmp(tb_target_name(TB_APP_MEMORY, lang), tio_text(TT_GRID_5, lang)));
+  }
+  CHECK(!strcmp(tb_target_name(TB_APP_MEMORY, 0), "Lifelog") && !strcmp(tb_target_name(TB_APP_MEMORY, 1), "\xe5\x85\xa8\xe5\xa4\xa9\xe6\x99\xba\xe8\xae\xb0"));
+}
 static void readers(void) {
   char rows[TB_ROWS][TB_TXT], out[TB_TXT];
   put_str(100, "buy milk");
@@ -1614,7 +1641,7 @@ static void stage3a(uint8_t *bv, uint8_t *vm, const char *dir) {
    * sees the board's app on top and returns to the page level */
   CHECK(click() && click() && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 1);   /* Focus? no: Recorder's column, item 1 */
   CHECK(board_key_event(bv, TB_KEY_HOLD) && t->sel_level == TB_LV_GROUP && board_key_event(bv, TB_KEY_NEXT) && t->sel_group == 1);
-  CHECK(click() && board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 2);   /* Memory */
+  CHECK(click() && board_key_event(bv, TB_KEY_NEXT) && board_key_event(bv, TB_KEY_NEXT) && t->sel_item == 2);   /* Lifelog */
   opens = open_calls;
   uint32_t l0 = tick_ms;
   CHECK(click() && open_calls == opens + 1 && !strcmp(last_open, "com.rayneo.liteos.ai_memory") && t->opened);
@@ -2520,6 +2547,7 @@ int main(int argc, char **argv) {
     if (argc != 5) { fprintf(stderr, "usage: board_v2_test --render-record REC.bin|builtin FACTS.txt OUTDIR\n"); return 2; }
     return render_record(argv[2], argv[3], argv[4]);
   }
+  tile_names();
   readers();
   if (TB_TEST_CLOCKS) return clocks_main(dir);   /* the clock test strips (the default strip's tests need it) */
 

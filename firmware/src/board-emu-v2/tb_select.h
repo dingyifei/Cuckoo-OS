@@ -330,7 +330,7 @@ static inline unsigned tb_open_kind(unsigned app)
 }
 /* ---- the last-app memory ---- */
 /* The apps that start work the moment they open, so they open on a click only: Recorder and Live captions; Live assist,
- * which asks the phone for a session; Memory, which switches Lifelog on or off. A further turn at an edge stop never opens
+ * which asks the phone for a session; Lifelog, which switches the recording on or off. A further turn at an edge stop never opens
  * one, and none is the remembered last app. */
 static inline bool tb_click_only(unsigned app)
 {

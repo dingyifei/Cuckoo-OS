@@ -70,8 +70,13 @@ static void after_unlock_msg(TLK *t){notice_or_unlocked(t);}
 static bool elapsed(uint32_t since,uint32_t now,unsigned minutes){return !since||!now||now<since||now-since>=(uint32_t)minutes*60u;}
 static bool idle_elapsed(const TLK *t,uint32_t now_s){return unlocked(t)&&elapsed(t->last_use_s,now_s,t->rec.idle_min);}
 
+/* The notice's count stays until a press on it, Dismiss on the phone (tlk_phone_ack), lock off or a restart clears it. An
+ * unlock adds the wrong tries since the last one, without those the phone has already dismissed. */
+static void notice_add(TLK *t){
+ unsigned n=t->notice+(t->rec.wrong<t->rec.unacked?t->rec.wrong:t->rec.unacked);t->notice=(uint8_t)(n<255?n:255);
+}
 static void do_unlock(TLK *t,uint32_t now_s){
- t->notice=t->rec.wrong;
+ notice_add(t);
  if(t->rec.wrong||t->rec.delay_until){t->rec.wrong=0;t->rec.delay_until=0;t->dirty=true;}
  notice_or_unlocked(t);t->last_use_s=now_s;t->flush_input=true;
  if(t->folded)t->folded_s=now_s;   // an unlock while folded restarts the fold delay
@@ -117,7 +122,7 @@ bool tlk_input(TLK *t,TLKInput in,int delta,uint32_t now_s,uint32_t now_ms){
  if(t->state==TLK_NOTICE){   // a press dismisses it; any input while it is dark only shows it again (lit anew at the next sync)
   t->last_use_s=now_s;t->shown_ms=now_ms;
   // dark: only a press or a turn shows it again (a crown press also sends other key codes before the press itself)
-  if(t->notice_dark){if(in==TLK_IN_PRESS||in==TLK_IN_STEP){t->notice_dark=false;t->lit=false;}}else if(in==TLK_IN_PRESS)t->state=TLK_UNLOCKED;
+  if(t->notice_dark){if(in==TLK_IN_PRESS||in==TLK_IN_STEP){t->notice_dark=false;t->lit=false;}}else if(in==TLK_IN_PRESS){t->notice=0;t->state=TLK_UNLOCKED;}
   return true;
  }
  if(t->state==TLK_UNLOCKED_MSG){t->last_use_s=now_s;if(in==TLK_IN_PRESS)after_unlock_msg(t);return true;}
@@ -191,6 +196,11 @@ bool tlk_phone_set_time(TLK *t,unsigned fold_min,unsigned idle_min){
 }
 bool tlk_phone_disable(TLK *t){
  uint8_t f=t->rec.fold_min,i=t->rec.idle_min;tlk_record_default(&t->rec);t->rec.fold_min=f;t->rec.idle_min=i;
- t->damaged=false;t->dirty=true;t->state=TLK_OFF;return true;
+ t->notice=0;t->damaged=false;t->dirty=true;t->state=TLK_OFF;return true;
 }
-bool tlk_phone_ack(TLK *t){if(t->rec.unacked){t->rec.unacked=0;t->dirty=true;}return true;}
+/* The phone's Dismiss: the wearer has seen the count there, so the glasses' notice ends too. rec.wrong stays: the delay needs it. */
+bool tlk_phone_ack(TLK *t){
+ t->notice=0;if(t->state==TLK_NOTICE)t->state=TLK_UNLOCKED;
+ if(t->rec.unacked){t->rec.unacked=0;t->dirty=true;}
+ return true;
+}

@@ -36,7 +36,7 @@ Consequences for the rest of this design:
 | Locked, dark | Locked, nobody interacting | Off; nothing lights for any wake source |
 | Locked, PIN entry | Knob pressed while locked | PIN screen only |
 | Locked, waiting | A wrong-entry delay is running | "Try again in m:ss" only |
-| Failure notice | Just unlocked after wrong tries | Notice only, until pressed; dark after 30 s untouched, shown again at the next press or turn |
+| Failure notice | Unlocked, with wrong tries that nobody has dismissed | Notice only, until pressed; dark after 30 s untouched, shown again at the next press or turn |
 
 Transitions:
 
@@ -45,7 +45,7 @@ Transitions:
 - **Screen about to turn on**: if screen-off time with no use ≥ idle time → Locked, dark. The check runs before anything draws.
 - **Phone "Lock now"** → Locked, dark.
 - **Knob press while Locked, dark** → PIN entry (or Waiting, if a delay is running).
-- **Correct PIN, or phone unlock** → Unlocked; if there were wrong tries since the last unlock, show the Failure notice first.
+- **Correct PIN, or phone unlock** → Unlocked; if there are wrong tries that nobody has dismissed, show the Failure notice first.
 - **30 s without input on the PIN screen, or long press on the first slot** → Locked, dark.
 - **Damaged lock record** → Locked, dark (fail closed). See §8.
 
@@ -55,7 +55,8 @@ The locked flag is held in RAM only. That is safe because every boot starts lock
 
 These follow from §2, §3 and §7 and are what `firmware/src/lock-v1/lock_core.c` implements and its host test checks.
 
-- Two counters. *Wrong tries* (consecutive, drives the delay and the glasses' failure notice) resets at any successful unlock. *Wrong tries not yet acknowledged* (shown on the phone page) is cleared only by the phone's ACK_FAILURES.
+- Two counters. *Wrong tries* (consecutive, drives the delay) resets at any successful unlock. *Wrong tries not yet acknowledged* (shown on the phone page) is cleared only by the phone's ACK_FAILURES.
+- The failure notice has its own count. Each unlock adds the wrong tries since the last one, up to 255, without those that the phone has already dismissed. Locking again, folding and a phone unlock leave the count alone, so a notice that nobody dismissed comes back at the next unlock. A press on the notice clears it. So do ACK_FAILURES, which also closes a notice that is up, and DISABLE. The count is held in RAM only, so a restart drops a notice from an earlier unlock; the phone's count stays.
 - The delay follows from the wrong-try count: 1 to 3 wrong tries no delay, then 30 s after the 3rd, 1 min after the 4th, 5 min after the 5th, 15 min after every later one.
 - Time for the delay, the fold lock and the idle lock is PMU clock seconds. A reading of zero, or earlier than the stored one, counts as elapsed for the fold and idle locks. For the delay it restarts the full delay for the current step; while no valid reading exists the delay counts as running, so knob entry waits and the phone unlock is the way in.
 - "Wrong PIN" shows for 2 s, then the slots again (all at 0) or the waiting screen.
@@ -80,7 +81,7 @@ All screens follow the glasses rules in `docs/design-system/README.md`: 540×180
 
 **Waiting.** Band M "3 wrong tries", band B "Try again in 0:30", counting down. Knob input is ignored. The remaining delay is kept across a reboot (§7).
 
-**Failure notice.** After an unlock that follows wrong tries: band M "since last unlock", band B "3 wrong tries". A press dismisses it and shows whatever was on screen before the lock. Left untouched for 30 s (the PIN entry timeout; a turn counts as a touch), it goes dark once and stays dark; the next press or turn shows it again instead of dismissing it. The phone page shows the same count until the user dismisses it there.
+**Failure notice.** After an unlock that follows wrong tries: band M "since last unlock", band B "3 wrong tries". A press dismisses it and shows whatever was on screen before the lock. Until then it comes back at every unlock, also when the glasses have locked again in between, and later wrong tries are added to it. Left untouched for 30 s (the PIN entry timeout; a turn counts as a touch), it goes dark once and stays dark; the next press or turn shows it again instead of dismissing it. The phone page shows its own count until the user dismisses it there, and that Dismiss also ends the notice on the glasses. A press on the glasses leaves the phone's count.
 
 **After unlock.** The cover lifts and the page underneath is as it was. Notifications that arrived while locked are not shown later.
 
@@ -118,7 +119,7 @@ One new command family, `TLK:` (phone to glasses, record magic `TLK1`) and `TKA:
 | SET_PIN | Sets or replaces the PIN (4 digits) and enables the lock |
 | SET_TIME | Sets the fold delay and idle time |
 | DISABLE | Turns the lock off |
-| ACK_FAILURES | Clears the "wrong tries since last unlock" count |
+| ACK_FAILURES | Clears the "wrong tries since last unlock" count and the failure notice on the glasses |
 | MOTION_ON | Switches the motion hook on until the next reboot (§7). QUERY reports whether it is on. |
 | DIAG | Reads the head-motion check (below) and changes nothing |
 
@@ -292,7 +293,7 @@ For the reader who wants what the lock does, not why.
 - **When it locks.** After the glasses have stayed folded for the fold delay, or have sat unfolded and unused for the idle time. Both default to 5 minutes and are set on the phone, from 1 to 240 minutes. With the lock on, every boot starts locked.
 - **While locked.** The display stays dark until the knob is pressed. A press shows the PIN screen, with the time and battery at the top. Notifications are not shown, then or later. The phone link keeps running.
 - **PIN entry.** Four digits, one at a time: turn the knob to change the digit, press to move on, and the fourth press submits. A long press steps back, then leaves. The digit being entered is a large numeral over a short bar, entered digits show as dots and empty places as short bars. The hint replaces the time and battery for 3 s after the screen opens and after every turn or press.
-- **Wrong PINs.** Three free tries, then a wait of 30 s, 1 min, 5 min, and 15 min for every later try. The count survives a restart. Nothing is ever wiped. After the next unlock the glasses show how many wrong tries there were, and so does the phone. The notice on the glasses goes dark after 30 s untouched; the next press or turn shows it again, and a press then dismisses it.
+- **Wrong PINs.** Three free tries, then a wait of 30 s, 1 min, 5 min, and 15 min for every later try. The count survives a restart. Nothing is ever wiped. After the next unlock the glasses show how many wrong tries there were, and so does the phone. The notice on the glasses goes dark after 30 s untouched; the next press or turn shows it again, and a press then dismisses it. A notice nobody has dismissed comes back at the next unlock.
 - **Nothing can be started on the glasses.** While locked, the keys, the double press and the wake word are refused, so the voice assistant can't be started there. The microphone itself isn't off: Life Log goes on recording, and the paired phone can start a recording in the Recorder app. The rebond hold and the factory-reset confirm pass through to stock.
 - **From the phone.** The phone that is paired and runs the addon can unlock, lock now, set or change the PIN, change the two times, and turn the lock off. There is no shared secret. After a phone unlock the glasses show "Unlocked" for 4 s once the panel is lit.
 - **Head motion.** With "Stay unlocked while worn" on, head motion counts as use, which is meant to keep worn glasses from idle-locking. They may still lock while worn in some cases ([known limits](../ios-addon/RELEASE.md#known-limits-c41--tmg27)). The signal comes from a hook in the Bluetooth core's head-up detector. The hook is off after every boot; the phone switches it on after it connects.
