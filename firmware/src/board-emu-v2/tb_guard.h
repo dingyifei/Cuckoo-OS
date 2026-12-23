@@ -16,7 +16,11 @@
  * A change of stock base is another build: the identity (build.py build_input_identity) covers stockBase, stockZIP and
  * stockAP. The first boot of a 1.0.7.22 build over records a 1.0.6.11 build wrote therefore drops that build's count,
  * trip and retries and starts at count 1, on (or, from a damaged bank, at count TBG_K: one unclean boot trips it). The
- * record format and paths are unchanged. */
+ * record format and paths are unchanged.
+ *
+ * The record also says whether a layout from the phone is in use (layout: TBG_LAY_NONE, _USED or _SUSPENDED), in the byte
+ * after the identity's first 7. Builds up to TMG28 keep the identity's eighth byte there: they read such a record as another
+ * build's, and this code reads theirs as another build's. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -30,7 +34,7 @@
  * was seen; a crash trip stays a crash trip when a storage error follows it. */
 #define TBG_OFF_CRASH 1u
 #define TBG_OFF_ERROR 2u
-#define TBG_ID_BYTES 8u       /* the first bytes of the build identity (TMG4_INPUT_SHA_BYTES) */
+#define TBG_ID_BYTES 7u       /* the first bytes of the build identity (TMG4_INPUT_SHA_BYTES) */
 #define TBG_BYTES 28u
 #define TBG_N_MS_RELEASE (15u * 60u * 1000u)
 #define TBG_LINK_MS_RELEASE (3u * 60u * 1000u)
@@ -48,14 +52,19 @@ enum {
                           not good, or the trip's write to the unreadable bank did not read back: off this boot */
   TBG_OFF_UNMOUNTED,   /* storage not shown mounted and no good bank: off this boot */
   TBG_OFF_NOTIMER,     /* tb_guard.c only: no guard timer, so the boot cannot be found again or cleared */
+  TBG_ON_BUILTIN,      /* the board runs with the built-in layout, the stored one is set aside; the mark is written with count K */
 };
-static inline bool tbg_on(unsigned d) { return d == TBG_ON || d == TBG_ON_PROBATION; }
+static inline bool tbg_on(unsigned d) { return d == TBG_ON || d == TBG_ON_PROBATION || d == TBG_ON_BUILTIN; }
 
 /* UNREADABLE: one bank could not be read and the other is good; *out holds the good bank's record. */
 enum { TBG_LOAD_NONE = 0, TBG_LOAD_GOOD, TBG_LOAD_DAMAGED, TBG_LOAD_ERROR, TBG_LOAD_UNREADABLE };
 
+/* The layout from the phone: none in use, in use (a boot may draw it), or set aside (kept, not used). */
+enum { TBG_LAY_NONE = 0, TBG_LAY_USED = 1, TBG_LAY_SUSPENDED = 2 };
+
 typedef struct {
   uint8_t id[TBG_ID_BYTES];
+  uint8_t layout;      /* TBG_LAY_* */
   uint8_t count, off, clean_off, retries;
 } TBGRecord;
 typedef struct { uint32_t generation; unsigned bank; } TBGStored;
@@ -74,13 +83,15 @@ static inline uint32_t tbg_crc(const uint8_t *p, size_t n) {
   return ~c;
 }
 /* Layout (little-endian): 0 "TBG1" | 4 version 1 | 5 count | 6 off | 7 clean_off | 8 retries | 9..11 zero | 12 generation
- * (nonzero) | 16 id[8] | 24 CRC-32 of 0..23 */
+ * (nonzero) | 16 id[7] | 23 layout | 24 CRC-32 of 0..23. Decode takes any value of byte 23: in an older build's record it is
+ * the identity's eighth byte. tbg_boot reads its value only once the identity is this build's. */
 static inline void tbg_encode(uint8_t *p, const TBGRecord *r, uint32_t generation) {
   memset(p, 0, TBG_BYTES);
   memcpy(p, "TBG1", 4);
   p[4] = 1; p[5] = r->count; p[6] = r->off; p[7] = r->clean_off; p[8] = r->retries;
   tbg_put32(p + 12, generation);
   memcpy(p + 16, r->id, TBG_ID_BYTES);
+  p[16 + TBG_ID_BYTES] = r->layout;
   tbg_put32(p + 24, tbg_crc(p, 24));
 }
 static inline bool tbg_decode(const uint8_t *p, int n, TBGRecord *out, uint32_t *generation) {
@@ -89,6 +100,7 @@ static inline bool tbg_decode(const uint8_t *p, int n, TBGRecord *out, uint32_t 
   if (tbg_get32(p + 24) != tbg_crc(p, 24)) return false;
   TBGRecord r;
   memcpy(r.id, p + 16, TBG_ID_BYTES);
+  r.layout = p[16 + TBG_ID_BYTES];
   r.count = p[5]; r.off = p[6]; r.clean_off = p[7]; r.retries = p[8];
   *out = r; *generation = tbg_get32(p + 12);
   return true;
@@ -192,6 +204,7 @@ static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id
    * and the next boot tries again. */
   if (l == TBG_LOAD_UNREADABLE) {
     if (memcmp(r.id, id, TBG_ID_BYTES)) tbg_fresh(&r, id);
+    else if (r.layout > TBG_LAY_SUSPENDED) r.layout = TBG_LAY_SUSPENDED;   /* not a value of this build: not in use */
     bool due = r.off && r.clean_off >= TBG_CLEAN_OFF;   /* the unreadable bank may hold the probation mark */
     if (r.off == TBG_OFF_CRASH) { if (due && r.retries < TBG_RETRIES) r.retries++; }
     else if (r.off == TBG_OFF_ERROR && due) r.off = TBG_OFF_CRASH;   /* the free probation's mark may be lost */
@@ -209,6 +222,7 @@ static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id
   if (l == TBG_LOAD_NONE) tbg_fresh(&r, id);
   else if (l == TBG_LOAD_DAMAGED) { tbg_fresh(&r, id); r.count = TBG_K - 1; }
   else if (memcmp(r.id, id, TBG_ID_BYTES)) tbg_fresh(&r, id);   /* another build: a fresh record */
+  else if (r.layout > TBG_LAY_SUSPENDED) r.layout = TBG_LAY_SUSPENDED;   /* as above */
   unsigned d;
   if (r.off) {
     bool crash = r.off != TBG_OFF_ERROR;   /* an error trip's probation uses no retry */

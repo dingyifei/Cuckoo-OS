@@ -63,8 +63,8 @@ static bool fake_write(void *ctx, unsigned b, const uint8_t *p, size_t n) {
 static TBGIO io_of(Fake *f) { TBGIO io = {f, fake_read, fake_write}; return io; }
 static void fake_init(Fake *f) { memset(f, 0, sizeof *f); f->len[0] = f->len[1] = -1; }
 
-static const uint8_t ID_A[TBG_ID_BYTES] = {1, 2, 3, 4, 5, 6, 7, 8};
-static const uint8_t ID_B[TBG_ID_BYTES] = {9, 9, 9, 9, 9, 9, 9, 9};
+static const uint8_t ID_A[TBG_ID_BYTES] = {1, 2, 3, 4, 5, 6, 7};
+static const uint8_t ID_B[TBG_ID_BYTES] = {9, 9, 9, 9, 9, 9, 9};
 #define N 900000u
 #define L 180000u
 
