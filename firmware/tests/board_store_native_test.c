@@ -40,6 +40,7 @@ _Alignas(16) static uint8_t app[TIO_TAIL_END];
 static bool blocked, host_locked, host_unbonded, host_unconnected, host_folded;
 static const char *host_top = "com.rayneo.liteos.launcher";
 static int host_boots;
+static bool gate_asked, lock_late;   /* in this message: the gate was asked; it was asked before the PIN lock ran */
 volatile uint8_t stock_pref_force_sync;
 static char log_text[64][200];
 static int log_n;
@@ -80,7 +81,7 @@ void *nav_input(void *p) { return p; }
 void *nav_link(void *p) { return p; }
 void *fm_system(void *p) { return p; }
 static unsigned host_ota;   /* another OTA status than 1: 2 is what a cancelled update leaves */
-unsigned tgr_ota_status(void *p) { (void)p; return host_ota ? host_ota : blocked ? 1 : 0; }
+unsigned tgr_ota_status(void *p) { (void)p; gate_asked = true; return host_ota ? host_ota : blocked ? 1 : 0; }
 bool nav_bonded(void *p) { return p != NULL && !host_unbonded; }
 bool lock_native_locked(void) { return host_locked; }
 uint16_t *lock_knob_detent_slot(void) { return NULL; }   /* TMG24: no lock state, the detent is read from the files */
@@ -88,7 +89,7 @@ bool lock_on_ui_thread(void) { return true; }   /* TMG24 F6: the inject's thread
 int tft_text_size(unsigned size){(void)size;return 1;}
 bool lock_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
 bool battery_native_message(const uint8_t *d, unsigned n) { (void)d; (void)n; return false; }
-void lock_boot_early(void) { host_boots++; }
+void lock_boot_early(void) { host_boots++; if (gate_asked) lock_late = true; }
 bool nav_folded(void *p) { (void)p; return host_folded; }
 bool focus_screen_on(void) { return true; }
 bool fm_menu_plain(void *p) { return p == app; }
@@ -307,7 +308,9 @@ static bool send(unsigned op, uint32_t sid, uint32_t a, uint32_t b, uint32_t c, 
   assert(k && w);
   TIONativeMessage m = {.id = TIO_STOCK_MESSAGE_RNLINK, .bytes = (unsigned)w, .data = wire};
   unsigned before = sends;
+  gate_asked = lock_late = false;
   tb_cfg_message(&m);
+  CHECK(gate_asked == TB_CFG_GATE && !lock_late);   /* without its state the PIN lock says "not locked", so it runs first */
   if (sends == before) return false;
   static uint8_t rr[TB_CFG_RAW_MAX];
   size_t rk = tb_cfg_unwrap(reply_wire, reply_n, rr, sizeof rr, true);
