@@ -49,6 +49,7 @@ NSString *TIOProtocolDevice(void){return @"peer";}
 void TDPDiagConfigure(NSURL *url){(void)url;}
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSDictionary *Now;
+void TIOMediaAskForSong(void){}
 BOOL TIOMediaSourceAvailable(void){return YES;}
 NSDictionary *TIOMediaSwitchStatus(void){return @{@"notUpdating":@NO};}
 BOOL TIOMediaSupported(void){return YES;}

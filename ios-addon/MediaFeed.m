@@ -43,7 +43,7 @@ static NSString *Text(NSData *joined){
 @implementation TIOMediaFeed {
  double(^_clock)(void);void(^_query)(void);
  NSMutableDictionary<NSNumber *,TIOMediaSet *> *_sets;
- NSDictionary *_track,*_state;uint32_t _current;BOOL _hasCurrent,_scheduled;double _asked,_completedAt;
+ NSDictionary *_track,*_state;uint32_t _current,_wanted;BOOL _hasCurrent,_scheduled;double _asked,_completedAt;
  NSUInteger _setsComplete,_setsDropped,_resendQueries;
 }
 - (instancetype)initWithClock:(double(^)(void))clock query:(void(^)(void))query{
@@ -53,6 +53,7 @@ static NSString *Text(NSData *joined){
 - (NSDictionary *)state{return _state;}
 - (BOOL)stateDue{return _track&&(!_state||![_state[@"generation"] isEqual:_track[@"generation"]])&&_clock()-_completedAt<.4;}
 - (NSUInteger)pendingSets{return _sets.count;}
+- (uint32_t)wanted{return _wanted;}
 - (NSUInteger)setsComplete{return _setsComplete;}
 - (NSUInteger)setsDropped{return _setsDropped;}
 - (NSUInteger)resendQueries{return _resendQueries;}
@@ -80,6 +81,18 @@ static NSString *Text(NSData *joined){
   typeof(self) s=weak;if(!s)return;s->_scheduled=NO;[s tick];[s schedule];
  });
 }
+// The pending set of a song, made when there is none.
+- (TIOMediaSet *)pending:(uint32_t)generation{
+ NSNumber *key=@(generation);TIOMediaSet *s=_sets[key];if(s)return s;
+ if(_sets.count>=3){NSNumber *oldest=nil;for(NSNumber *k in _sets)if(!oldest||_sets[k].since<_sets[oldest].since)oldest=k;[_sets removeObjectForKey:oldest];_setsDropped++;}
+ s=[TIOMediaSet new];s.pages=[NSMutableDictionary new];s.since=_clock();_sets[key]=s;
+ if(!_wanted||(int32_t)(generation-_wanted)>0)_wanted=generation;
+ return s;
+}
+- (void)expect:(uint32_t)generation{
+ if(!generation||(_hasCurrent&&(int32_t)(generation-_current)<=0))return;
+ (void)[self pending:generation];[self schedule];
+}
 - (BOOL)takeRecord:(const TMNRecord *)r{
  if(!r)return NO;
  double now=_clock();
@@ -92,6 +105,7 @@ static NSString *Text(NSData *joined){
   // behind ours means the glasses counted again from the start (a restart the phone did not see as a link drop).
   if(r->generation&&(!_hasCurrent||r->generation!=_current)&&!_sets[@(r->generation)]){
    if(_hasCurrent&&(int32_t)(r->generation-_current)<0)_hasCurrent=NO;
+   _wanted=r->generation;
    if(_asked<=0||now-_asked>=2){_asked=now;_resendQueries++;if(_query)_query();}
   }
   if(_changed)_changed();
@@ -99,18 +113,14 @@ static NSString *Text(NSData *joined){
  }
  if(r->kind<TMN_TITLE||r->kind>TMN_TRACK)return NO;
  if(_hasCurrent&&(int32_t)(r->generation-_current)<=0)return NO;   // the track we have, or an older one
- NSNumber *key=@(r->generation);TIOMediaSet *s=_sets[key];
- if(!s){
-  if(_sets.count>=3){NSNumber *oldest=nil;for(NSNumber *k in _sets)if(!oldest||_sets[k].since<_sets[oldest].since)oldest=k;[_sets removeObjectForKey:oldest];_setsDropped++;}
-  s=[TIOMediaSet new];s.pages=[NSMutableDictionary new];s.since=now;_sets[key]=s;
- }
+ TIOMediaSet *s=[self pending:r->generation];
  if(r->kind==TMN_TRACK){s.track=*r;s.hasTrack=YES;}
  else{uint8_t b[1+TMN_PAGE_BYTES];b[0]=r->pages;memcpy(b+1,r->text,TMN_PAGE_BYTES);s.pages[@(r->kind<<8|r->page)]=[NSData dataWithBytes:b length:sizeof b];}
  if(![self complete:s]){[self schedule];return NO;}
  TMNRecord t=s.track;
  _track=@{@"title":[self field:0 of:s],@"artist":[self field:1 of:s],@"album":[self field:2 of:s],@"duration_ms":@(t.duration_ms),
           @"generation":@(t.generation),@"truncated":@(t.truncated)};
- _current=t.generation;_hasCurrent=YES;_completedAt=now;[_sets removeAllObjects];_setsComplete++;
+ _current=t.generation;_hasCurrent=YES;_completedAt=now;[_sets removeAllObjects];if((int32_t)(_wanted-_current)<=0)_wanted=0;_setsComplete++;
  if(_changed)_changed();
  return YES;
 }
@@ -130,7 +140,7 @@ static NSString *Text(NSData *joined){
 }
 - (void)clear{
  BOOL had=_track||_state;
- [_sets removeAllObjects];_track=nil;_state=nil;_hasCurrent=NO;_current=0;_asked=0;
+ [_sets removeAllObjects];_track=nil;_state=nil;_hasCurrent=NO;_current=_wanted=0;_asked=0;
  if(had&&_changed)_changed();
 }
 @end

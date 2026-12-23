@@ -21,6 +21,8 @@
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send;
 /* NO when nothing was sent: a request is in flight, not allowed, or no peer. */
 - (BOOL)query;
+/* The same request under a permission of its own, asked now and for as long as the request is out, in place of the link's. */
+- (BOOL)queryWhen:(BOOL(^)(void))allowed;
 /* YES for every TMR: reply (ours), matched or not. */
 - (BOOL)consume:(NSDictionary *)event;
 /* Drops the request in flight; known, on and live stay. */
@@ -44,6 +46,11 @@ void TIOMediaSetTimeSource(double(^clock)(void),void(^after)(double seconds,disp
 /* YES for a TMR: reply or a turbo_media_v1 message; TIOMediaConsume takes both and returns YES for them only. */
 BOOL TIOMediaIsMessage(NSDictionary *);
 BOOL TIOMediaConsume(NSDictionary *);
+/* A message that came while RayNeo had sent nothing yet, so these glasses aren't there for a feature. Of a turbo_media_v1 record only the
+ * pair and the song's number are kept, until the pair is there or the link is lost: then its song is asked for (MediaRuntime.m). */
+void TIOMediaHeardEarly(NSDictionary *);
+/* Music was opened on the glasses: asks them for the song when the feed has none, or not the newest. */
+void TIOMediaAskForSong(void);
 /* The connected glasses reported TD_CAP_PHONE_MEDIA on this link (latched: see MediaRuntime.m). Main queue only. */
 BOOL TIOMediaSupported(void);
 /* Why TIOMediaSupported() is NO, for the Music page's status line: @"notConnected" (no glasses on a live link), @"firmware" (a

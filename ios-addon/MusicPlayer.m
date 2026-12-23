@@ -260,6 +260,7 @@ static BOOL Standing(NSDictionary *song){return [song[@"playing"] boolValue]&&![
  [self syncGlassesSource];[self finishResume];
 }
 - (void)resumeFromGlasses{
+ TIOMediaAskForSong();   // the page opens now, and the song comes to it
  [self syncLyricsPreference];_resumePending=YES;_resumeRevision=_revision;_resumeViewRevision=++_viewRevision;
  [self refreshNow];
 }

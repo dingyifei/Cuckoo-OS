@@ -48,6 +48,7 @@ static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSDictionary *Now;
 static BOOL Stopped,NoSong,Available=YES;   // the feed's stopped flag; the glasses said that nothing plays; glasses with the media caps and the switch on
+void TIOMediaAskForSong(void){}
 BOOL TIOMediaSourceAvailable(void){return Available;}
 NSDictionary *TIOMediaSwitchStatus(void){return @{@"notUpdating":@(Stopped),@"noSong":@(NoSong)};}
 static BOOL Supported;   // the media caps latch (glasses with bit 15 on this link)
