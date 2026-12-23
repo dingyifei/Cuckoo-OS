@@ -31,7 +31,7 @@ OTHER = {   # file: (count, why its labels need no page in page_fonts_test.c)
     'dnd-v1/dnd_overlay.c': (1, 'the pixel font at 24 px, label by label; dnd_overlay_test.c'),
     'dashboard-editor-v1/editor_native.c': (2, 'a text of the phone at the size the phone names, one font for the row'),
     'board-emu-v1/board.c': (2, 'not in the module'),
-    'board-emu-v2/board.c': (3, 'every text at 24 px; board_v2_test.c'),
+    'board-emu-v2/board.c': (4, 'every text at 24 px; board_v2_test.c'),
     'board-emu-v2/tb_clock.c': (10, 'the clock tables and icons, 24 px texts, and the smooth clocks the wearer can choose'),
     'board-emu-v2/tb_main.c': (1, 'a declaration'),
     'notif-v1/notif_card.c': (1, "the card's turbo-px16; notif_card_test.c"),
