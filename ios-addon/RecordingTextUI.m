@@ -23,12 +23,7 @@ static void TextAlert(UIViewController *vc,NSString *message){TIONotice(vc,TIOTe
 static NSString *SetupText(void){NSString *format=TIOText(@"recordings.cleanup.setup");return [NSString stringWithFormat:format,TIOText(@"hub.row.api")];}
 static NSURL *SaveText(NSString *name,NSString *text){
     // Only independent extension documents; never modify official transcripts.
-    NSURL *root=[[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"TurboIOPrivateNotes"];
-    NSNumber *link=nil;[root getResourceValue:&link forKey:NSURLIsSymbolicLinkKey error:nil];if(link.boolValue)return nil;
-    NSURL *dir=[root URLByAppendingPathComponent:NSUUID.UUID.UUIDString];NSError *error=nil;
-    if(![NSFileManager.defaultManager createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700,NSFileProtectionKey:NSFileProtectionCompleteUntilFirstUserAuthentication} error:&error])return nil;
-    NSURL *file=[dir URLByAppendingPathComponent:name];if(![text writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:&error])return nil;
-    [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions:@0600,NSFileProtectionKey:NSFileProtectionCompleteUntilFirstUserAuthentication} ofItemAtPath:file.path error:nil];return file;
+    return TIOSavePrivateNote([[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:@"TurboIOPrivateNotes"],name,text);
 }
 static void ShareText(UIViewController *vc,NSURL *file){if(!file){TextAlert(vc,TIOText(@"无法写入独立文件，原记录未改。"));return;}UIActivityViewController *s=[[UIActivityViewController alloc]initWithActivityItems:@[file] applicationActivities:nil];s.popoverPresentationController.sourceView=vc.view;s.popoverPresentationController.sourceRect=CGRectMake(vc.view.bounds.size.width/2,100,1,1);[vc presentViewController:s animated:YES completion:nil];}
 

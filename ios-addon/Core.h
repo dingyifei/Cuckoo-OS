@@ -73,4 +73,6 @@ FOUNDATION_EXPORT BOOL TIOIsVoiceExitCommand(NSString *text);
 - (nullable NSArray<NSDictionary *> *)savedRows:(NSError **)error;
 - (nullable NSArray<NSURL *> *)exportAt:(NSDate *)date error:(NSError **)error;
 @end
+// Writes a text into a new folder of its own under root, which is kept out of backups. nil: it can't be written, or root is a link.
+FOUNDATION_EXPORT NSURL * _Nullable TIOSavePrivateNote(NSURL *root,NSString *name,NSString *text);
 NS_ASSUME_NONNULL_END
