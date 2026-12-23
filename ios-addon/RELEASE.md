@@ -262,7 +262,7 @@ The firmware's glyph tables are source in the tree at the release tag. No separa
 
 ## Earlier releases
 
-Each release has annotated tags: `app/cN` for the phone build, `fw/tmgN` for the firmware. The tag message gives the build commit, the hashes and the known issues of that release. The current pair is on top.
+Each release has annotated tags: `app/cN` for the phone build, `fw/<label>` for the firmware. The tag message gives the build commit, the hashes and the known issues of that release. The current pair is on top.
 
 The full records are in git. C40 down to C29 are in `git show app/c41:ios-addon/RELEASE.md`. The same file at other tags has the older ones: C28 and C27 at `app/c31`, C26 at `app/c28`, C24 at `app/c26`, C21 at `app/c24`. For C20 and older there is the tag message. C40's flash steps are in `git show app/c41:ios-addon/OTA.md`, those of older releases in the git history of [OTA.md](OTA.md).
 
@@ -327,7 +327,7 @@ Before the release its firmware is a candidate: the entry in `releases.json` lis
 2. Commit the files it changed.
 3. Run `bash scripts/turbo-gate.sh --release` on that commit. It builds the firmware a second time, and the ZIP must be the recorded one, byte for byte.
 4. Package it with `bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>`. Without a tag the script still builds the firmware itself, and the ZIP must again be the recorded one.
-5. Make the annotated tags `fw/<label>`, in lower case like `fw/tmg27`, and `app/cN` on that commit, with the lines from step 1 and the hash of the IPA. From then on the packager takes the recorded ZIP from `$TURBO_INPUTS`, and only that one.
+5. Make the annotated tags `fw/<label>`, in lower case like `fw/tmg28` or `fw/1.0.7.22.1`, and `app/cN` on that commit, with the lines from step 1 and the hash of the IPA. From then on the packager takes the recorded ZIP from `$TURBO_INPUTS`, and only that one.
 6. Write the release's record in this file, and the line in both READMEs.
 
 ### Build an old release
@@ -335,7 +335,7 @@ Before the release its firmware is a candidate: the entry in `releases.json` lis
 Check out its tag and use that tag's own scripts and README: `git worktree add <folder> app/cN`. This tree's `build.py` and packager build only this tree and the releases in its `releases.json`. The tag's `releases.json` or README names the inputs by their paths under `$TURBO_INPUTS`. Put a copy where the tag looks for it, and don't change the tag's paths or hashes. A rebuilt firmware ZIP must have the SHA-256 in the table. For the firmware alone there is one command, run from this tree. It builds the tag's own files with the tag's `build.py`, pins and stock ZIP, also for the tags up to `fw/tmg19`, which have no toolchain container of their own:
 
 ```sh
-bash firmware/toolchain/build.sh OUT --ref fw/tmgN
+bash firmware/toolchain/build.sh OUT --ref fw/<label>
 ```
 
 This way every tag from `fw/tmg10` to `fw/tmg27` rebuilds byte for byte. `fw/tmg10` to `fw/tmg19` pin LLVM/LLD 23.1.5, and `fw/tmg20` and later 23.1.6. `fw/tmg9` pins 23.1.4, whose source hash must first be added to `firmware/toolchain/llvm-sources.json`, and its stock base is 1.0.5.5. TMG8 and older were built from `firmware-research/strix-1.0.5.5-tmgN` at their tags, and TMG2 does not rebuild to the same bytes; its tag says why. Two firmware tests compare today's font tables with the ones at `fw/tmg22`, and `phone_pins.py` reads the tags of the releases it lists, so keep the tags in your clone.

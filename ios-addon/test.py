@@ -54,7 +54,7 @@ for file,entry in manifest.items():
     raise SystemExit('invalid manifest entry: '+file)
 
 ROOT=P.parent
-FW=ROOT/'firmware'   # the single firmware tree; released candidates are the fw/tmgN tags, not folders
+FW=ROOT/'firmware'   # the single firmware tree; released candidates are the fw/<label> tags, not folders
 def show_stock_zip(base=None):
     # The one resolver of stock ZIP paths: build.py --show stock-zip (the tree's base, or --base).
     r=subprocess.run(['python3','-I',str(FW/'build.py'),'--show','stock-zip']+(['--base',base] if base else []),capture_output=True,text=True)

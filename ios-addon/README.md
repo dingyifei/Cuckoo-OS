@@ -97,7 +97,7 @@ The stock app, the signing setup and the release ZIPs stay outside the repo. The
 
 No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_APP1021`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
 
-The packager finds both ZIPs under `$TURBO_INPUTS` at the paths `releases.json` names (`tmg27/…` and `stock-fw-1.0.7.22/…` for C41), and refuses each unless its size and SHA-256 match. The TMG ZIP must also be the one that its `fw/tmgN` tag records. The firmware stages compile in the pinned toolchain container (`firmware/toolchain/run.sh`; see the [firmware README](../firmware/README.md#toolchain)).
+The packager finds both ZIPs under `$TURBO_INPUTS` at the paths `releases.json` names (`tmg27/…` and `stock-fw-1.0.7.22/…` for C41), and refuses each unless its size and SHA-256 match. The TMG ZIP must also be the one that its `fw/<label>` tag records. The firmware stages compile in the pinned toolchain container (`firmware/toolchain/run.sh`; see the [firmware README](../firmware/README.md#toolchain)).
 
 You need macOS with Xcode (the iPhoneOS SDK), Node, Python 3, and Docker with Compose (OrbStack) for the firmware stages.
 
@@ -159,7 +159,7 @@ The release's entry in `releases.json` decides which ZIPs the package holds. Whe
 
 ### Package a candidate
 
-A candidate is a release whose firmware is the tree's own label (`firmware/RELEASE`) while that label has no `fw/tmgN` tag. Its TMG package in `releases.json` has no `zip` until the release is recorded; a recorded one goes the same way, and its build must be the recorded ZIP. Run the gate, then the same command as for a release:
+A candidate is a release whose firmware is the tree's own label (`firmware/RELEASE`) while that label has no `fw/<label>` tag. Its TMG package in `releases.json` has no `zip` until the release is recorded; a recorded one goes the same way, and its build must be the recorded ZIP. Run the gate, then the same command as for a release:
 
 ```bash
 bash scripts/turbo-gate.sh --candidate
@@ -175,7 +175,7 @@ The label alone decides that the script goes this way; no option does. It then:
 5. builds the addon with these pins and bundles that ZIP;
 6. checks right before signing that the checkout is still the same clean commit.
 
-The run ends with `CANDIDATE TMGn built from commit <hash>, not released`. The package's `report.json` has `candidate: true` and the commit (`firmwareCommit`); its `logs/` keep the commit too (`firmware-commit.txt`), the build identity, the firmware audit and the pins. The app shows the firmware's plain label, such as TMG28, because the same package becomes the release. How a candidate becomes a release is in [Make a release](RELEASE.md#make-a-release).
+The run ends with `CANDIDATE <label> built from commit <hash>, not released`. The package's `report.json` has `candidate: true` and the commit (`firmwareCommit`); its `logs/` keep the commit too (`firmware-commit.txt`), the build identity, the firmware audit and the pins. The app shows the firmware's plain label, such as TMG28, because the same package becomes the release. How a candidate becomes a release is in [Make a release](RELEASE.md#make-a-release).
 
 Options:
 

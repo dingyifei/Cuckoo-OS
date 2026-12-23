@@ -20,7 +20,7 @@ apple_args=()
 # (STOCK-<base>). The release's hosts (releases.json) must list the --host given. Without --release the
 # build is the only release made for that host; with several, --release is required, and only the newest is packaged: this tree's code is
 # the newest release's, and an older one is packaged from its tag app/cN.
-# Which TMG ZIP: a released label's (it has an fw/tmgN tag) is found under $TURBO_INPUTS at the path releases.json names, and
+# Which TMG ZIP: a released label's (it has an fw/<label> tag) is found under $TURBO_INPUTS at the path releases.json names, and
 # refused unless it is the ZIP that the tag records (phone_pins.py --resolve); so is RayNeo's, by its own pin. For the label of
 # this tree while it has no tag, no stored ZIP is ever read. The run builds the ZIP itself from the commit that is checked out
 # (firmware/toolchain/build.sh --ref), which must be clean, and makes the pins from that ZIP. It goes on only when the last full

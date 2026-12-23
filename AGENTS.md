@@ -15,7 +15,7 @@ This is an unofficial SDK and set of patched builds for RayNeo iO glasses. It co
 2. **Target only the owner's iPhone.** It is set as `TURBO_DEVICE` in the private `package.env`, which lives outside the repo. Never pick another device from `devicectl`, and never write a device ID into the repo.
 3. **Install over the existing app (`com.rayneo.venus.pub`). Never delete it.** Deleting it wipes the pairing and the OTA gate state.
 4. **RayNeo Auto Update and AI updates stay off.** The one exception is the documented on→off toggle that the OTA flash gate needs (see `ios-addon/OTA.md`).
-5. **Flash only from a phone build made by `scripts/turbo-package.sh`.** Its firmware is one of three: a released ZIP that equals the record in its `fw/tmgN` tag; RayNeo's stock ZIP, which equals its input pin; or a candidate that the script built from the clean, checked-out commit.
+5. **Flash only from a phone build made by `scripts/turbo-package.sh`.** Its firmware is one of three: a released ZIP that equals the record in its `fw/<label>` tag; RayNeo's stock ZIP, which equals its input pin; or a candidate that the script built from the clean, checked-out commit.
    - Package a candidate only after the owner has said that this candidate goes to the phone.
    - Roll back only to the documented phone + firmware pairs.
    - Never relax a version, hash or authorization check to get past it: changing a stock pin, a patch site's `before` bytes, a released tag's record, a released entry in `releases.json` or a phone pin to make a build pass is that.
@@ -29,10 +29,10 @@ This is an unofficial SDK and set of patched builds for RayNeo iO glasses. It co
 
 - **Pushing needs the owner's OK.** To `origin`, the public GitHub repository, only two kinds of ref may be pushed:
   - `main`;
-  - annotated release tags: `fw/tmgN` for firmware and `app/cN` for phone builds.
+  - annotated release tags: `fw/<label>` for firmware, where the label is `TMGn` or `<stock base>.n` (`fw/tmg28`, `fw/1.0.7.22.1`), and `app/cN` for phone builds.
 - Never push `archive/*` or `turbo-slim/*` tags. Never force-push or rewrite published history.
 - Work on a task branch, not `main`. Keep unrelated changes out of the commit. Don't un-ignore a private or generated file to make it committable.
-- **Commit subjects** follow `<line>(<n>): <what changed, in plain words>`, for example `tmg9(3): …` for firmware or `ds3(p2): …` for the phone.
+- **Commit subjects** follow `<line>(<n>): <what changed, in plain words>`, for example `1.0.7.22.1(3): …` for firmware or `c43(2): …` for the phone.
   - Describe the change, not a test result.
   - Agent commits end with a `Co-Authored-By:` trailer.
 - Docs, agent docs and commit messages are in English. A reader-facing README may have a Chinese copy, `README-zh.md`, next to it; change both in the same commit so they stay in step. Quoted on-device or in-app UI labels stay in the language the UI shows, with an English gloss in parentheses when the label is Chinese: "眼镜锁" (Glasses lock).
@@ -54,7 +54,7 @@ Follow [docs/porting-flow.md](docs/porting-flow.md): present the whole plan to t
 | Path | Contents |
 |---|---|
 | `ios-addon/` | The iOS addon (Objective-C and C) for RayNeo AI 1.0.37 (557), with its build, packaging, tests and the OTA flash guide |
-| `firmware/` | The patched glasses firmware, as one tree. Each release is an annotated `fw/tmgN` tag, the release label is in `firmware/RELEASE`, and `firmware/baseline/` holds the few inputs carried over from older releases. |
+| `firmware/` | The patched glasses firmware, as one tree. Each release is an annotated `fw/<label>` tag, the release label is in `firmware/RELEASE`, and `firmware/baseline/` holds the few inputs carried over from older releases. |
 | `firmware-research/` | Stock firmware ZIPs that the firmware build and the gate read (`strix-1.0.5.5/stock`, `strix-1.0.5.12/stock`). The stock 1.0.6.11 and 1.0.7.22 ZIPs stay under `$TURBO_INPUTS`; `firmware/build.py --show stock-zip` prints the path of the tree's base. |
 | `scripts/` | Gate, packaging and source audit |
 | `tools/` | Offline analysis tools |

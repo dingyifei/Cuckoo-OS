@@ -4,7 +4,7 @@ The current firmware is TMG27, on Strix OS 1.0.7.22 (tag `fw/tmg27`, paired with
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
-There is one tree. The release label is the single line in [`RELEASE`](RELEASE), and `build.py` names the ZIP from it. A phone package under a released label is checked against that label's own tag `fw/<label>` (its ZIP, and its Bluetooth image when the tag pins one), so a new label in `RELEASE` never breaks the pins of a release already on the phone. A phone package under the tree's own label, while that has no tag, is a build of this tree ([Open a label, then record the release](#open-a-label-then-record-the-release)). Each released firmware is an annotated git tag `fw/tmgN`. Run `git show fw/tmgN` to see its ZIP hash and paired phone build. Release history lives in those tags and in the [release record](../ios-addon/RELEASE.md#earlier-releases).
+There is one tree. The release label is the single line in [`RELEASE`](RELEASE), and `build.py` names the ZIP from it. A phone package under a released label is checked against that label's own tag `fw/<label>` (its ZIP, and its Bluetooth image when the tag pins one), so a new label in `RELEASE` never breaks the pins of a release already on the phone. A phone package under the tree's own label, while that has no tag, is a build of this tree ([Open a label, then record the release](#open-a-label-then-record-the-release)). Each released firmware is an annotated git tag `fw/<label>`, the label in lower case. Run `git show fw/<label>` to see its ZIP hash and paired phone build. Release history lives in those tags and in the [release record](../ios-addon/RELEASE.md#earlier-releases).
 
 Nothing in this folder flashes the glasses. To flash a release, follow [OTA.md](../ios-addon/OTA.md).
 
@@ -22,7 +22,7 @@ Every stock offset the tree uses is named in [`src/stock_layout.h`](src/stock_la
 
 An edit's `role` in `build-inputs.json` is a key as well as a label: the baseline rebase tables, `baseline/tmg3-build-inputs.json`, `tools/rebase_derive.py` and several tests look edits up by it. So a role keeps its words even when they turn out wrong. One does: the raw edit at 0x106a44b0, role "Carousel item count 7 to 13", changes `movs r1,#8` (`0821`) to `movs r1,#14` (`0e21`), so the carousel's item count goes from 8 to 14.
 
-The build identity is 32 bytes in the AP. It hashes `build.py`, `link.ld`, `trampolines.S`, `ImageWireFormat.h`, every `.c`, `.h`, `.inc` and `.S` file under `src/` and `include/` (test files excepted) and every unit listed under `sources` and `extras` (so `src/font-v1/font_test.c`, which is compiled into the module, is in it). It also hashes the compile flags, and with them the label in [`RELEASE`](RELEASE), which the module holds for the glasses shell's `version` command (`stock=1.0.7.22 label=TMG28`). So the same sources under another label are another build. The Bluetooth module is in it as well: the `.c`, `.h`, `.inc` and `.S` files under `bth-v1/`, the link script of the tree's stock base, and the module address, units and edits of the `bth` block. So two builds that differ only in the Bluetooth module have different build codes. The output pins in `build-inputs.json` are not in it, so recording a release does not change its ZIP.
+The build identity is 32 bytes in the AP. It hashes `build.py`, `link.ld`, `trampolines.S`, `ImageWireFormat.h`, every `.c`, `.h`, `.inc` and `.S` file under `src/` and `include/` (test files excepted) and every unit listed under `sources` and `extras` (so `src/font-v1/font_test.c`, which is compiled into the module, is in it). It also hashes the compile flags, and with them the label in [`RELEASE`](RELEASE), which the module holds for the glasses shell's `version` command (`stock=1.0.7.22 label=1.0.7.22.1`). So the same sources under another label are another build. The Bluetooth module is in it as well: the `.c`, `.h`, `.inc` and `.S` files under `bth-v1/`, the link script of the tree's stock base, and the module address, units and edits of the `bth` block. So two builds that differ only in the Bluetooth module have different build codes. The output pins in `build-inputs.json` are not in it, so recording a release does not change its ZIP.
 
 ## Build
 
@@ -93,7 +93,7 @@ A label is in one of three states:
 **Open.** Start a label in the series' first commit. The next label must be newer than every release tag:
 
 ```sh
-python3 -I firmware/tools/release_pins.py open TMG28
+python3 -I firmware/tools/release_pins.py open 1.0.7.22.1
 ```
 
 A label has one of two forms, and `build.py` (`parse_label`) is the only place that knows them:
@@ -181,7 +181,7 @@ The harness is not in this repo, because it runs the stock images. It turns a sc
 bash firmware/toolchain/build.sh OUT --ref fw/tmg27
 ```
 
-This builds the tag's own files with the tag's `build.py`, pins and stock ZIP, in the container with the LLVM version that the tag pins. `build.py` stops when the result is not the ZIP the tag records. It works for `fw/tmg10` and later; [Build an old release](../ios-addon/RELEASE.md#build-an-old-release) has the older ones. Every `fw/tmgN` tag with its ZIP SHA-256 is in [Earlier releases](../ios-addon/RELEASE.md#earlier-releases); flash only a ZIP whose SHA-256 matches, and none of [these](../ios-addon/RELEASE.md#never-flash-these).
+This builds the tag's own files with the tag's `build.py`, pins and stock ZIP, in the container with the LLVM version that the tag pins. `build.py` stops when the result is not the ZIP the tag records. It works for `fw/tmg10` and later; [Build an old release](../ios-addon/RELEASE.md#build-an-old-release) has the older ones. Every `fw/<label>` tag with its ZIP SHA-256 is in [Earlier releases](../ios-addon/RELEASE.md#earlier-releases); flash only a ZIP whose SHA-256 matches, and none of [these](../ios-addon/RELEASE.md#never-flash-these).
 
 ## Files
 
