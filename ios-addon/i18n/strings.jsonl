@@ -437,7 +437,7 @@
 {"key":"board.hold.footer","en":"When nothing on the page is selected.","zh":"未选中页面上的任何内容时。"}
 {"key":"board.hold.main","en":"Back to Main","zh":"返回主页面"}
 {"key":"board.hold.last","en":"Last app","zh":"上一个应用"}
-{"key":"board.hold.last.detail","en":"Not Recorder or Captions","zh":"录音和字幕除外"}
+{"key":"board.hold.last.detail","en":"Not Recorder, Captions, Assist or Memory","zh":"录音、字幕、助手和记忆除外"}
 {"key":"board.click","en":"Click on Main","zh":"单击主页面"}
 {"key":"board.click.more","en":"More pages","zh":"更多页面"}
 {"key":"board.example","en":"Example","zh":"示例"}

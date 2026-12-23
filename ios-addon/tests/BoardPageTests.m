@@ -191,6 +191,7 @@ static void SidePage(void){
  Press(0,3);CHECK([Top().title isEqual:@"Choose a block"]&&Keys().count==1+13+2+8);Readable();
  CHECK([Header(1) isEqual:@"Apps"]&&[Header(2) isEqual:@"Actions"]&&[Header(3) isEqual:@"Information"]);
  CHECK(([Row1(Cell(Find(@"block-9-4"))) accessibilityTraits]&UIAccessibilityTraitSelected)&&[Cell(Find(@"block-9-4")).textLabel.text isEqual:@"Prompter"]&&[Cell(Find(@"block-9-1")).detailTextLabel.text isEqual:@"Starts at once"]);
+ for(NSString *app in @[@"block-9-3",@"block-9-10"])CHECK([Cell(Find(app)).detailTextLabel.text isEqual:@"Starts at once"]);CHECK(!Cell(Find(@"block-9-11")).detailTextLabel.text.length);   /* Assist and Memory, not Maps */
  CHECK(Off(@"block-5-0")&&[Cell(Find(@"block-5-0")).detailTextLabel.text isEqual:@"Needs 2 × 2 empty cells"]&&!Off(@"block-0-0")&&!Off(@"block-3-0"));
  UITableViewController *chooser=Top();[chooser tableView:chooser.tableView didSelectRowAtIndexPath:Find(@"block-5-0")];CHECK(Hub.topViewController==chooser&&Same(Now(),BuiltIn()));   /* greyed: nothing */
  Tap(@"block-9-9");TIOBoardLayout want=BuiltIn();want.left[1].block[3].arg=TB_APP_TODO;
@@ -315,7 +316,7 @@ static void Controls(void){
  Tap(@"leftEnd");CHECK(Titles().count==TIO_BOARD_ENDS&&[List().title isEqual:@"Left end"]&&List().model.current==2&&[List().model.choices[4].title isEqual:@"Recorder"]&&[List().model.choices[4].detail isEqual:@"Starts with a click"]);
  Choose(@"Recorder");want.beyond_l[0]=TB_BEYOND_APP;want.beyond_l[1]=TB_APP_RECORDER;CHECK(Same(Now(),want)&&[Value(@"leftEnd") isEqual:@"Recorder"]&&[Value(@"rightEnd") isEqual:@"Brighter"]);
  Tap(@"rightEnd");CHECK([List().title isEqual:@"Right end"]);Choose(@"Nothing");want.beyond_r[0]=0;CHECK(Same(Now(),want));
- Tap(@"hold");CHECK([Titles() isEqual:(@[@"Back to Main",@"Last app"])]&&[List().model.choices[1].detail isEqual:@"Not Recorder or Captions"]);Choose(@"Last app");want.flags|=TB_FLAG_HOLD_APP;CHECK(Same(Now(),want)&&[Value(@"hold") isEqual:@"Last app"]);
+ Tap(@"hold");CHECK([Titles() isEqual:(@[@"Back to Main",@"Last app"])]&&[List().model.choices[1].detail isEqual:@"Not Recorder, Captions, Assist or Memory"]);Choose(@"Last app");want.flags|=TB_FLAG_HOLD_APP;CHECK(Same(Now(),want)&&[Value(@"hold") isEqual:@"Last app"]);
  // Parts that these pages don't have rows for stay, and the page says so.
  TIOBoardLayout l=BuiltIn();l.beyond_r[0]=TB_BEYOND_DIAL;l.n2=1;l.layer2[0].grid=TB_GRID_2X2;l.flags|=TB_FLAG_LAYER2;
  Open(&l);CHECK([Value(@"rightEnd") isEqual:@"Brightness"]&&[Footer(1) isEqual:TIOText(@"board.kept")]&&[Value(@"click") isEqual:@"More pages"]);
