@@ -7,9 +7,9 @@
  * stock patch sites, the tail behind the stock BoardView, the cover step and the readers of the stock dashboard
  * snapshot are those of src/board-emu-v1 (v1 below). The strip of pages (Left 2 to
  * Right 3) is drawn from a version 2 record (tb_strip.h) on a grid engine (tb_layout.h). board.c refuses to compile
- * unless firmware_profile.h says TIO_BOARD 1. In an emuOnly tree (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME>
- * label of RELEASE) it also has the stored record (TIO_BOARD_STORE), the test strips, the trace lines and the notice; a
- * device tree has the built-in record only.
+ * unless firmware_profile.h says TIO_BOARD 1. The record is the stored one, or the built-in one while none is stored
+ * (TIO_BOARD_STORE). Only an emuOnly tree (TIO_EMU_ONLY=1, TIO_RELEASE_LABEL = the EMU-ONLY-<NAME> label of RELEASE) can
+ * have the test strips, the trace lines and the notice.
  * The automatic Main is laid out from the record (tb_mainlay.h,
  * tb_live.h, tb_main.c): item switches, chips and lines, clock positions and format, two slots and the live items.
  *
@@ -149,19 +149,6 @@ _Static_assert(offsetof(TBStockTm, min) == TB_TM_MIN && offsetof(TBStockTm, hour
  * that the board opened it for (tb_page_hold, from nav_service.c). 0 leaves the page to close into the app list as before. */
 #ifndef TB_BACK_TO_BOARD
 #define TB_BACK_TO_BOARD 1
-#endif
-/* Trace lines ([TurboBoard] in the native log): 1 logs the click hook, holds, releases, selection steps, launches,
- * the probe, the back-to-board step and event 160 (the tail armed); 0 logs only the failure events (161 to 166). The default
- * is 1 in an emuOnly tree and 0 in a device tree, which refuses 1. */
-#ifndef TB_TRACE
-#if TIO_EMU_ONLY
-#define TB_TRACE 1
-#else
-#define TB_TRACE 0
-#endif
-#endif
-#if TB_TRACE && !TIO_EMU_ONLY
-#error "TB_TRACE 1 is for an EMU-ONLY tree only: a device tree logs no board trace line"
 #endif
 #define TB_STOCK_MANAGER_STATE_LIST 1u   /* view manager state while the app list (and every TurboIO page in it) is up */
 
@@ -417,8 +404,7 @@ uint32_t tb_main_lines(TBCur *c,const uint8_t *strip,const TBData *d,const TBCtx
 /* The record getter and its prepare call, in global-remote-v1/remote_native.c. */
 const uint8_t *tio_board_record(size_t *len,uint32_t *serial);
 void tio_board_record_prepare(void);
-/* The last-app memory, in the controller's block (store) or the controller itself (device tree;
- * remote_native.c): never creates either; with none the getter returns 0 and the setter does nothing. The setter refuses what tb_app_rememberable refuses; 0 clears. */
+/* The last-app memory, in the controller's block (remote_native.c): never creates either; with none the getter returns 0 and the setter does nothing. The setter refuses what tb_app_rememberable refuses; 0 clears. */
 unsigned tio_board_last_app(void);
 void tio_board_last_app_set(unsigned app);
 /* The failure events 161 to 166 (board.c): one log line per (event, result) per boot. tio_board_log_first (tb_guard.c) is

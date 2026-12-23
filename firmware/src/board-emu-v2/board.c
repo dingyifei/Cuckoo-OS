@@ -498,8 +498,8 @@ static const TBData tb_empty;   /* list NULL */
 static const TBData *data_or_empty(const TBData *d){return d?d:&tb_empty;}
 
 /* ---- the view ---- */
-/* The record comes from the getter (remote_native.c tio_board_record). A stored record was checked by
- * the store before it became active and is not checked again. The built-in record is checked here with TB_CHECK_BUILTIN;
+/* The record comes from the getter (remote_native.c tio_board_record). It gives a stored record only after a
+ * load or a save that checked it, so it is not checked again. The built-in record is checked here with TB_CHECK_BUILTIN;
  * if that ever fails the board draws nothing (fill traces it). The getter's default is its own translation
  * unit's copy of tb_strip_default's array, so the built-in case is told apart by the pointer or, failing that, the bytes. */
 static bool is_builtin(const uint8_t *p,size_t n){

@@ -5,8 +5,10 @@
  * decides once per boot: the first call makes a heap state owned by a 1 s LVGL timer (the module has no RAM of its own), reads
  * the record, writes the mark and returns whether the board may arm. A later call in the same boot (a new BoardView after an
  * init failure) finds that state by walking the LVGL timer list for this file's tick, as remote_native.c finds its control,
- * and returns the same answer with no new count or write. The tick clears the mark once the boot has run TBG_N_MS since the
- * arm (stream_tick, the monotonic clock: compared on every run, so the first run after a wake counts), then slows to 10 min.
+ * and returns the same answer with no new count or write. The stored layout's state (tb_guard_layout and the three after it)
+ * is read and written on that same state, the copy the tick writes from, so a later clear keeps it. The tick clears the mark
+ * once the boot has run TBG_N_MS since the arm (stream_tick, the monotonic clock: compared on every run, so the first run
+ * after a wake counts), then slows to 10 min.
  *
  * The files follow lock_files.inc: fopen "wb", fwrite, fflush, fsync, fclose, every result checked; a read tells ENOENT from
  * a failure. The decision and the clear each have one plain line, only with TB_TRACE (0 on the device). */
@@ -20,15 +22,16 @@
 
 /* Test switches (emulator proof runs only): 1 = a fault (read of address 0x10, a MemManage fault) at the first tick after a
  * board-on decision, i.e. on the LVGL thread right after the first show; 2 = the same fault 20 s after the arm; 3 = a hang of
- * the LVGL thread at the first tick. TB_GUARD_TEST_N_MS shortens N (and the off boots' link time to N/5). */
+ * the LVGL thread at the first tick; 4 = the fault of 1, only while a stored layout is in use: a layout that crashes the
+ * board. TB_GUARD_TEST_N_MS shortens N (and the off boots' link time to N/5). */
 #ifndef TB_GUARD_TEST
 #define TB_GUARD_TEST 0
 #endif
 #if (TB_GUARD_TEST || defined(TB_GUARD_TEST_N_MS)) && !TIO_EMU_ONLY
 #error "TB_GUARD_TEST and TB_GUARD_TEST_N_MS are emulator test switches: refused unless the tree is emuOnly"
 #endif
-#if TB_GUARD_TEST != 0 && TB_GUARD_TEST != 1 && TB_GUARD_TEST != 2 && TB_GUARD_TEST != 3
-#error "TB_GUARD_TEST is 0, 1, 2 or 3"
+#if TB_GUARD_TEST != 0 && TB_GUARD_TEST != 1 && TB_GUARD_TEST != 2 && TB_GUARD_TEST != 3 && TB_GUARD_TEST != 4
+#error "TB_GUARD_TEST is 0, 1, 2, 3 or 4"
 #endif
 #ifdef TB_GUARD_TEST_N_MS
 #define TBG_N_MS ((uint32_t)(TB_GUARD_TEST_N_MS))
@@ -143,8 +146,8 @@ static void tbg_tick(void *timer) {
   uint32_t now = stream_tick(), up = now - s->arm_ms, step = now - s->last_ms;
   s->last_ms = now;
   s->link_ms = tbg_link_add(s->link_ms, step, tbg_link_up());
-#if TB_GUARD_TEST == 1 || TB_GUARD_TEST == 2 || TB_GUARD_TEST == 3
-  if (tbg_on(s->decided) && (TB_GUARD_TEST != 2 || up >= 20000u)) {
+#if TB_GUARD_TEST == 1 || TB_GUARD_TEST == 2 || TB_GUARD_TEST == 3 || TB_GUARD_TEST == 4
+  if (tbg_on(s->decided) && (TB_GUARD_TEST != 2 || up >= 20000u) && (TB_GUARD_TEST != 4 || tb_guard_layout() == TBG_LAY_USED)) {
     native_log(1, 0, 0, 0, "[TurboGuard] test=%u up_ms=%u", (unsigned)TB_GUARD_TEST, (unsigned)up);
 #if TB_GUARD_TEST == 3
     for (volatile uint32_t spin = 0;; spin++) {}
@@ -173,6 +176,29 @@ static void tbg_tick(void *timer) {
 bool tb_guard_on(void) {
   TBGState *s = tbg_find();
   return s && tbg_on(s->decided);
+}
+/* This boot's decision exists and is off. Not the opposite of tb_guard_on: before the decision both are false. */
+bool tb_guard_off(void) {
+  TBGState *s = tbg_find();
+  return s && !tbg_on(s->decided);
+}
+/* The stored layout's state in this boot's record, for the LVGL thread only (tb_guard.h). They use the block's own record and
+ * bank, never the files again: the clear writes from the same copy. */
+unsigned tb_guard_layout(void) {
+  TBGState *s = tbg_find();
+  return s && tbg_on(s->decided) ? s->rec.layout : TBG_LAY_SUSPENDED;
+}
+bool tb_guard_layout_put(unsigned lay) {
+  TBGState *s = tbg_find();
+  return s && tbg_layout_put(&tbg_io, s->decided, &s->rec, &s->st, lay);
+}
+bool tb_guard_reset(void) {
+  TBGState *s = tbg_find();
+  return s && tbg_reset(&tbg_io, s->decided, &s->rec, &s->st);
+}
+uint32_t tb_guard_report(void) {
+  TBGState *s = tbg_find();
+  return s ? tbg_report(s->decided, &s->rec) : TBG_REP_NOT_ON | TBG_REP_UNKNOWN;
 }
 /* The failure events' per-boot latch (board.c tb_fail_event). The mask lives in this boot's
  * guard block, which exists from the guard's decision on, so the latch holds whether or not the remote controller exists.

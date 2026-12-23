@@ -2,7 +2,7 @@
 
 Builds tests/board_v2_test.c (which includes src/board-emu-v2/board.c and its parts) with the tree's own stock flags
 (host_layout.py, which force-includes firmware_profile.h as build.py does), so it compiles exactly the device tree's
-switches: TIO_BOARD 1, TIO_BOARD_STORE 0, TB_TRACE 0, TB_INJECT 0. It runs it once. That covers every board check,
+switches: TIO_BOARD 1, TIO_BOARD_STORE 1, TB_TRACE 0, TB_INJECT 0. It runs it once. That covers every board check,
 including the failure events (board_v2_test_tmg23.inc: the latch, and each of the 13 event sites 161/1 to 166/1 reached
 by its real failure path in the host model, each removal of a site failing a check), the guard's place in
 the constructor, and the icon-text font moves and kept fonts. About 6 s on the build Mac. The emuOnly forms, the switch variants and the TB_INJECT twins are not run
