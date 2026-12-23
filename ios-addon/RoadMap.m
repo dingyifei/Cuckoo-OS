@@ -157,11 +157,12 @@ static NSMutableData *Packed(NSArray *selected,uint32_t generation,unsigned rang
 // (The public Overpass servers took 30+ s or failed outright.)
 static NSURL *TileDirectory(NSString *name){return [[NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject URLByAppendingPathComponent:[@"TurboIOPrivateAddon" stringByAppendingPathComponent:name] isDirectory:YES];}
 static NSURL *AreaDirectory(void){return TileDirectory(@"RoadArea");}
+static NSURL *TripDirectory(void){return TileDirectory(@"RoadTiles");}
 - (TIORoadTileStore *)store{
  if(self.area)return _areaStore?:(_areaStore=[self storeAt:AreaDirectory()]);
- return _store?:(_store=[self storeAt:TileDirectory(@"RoadTiles")]);
+ return _store?:(_store=[self storeAt:TripDirectory()]);
 }
-+ (void)expireArea{TIORoadTilesExpire(AreaDirectory());}
++ (void)expireSavedRoads{TIORoadTilesExpire(AreaDirectory());TIORoadTilesExpire(TripDirectory());}
 - (void)forgetArea{[_areaStore clear];NSFileManager *fm=NSFileManager.defaultManager;for(NSURL *u in [fm contentsOfDirectoryAtURL:AreaDirectory() includingPropertiesForKeys:nil options:0 error:nil])[fm removeItemAtURL:u error:nil];} // also what an earlier run of the app saved
 - (TIORoadTileStore *)storeAt:(NSURL *)dir{
  NSURLSessionConfiguration *c=NSURLSessionConfiguration.ephemeralSessionConfiguration;c.URLCache=nil;c.HTTPCookieStorage=nil;c.timeoutIntervalForRequest=15;c.timeoutIntervalForResource=30;c.HTTPMaximumConnectionsPerHost=4;c.HTTPAdditionalHeaders=@{@"User-Agent":@"TurboIO-TNR1-private-pilot/1.0"};
@@ -172,12 +173,16 @@ static NSURL *AreaDirectory(void){return TileDirectory(@"RoadArea");}
 }
 // The corridor matches the +-700 m box read around the car, so with no signal every visible road is already saved.
 - (void)prefetchRoute:(NSArray *)coords{if(self.allowNetwork)[self.store want:TIORoadTilesAlongRoute(coords,14,700,3000) urgent:NO];}
-- (void)forgetSavedRoads{[_store clear];}
+- (void)forgetSavedRoads{
+ if(_store){[_store clear];return;}
+ // No store yet: what an earlier run of the app saved for a trip and didn't delete, because it ended before the trip did.
+ NSFileManager *fm=NSFileManager.defaultManager;for(NSURL *u in [fm contentsOfDirectoryAtURL:TripDirectory() includingPropertiesForKeys:nil options:0 error:nil])if([u.pathExtension isEqual:@"tile"])[fm removeItemAtURL:u error:nil];
+}
 - (void)request:(NSArray *)ll{
  NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;if(!self.allowNetwork||_tileBusy||(!_retile&&_lastRequest&&now-_lastRequest<2))return;
  double lat=[ll[0] doubleValue],lon=[ll[1] doubleValue],dlat=700/111319.49,dlon=dlat/MAX(.2,cos(lat*M_PI/180)); // scene clips at 500 m
  NSArray *bbox=@[@(lat-dlat),@(lon-dlon),@(lat+dlat),@(lon+dlon)],*tiles=TIORoadTilesCovering(bbox,14,9);if(!tiles.count)return;
- if(self.area)[TIORoadMap expireArea]; // a tile saved a day ago is asked for again
+ if(self.area)[TIORoadMap expireSavedRoads]; // a tile saved a day ago is asked for again
  _tileBusy=YES;_retile=NO;_lastRequest=now;_requests++;NSUInteger epoch=_epoch;TIORoadTileStore *store=self.store;
  dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
   NSMutableArray *keep=[NSMutableArray new],*minor=[NSMutableArray new],*missing=[NSMutableArray new];NSArray *small=@[@"service",@"track",@"path",@"footway",@"cycleway",@"steps",@"bridleway",@"pedestrian"];

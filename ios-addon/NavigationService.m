@@ -901,6 +901,6 @@ static NSString *NearMeters(double m){return TIONavMetersIn(m<100?5*lround(m/5):
 __attribute__((constructor)) static void FollowGlasses(void){
     [NSNotificationCenter.defaultCenter addObserverForName:TIONavigationAskedName object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[TIONavigationService.shared glassesAsked];}];
     [NSNotificationCenter.defaultCenter addObserverForName:TIONavigationAskDroppedName object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[TIOMapRequests.shared noteIn:AppState() why:n.object];}]; // no service for these: nothing is to be done
-    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[TIORoadMap expireArea];}]; // the area's map goes after 24 hours, also when it isn't used again
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){[TIORoadMap expireSavedRoads];}]; // saved streets go after 24 hours, also when they aren't used again
 }
 #endif
