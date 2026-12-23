@@ -192,7 +192,8 @@ void tf_view_enter(TFView *v,uint32_t now){(void)v;(void)now;n.widgets++;}
 void tf_view_input(TFView *v,uint32_t now){(void)v;(void)now;n.widgets++;}
 bool tf_view_hint(const TFView *v,uint32_t now){(void)v;(void)now;return false;}
 bool tf_view_due(const TFView *v,uint32_t now,bool compact){(void)v;(void)now;(void)compact;return false;}
-bool tf_view_draw(TFView *v,const TFocus *s,bool compact,uint32_t now){(void)v;(void)s;(void)compact;(void)now;n.widgets++;return focus_opens;}
+static TFocus focus_drawn;   /* what the page last showed */
+bool tf_view_draw(TFView *v,const TFocus *s,bool compact,uint32_t now){(void)v;(void)compact;(void)now;n.widgets++;focus_drawn=*s;return focus_opens;}
 bool tf_view_close(TFView *v){(void)v;n.widgets++;return true;}
 
 /* ---- the app runtime below the service: one installed app in slot 0 ---------------------------------------------- */
@@ -719,6 +720,29 @@ static void focus_dnd_case(void){
   tf_slot_hidden(&stale_focus);screen_on=true;(void)focus_seconds(3);assert(!tf_slot_visible(&stale_focus)&&n.holds==c.holds+1);   /* once */
   tio_focus_manager=NULL;focus_opens=false;
 }
+/* The length on the page that is ready is the one a press starts, and it starts a focus round: after a stopped round, a stopped break and a turn of the knob
+ * on a finished round. A press on a finished round starts what comes next, as before. */
+static void focus_press(unsigned key_code){clock_ms+=1000;HostEvent e=key(key_code);assert(tf_handle_event(&e));clock_ms+=1000;run_timers();}
+static void focus_turn(int delta){clock_ms+=1000;tf_slot_wheel(&stale_focus,delta);clock_ms+=1000;run_timers();}
+static void focus_ready(unsigned seconds){   /* ready with this length, and the phone hears the same */
+  assert(tf_slot_open(&stale_focus)&&focus_drawn.status==TF_STOPPED&&!focus_drawn.phase&&focus_drawn.duration_s==seconds&&focus_drawn.remaining_ms==seconds*1000);
+  const unsigned done=focus_drawn.completed;focus_press(TIO_STOCK_KEY_CONFIRM);uint8_t r[TF_BYTES];assert(reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_RUNNING&&word_at(r+24)==seconds&&!word_at(r+28));
+  assert(focus_drawn.status==TF_RUNNING&&!focus_drawn.phase&&focus_drawn.duration_s==seconds&&focus_drawn.completed==done);}
+static void focus_stop(void){focus_press(TIO_STOCK_KEY_BACK);uint8_t r[TF_BYTES];assert(reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_STOPPED&&word_at(r+20)==word_at(r+24)*1000&&!word_at(r+28)&&!tf_slot_visible(&stale_focus));}
+static void focus_length_case(void){
+  focus_opens=true;uint8_t r[TF_BYTES];
+  armed();focus_start(5,0);(void)focus_seconds(700);assert(tf_slot_open(&stale_focus));focus_stop();focus_ready(1500);   /* a round stopped half way */
+  (void)focus_seconds(1500);assert(focus_drawn.status==TF_DONE&&!focus_drawn.phase);
+  focus_press(TIO_STOCK_KEY_CONFIRM);assert(focus_drawn.status==TF_RUNNING&&focus_drawn.phase==1&&focus_drawn.duration_s==300);   /* the break after it */
+  (void)focus_seconds(60);assert(tf_slot_open(&stale_focus));focus_stop();focus_ready(1500);                                /* stopped */
+  (void)focus_seconds(1500);focus_turn(400);                                                                              /* the knob on the finished round */
+  assert(focus_drawn.status==TF_STOPPED&&focus_drawn.duration_s==2700&&reply_data(r,sizeof r)==TF_BYTES&&r[6]==TF_STOPPED&&word_at(r+24)==2700);focus_ready(2700);
+  (void)focus_seconds(2700);focus_press(TIO_STOCK_KEY_CONFIRM);(void)focus_seconds(300);assert(focus_drawn.status==TF_DONE&&focus_drawn.phase==1);
+  focus_turn(-400);focus_ready(900);                                                                                      /* and on the finished break */
+  {TIONativeMessage m=focus_message(TF_STOP,word_at((reply_data(r,sizeof r),r+8)),9,word_at(r+16));tf_message_dispatch(&m);}   /* the phone's stop */
+  assert(reply_data(r,sizeof r)==TF_BYTES&&r[5]==TF_OK&&r[6]==TF_STOPPED&&word_at(r+20)==900000);clock_ms+=1000;run_timers();focus_ready(900);
+  focus_opens=false;
+}
 
 int main(void){
   unsigned runs=0;
@@ -739,6 +763,7 @@ int main(void){
   camera_dnd_case();
   focus_done_case();
   focus_dnd_case();
+  focus_length_case();
   reset(FILL,false);
   printf("PASS unarmed services: app, camera, focus and music on %u unarmed menus (fill intact or canary smashed with stale slots, "
          "menu held or made by stock, and canary smashed under an open music or camera page): menu and stale slots byte-identical, "
@@ -751,6 +776,6 @@ int main(void){
          "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press; "
          "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN; an OPEN under Do Not Disturb's overlay is BUSY and lights nothing, and an open page goes when the overlay comes up; "
          "behind the PIN lock an OPEN is BUSY too and an open page goes; the camera's OPEN is BUSY under the overlay, and a running session stays; "
-         "under the overlay the focus timer brings no page, and its reminder waits; a focus round nobody answers is told to the phone for five minutes\n",runs);
+         "under the overlay the focus timer brings no page, and its reminder waits; a focus round nobody answers is told to the phone for five minutes, and after a stop or a turn on a finished round the length shown is the one that starts\n",runs);
   return 0;
 }

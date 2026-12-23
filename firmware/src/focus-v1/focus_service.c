@@ -93,11 +93,16 @@ void tf_live(uint32_t now,TSLive *out){TFControl *c=control(false);if(!c||!out)r
  out->pomodoro_paused=!running;   /* for the board: paused, the time standing still */
 #endif
 }
+/* After a stop the page is ready, and its press starts a focus round: it shows that round's length, not what was left. After a break that is the usual 25 minutes. */
+static void ready(TFControl *c){TFocus *s=&c->state;if(s->phase)s->duration_s=1500;s->phase=0;s->remaining_ms=s->duration_s*1000;s->dirty=true;}
 bool tf_slot_open(TFSlot *s){return enter(control(true),s,stream_tick());}
 void tf_slot_wheel(TFSlot *s,int delta){TFControl *c=control(false);if(!c||c->slot!=s||!c->view||c->closing)return;int step=wr_input_wheel(&c->input,delta,stream_tick());if(!step)return;tf_view_input(c->view,stream_tick());stream_timer_period(c->timer,50);   /* any wheel step re-lights the control hint (TransientHint) */
- if(c->state.status==TF_RUNNING||c->state.status==TF_PAUSED)return;unsigned secs=c->state.duration_s;c->state.duration_s=step>0?(secs<1500?1500:secs<2700?2700:900):(secs>1500?1500:secs>900?900:2700);c->state.remaining_ms=c->state.duration_s*1000;c->state.dirty=true;}
+ if(c->state.status==TF_RUNNING||c->state.status==TF_PAUSED)return;
+ /* On a finished round the press starts what comes next, whatever length shows. A turn chooses a length, so it leaves the finished round. */
+ const bool left=c->state.status==TF_DONE&&tf_local(&c->state,TF_STOP,stream_tick(),0,0);if(left)ready(c);
+ unsigned secs=c->state.duration_s;c->state.duration_s=step>0?(secs<1500?1500:secs<2700?2700:900):(secs>1500?1500:secs>900?900:2700);c->state.remaining_ms=c->state.duration_s*1000;c->state.dirty=true;if(left)emit(c,TF_OK,NULL);}
 bool tf_handle_event(void *e){TFControl *c=control(false);if(!c||!c->view||c->closing||!owns(c)||native_event_code(e)!=TIO_STOCK_EVENT_KEY)return false;unsigned key=native_event_key(e);uint32_t now=stream_tick();
- if(key==TIO_STOCK_KEY_BACK){TNNavSlot *n=navslot(c->app);if(n)n->back_until=now+700;c->backed=true;c->last_back=now;if(tf_local(&c->state,TF_STOP,now,0,0))emit(c,TF_OK,NULL);hide(c);}
+ if(key==TIO_STOCK_KEY_BACK){TNNavSlot *n=navslot(c->app);if(n)n->back_until=now+700;c->backed=true;c->last_back=now;if(tf_local(&c->state,TF_STOP,now,0,0)){ready(c);emit(c,TF_OK,NULL);}hide(c);}
  else if(key==TIO_STOCK_KEY_CONFIRM){if(c->backed&&(uint32_t)(now-c->last_back)<700){nav_stop_event(e);return true;}if(!focus_screen_on()||!c->state.peek){(void)enter(c,c->slot,now);}else if(wr_input_press(&c->input,now)){unsigned op=c->state.status==TF_RUNNING?TF_PAUSE:c->state.status==TF_PAUSED?TF_RESUME:TF_START;unsigned phase=0,seconds=c->state.duration_s;if(c->state.status==TF_DONE){phase=c->state.phase?0:(c->state.completed%4==0?2:1);seconds=phase==2?900:phase==1?300:1500;}tf_local(&c->state,op,now,seconds,phase);c->shown=now;(void)enter(c,c->slot,now);emit(c,TF_OK,NULL);}}
  else return false;nav_stop_event(e);return true;
 }
@@ -107,7 +112,7 @@ void tf_message_dispatch(const TIONativeMessage *m){TFCommand cmd;if(!tf_message
  bool duplicate=c->state.have_command&&c->state.command_sid==cmd.sid&&c->state.command_seq==cmd.seq&&c->state.command_crc==cmd.crc;
  enum TFResult result=tf_apply(&c->state,&cmd,now);
  if(!duplicate&&result==TF_OK&&(cmd.op==TF_START||cmd.op==TF_PEEK)){/* Time may run even if another activity owns display. */(void)auto_enter(c,now,true);}
- if(!duplicate&&result==TF_OK&&cmd.op==TF_STOP)hide(c);
+ if(!duplicate&&result==TF_OK&&cmd.op==TF_STOP){ready(c);hide(c);}
  if(cmd.op!=TF_QUERY)native_log(1,0,0,0,"[TurboFocus] op=%u result=%u state=%u rev=%u duplicate=%u",cmd.op,(unsigned)result,c->state.status,c->state.revision,(unsigned)duplicate);
  emit(c,result,&cmd);
 }
