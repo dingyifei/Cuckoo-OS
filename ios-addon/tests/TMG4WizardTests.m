@@ -87,6 +87,14 @@ static void Already(NSString *version){
   assert(!TIOOTAFlashAuthorize(&e)&&[TIOOTAFlashStatus()[@"stage"]intValue]==0&&[e.localizedDescription isEqual:said]==target&&!Send(4,@{@"Mode":@2},nil,@"fixture-peer"));
   TIOOTAFlashBlockCall(@{@"method":@"rayneonet_disconnect",@"arguments":@{}});assert([Snapshot(YES)[@"alreadyRuns"] isEqual:@""]);   // gone with the glasses
  }
+ // A version that the chosen package doesn't take is told with whether another one of the release does; nothing is let through by it.
+ NSUInteger others=0;for(NSUInteger i=0;i<TIOOTAPackageCount();i++)others+=[TIOOTAPackageAt(i)[@"acceptOsVersions"] containsObject:@"Strix OS 1.0.6.11"];
+ for(NSString *other in @[@"Strix OS 1.0.8.22",@"Strix OS 1.0.6.11"]){
+  BOOL takes=[TIO_FW_ACCEPTED_OS_VERSIONS containsObject:other],another=!takes&&others&&[other isEqual:@"Strix OS 1.0.6.11"];NSError *e=nil;Observe(other,NO,@"fixture-peer");NSDictionary *f=TIOOTAFlashStatus();
+  assert([f[@"refusedVersion"] isEqual:takes?@"":other]&&(takes||[f[@"refusedFitsAnother"] isEqual:@(another)])&&([Snapshot(YES)[@"versionText"] length]>0)==!takes);
+  assert(![Snapshot(YES)[@"canAuthorize"]boolValue]&&!TIOOTAFlashAuthorize(&e)&&e&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
+ }
+ TIOOTAFlashBlockCall(@{@"method":@"rayneonet_disconnect",@"arguments":@{}});assert([TIOOTAFlashStatus()[@"refusedVersion"] isEqual:@""]);
  Observe(same,YES,@"fixture-peer");Observe(version,YES,@"fixture-peer");assert([Snapshot(YES)[@"alreadyRuns"] isEqual:@""]);ReadA();assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
 }
 static void Installer(void){

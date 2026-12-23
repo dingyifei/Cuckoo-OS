@@ -347,6 +347,26 @@ static void CheckAlready(void) {
     assert([TIOOTAWizardSnapshot(Changed(on, @"flash", @"stage", @2))[@"version"] integerValue] == TIOOTACheckOK);
 }
 
+// A version was read, but the chosen package doesn't take it: the row says so, and whether another one does. Words only: nothing else moves.
+static void CheckRefusedVersion(void) {
+    NSDictionary *ready = TIOOTAWizardFixture(@"ready-authorize"), *unread = Changed(ready, @"flash", @"recentTargetVersionRead", @NO);
+    NSDictionary *plain = TIOOTAWizardSnapshot(unread);
+    assert([TIOOTAWizardSnapshot(ready)[@"versionText"] isEqual:@""] && [plain[@"versionText"] isEqual:@""]);   // none reported
+    NSDictionary *(^with)(NSDictionary *, id, id) = ^NSDictionary *(NSDictionary *in, id version, id another) { return Changed(Changed(in, @"flash", @"refusedVersion", version), @"flash", @"refusedFitsAnother", another); };
+    NSString *old = @"Strix OS 1.0.6.11", *new = @"Strix OS 1.0.8.22";
+    NSDictionary *fits = TIOOTAWizardSnapshot(with(unread, old, @YES)), *none = TIOOTAWizardSnapshot(with(unread, new, @NO));
+    NSString *pick = [NSString stringWithFormat:TIOText(@"ota.version.otherPackage"), old], *nothing = [NSString stringWithFormat:TIOText(@"ota.version.noPackage"), new];
+    assert([fits[@"versionText"] isEqual:pick] && [none[@"versionText"] isEqual:nothing]);
+    assert([TIOTextForLanguage(@"ota.version.otherPackage", TIOLangEnglish) isEqual:@"Last read: %@. This package doesn't take that version. Pick another package in step 1, or read it again."]);
+    assert([TIOTextForLanguage(@"ota.version.noPackage", TIOLangEnglish) isEqual:@"Last read: %@. No package here is for that version."]);
+    for (NSDictionary *said in @[fits, none]) { NSMutableDictionary *s = [said mutableCopy]; s[@"versionText"] = @""; assert([s isEqual:plain] && ![s[@"canAuthorize"] boolValue]); }
+    // Reported and in the package's list, but it doesn't count; not a version; the text for glasses that run it already comes first; and once
+    // an install is authorized no other package can be picked.
+    for (id odd in @[@"", NSNull.null, @7, [@"" stringByPaddingToLength:41 withString:@"9" startingAtIndex:0]]) assert([TIOOTAWizardSnapshot(with(unread, odd, @YES))[@"versionText"] isEqual:@""]);
+    assert([TIOOTAWizardSnapshot(with(Changed(unread, @"flash", @"alreadyRuns", @"Strix OS 1.0.7.22"), old, @YES))[@"versionText"] isEqual:@""]);
+    for (NSInteger stage = 1; stage <= 3; stage++) assert([TIOOTAWizardSnapshot(with(Changed(unread, @"flash", @"stage", @(stage)), old, @YES))[@"versionText"] isEqual:@""]);
+}
+
 // The line under the firmware choice goes by the release's entries.
 static void CheckFolder(void) {
     NSDictionary *clean = @{@"readable":@YES, @"unexpected":@[], @"afterDownload":@YES, @"entries":@[]};
@@ -641,7 +661,7 @@ static void CheckLookTexts(void) {
 
 int main(void) {
     @autoreleasepool {
-        CheckFolder(); CheckRevoked(); CheckAlready();
+        CheckFolder(); CheckRevoked(); CheckAlready(); CheckRefusedVersion();
         CheckLookTexts();
         CheckLook();
         CheckLookInSnapshot();

@@ -2120,6 +2120,8 @@ static const TIOStringRow Rows[]={
     {"ota.version.already","These glasses already run %@. There is nothing to install.","眼镜已运行 %@，无需安装。"},
     {"ota.version.changed","The glasses now report something else about their firmware, so the authorization ended. Nothing was installed. Check the rows above, and authorize again only when each one is done.","眼镜报告的固件信息已变化，授权已失效，未安装任何内容。请检查上方各行，全部完成后再重新授权。"},
     {"ota.version.dropped","The connection to the glasses changed, so the authorization ended. Nothing was installed this time. Keep the glasses near the phone and wait one minute. Then read the version again with Fix in the row above, and authorize again.","与眼镜的连接已变化，授权已失效，本次未安装任何内容。请将眼镜放在手机旁，等待一分钟，再点上方版本一行的“处理”重新读取版本，然后重新授权。"},
+    {"ota.version.noPackage","Last read: %@. No package here is for that version.","上次读取：%@。这里没有适用于该版本的固件包。"},
+    {"ota.version.otherPackage","Last read: %@. This package doesn't take that version. Pick another package in step 1, or read it again.","上次读取：%@。此固件包不支持该版本。请在第 1 步选择其他固件包，或重新读取。"},
     {"ota.version.recheck","Open the RayNeo app firmware page first so the glasses report their version. A readback of %@ with the last update confirmed is required.","请先打开官方固件页，让眼镜报告版本；需要读到 %@ 且上次更新已确认。"},
     {"ota.version.stale","Read it on the RayNeo firmware page","请在官方固件页读取"},
     {"ota.authorize.host","This is not a RayNeo AI build that Cuckoo OS can flash with. Nothing was authorized.","这不是 咕咕OS 可用于刷写的 RayNeo AI 版本，未授权。"},

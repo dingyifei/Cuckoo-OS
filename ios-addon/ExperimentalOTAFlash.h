@@ -118,5 +118,7 @@ BOOL TIOOTAAlreadyRuns(NSDictionary *_Nullable package, NSString *_Nullable vers
 // count below and takes back an unused authorization of a package newer than 1.0.6.11. Any thread. The count goes up, never down.
 void TIOOTAFlashObserveLink(NSDictionary *event);
 NSUInteger TIOOTAFlashLinkChanges(void);
+// Its refusedVersion is the OsVersion of the last reply when the selected package doesn't list it, else "", and refusedFitsAnother whether another
+// package of the release does. Both are for the page's words; nothing is decided by them.
 NSDictionary *TIOOTAFlashStatus(void);
 BOOL TIOOTAFlashDisableAutoUpdate(void);

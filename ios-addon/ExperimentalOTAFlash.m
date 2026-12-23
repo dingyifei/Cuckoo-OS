@@ -669,4 +669,7 @@ NSDictionary *TIOOTAFlashStatus(void){[Current() expire:Elapsed()];NSMutableDict
     s[@"knownHost"]=@(TIOOTAKnownHost());s[@"automaticUpdateDisabled"]=@(TIOOTAAutoUpdateDisabled(NSUserDefaults.standardUserDefaults.dictionaryRepresentation));NSUInteger index=TIOOTASelectedPackageIndex();NSDictionary *package=TIOOTAPackageAt(index);s[@"selectedPackageIndex"]=@(index);s[@"selectedPackage"]=package[@"name"]?:@"";
     NSString *glasses;@synchronized(NSProcessInfo.processInfo){glasses=ObservedDevice;}s[@"waitsForBluetooth"]=@(![package[@"otaVersion"] isEqual:OldSystem]&&WaitsForLow(glasses));
     // A version read counts for the wizard only when the selected package accepts the version it reported.
-    @synchronized(NSProcessInfo.processInfo){s[@"recentTargetVersionRead"]=@(ObservedDevice.length>0&&TIOOTAVersionFits(package,ObservedVersion,ObservedHere));s[@"alreadyRuns"]=TIOOTAAlreadyRuns(package,ReportedVersion)?ReportedVersion:@"";s[@"installerCheck"]=@(TIOOTAInstallerCheckNeeded(package,ObservedVersion));}return s;}
+    @synchronized(NSProcessInfo.processInfo){s[@"recentTargetVersionRead"]=@(ObservedDevice.length>0&&TIOOTAVersionFits(package,ObservedVersion,ObservedHere));s[@"alreadyRuns"]=TIOOTAAlreadyRuns(package,ReportedVersion)?ReportedVersion:@"";s[@"installerCheck"]=@(TIOOTAInstallerCheckNeeded(package,ObservedVersion));}
+    // For the page's words only: the version last reported when the selected package doesn't list it, and whether another package does.
+    NSString *reported;@synchronized(NSProcessInfo.processInfo){reported=ReportedVersion;}
+    s[@"refusedVersion"]=reported&&![package[@"acceptOsVersions"] containsObject:reported]?reported:@"";s[@"refusedFitsAnother"]=@(AnyPackageAccepts(reported));return s;}
