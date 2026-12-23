@@ -287,6 +287,9 @@ static void Grid(void){
  Choose(@"2 × 2");CHECK(Questions==1&&[AskedTitle isEqual:@"Change to a 2\u00a0×\u00a02 grid?"]&&[AskedMessage isEqual:@"4 blocks don't fit and are removed."]&&[AskedOptions isEqual:@[@"Change grid"]]&&Same(Now(),BuiltIn()));
  Reply(0);CHECK(Now().left[1].grid==TB_GRID_2X2&&Now().left[1].n==4&&[Value(@"gridSize") isEqual:@"2 × 2"]&&((TIOBoardCanvas *)Square(0,0).superview).accessibilityElements.count==4);
  Tap(@"gridSize");Choose(@"4 × 2");CHECK(Questions==1&&Now().left[1].grid==TB_GRID_4X2&&Off(@"name")&&[Value(@"name") isEqual:@"Not shown in this grid"]);Readable();   /* all fit: no question */
+ // A list that covers two columns takes one, so the tiles beside it stay and nothing is asked.
+ TIOBoardLayout full=BuiltIn();TIOBoardPage *side=&full.right[0];memset(side->block,0,sizeof side->block);side->grid=TB_GRID_2X4;side->n=3;side->block[0]=(TBBlock){TB_BLK_TODO_LIST,0,0,2,2,0};side->block[1]=(TBBlock){TB_BLK_SHORTCUT,0,2,1,1,TB_APP_RECORDER};side->block[2]=(TBBlock){TB_BLK_SHORTCUT,1,2,1,1,TB_APP_CAPTIONS};
+ Open(&full);Tap(@"page-right-1");Tap(@"gridSize");Choose(@"2 × 2");CHECK(!Questions&&Now().right[0].grid==TB_GRID_2X2&&Now().right[0].n==3);
  // A page with two lists to every grid.
  for(unsigned from=0;from<TB_GRID_COUNT;from++)for(unsigned to=0;to<TB_GRID_COUNT;to++){
   TIOBoardLayout l=BuiltIn();TIOBoardPage start;CHECK(!tio_board_regrid(&l.right[0],from,&start)||start.n<2);l.right[0]=start;

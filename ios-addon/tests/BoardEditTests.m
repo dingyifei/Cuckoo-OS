@@ -1,6 +1,7 @@
 /* The rules of the Dashboard pages (BoardEdit.h): where a block goes and how large it is, what a page's blocks do when its grid changes, a page
  * taken across Main, and the clocks of Main. First tables, then twenty thousand random edits on random layouts: every result is one that the
- * glasses take, nothing beside the edited part changes, and no block goes without being counted. */
+ * glasses take, nothing beside the edited part changes, and no block goes without being counted. Another grid on random pages: no block is lost
+ * that has room, and none moves or shrinks without need. */
 #import <Foundation/Foundation.h>
 #include "BoardEdit.h"
 #include <stdlib.h>
@@ -98,6 +99,20 @@ static void Regrid(void){
  p=Page(TB_GRID_2X4);for(int i=0;i<4;i++)p.block[p.n++]=(TBBlock){TB_BLK_SHORTCUT,1,(uint8_t)(3-i),1,1,(uint8_t)(TB_APP_NONE+4-i)};
  CHECK(tio_board_regrid(&p,TB_GRID_1X2,&to)==2&&to.n==2&&to.block[0].arg==TB_APP_NONE+2&&Is(to.block[0],0,1,1,1)&&to.block[1].arg==TB_APP_NONE+1&&Is(to.block[1],0,0,1,1));
  p=l.right[2];CHECK(p.n==15);unsigned gone=tio_board_regrid(&p,TB_GRID_1X2,&to);CHECK(gone==13&&to.n==2);
+ /* A list makes room for the tiles beside it: it needs one column of 2 x 2 and of 4 x 2, and does not grow over them. */
+ p=Page(TB_GRID_2X4);p.block[p.n++]=(TBBlock){TB_BLK_TODO_LIST,0,0,2,2,0};p.block[p.n++]=(TBBlock){TB_BLK_SHORTCUT,0,2,1,1,TB_APP_RECORDER};p.block[p.n++]=(TBBlock){TB_BLK_SHORTCUT,0,3,1,1,TB_APP_CAPTIONS};
+ gone=tio_board_regrid(&p,TB_GRID_2X2,&to);CHECK(gone==0&&to.n==3&&Is(to.block[0],0,0,2,1)&&Is(to.block[1],0,1,1,1)&&Is(to.block[2],1,1,1,1)&&to.block[1].arg==TB_APP_RECORDER,"%u gone",gone);
+ for(int i=0;i<2;i++)p.block[p.n++]=(TBBlock){TB_BLK_SHORTCUT,1,(uint8_t)(2+i),1,1,(uint8_t)(TB_APP_FOCUS+i)};
+ gone=tio_board_regrid(&p,TB_GRID_2X2,&to);CHECK(gone==2&&to.n==3&&Is(to.block[0],0,0,2,1),"%u gone",gone);
+ p=Page(TB_GRID_4X4);p.block[p.n++]=(TBBlock){TB_BLK_SCHED_LIST,0,0,4,2,0};for(int i=0;i<8;i++)p.block[p.n++]=(TBBlock){TB_BLK_SHORTCUT,(uint8_t)(i/2),(uint8_t)(2+i%2),1,1,(uint8_t)(1+i)};
+ gone=tio_board_regrid(&p,TB_GRID_4X2,&to);CHECK(gone==4&&to.n==5&&Is(to.block[0],0,0,4,1),"%u gone",gone);
+ /* Without the tiles it has its old size; and so has a block that need not make room. */
+ p.n=1;CHECK(tio_board_regrid(&p,TB_GRID_4X2,&to)==0&&Is(to.block[0],0,0,4,2));
+ p=Page(TB_GRID_4X4);p.block[p.n++]=(TBBlock){TB_BLK_TODO_LIST,0,0,4,2,0};p.block[p.n++]=(TBBlock){TB_BLK_SHORTCUT,0,2,1,1,TB_APP_MAPS};p.block[p.n++]=(TBBlock){TB_BLK_DATE,1,2,2,1,0};
+ CHECK(tio_board_regrid(&p,TB_GRID_4X2,&to)==0&&Is(to.block[0],0,0,4,1)&&Is(to.block[1],0,1,1,1)&&Is(to.block[2],1,1,2,1));
+ /* Three tiles over a list: in 4 x 4 the list needs two whole columns, so a tile leaves its cell. */
+ p=Page(TB_GRID_3X3);p.block[p.n++]=(TBBlock){TB_BLK_TODO_LIST,1,0,2,3,0};for(int i=0;i<3;i++)p.block[p.n++]=(TBBlock){TB_BLK_SHORTCUT,0,(uint8_t)i,1,1,(uint8_t)(1+i)};
+ gone=tio_board_regrid(&p,TB_GRID_4X4,&to);CHECK(gone==0&&to.n==4&&Is(to.block[0],0,0,4,2)&&Is(to.block[3],0,2,1,1),"%u gone",gone);
 }
 
 /* ---- pages ---- */
@@ -194,6 +209,39 @@ static TIOBoardLayout RandomLayout(void){
 static unsigned Count(const TIOBoardPage *p,TBBlock b){unsigned n=0;for(int i=0;i<p->n;i++)n+=p->block[i].type==b.type&&p->block[i].arg==b.arg;return n;}
 static bool SamePlace(TBBlock a,TBBlock b){return a.type==b.type&&a.arg==b.arg&&Is(a,b.row,b.col,b.rows,b.cols);}
 
+/* The app could put this block here: inside the grid, free but for the block `except`, a list with its three rows. */
+static bool Takes(const TIOBoardPage *p,TBBlock b,int except){
+ TBRect r;return tio_board_block_ok(p,&b,except)&&tb_span(p->grid,b.row,b.col,b.rows,b.cols,&r)&&((b.type!=TB_BLK_TODO_LIST&&b.type!=TB_BLK_SCHED_LIST)||r.h>=TIO_BOARD_LIST_H);
+}
+/* Another grid on random pages, full and nearly empty ones. No block is lost when all have room; and none moves or gets smaller unless another
+ * block, or the end of the grid, is in the way. */
+static void Room(void){
+ unsigned all=0,kept=0,moved=0,small=0;
+ for(unsigned n=0;n<60000;n++){
+  TIOBoardPage was=RandomPage(),to,same;TBGridDef g;unsigned grid=R(TB_GRID_COUNT),left=R(TB_REC_BLOCKS_MAX+1),rows,cols,lists=0;
+  while(was.n>left)CHECK(tio_board_block_remove(&was,(int)R(was.n)));
+  if(grid==was.grid)continue;
+  tb_grid_def(grid,&g);unsigned gone=tio_board_regrid(&was,grid,&to);
+  /* A list needs the whole height, so lists stand side by side, and the other blocks need a cell each. */
+  tio_board_need(grid,TB_BLK_TODO_LIST,&rows,&cols);CHECK(rows==g.rows);
+  for(int i=0;i<was.n;i++)lists+=was.block[i].type==TB_BLK_TODO_LIST||was.block[i].type==TB_BLK_SCHED_LIST;
+  if(lists*cols<=g.cols&&lists*cols*rows+was.n-lists<=(unsigned)g.rows*g.cols){all++;CHECK(!gone,"grid %u to %u: %u of %u lost, and all have room",was.grid,grid,gone,was.n);}
+  /* All fit as they are: as they are. */
+  same=was;same.grid=(uint8_t)grid;same.n=0;memset(same.block,0,sizeof same.block);
+  for(int i=0;i<was.n;i++)if(Takes(&same,was.block[i],-1))CHECK(tio_board_block_put(&same,&was.block[i],-1));
+  if(same.n==was.n){kept++;CHECK(!memcmp(&same,&to,sizeof to),"grid %u to %u: a block changed that fits as it is",was.grid,grid);}
+  for(int i=0;i<to.n;i++){
+   TBBlock b=to.block[i],old;int from=-1;
+   for(int k=0;k<was.n;k++)if(was.block[k].type==b.type&&was.block[k].arg==b.arg)from=from==-1?k:-2;
+   if(from<0)continue;   /* two of the same: which one it is can't be told */
+   old=was.block[from];tio_board_need(grid,b.type,&rows,&cols);
+   if(b.row!=old.row||b.col!=old.col){TBBlock back=b;back.row=old.row;back.col=old.col;back.rows=(uint8_t)rows;back.cols=(uint8_t)cols;moved++;CHECK(!Takes(&to,back,i),"grid %u to %u: a block moved from a free place",was.grid,grid);}
+   if(b.rows!=old.rows||b.cols!=old.cols){TBBlock back=b;back.rows=old.rows;back.cols=old.cols;small++;CHECK(!Takes(&to,back,i),"grid %u to %u: a block changed its size, and its own fits",was.grid,grid);}
+  }
+ }
+ CHECK(all>10000&&kept>5000&&moved>5000&&small>1000,"%u %u %u %u",all,kept,moved,small);
+}
+
 static void PageEdit(TIOBoardLayout *l,TIOBoardPage *p){
  TIOBoardPage was=*p;TBGridDef g;tb_grid_def(p->grid,&g);
  unsigned row=R(g.rows),col=R(g.cols);int at=tio_board_block_at(p,row,col);
@@ -261,7 +309,7 @@ static void Random(void){
 }
 
 int main(void){
- @autoreleasepool{Needs();ListAsDrawn();Fits();Sizes();Regrid();Pages();Clocks();Switches();Random();}
+ @autoreleasepool{Needs();ListAsDrawn();Fits();Sizes();Regrid();Pages();Clocks();Switches();Room();Random();}
  printf("BoardEditTests: PASS (%u checks)\n",Checks);
  return 0;
 }

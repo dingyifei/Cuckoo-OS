@@ -83,11 +83,13 @@ bool tio_board_block_clock_set(TIOBoardPage *page,int i,unsigned style){
 
 #pragma mark Pages
 
-unsigned tio_board_regrid(const TIOBoardPage *page,unsigned grid,TIOBoardPage *to){
+/* The blocks in the new grid. Roomy: each with its own size where that fits. Close: with the least it needs, and its own size again once all
+ * have a place and the cells beside it are free. Large first: close, and what needs several cells chooses before the others. Returns how many
+ * found no place. */
+enum { ROOMY, CLOSE, LARGE_FIRST, WAYS };
+static unsigned Arrange(const TIOBoardPage *page,unsigned grid,int way,TIOBoardPage *to){
  TIOBoardPage work={0};int order[TB_REC_BLOCKS_MAX],at[TB_REC_BLOCKS_MAX];unsigned gone=0;
- TBGridDef g;
- if(!tb_grid_def(grid,&g)||page->n>TB_REC_BLOCKS_MAX){*to=*page;return 0;}
- if(grid==page->grid){*to=*page;return 0;}
+ TBGridDef g;(void)tb_grid_def(grid,&g);
  work.grid=(uint8_t)grid;work.title=page->title;work.status=page->status;
  for(int i=0;i<page->n;i++){   /* in reading order; at: the block's index in work, -1 while it has no place */
   int k=i;at[i]=-1;
@@ -98,11 +100,11 @@ unsigned tio_board_regrid(const TIOBoardPage *page,unsigned grid,TIOBoardPage *t
   }
   order[k]=i;
  }
- for(int pass=0;pass<2;pass++)for(int k=0;k<page->n;k++){
+ for(int large=way==LARGE_FIRST;large>=0;large--)for(int pass=0;pass<2;pass++)for(int k=0;k<page->n;k++){
   int i=order[k];const TBBlock *old=&page->block[i];unsigned rows,cols;TBBlock b=*old;
-  if(at[i]>=0)continue;
   tio_board_need(grid,old->type,&rows,&cols);
-  for(int size=0;size<2&&at[i]<0;size++){   /* its own size, then the least it needs */
+  if(at[i]>=0||(large&&rows*cols==1))continue;
+  for(int size=way!=ROOMY;size<2&&at[i]<0;size++){   /* its own size, then the least it needs */
    if(size){b.rows=(uint8_t)rows;b.cols=(uint8_t)cols;}
    for(unsigned cell=0;cell<(pass?(unsigned)g.rows*g.cols:1u)&&at[i]<0;cell++){
     if(pass){b.row=(uint8_t)(cell/g.cols);b.col=(uint8_t)(cell%g.cols);}
@@ -110,8 +112,20 @@ unsigned tio_board_regrid(const TIOBoardPage *page,unsigned grid,TIOBoardPage *t
    }
   }
  }
+ for(int k=0;way!=ROOMY&&k<page->n;k++){
+  int i=order[k];if(at[i]<0)continue;
+  TBBlock b=work.block[at[i]];b.rows=page->block[i].rows;b.cols=page->block[i].cols;
+  if(SizeGood(grid,b.type,b.row,b.col,b.rows,b.cols))(void)tio_board_block_put(&work,&b,at[i]);   /* refused where another block is in the way */
+ }
  *to=work;to->n=0;memset(to->block,0,sizeof to->block);
  for(int i=0;i<page->n;i++)if(at[i]>=0)to->block[to->n++]=work.block[at[i]];else gone++;   /* in the order they had */
+ return gone;
+}
+unsigned tio_board_regrid(const TIOBoardPage *page,unsigned grid,TIOBoardPage *to){
+ TIOBoardPage other;TBGridDef g;
+ if(grid==page->grid||!tb_grid_def(grid,&g)||page->n>TB_REC_BLOCKS_MAX){*to=*page;return 0;}
+ unsigned gone=Arrange(page,grid,ROOMY,to);
+ for(int way=CLOSE;way<WAYS&&gone;way++){unsigned n=Arrange(page,grid,way,&other);if(n<gone){*to=other;gone=n;}}
  return gone;
 }
 bool tio_board_page_place(TIOBoardLayout *l,int side,int from,int toSide,int to){
