@@ -367,9 +367,16 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 }
 
 #pragma mark Navigation
+// With Precise Location off iOS gives positions kilometres wide. None of them is good enough for a frame, so the glasses would wait for one for ever.
+- (BOOL)refusesRoughLocation{
+    CLAuthorizationStatus s=self.locator.authorizationStatus;
+    if(s==kCLAuthorizationStatusNotDetermined||self.locator.accuracyAuthorization!=CLAccuracyAuthorizationReducedAccuracy)return NO;
+    [self leaveAlert:TIOText(@"nav.alert.precise.title") message:TIOText(@"nav.alert.precise.message")];return YES;
+}
 - (void)startSimulated:(BOOL)sim mode:(NSInteger)mode{
     if(self.navigating||!self.guide||self.planning)return;
-    if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}}
+    if(!sim){CLAuthorizationStatus s=self.locator.authorizationStatus;if(s!=kCLAuthorizationStatusAuthorizedWhenInUse&&s!=kCLAuthorizationStatusAuthorizedAlways){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}
+        if([self refusesRoughLocation])return;}
     [self.seams.requests done:@"route"];
     BOOL up=self.nearby&&[self leaveNearby];
     self.navigating=YES;self.simulated=sim;self.mode=mode;self.arrived=NO;self.rerouting=NO;self.weak=NO;self.weakSince=0;self.positionLost=NO;self.noRoute=NO;self.rest=(TIOGuideRest){0,0,-1};self.lastFixAt=self.anyFixAt=self.seams.clock();self.snapStep=0;self.reroute=TIOGuideRerouteInitial();
@@ -649,6 +656,7 @@ static const NSTimeInterval kNearKeep=1800,kNearKeepOff=15,kNearAsk=60,kNearOld=
     if(self.nearby||self.navigating)return;[self.seams.requests done:nil]; // what the button starts answers no question of the glasses
     CLAuthorizationStatus s=self.locator.authorizationStatus;
     if(s==kCLAuthorizationStatusDenied||s==kCLAuthorizationStatusRestricted){[self leaveAlert:TIOText(@"nav.alert.location.title") message:TIOText(@"nav.alert.location.message")];return;}
+    if([self refusesRoughLocation])return;
     self.nearAsked=0;if(self.areaAllowed)[self beginNearby];else [self askForArea:YES];
 }
 // Asked each time the map without a route is turned on, by the switch or by the button (show: a yes starts the map too, however long it took), one

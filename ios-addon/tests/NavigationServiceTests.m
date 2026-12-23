@@ -20,11 +20,12 @@ static NSString *FormatText(NSString *key){return TIOText(key);}
 
 @interface FakeLocator:CLLocationManager
 @property CLAuthorizationStatus status;
-@property BOOL updating;
+@property BOOL updating,rough;   // rough: Precise Location is off
 @property NSUInteger starts,requests;
 @end
 @implementation FakeLocator
 - (CLAuthorizationStatus)authorizationStatus{return self.status;}
+- (CLAccuracyAuthorization)accuracyAuthorization{return self.rough?CLAccuracyAuthorizationReducedAccuracy:CLAccuracyAuthorizationFullAccuracy;}
 - (void)requestWhenInUseAuthorization{self.requests++;}
 - (void)startUpdatingLocation{self.updating=YES;self.starts++;}
 - (void)stopUpdatingLocation{self.updating=NO;}
@@ -236,6 +237,17 @@ static void PastTheDestinationToTheUTurn(void){
     // Turned round, it is on the way back, and there the destination is the end.
     go(0,595,0);go(6,600,90);for(int y=590;y>330;y-=10){go(12,y,180);assert(!s.arrived&&[s.display[@"segment"] isEqual:@1]);}
     go(12,310,180);assert(s.arrived);[s endTripWithReason:@"test"];[s pageClosed];
+}
+
+// With Precise Location off every position is kilometres wide: a live trip doesn't start and the page says what to turn on. A simulated one needs no position.
+static void NeedsPreciseLocation(void){
+    World *w=[World new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;w.locator.rough=YES;TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];Page *page=[Page new];[s attachPage:page];[s pageWillAppear:page];
+    NSArray *says=@[TIOText(@"nav.alert.precise.title"),TIOText(@"nav.alert.precise.message")];for(NSString *text in says)assert(![text hasPrefix:@"nav."]);
+    Plan(s,w,ModeWalk);NSUInteger told=page.changes;[s startSimulated:NO mode:ModeWalk];assert(!s.navigating&&s.guide&&page.changes>told&&[[s takePendingAlert] isEqual:says]&&![s takePendingAlert]);
+    [s startSimulated:YES mode:ModeWalk];assert(s.navigating&&![s takePendingAlert]);[s endTripWithReason:@"test"];
+    w.locator.rough=NO;[s startSimulated:NO mode:ModeWalk];assert(s.navigating&&![s takePendingAlert]);[s endTripWithReason:@"test"];
+    // Without the permission it is still the permission that is asked for.
+    w.locator.rough=YES;w.locator.status=kCLAuthorizationStatusDenied;[s startSimulated:NO mode:ModeWalk];assert(!s.navigating&&[[s takePendingAlert][0] isEqual:TIOText(@"nav.alert.location.title")]);[s pageClosed];
 }
 
 int main(void){@autoreleasepool{
@@ -502,7 +514,7 @@ int main(void){@autoreleasepool{
     assert([TIOTextForLanguage(@"nav.busy.captions",@"en") hasPrefix:@"Live captions"]&&[TIOTextForLanguage(@"nav.busy.captions",@"zh") hasPrefix:@"实时字幕"]);
     assert([TIOTextForLanguage(@"nav.busy.subtitleHUD",@"en") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"en")]&&[TIOTextForLanguage(@"nav.busy.subtitleHUD",@"zh") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"zh")]);
 
-    InTheGlassesLanguage();TheTripKeepsItsPlan();PastTheDestinationToTheUTurn();
+    InTheGlassesLanguage();TheTripKeepsItsPlan();PastTheDestinationToTheUTurn();NeedsPreciseLocation();
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
     puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; with no position the glasses say No GPS once and guidance returns with the next fix; standing near the end, or no position there, is the arrival; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag; the busy note names Live captions or the subtitle navigation test");
 }return 0;}

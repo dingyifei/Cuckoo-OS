@@ -1547,6 +1547,8 @@ static const TIOStringRow Rows[]={
     {"nav.alert.maps.title","Couldn't open Apple Maps","无法打开 Apple 地图"},
     {"nav.alert.noResults.message","Try a different search, or long-press the map to drop a pin.","换个关键词试试，或长按地图放置图钉。"},
     {"nav.alert.noResults.title","No results","没有结果"},
+    {"nav.alert.precise.message","Turn on Precise Location for RayNeo AI in iPhone Settings, then start again. With it off, iOS gives only a rough position, too rough for the glasses.","请在 iPhone“设置”中为 RayNeo AI 打开“精确位置”，然后重新开始。关闭时，iOS 只提供粗略位置，眼镜无法使用。"},
+    {"nav.alert.precise.title","Precise Location is off","“精确位置”已关闭"},
     {"nav.appleMaps","Apple Maps","Apple 地图"},
     {"nav.asked.background","RayNeo AI wasn't in front. Open it on the phone first.","RayNeo AI 不在前台。请先在手机上打开它。"},
     {"nav.asked.before-send","There was a position, but the map wasn't sent.","已有位置，但地图没有发送。"},

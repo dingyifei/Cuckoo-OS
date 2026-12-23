@@ -292,6 +292,9 @@ int main(void){@autoreleasepool{
     w=Fresh(YES,NO,&s);Plan(s,w,ModeWalk);[s startSimulated:YES mode:ModeWalk];Wait(s,w);assert(w.starts.count==1);tile=AreaTile();stops=w.stops;NSUInteger offers=w.offers.count;
     [s setAreaAllowed:NO];Wait(s,w);assert(s.navigating&&!s.areaAllowed&&!Saved(tile)&&w.stops==stops&&w.starts.count==1&&w.offers.count>offers&&[Last(w)[@"phase"] isEqual:@"navigating"]);[s endTrip];
 
+    // Precise Location off: the button says so, with its switch off too, before any question. Before iOS has asked for location at all it starts as always.
+    for(int i=0;i<2;i++){w=Fresh(!i,NO,&s);w.locator.rough=YES;[s showNearby];assert(!s.nearby&&!Asked.count&&Unlocated(w)&&[[s takePendingAlert] isEqual:(@[TIOText(@"nav.alert.precise.title"),TIOText(@"nav.alert.precise.message")])]);}
+    w=Fresh(YES,NO,&s);w.locator.rough=YES;w.locator.status=kCLAuthorizationStatusNotDetermined;[s showNearby];assert(s.nearby&&w.locator.requests&&![s takePendingAlert]);[s endNearby];
     // The button's yes came after more than a minute: switched on, and it starts as always. After a No only a new press asks.
     w=Fresh(NO,NO,&s);[s showNearby];Close(NO);w.now+=5;Front();assert(Asked.count==1&&!s.nearby);[s showNearby];assert(Asked.count==2);w.now+=62;Close(YES);assert(s.areaAllowed&&s.nearby);
     Streets(s,Town());See(s,w,Walk(0,5,5,90,1.4,0));assert(w.starts.count==1&&![w.starts[0][@"nearbyAnswer"] boolValue]);[s endNearby];

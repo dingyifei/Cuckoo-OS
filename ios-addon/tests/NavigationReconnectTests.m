@@ -69,6 +69,7 @@ static void BusyBound(void){
 @end
 @implementation FakeLocator
 - (CLAuthorizationStatus)authorizationStatus{return kCLAuthorizationStatusAuthorizedAlways;}
+- (CLAccuracyAuthorization)accuracyAuthorization{return CLAccuracyAuthorizationFullAccuracy;}
 - (void)requestWhenInUseAuthorization{}
 - (void)startUpdatingLocation{}
 - (void)stopUpdatingLocation{}

@@ -1088,6 +1088,8 @@
 {"key":"nav.alert.maps.title","en":"Couldn't open Apple Maps","zh":"无法打开 Apple 地图"}
 {"key":"nav.alert.noResults.message","en":"Try a different search, or long-press the map to drop a pin.","zh":"换个关键词试试，或长按地图放置图钉。"}
 {"key":"nav.alert.noResults.title","en":"No results","zh":"没有结果"}
+{"key":"nav.alert.precise.message","en":"Turn on Precise Location for RayNeo AI in iPhone Settings, then start again. With it off, iOS gives only a rough position, too rough for the glasses.","zh":"请在 iPhone“设置”中为 RayNeo AI 打开“精确位置”，然后重新开始。关闭时，iOS 只提供粗略位置，眼镜无法使用。"}
+{"key":"nav.alert.precise.title","en":"Precise Location is off","zh":"“精确位置”已关闭"}
 {"key":"nav.appleMaps","en":"Apple Maps","zh":"Apple 地图"}
 {"key":"nav.asked.background","en":"RayNeo AI wasn't in front. Open it on the phone first.","zh":"RayNeo AI 不在前台。请先在手机上打开它。"}
 {"key":"nav.asked.before-send","en":"There was a position, but the map wasn't sent.","zh":"已有位置，但地图没有发送。"}
