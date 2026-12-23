@@ -399,9 +399,20 @@ extern volatile uint8_t stock_pref_force_sync;   /* link.ld (emuOverlay): RAM by
 static const char *const tb_board_paths[]={"/mnt/nand_data/turbo_board_v1_0.cfg","/mnt/nand_data/turbo_board_v1_1.cfg"};
 static void *board_alloc(void *ctx,size_t n){(void)ctx;return stream_memalign(8,n);}
 static void board_release(void *ctx,void *p){(void)ctx;stream_free(p);}
-/* As tml_file_read, for up to TB_FILE_READ bytes: the bytes read, TB_IO_ABSENT for "no such file", TB_IO_ERROR otherwise. */
+/* "No such file" says that nothing is stored only when the volume is there: before the mount, stock's path search gives the
+ * same error. As recovery-v1/target_io.c on_mounted: stock's lstat gives a mounted littlefs root mode 0777, a bare mount
+ * directory 0444. statfs, which walks the volume, is asked only when that does not answer. Two functions, so that their
+ * buffers are never on the stack together. */
+#define BOARD_VOLUME "/mnt/nand_data"
+#define BOARD_LFS_MAGIC 0x0a732923u
+extern int re_lstat(const char *,void *),tap_fs_statfs(const char *,void *);
+__attribute__((noinline)) static bool board_root_mounted(void){uint32_t st[40]={0};return !re_lstat(BOARD_VOLUME,st)&&(st[2]&0xf000u)==0x4000u&&(st[2]&0222u);}
+__attribute__((noinline)) static bool board_statfs_mounted(void){uint32_t w[16]={0};return !tap_fs_statfs(BOARD_VOLUME,w)&&w[0]==BOARD_LFS_MAGIC&&w[2]&&w[4];}
+static bool board_mounted(void){return board_root_mounted()||board_statfs_mounted();}
+/* As tml_file_read, for up to TB_FILE_READ bytes: the bytes read, TB_IO_ABSENT for "no such file" on a mounted volume,
+ * TB_IO_ERROR otherwise. */
 static int board_file_read(void *ctx,unsigned bank,uint8_t *p,size_t cap){
- (void)ctx;if(bank>1||cap!=TB_FILE_READ)return TB_IO_ERROR;void *f=tap_fs_fopen(tb_board_paths[bank],"rb");if(!f)return *tap_fs_errno()==2?TB_IO_ABSENT:TB_IO_ERROR;
+ (void)ctx;if(bank>1||cap!=TB_FILE_READ)return TB_IO_ERROR;void *f=tap_fs_fopen(tb_board_paths[bank],"rb");if(!f)return *tap_fs_errno()==2&&board_mounted()?TB_IO_ABSENT:TB_IO_ERROR;
  size_t used=0;bool ok=true;while(used<cap){size_t n=tap_fs_fread(p+used,1,cap-used,f);if(n>cap-used||tap_fs_ferror(f)){ok=false;break;}used+=n;if(tap_fs_feof(f))break;if(!n){ok=false;break;}}
  if(tap_fs_fclose(f))ok=false;return ok?(int)used:TB_IO_ERROR;
 }

@@ -129,6 +129,31 @@ static File files[4][2];
 static int file_error, open_fail_board, write_fail_board, kill_fail;
 static size_t chunk;
 static unsigned board_reads, board_writes, board_kills;
+/* The volume. mounted: every file is there, stock's lstat gives the root as a directory of mode 0777 and statfs says littlefs.
+ * Not mounted: every path is "no such file", lstat gives the bare mount directory, mode 0444, and statfs another file system.
+ * lstat_fail and statfs_fail: that call answers -1. */
+static bool mounted = true, lstat_fail, statfs_fail;
+static unsigned lstats, statfss;
+int re_lstat(const char *path, void *out)
+{
+  uint32_t st[40] = {0};
+  assert(!strcmp(path, "/mnt/nand_data"));
+  lstats++;
+  if (lstat_fail) { file_error = 5; return -1; }
+  st[2] = 0x4000u | (mounted ? 0777u : 0444u);
+  memcpy(out, st, sizeof st);
+  return 0;
+}
+int tap_fs_statfs(const char *path, void *out)
+{
+  uint32_t w[16] = {0};
+  assert(!strcmp(path, "/mnt/nand_data"));
+  statfss++;
+  if (statfs_fail) { file_error = 5; return -1; }
+  w[0] = mounted ? 0x0a732923u : 0x01021994u; w[2] = 4096; w[4] = 100;
+  memcpy(out, w, sizeof w);
+  return 0;
+}
 void *tap_fs_fopen(const char *path, const char *mode)
 {
   unsigned family = strstr(path, "turbo_board_v1_") ? 3 : strstr(path, "turbo_tiles_") ? 1 : strstr(path, "turbo_lang_") ? 2 : 0;
@@ -139,6 +164,7 @@ void *tap_fs_fopen(const char *path, const char *mode)
     assert(!strncmp(path, "/mnt/nand_data/turbo_board_v1_", 30));
     if (open_fail_board & (1 << bank)) { file_error = 5; return NULL; }
   }
+  if (!mounted) { if (family == 3 && strcmp(mode, "rb")) board_writes++; file_error = 2; return NULL; }
   File *f = &files[family][bank];
   f->pos = 0;
   if (mode[0] == 'w') { f->writing = true; f->len = 0; if (family == 3) board_writes++; }
@@ -194,6 +220,7 @@ static void reset(void)
   for (unsigned a = 0; a < 4; a++) for (unsigned b = 0; b < 2; b++) files[a][b] = (File){.len = -1};
   allocations = frees = live_blocks = 0; board_reads = board_writes = board_kills = 0; sends = 0;
   blocked = host_locked = host_unbonded = host_unconnected = host_folded = false; host_top = "com.rayneo.liteos.launcher"; stock_pref_force_sync = 0; open_fail_board = write_fail_board = kill_fail = 0; chunk = 0; now_ms = 100;
+  mounted = true; lstat_fail = statfs_fail = false; lstats = statfss = 0;
   fail_alloc_at_size = false; log_n = 0; host_boots = 0;
 }
 static void seed(unsigned bank, const uint8_t *rec, size_t n, uint32_t gen)
@@ -428,6 +455,33 @@ int main(int argc, char **argv)
   timer.callback(&timer);
   CHECK(board_reads == rd + 2 && find()->board->ready && LOG("store load by=retry"));
   p = getrec(&n, &s); CHECK(n == n2 && !memcmp(p, r2, n2) && s == 2);   /* the retry swapped to the newer bank */
+
+  /* Storage that is not mounted yet is not "nothing stored": the built-in layout is drawn, no op is accepted and nothing is
+   * written, by either way to a first load. The timer finds the volume later, and the newest stored layout goes in. */
+  for (int by_message = 0; by_message < 2; by_message++) {
+    reset(); mounted = false; seed(0, r1, n1, 6); seed(1, r2, n2, 7);
+    if (!by_message) tio_board_record_prepare();
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE && a.sid == 0);
+    CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n1, tb_cfg_crc32(r1, n1), 0, NULL, 0, &a) && a.result == TB_R_SESSION);
+    CHECK(send(TB_OP_RESET, TOK, 0, 0, 0, NULL, 0, &a) && a.result == TB_R_SESSION);
+    CHECK(!find()->board->ready && board_writes == 0 && board_kills == 0 && LOG("bank0=1 bank1=1 ready=0"));
+    CHECK(getrec(&n, &s) == def && n == dn && s == 1);
+    mounted = true;
+    for (int i = 0; i < 9; i++) timer.callback(&timer);
+    CHECK(!find()->board->ready);
+    timer.callback(&timer);
+    p = getrec(&n, &s); CHECK(find()->board->ready && n == n2 && !memcmp(p, r2, n2) && s == 2);
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && a.a == 7 && a.b == n2);
+  }
+  /* Mounted with nothing stored: ready, generation 0. lstat alone answers; statfs, a walk over the volume, is not asked, so one
+   * that fails changes nothing. Only when lstat has no answer does statfs decide. */
+  for (int k = 0; k < 4; k++) {
+    reset(); statfs_fail = k == 1 || k == 3; lstat_fail = k >= 2;
+    tio_board_record_prepare();
+    CHECK(find()->board->ready == (k < 3) && lstats == 2 && statfss == (k < 2 ? 0u : 2u));
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == (k < 3 ? TB_R_OK : TB_R_STORAGE) && a.a == 0 && a.b == 0);
+    CHECK(getrec(&n, &s) == def && s == 1 && board_writes == 0);
+  }
 
   /* No heap for the block: no block, STORAGE on the stack; the getter still serves the default. */
   reset(); fail_alloc_at_size = true; fail_size = sizeof(TBCfgBlock);
