@@ -70,6 +70,11 @@ def main():
         paths.append(wires / (name + '.tap'))
     if 'PASS tmg7 app runtime' not in run([exe, legacy_tap] + paths, a.out / 'tmg7-app.log'):
         sys.exit('tmg7-app did not report PASS')
+    # My Apps' two-bank store, with the driver of the dashboard-service tests: a write cut at every byte, also the first one into an unused slot.
+    exe = a.out / 'app-store'
+    run(cc + ['-I', src / 'app-runtime-v1', DS / 'tests/native/test_store.c', src / 'app-runtime-v1/app.c', src / 'app-runtime-v1/app_store.c', '-o', exe], a.out / 'app-store-build.log')
+    if 'every truncated write' not in run([exe, legacy_tap], a.out / 'app-store.log'):
+        sys.exit('app-store did not report its pass')
     nav = src / 'navigation-runtime-v1'
     # Navigation core and the LensNav view facade (mock widgets, ASan/UBSan); tio_lang is stubbed by the tests.
     for name, files in (('nav', ['nav_test.c', 'nav_runtime.c', 'nav_visual.c']),
