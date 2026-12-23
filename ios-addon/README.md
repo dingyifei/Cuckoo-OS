@@ -210,7 +210,7 @@ One `test.py` run, for the newest release in `releases.json`, starts once `fw-la
 To run `test.py` yourself, from this folder:
 
 ```bash
-python3 test.py --release c42 --firmware build/gate/fw-build/<TMG28 ZIP> --pins-dir build/gate/pins \
+python3 test.py --release c43 --firmware build/gate/fw-build/<1.0.7.22.1 ZIP> --pins-dir build/gate/pins \
   --stock-package <stock 1.0.7.22 ZIP> --app1037 <stock 1.0.37 Runner.app> --only <groups>
 ```
 
