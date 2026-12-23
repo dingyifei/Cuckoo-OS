@@ -32,7 +32,7 @@ This section names what is new against C42 + TMG28.
 | Private copies stay out of backups | [Below](#backups-c43) |
 | Font licenses | Cuckoo › Settings › Font licenses |
 
-The editor for the old dashboard cards is still switched off. Its row is now called Dashboard cards and stands under Developer.
+The editor for the old dashboard cards is still switched off, and its row is not shown.
 
 ### Fixes (C43 + 1.0.7.22.1)
 
@@ -98,7 +98,7 @@ The limits of the dashboard page and of the layouts are in the [guide](../docs/d
 
 ### Way back (C43 + 1.0.7.22.1)
 
-- **To TMG28:** C42 + TMG28 (`app/c42` and `fw/tmg28`). C43 can't flash TMG28, so C42 goes on the phone first. **Glasses runtime must say "Backup complete" in C43 before that,** because C42 can't read the status of these glasses. The steps are in [OTA.md](OTA.md#from-107221-back-to-tmg28).
+- **To TMG28:** C42 + TMG28 (`app/c42` and `fw/tmg28`). C43 can't flash TMG28, so C42 goes on the phone first. This flash is untested. **Glasses runtime must say "Backup complete" in C43 before that,** because C42 can't read the status of these glasses. The steps are in [OTA.md](OTA.md#from-107221-back-to-tmg28).
 - **To stock:** stock 1.0.7.22 from C43, while Glasses runtime shows "Backup complete" ([OTA.md](OTA.md#going-back)).
 
 A layout that you sent stays on the glasses. TMG28 and stock don't read it, and 1.0.7.22.1 uses it again if it goes back on.

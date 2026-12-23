@@ -176,7 +176,7 @@ What the glasses do when an update fails, and what survives, is in [When a firmw
 
 ### From 1.0.7.22.1 back to TMG28
 
-The way back from 1.0.7.22.1 (the firmware of C43) is C42 + TMG28. C43 can't flash TMG28, so C42 goes on the phone first. C42 can't read the status of glasses that run 1.0.7.22.1, so it can't tell whether their recovery backup is whole. **Check that in C43, before you install C42.**
+The way back from 1.0.7.22.1 (the firmware of C43) is C42 + TMG28. C43 can't flash TMG28, so C42 goes on the phone first. This flash is untested. C42 can't read the status of glasses that run 1.0.7.22.1, so it can't tell whether their recovery backup is whole. **Check that in C43, before you install C42.**
 
 1. **In C43,** with the glasses connected and unlocked: Glasses runtime › **Refresh status**. It must name "Cuckoo OS 1.0.7.22.1" and say **"Backup complete"** ("备份完整"). **If it says anything else, don't go back:** if TMG28 then fails to start, the glasses may have nothing whole to fall back to. Go by [Let the backup refresh](#let-the-backup-refresh) first.
 2. If you save Lifelog texts, export them now (Cuckoo › Recordings › Lifelog). C42 may show only the newest of them. None is deleted, and C43 shows them all again.

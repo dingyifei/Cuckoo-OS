@@ -79,7 +79,7 @@ Main arranges itself from what applies at the moment, so it has settings and no 
 | Style | 样式 | Pixel, Solid, Thin, Hollow, Segment, Dots, Analog (像素, 实心, 纤细, 空心, 数码管, 点阵, 指针) |
 | Size | 大小 | Medium, Large, Extra large (中, 大, 特大). Hollow and Analog have no Medium. Pixel takes Extra large only at the bottom or in the center |
 | Position | 位置 | Bottom, Center, Left, the four corners, or "Top, small" (底部, 居中, 左侧, 左上, 右上, 左下, 右下, 顶部小号). At the top the clock is always a small pixel one |
-| 24-hour time | 24 小时制 | Off: 12 hours with AM or PM. It holds for Main's clock and the clock blocks. The other times, such as those of events, stay in 24 hours |
+| 24-hour time | 24 小时制 | Off: 12 hours, for Main's clock and the clock blocks. AM or PM stands only beside Main's clock, not at "Top, small", and only where there is room. The other times, such as those of events, stay in 24 hours |
 
 When a style or position can't take the size, the size changes with it, and the row says "Changed to fit" ("已自动调整").
 
@@ -145,7 +145,7 @@ The glasses count starts that end in a restart within 15 minutes. A layout of yo
 | Three, with a layout of yours in use | They set it aside and use the built-in layout. All else stays on | "The glasses kept restarting, so they went back to the built-in layout" |
 | One more | They show RayNeo's own dashboard, and [other Cuckoo OS functions](../README.md#if-something-goes-wrong) are off as well | "The glasses kept restarting, so they switched this dashboard off and show RayNeo's instead" |
 
-- **Set aside:** your layout is kept on the glasses and on the phone. **Send to glasses** puts it back into use, after a question. The glasses don't know why they restarted: three short starts for another reason set a good layout aside too.
+- **Set aside:** your layout is kept on the glasses and on the phone. **Send to glasses** puts it back into use. If you have changed nothing since, it first asks "Send your layout again?" ("再次发送你的布局？"). The glasses don't know why they restarted: three short starts for another reason set a good layout aside too.
 - **Switched off:** the glasses try again by themselves, with the built-in layout, after three starts that each last 15 minutes with at least 3 minutes of phone connection, and at most twice for each firmware version. To bring the dashboard back sooner, tap **Reset layout**: "This dashboard comes back when the glasses next start." It gets one try; if that start ends early too, the dashboard is off again. You can't send a layout while it is off.
 - With the built-in layout, three such starts switch the dashboard off at once.
 - A fault in the glasses' storage can switch it off as well. The page then says "The glasses switched this dashboard off and show RayNeo's instead", and Reset layout is the way back here too.
