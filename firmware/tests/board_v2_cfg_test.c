@@ -1,4 +1,4 @@
-/* EMU-ONLY board: the board message family's codec, the session rules, the
+/* The board's stored layout: the board message family's codec, the session rules, the
  * store of two A/B files and the getter (src/board-emu-v2/tb_cfg.h), against a fake file layer, and the store against the boot
  * guard's record (board_v2_cfg_guard.inc). Host only: no device, no stock bytes, run by board_v2_rules_host_test.py. Run under
  * AddressSanitizer; every scratch buffer is counted (allocated = freed).

@@ -396,9 +396,11 @@ __attribute__((noinline)) static bool board_root_mounted(void){uint32_t st[40]={
 __attribute__((noinline)) static bool board_statfs_mounted(void){uint32_t w[16]={0};return !tap_fs_statfs(BOARD_VOLUME,w)&&w[0]==BOARD_LFS_MAGIC&&w[2]&&w[4];}
 static bool board_mounted(void){return board_root_mounted()||board_statfs_mounted();}
 /* As tml_file_read, for up to TB_FILE_READ bytes: the bytes read, TB_IO_ABSENT for "no such file" on a mounted volume,
- * TB_IO_ERROR otherwise. */
+ * TB_IO_ERROR otherwise. The mount can finish between the open and the look at the volume, so only a second open, once the
+ * volume is there, says that there is no file. */
 static int board_file_read(void *ctx,unsigned bank,uint8_t *p,size_t cap){
- (void)ctx;if(bank>1||cap!=TB_FILE_READ)return TB_IO_ERROR;void *f=tap_fs_fopen(tb_board_paths[bank],"rb");if(!f)return *tap_fs_errno()==2&&board_mounted()?TB_IO_ABSENT:TB_IO_ERROR;
+ (void)ctx;if(bank>1||cap!=TB_FILE_READ)return TB_IO_ERROR;void *f=tap_fs_fopen(tb_board_paths[bank],"rb");
+ if(!f){if(*tap_fs_errno()!=2||!board_mounted())return TB_IO_ERROR;f=tap_fs_fopen(tb_board_paths[bank],"rb");if(!f)return *tap_fs_errno()==2?TB_IO_ABSENT:TB_IO_ERROR;}
  size_t used=0;bool ok=true;while(used<cap){size_t n=tap_fs_fread(p+used,1,cap-used,f);if(n>cap-used||tap_fs_ferror(f)){ok=false;break;}used+=n;if(tap_fs_feof(f))break;if(!n){ok=false;break;}}
  if(tap_fs_fclose(f))ok=false;return ok?(int)used:TB_IO_ERROR;
 }
