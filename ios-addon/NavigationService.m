@@ -376,6 +376,7 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
     self.simElapsed=0;self.simLastTick=self.seams.clock();self.simPaused=NO;self.lastOffer=0;self.firstFrameAt=0;self.glassesStarted=NO;self.glassesTried=NO;self.display=nil;self.hasSimPosition=NO;self.pendingAlert=nil;
     self.glassesEverStarted=NO;self.glassesAccepted=NO;self.autoStart=NO;self.glassesGone=NO;self.retryAt=0;self.retries=0;self.musicAskedAt=0;self.nearTook=NO;
     self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.roadMap.allowNetwork=self.roadMap.enabled;
+    if(self.roadMap.enabled)[self.roadMap prefetchRoute:self.guide.points]; // the end of an earlier trip on this plan deleted its streets; saved ones are not asked for again
     if(up){self.glassesStarted=self.glassesTried=self.glassesEverStarted=self.nearTook=YES;self.nearCount=0;} // the page is up: the trip goes on in its session, a second START would be refused
     self.locator.desiredAccuracy=kCLLocationAccuracyBestForNavigation;self.locator.distanceFilter=kCLDistanceFilterNone;
     self.locator.activityType=self.mode==ModeDrive?CLActivityTypeAutomotiveNavigation:self.mode==ModeCycle?CLActivityTypeOtherNavigation:CLActivityTypeFitness;

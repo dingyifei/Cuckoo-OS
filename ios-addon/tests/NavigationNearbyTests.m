@@ -319,6 +319,10 @@ int main(void){@autoreleasepool{
     // A route planned while the map runs: its streets are saved when the map ends, in the trip's folder, and the trip finds them.
     w=Fresh(YES,YES,&s);[s attachPage:page];[s pageWillAppear:page];[s showNearby];Plan(s,w,ModeWalk);assert(!Stores.count);[s endNearby];
     assert(Stores.count==1&&[Stores[0].lastPathComponent isEqual:@"RoadTiles"]&&[s.roadCoverage[@"tiles"][@"wanted"] intValue]);[s pageClosed];
+    // The end of a trip deletes its streets. The same plan started once more saves them again; with nearby roads off none are asked for.
+    for(int i=0;i<2;i++){w=Fresh(NO,YES,&s);[s attachPage:page];[s pageWillAppear:page];Plan(s,w,ModeWalk);TIONavigationService *trip=s;int(^streets)(void)=^int{return [trip.roadCoverage[@"tiles"][@"wanted"] intValue];};int along=streets();assert(along);
+        [s startSimulated:!i mode:ModeWalk];assert(streets()==along);[s endTrip];assert(s.guide&&!streets());if(i)[s setRoadsAllowed:NO];
+        [s startSimulated:!i mode:ModeWalk];assert(s.navigating&&streets()==(i?0:along)&&Stores.count==1&&[Stores[0].lastPathComponent isEqual:@"RoadTiles"]);[s endTrip];[s pageClosed];}
     // The line of the street after the next: a long name is shortened, and the metres stay.
     w=Fresh(YES,NO,&s);[s showNearby];Streets(s,@[Street(@"Main",-690,0,690,0),Street(@"Kowloon Park Drive West",82,-300,82,300),Street(@"Saint Bartholomew Monastery Avenue North",170,-300,170,300)]);for(int i=0;i<3;i++)See(s,w,Walk(0,5,5,90,1.4,0));
     NSString *far=Last(w)[@"road"],*met=Last(w)[@"turn"];assert([far containsString:@"Saint Bartholomew"]&&[far containsString:@"…"]&&[far hasSuffix:TIONavMeters(170)]&&[met hasPrefix:@"Kowloon"]&&![met containsString:@"…"]);[s endNearby];
