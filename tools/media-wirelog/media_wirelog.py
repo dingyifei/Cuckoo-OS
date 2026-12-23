@@ -29,12 +29,12 @@ WORDS = ["install", "state", "guard_ms", "install_ms", "adoptions", "evidence", 
          "fail", "fail_ms", "off_ms", "off_phase", "notifies", "notify_dropped", "parse_errors", "ignored", "applied",
          "sent_state", "sent_title", "sent_artist", "sent_album", "sent_track", "send_fails", "snapshot_busy", "reads", "now_ms",
          "claimed", "switch_gen", "result_ms", "search_passed", "subscribe_ms", "done_deltas", "player_overdue", "overdue_ms",
-         "bad_first", "bad_last", "bad_last_ms", "reserved_47", "resumes", "resume_ms", "pause_ms", "resume_blocked",
+         "bad_first", "bad_last", "bad_last_ms", "link_fail", "resumes", "resume_ms", "pause_ms", "resume_blocked",
          "rc", "rc_list", "rc_counts", "rc_last",   # 52-55: TMG25 remote commands (counter page 13; rc's top byte: the subscribe
          # completion or a subscribe call refused at once, 0xff not yet; rc_counts byte 2: commands answered without a write the iPhone saw)
          "eu_kinds", "eu_same", "eu_groups", "ancs_events", "uplink", "uplink_fast_ms", "dark_ticks", "dark_ms"]   # 56-63: the
          # wake-up measurement (counter pages 14 and 15); eu_kinds, eu_same, ancs_events and uplink hold two 16-bit counts each
-PACKED = {"install", "state", "evidence_kind", "subscribe", "writes", "fail", "off_phase", "search_passed", "done_deltas", "player_overdue", "bad_first", "bad_last", "resumes", "resume_blocked",
+PACKED = {"install", "state", "evidence_kind", "subscribe", "writes", "fail", "off_phase", "search_passed", "done_deltas", "player_overdue", "bad_first", "bad_last", "link_fail", "resumes", "resume_blocked",
           "rc", "rc_list", "rc_counts", "rc_last", "eu_kinds", "eu_same", "ancs_events", "uplink"}   # packed: printed as hex
 
 

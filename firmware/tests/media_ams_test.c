@@ -61,12 +61,16 @@ static void answer(Ev e) { if (hold) { assert(!have_held); held = e; have_held =
 static uint8_t rc_sub_status, rc_write_status; static int rc_sub_ret, rc_write_ret; static unsigned rc_subs, rc_writes; static uint8_t rc_last_cmd;
 static bool rc_hold, rc_have_held; static Ev rc_held;
 static void rc_answer(Ev e) { if (rc_hold) { assert(!rc_have_held); rc_held = e; rc_have_held = true; rc_hold = false; } else push(e); }
+/* The Entity Update steps' own returns (non-zero: refused at once, no completion). */
+static int sub_ret, track_ret, player_ret;
 static int f_sub(void *ctx, void *conn, uint16_t h, uint8_t ccc) { (void)ctx; gatt_calls++; assert(ccc == 1);
   if (h == RC) { rc_subs++; if (!rc_sub_ret) rc_answer(sub_done(conn, h, rc_sub_status, true)); return rc_sub_ret; }
-  assert(h == EU); answer(sub_done(conn, h, next_status(), true)); return 0; }
+  assert(h == EU); if (sub_ret) return sub_ret;
+  answer(sub_done(conn, h, next_status(), true)); return 0; }
 static int f_write(void *ctx, void *conn, uint16_t h, const uint8_t *d, uint16_t n) { (void)ctx; gatt_calls++;
   if (h == RC) { assert(n == 1); rc_writes++; rc_last_cmd = d[0]; if (!rc_write_ret) rc_answer(wr_done(conn, h, rc_write_status, true)); return rc_write_ret; }
-  (void)d; (void)n; assert(h == EU); answer(wr_done(conn, h, next_status(), true)); return 0; }
+  assert(h == EU && n && (d[0] == 2 || d[0] == 0)); const int refused = d[0] == 2 ? track_ret : player_ret; if (refused) return refused;   /* the track or the player list */
+  answer(wr_done(conn, h, next_status(), true)); return 0; }
 static void (*busy_hook)(void), (*pending_hook)(void);   /* run once: in the next busy read (rc_why's last call), or after tma_rc_run's rc_pending store */
 static void fire(void (**hook)(void)) { void (*h)(void) = *hook; *hook = NULL; if (h) h(); }
 static int f_busy(void *ctx, void *conn) { (void)ctx; fire(&busy_hook); return conn == deleted ? -1 : busy; }
@@ -139,7 +143,7 @@ static void reset(void) {
   memset(&st, 0, sizeof st); qh = qt = nlog = 0; table = 0; link_seen = false; anchor = true; busy = 0; ams_present = true; memset(our_status, 0, sizeof our_status);
   our_ops = 0; clock_ms = 1000; deleted = NULL; gatt_calls = queued_search = 0; find_ret = 0; find_handle = EU; ams_groups = 1; search_status = 0; discover_ret = 0; hold = have_held = preempt = false;
   rc_find_ret = 0; rc_find_handle = RC; rc_finds = 0; rc_sub_status = rc_write_status = 0; rc_sub_ret = rc_write_ret = 0; rc_subs = rc_writes = 0; rc_last_cmd = 0xee;
-  rc_hold = rc_have_held = false; busy_hook = pending_hook = NULL;
+  rc_hold = rc_have_held = false; busy_hook = pending_hook = NULL; sub_ret = track_ret = player_ret = 0;
 }
 /* ANCS's own connect sequence on c: discovery phase 1 (0x1801) and 2 (ANCS), then its three subscribes. */
 static const uint8_t u1801[TMA_UUID_BYTES] = {2, 0, 0, 0, 0x01, 0x18}, uancs[TMA_UUID_BYTES] = {0x10, 0, 0, 0, 0xd0, 0x00, 0x2d, 0x12};
@@ -155,7 +159,7 @@ static void disable_and_settle(void) { tma_disable(&st); push(wr_done(&conn_a, A
 static void disconnect_now(void) { push(ev(EV_DISCONNECT, &conn_a)); run(); }
 static void disable_now(void) { tma_disable(&st); }
 
-/* After a search that failed on A: the link stays stopped with the feature on and every word ours, more ANCS completions on
+/* After a search or a setup step that failed on A: the link stays stopped with the feature on and every word ours, more ANCS completions on
  * it start no search and no resume, and the next link searches again and reaches READY. */
 static void only_this_link(void) {
   TMPSnapshot snap; bool stopped; unsigned calls = gatt_calls;
@@ -163,7 +167,7 @@ static void only_this_link(void) {
   clock_ms += 60000; tma_tick(&st, clock_ms); push(sub_done(&conn_a, ANCS_NS, 0, false)); push(wr_done(&conn_a, ANCS_CP, 0, false)); run();
   assert(gatt_calls == calls && st.phase == TMA_STOPPED && !st.cnt.resumes && !st.cnt.overdue && tma_read(&st, &snap, &stopped) && stopped);
   push(ev(EV_DISCONNECT, &conn_a)); run(); assert(table == TMA_W_ALL && st.phase == TMA_IDLE);
-  search_status = 0; discover_ret = 0; ams_present = true; ancs_connect(&conn_b);
+  search_status = 0; discover_ret = 0; ams_present = true; sub_ret = track_ret = player_ret = find_ret = 0; find_handle = EU; memset(our_status, 0, sizeof our_status); ancs_connect(&conn_b);
   assert(st.conn == &conn_b && st.phase == TMA_READY && st.cnt.searches == 2 && st.cnt.ready == 1 && !st.disabled);
   assert(tma_read(&st, &snap, &stopped) && !stopped);
 }
@@ -224,11 +228,10 @@ int main(void) {
   reset(); tma_install(&st, publish, NULL); ancs_connect(A);
   push(sub_done(A, ANCS_NS, 0, false)); push(wr_done(A, ANCS_CP, 3, false)); run(); oracle(false); assert(st.phase == TMA_READY);
 
-  // S5: our write completes with status 3: absorbed, never reaches ANCS, the feature is disabled.
+  // S5: our write completes with status 3: absorbed, never reaches ANCS; the feature stops on this link only.
   reset(); tma_install(&st, publish, NULL); our_status[1] = 3; ancs_connect(A); oracle(false);
-  assert(st.disabled && st.phase == TMA_STOPPED && (table & TMA_W_NOTIFY) && (table & TMA_W_DISCOVER) && !(table & TMA_W_WRITE));
-  assert(st.cnt.fail_site == TMC_FAIL_TRACK_DONE && st.cnt.fail_phase == TMA_WRITE_TRACK && st.cnt.fail_status == 3 && st.cnt.track_status == 3 && !st.cnt.ready);
-  push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);                 /* everything goes back at disconnect */
+  assert(st.cnt.link_site == TMC_FAIL_TRACK_DONE && st.cnt.link_phase == TMA_WRITE_TRACK && st.cnt.link_status == 3 && st.cnt.link_fails == 1 && st.cnt.track_status == 3 && !st.cnt.ready);
+  only_this_link(); oracle(false);
 
   // S5b: the Entity Update lookup misses (0x33) or answers 0 with handle 0. The failure is the lookup's (TMC_FAIL_EU_FIND, with
   // the lookup's status, 0xff when it returned 0), not a subscribe call's: subscribe is never called.
@@ -238,10 +241,80 @@ int main(void) {
   for (unsigned k = 0; k < sizeof miss / sizeof *miss; k++) {
     for (unsigned j = 0; j < k; j++) assert(miss[j].find != miss[k].find || miss[j].status != miss[k].status);
     reset(); tma_count_init(&st); find_ret = miss[k].ret; find_handle = miss[k].handle; tma_install(&st, publish, NULL); ancs_connect(A); oracle(false);
-    assert(st.disabled && st.phase == TMA_STOPPED && !st.eu && !st.cnt.eu_found && st.cnt.find_status == miss[k].find && st.cnt.subscribe_call == 0xff);
-    assert(st.cnt.fail_site == TMC_FAIL_EU_FIND && st.cnt.fail_phase == TMA_SEARCH && st.cnt.fail_status == miss[k].status && !st.cnt.ready);
-    push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);
+    assert(!st.eu && !st.cnt.eu_found && st.cnt.find_status == miss[k].find && st.cnt.subscribe_call == 0xff);
+    assert(st.cnt.link_site == TMC_FAIL_EU_FIND && st.cnt.link_phase == TMA_SEARCH && st.cnt.link_status == miss[k].status && st.cnt.link_fails == 1 && !st.cnt.ready);
+    only_this_link(); oracle(false);
   }
+
+  // LF1: a setup step that is refused at once or ends with a status, each with the returns and statuses of 1.0.7.22: AMS ends
+  // on this link only. Every word stays ours (so does the news of cards gone), no completion reaches ANCS, where status 3 and 4
+  // would start pairing, and the next link searches again and reaches READY.
+  { enum { SUB = 1, TRACK, PLAYER, FIND }; static const struct { uint8_t at, site, phase; int ret; uint8_t status; } bad[] = {
+      {SUB, TMC_FAIL_SUBSCRIBE_CALL, TMA_SEARCH, 1, 0}, {SUB, TMC_FAIL_SUBSCRIBE_CALL, TMA_SEARCH, 0x30, 0}, {FIND, TMC_FAIL_EU_FIND, TMA_SEARCH, 0x33, 0},
+      {TRACK, TMC_FAIL_TRACK_CALL, TMA_SUBSCRIBE, 1, 0}, {TRACK, TMC_FAIL_TRACK_CALL, TMA_SUBSCRIBE, 7, 0}, {PLAYER, TMC_FAIL_PLAYER_CALL, TMA_WRITE_TRACK, 7, 0},
+      {SUB, TMC_FAIL_SUBSCRIBE_DONE, TMA_SUBSCRIBE, 0, 1}, {SUB, TMC_FAIL_SUBSCRIBE_DONE, TMA_SUBSCRIBE, 0, 2}, {SUB, TMC_FAIL_SUBSCRIBE_DONE, TMA_SUBSCRIBE, 0, 3}, {SUB, TMC_FAIL_SUBSCRIBE_DONE, TMA_SUBSCRIBE, 0, 4},
+      {TRACK, TMC_FAIL_TRACK_DONE, TMA_WRITE_TRACK, 0, 1}, {TRACK, TMC_FAIL_TRACK_DONE, TMA_WRITE_TRACK, 0, 2}, {TRACK, TMC_FAIL_TRACK_DONE, TMA_WRITE_TRACK, 0, 3}, {TRACK, TMC_FAIL_TRACK_DONE, TMA_WRITE_TRACK, 0, 4},
+      {PLAYER, TMC_FAIL_PLAYER_DONE, TMA_WRITE_PLAYER, 0, 1}, {PLAYER, TMC_FAIL_PLAYER_DONE, TMA_WRITE_PLAYER, 0, 2}, {PLAYER, TMC_FAIL_PLAYER_DONE, TMA_WRITE_PLAYER, 0, 3}, {PLAYER, TMC_FAIL_PLAYER_DONE, TMA_WRITE_PLAYER, 0, 4}};
+    for (unsigned k = 0; k < sizeof bad / sizeof *bad; k++) {
+      reset(); tma_count_init(&st); tma_install(&st, publish, NULL);
+      if (bad[k].at == FIND) find_ret = bad[k].ret; else if (!bad[k].ret) our_status[bad[k].at - SUB] = bad[k].status;
+      else *(bad[k].at == SUB ? &sub_ret : bad[k].at == TRACK ? &track_ret : &player_ret) = bad[k].ret;
+      ancs_connect(A); oracle(false);
+      assert(st.cnt.link_fails == 1 && st.cnt.link_site == bad[k].site && st.cnt.link_phase == bad[k].phase && st.cnt.link_status == (bad[k].ret ? bad[k].ret : bad[k].status));
+      assert(!st.pending && !st.pause_from && link_seen && !st.cnt.ready);
+      /* The rest of this link: ANCS's good completions, a Service Changed and its good completions start nothing. A chosen
+       * limit of this release: a later one may start again after a Service Changed that comes after the failure. */
+      const unsigned refused_calls = gatt_calls;
+      for (unsigned j = 0; j < 40; j++) {
+        if (j == 20) { busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; }
+        clock_ms += 60000; push(j & 1 ? wr_done(A, ANCS_CP, 0, false) : sub_done(A, ANCS_NS, 0, false)); run();
+      }
+      assert(gatt_calls == refused_calls && !st.cnt.stops && st.phase == TMA_STOPPED);
+      only_this_link(); oracle(false); assert(st.cnt.link_fails == 1); } }
+
+  // LF2: the likely cause, a link that drops during the start: our waiting subscribe ends with status 0 (stock loses its
+  // status), the track write is refused because the link has gone, then the disconnect. The next link reaches READY.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "l", 1, false)); run();
+  hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE && have_held);
+  track_ret = 1; push(held); have_held = false; run(); assert(st.cnt.subscribe_status == 0 && st.cnt.track_call == 1 && !st.disabled);
+  push(ev(EV_DISCONNECT, A)); run(); track_ret = 0; ancs_connect(B); oracle(false);
+  assert(st.conn == B && st.phase == TMA_READY && st.cnt.link_fails == 1 && st.cnt.link_site == TMC_FAIL_TRACK_CALL && table == TMA_W_ALL && link_seen);
+
+  // LF3: no number of bad links turns the feature off: 20 in a row, in turn a track write that ends with 1, one refused with 1
+  // or 7, and a drop while the subscribe waits. Link 21 reaches READY.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL);
+  for (unsigned k = 0; k < 20; k++) {
+    our_ops = 0; memset(our_status, 0, sizeof our_status); our_status[1] = k % 4 == 0; track_ret = k % 4 == 1 ? 1 : k % 4 == 2 ? 7 : 0;
+    if (k % 4 == 3) hold = true;
+    ancs_connect(A); assert(k % 4 == 3 ? st.phase == TMA_SUBSCRIBE && have_held : st.phase == TMA_STOPPED);
+    push(ev(EV_DISCONNECT, A)); run(); have_held = false; flush();
+    assert(!st.disabled && !st.cnt.fail_site && table == TMA_W_ALL && link_seen && st.phase == TMA_IDLE && st.cnt.searches == k + 1);
+  }
+  assert(st.cnt.link_fails == 15 && !st.cnt.ready); memset(our_status, 0, sizeof our_status); track_ret = 0;
+  ancs_connect(B); oracle(false); assert(st.phase == TMA_READY && st.cnt.ready == 1 && st.cnt.searches == 21);
+  // ... and the count stops at 255.
+  st.cnt.link_fails = 254;
+  for (unsigned k = 0; k < 2; k++) { push(ev(EV_DISCONNECT, B)); run(); track_ret = 1; ancs_connect(B); flush(); assert(st.cnt.link_fails == 255 && st.phase == TMA_STOPPED); }
+
+  // LF4: a second link while the first is stopped: its events all pass to ANCS and start nothing until the first link has
+  // gone; then the second one is served.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); track_ret = 7; ancs_connect(A); assert(st.phase == TMA_STOPPED && st.conn == A);
+  track_ret = 0; { const unsigned n = gatt_calls; ancs_connect(B); push(note(B, ANCS_NS, "2", 1, false)); push(wr_done(B, ANCS_CP, 0, false)); run(); oracle(false);
+    assert(gatt_calls == n && st.conn == A && st.cnt.searches == 1); }
+  push(ev(EV_DISCONNECT, A)); run(); push(note(B, ANCS_NS, "2", 1, false)); push(wr_done(B, ANCS_CP, 0, false)); run(); oracle(false);
+  assert(st.conn == B && st.phase == TMA_READY && st.cnt.searches == 2);
+
+  // LF5: a step that waits when a Service Changed pauses AMS, and then ends with 1: absorbed, no failure of the link, and the
+  // pause still resumes.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "b", 1, false)); run();
+  our_status[0] = 1; hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE && have_held);
+  busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(held); have_held = false; run();
+  assert(!st.cnt.link_fails && st.phase == TMA_STOPPED && st.pause_from == TMA_SUBSCRIBE);
+  push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false); assert(st.phase == TMA_READY && st.cnt.resumes == 1 && st.cnt.resumed_ready == 1 && !st.cnt.link_fails);
+
+  // LF6: a completion on our handle that no step waits for is our own bookkeeping gone wrong: still off for the boot.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL); ancs_connect(A); assert(st.phase == TMA_READY);
+  push(wr_done(A, EU, 0, true)); run(); oracle(false); assert(st.disabled && st.cnt.fail_site == TMC_FAIL_UNEXPECTED && !st.cnt.link_fails);
 
   // S6: disconnect with an operation pending, then a new link on the same object address.
   reset(); tma_install(&st, publish, NULL); ams_present = false; busy = 0;
@@ -321,11 +394,11 @@ int main(void) {
       if (k == 1) assert(st.cnt.track_done_ms == clock_ms && st.cnt.subscribe_done_ms == clock_ms - 35000 && !st.cnt.player_done_ms);
       if (k == 2) assert(st.cnt.player_done_ms == clock_ms && st.cnt.track_done_ms == clock_ms - 35000); }
     oracle(false); assert(st.phase == TMA_READY && st.cnt.overdue == 3 && st.cnt.ready == 1 && !st.disabled); }
-  // R3: a completion that arrives while overdue with a non-zero status fails as on time (never passed on).
+  // R3: a completion that arrives while overdue with a non-zero status ends AMS on this link, as on time (never passed on).
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();
   our_status[0] = 3; hold = true; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(st.phase == TMA_SUBSCRIBE);
   clock_ms += 30001; tma_tick(&st, clock_ms); push(held); have_held = false; run(); oracle(false);
-  assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.fail_site == TMC_FAIL_SUBSCRIBE_DONE && st.cnt.fail_status == 3 && st.cnt.overdue == 1);
+  assert(!st.disabled && st.phase == TMA_STOPPED && !st.cnt.fail_site && st.cnt.link_site == TMC_FAIL_SUBSCRIBE_DONE && st.cnt.link_status == 3 && st.cnt.overdue == 1);
   // R4: a subscribe that never completes (stock's silent returns) waits in SUBSCRIBE, not disabled, every word hooked and
   // passing ANCS's events, past any number of ticks; the disconnect settles it, and the next link starts fresh and runs.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); push(note(A, ANCS_NS, "r", 1, false)); run();
@@ -601,11 +674,24 @@ int main(void) {
   assert(st.cnt.resume_blocked == TMC_RB_DISABLED && gatt_calls == calls && !(table & (TMA_W_WRITE | TMA_W_SUBSCRIBE)) && (table & TMA_W_NOTIFY));
   push(ev(EV_DISCONNECT, A)); run(); assert(table == 0); oracle(false);
 
-  // SR7: a resume write that fails with status 3 is absorbed, never passed to ANCS, and disables the feature (as on the first
+  // SR7: a resume write that fails with status 3 is absorbed, never passed to ANCS, and ends AMS on this link (as on the first
   // start). Ops: the first start's subscribe, track and player, then the resume's track write.
   reset(); tma_count_init(&st); tma_install(&st, publish, NULL); our_status[3] = 3; ancs_connect(A);
   busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; push(wr_done(A, ANCS_CP, 0, false)); run(); oracle(false);
-  assert(st.disabled && st.phase == TMA_STOPPED && st.cnt.fail_site == TMC_FAIL_TRACK_DONE && st.cnt.fail_status == 3 && st.cnt.resumes == 1 && !st.cnt.resumed_ready);
+  assert(!st.disabled && st.phase == TMA_STOPPED && !st.pause_from && !st.cnt.fail_site && table == TMA_W_ALL);
+  assert(st.cnt.link_site == TMC_FAIL_TRACK_DONE && st.cnt.link_status == 3 && st.cnt.link_fails == 1 && st.cnt.resumes == 1 && !st.cnt.resumed_ready);
+  calls = gatt_calls; clock_ms += 60000; push(wr_done(A, ANCS_CP, 0, false)); run(); assert(gatt_calls == calls && st.cnt.resumes == 1);   /* no second resume on this link */
+  push(ev(EV_DISCONNECT, A)); run(); ancs_connect(B); oracle(false); assert(st.phase == TMA_READY && st.cnt.ready == 2 && !st.disabled);
+
+  // SR7b: 32 links on which the resume's write fails: then only the resumes stop (the cap); a fresh link still reaches READY.
+  reset(); tma_count_init(&st); tma_install(&st, publish, NULL);
+  for (unsigned k = 0; k < 33; k++) {
+    track_ret = 0; ancs_connect(A); assert(st.phase == TMA_READY && st.cnt.ready == k + 1);
+    busy = 1; push(note(A, SC, "sc", 2, false)); run(); busy = 0; clock_ms += 5000; track_ret = 1; push(wr_done(A, ANCS_CP, 0, false)); run();
+    assert(st.phase == TMA_STOPPED && !st.disabled && table == TMA_W_ALL && st.cnt.resumes == (k < 32 ? k + 1 : 32) && st.cnt.link_fails == st.cnt.resumes);
+    assert(st.cnt.resume_blocked == (k < 32 ? 0 : TMC_RB_CAP));
+    push(ev(EV_DISCONNECT, A)); run(); flush();
+  }
 
   // SR8: notify-path purity while paused: EU and ANCS notifications, +5 toggling, make no GATT call and no resume; the pause
   // is not counted again.
@@ -768,7 +854,7 @@ int main(void) {
   puts("PASS media_ams: ownership oracle over S1-S13 (Service Changed, crossing operations, status 3, disconnect, C1 evidence, AMS absent, "
        "disable with a pending op, missing anchor, malloc residual, P4-resume, second link, not installed; SR1-SR8 the Service Changed resume in each phase, spacing, bound, boot cap on unready resumes, disconnect, refusals, a failed resume write, notify purity; S14 stop then disable with a write due, "
        "stopped across a reconnect; R1-R9 a late step, the search included, only marked overdue; D1-D10 stock's completion-first search order: advance on the result, one leading "
-       "completion claimed, a busy one with status 0 passed and counted once per search, a failed one never passed, failed, refused and bad searches stop this link only, two groups, reconnect, another link; "
+       "completion claimed, a busy one with status 0 passed and counted once per search, a failed one never passed, failed, refused and bad searches stop this link only (LF1-LF6 a refused or failed setup step too), two groups, reconnect, another link; "
        "RC1-RC12 TMG25 Remote Command: looked up on the first start, subscribed once per link at READY, its list, write and subscribe completions "
        "claimed whatever their status and never passed, the write word kept while a write is in flight, misses, a refused subscribe, resume, disconnect, a disable or disconnect inside the control thread's run)");
   return 0;

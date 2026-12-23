@@ -65,7 +65,7 @@ int main(int argc, char **argv) {
   tms_carrier(car, raw, true); hex("tmc9", car, 74);
   TMCPage cl = {.request = 59, .page = 10, .pages = TMC_PAGES, .words = {21329, 0x00460c35u, 0x02010041u, 51329}}; tmc_encode(raw, &cl);
   tms_carrier(car, raw, true); hex("tmclast", car, 74);
-  TMCPage bad = {.request = 60, .page = 11, .pages = TMC_PAGES, .words = {0x3100ffff, 0x0c050100, 202, 0}}; tmc_encode(raw, &bad);
+  TMCPage bad = {.request = 60, .page = 11, .pages = TMC_PAGES, .words = {0x3100ffff, 0x0c050100, 202, 0x02070204u}}; tmc_encode(raw, &bad);
   tms_carrier(car, raw, true); hex("tmcbadwords", car, 74);
   /* P4-resume, words 48 to 51 on page 12: resumes | reached READY, the resume and pause ticks, the refusal word (packed). */
   TMCPage rs = {.request = 61, .page = 12, .pages = TMC_PAGES, .words = {0x00020003u, 123456, 120000, 0x02031f08u}}; tmc_encode(raw, &rs);
@@ -246,7 +246,7 @@ def main():
         assert got_last[0] == "40 2026-12-10T01:02:40Z rx TMC1 page=9/16 req=58 claimed=5 switch_gen=4 result_ms=24270 search_passed=0x00000002", got_last
         assert got_last[1] == ("41 2026-12-10T01:02:41Z rx TMC1 page=10/16 req=59 subscribe_ms=21329 done_deltas=0x00460c35 "
                                "player_overdue=0x02010041 overdue_ms=51329"), got_last
-        assert got_last[2].endswith("page=11/16 req=60 bad_first=0x3100ffff bad_last=0x0c050100 bad_last_ms=202 reserved_47=0"), got_last
+        assert got_last[2].endswith("page=11/16 req=60 bad_first=0x3100ffff bad_last=0x0c050100 bad_last_ms=202 link_fail=0x02070204"), got_last
         assert got_last[3].endswith("page=12/16 req=61 resumes=0x00020003 resume_ms=123456 pause_ms=120000 resume_blocked=0x02031f08"), got_last
         assert got_last[4].endswith("page=14/16 req=64 eu_kinds=0x00050024 eu_same=0x00020003 eu_groups=21 ancs_events=0x00040006"), got_last
         assert got_last[5].endswith("page=15/16 req=65 uplink=0x00030009 uplink_fast_ms=100000 dark_ticks=720 dark_ms=180000"), got_last

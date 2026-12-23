@@ -83,11 +83,11 @@ enum {
   TMC_W_AMS_RESULTS,     /* AMS service results claimed */
   TMC_W_COMPLETIONS,     /* search completions claimed: since TMG24 only the one before our AMS result (pre_completions) */
   TMC_W_AMS_ABSENT,      /* a failed search: completed with a status (counted from TMG27), or an AMS result with a status or a bad range; from TMG27 it stops music on that link only */
-  TMC_W_SUBSCRIBE,       /* EU find status | subscribe call return | subscribe completion status | EU found (0/1) */
+  TMC_W_SUBSCRIBE,       /* EU find status | subscribe call return | subscribe completion status (0 on 1.0.7.22 does not prove that the iPhone accepted: its Bluetooth core reports a refused subscribe as 0 too, and the next write then fails) | EU found (0/1) */
   TMC_W_WRITES,          /* track write call return | track completion status | player write call return | player completion status */
   TMC_W_READY,           /* times READY reached */
   TMC_W_READY_MS,        /* tick of the last READY */
-  TMC_W_FAIL,            /* first client-thread failure that turned music off for the boot (TMC_FAIL_*) | phase then | GATT status or call return | LVGL disable reason (TMC_OFF_*) */
+  TMC_W_FAIL,            /* first client-thread failure that turned music off for the boot (TMC_FAIL_*; from 1.0.7.22.2 only TMC_FAIL_UNEXPECTED, before it any refused or failed step) | phase then | GATT status or call return | LVGL disable reason (TMC_OFF_*) */
   TMC_W_FAIL_MS,         /* tick of that failure */
   TMC_W_OFF_MS,          /* tick of the LVGL disable */
   TMC_W_OFF_PHASE,       /* AMS phase at the LVGL disable | Service Changed stops (24) */
@@ -112,7 +112,8 @@ enum {
   TMC_W_DONE_DELTAS,     /* subscribe completion - subscribe call (16) | track write completion - subscribe completion (16) */
   TMC_W_PLAYER_OVERDUE,  /* player write completion - track write completion (16) | steps marked overdue this boot (8, saturating) | phase of the last (8) */
   TMC_W_OVERDUE_MS,      /* tick of the last overdue mark (0: none) */
-  TMC_W_BAD_FIRST = 44, TMC_W_BAD_LAST, TMC_W_BAD_LAST_MS, TMC_W_RESERVED_47,
+  TMC_W_BAD_FIRST = 44, TMC_W_BAD_LAST, TMC_W_BAD_LAST_MS,
+  TMC_W_LINK_FAIL,       /* from 1.0.7.22.2 (0 before): the last setup step that was refused or failed, which ended music on that link only (TMC_FAIL_*) | phase then | GATT status or low byte of the call's return | links that ended so since boot (8, saturating) */
   /* Appended in TMG24 (the resume after a Service Changed pause); never renumber. Counts saturate here for display only. */
   TMC_W_RESUMES = 48,    /* resumes started this boot (16) | resumes whose chain ended in READY (16); the difference failed */
   TMC_W_RESUME_MS,       /* tick of the last resume (0: none) */
@@ -187,7 +188,7 @@ enum {
   TMR_LIVE_WAITING = 1,    /* switch on, the boot guard has not decided "on" yet */
   TMR_LIVE_INSTALLED = 2,  /* installed, AMS not running on the current link */
   TMR_LIVE_RUNNING = 3,    /* AMS subscribed on the current link */
-  TMR_LIVE_RESTART = 4,    /* disabled this boot (failure or off): "on" applies after the next restart */
+  TMR_LIVE_RESTART = 4,    /* disabled this boot (an unexpected completion or a displaced anchor; before 1.0.7.22.2 also a refused or failed step, before TMG25 also the switch): "on" applies after the next restart */
   TMR_LIVE_REFUSED = 5,    /* the five stock words did not match: never installed on this firmware */
   TMR_LIVE_LAST = TMR_LIVE_REFUSED
 };

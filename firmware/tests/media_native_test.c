@@ -18,6 +18,7 @@ static bool guard;
 bool tb_guard_on(void) { return guard; }
 static void *block;
 void *lock_media_any(void) { return block; }
+void *lock_media_ui(void) { return block; }   /* the LVGL thread's way to the same block: also there while the lock's anchor is displaced */
 static int monitor;
 void *nav_monitors(void) { return &monitor; }
 void *nav_link(void *m) { return m; }
@@ -276,6 +277,15 @@ static void remote_commands(void) {
       else op3_done(m, ++rq, TMQ_RC_PLAY);
       op3_done(m, id, TMQ_RC_NEXT); }
     puts("op 3 refused id stays retryable: PASS"); }
+  // A write the iPhone never answers: the Bluetooth core ends it 30 s after it went out, as an answer with status 1. Until then a
+  // newer command is BUSY; then one TMR_LATE goes out and commands are taken again, on the same link.
+  { TMedia *m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PLAY, TMQ_FROM_LENS, true); const uint32_t play = rq; tma_rc_run(&m->ams, &rc_stock);
+    now_ms += TMR_RC_REPLY_MS; media_tick(m, true); assert(m->rc.late); now_ms += 28000; media_tick(m, true);
+    unsigned s1 = sends; op3_send(m, ++rq, TMQ_RC_NEXT, TMQ_FROM_LENS, true); assert(op3_reply(s1, rq, TMQ_RC_NEXT, TMQ_FROM_LENS).result == TMR_BUSY);
+    now_ms += 1000; assert(tma_on_write(&m->ams, &rc_stock, &conn_a, 1, RCH) == TMA_CLAIM); s1 = sends; media_tick(m, true);
+    TMRReply r = op3_reply(s1, play, TMQ_RC_PLAY, TMQ_FROM_LENS); assert(r.result == TMR_LATE && r.status == 1 && !m->ams.rc_pending && m->ams.phase == TMA_READY && !m->ams.cnt.link_fails);
+    op3_done(m, ++rq, TMQ_RC_NEXT);
+    puts("op 3 no answer for 30 s: PASS"); }
   // TMG25 addendum: no TMR_LATE when the link drops first (the write is cleared with no answer), and none for a command
   // the next post overtook.
   { TMedia *m = rc_ready(); op3_send(m, ++rq, TMQ_RC_PAUSE, TMQ_FROM_LENS, true); const uint32_t pause = rq; tma_rc_run(&m->ams, &rc_stock);
@@ -354,6 +364,52 @@ static void remote_commands(void) {
     tmq_encode(raw, &q); tms_carrier(car, raw, false); unsigned s0 = sends, p0 = posts; assert(media_native_message(m, car, sizeof car, true) && sends == s0 && posts == p0);
     puts("op 3 malformed: PASS"); }
   assert(!feedbacks);   /* no busy, stale, no-answer, not-ready, unsupported or failed command asked the page for feedback */
+}
+
+// A setup step the link refuses: the phone reads "not running on this link", not "off until the next restart", and the word
+// that names the step; TMC_W_FAIL stays for what turns music off for the boot.
+static int refuse_write(void *ctx, void *conn, uint16_t h, const uint8_t *d, uint16_t n) { (void)ctx; (void)conn; (void)h; (void)d; (void)n; return 7; }
+static const TMAStock refuse_stock = {.write = refuse_write, .ancs_busy = rc_busy, .restore = rc_restore, .now_ms = rc_now};
+static void refused_step(void) {
+  TMedia *m = rc_ready(); assert(!word(m, TMC_W_LINK_FAIL));
+  m->ams.phase = TMA_SUBSCRIBE; m->ams.pending = TMA_W_SUBSCRIBE; m->ams.rc_sub = 0;
+  assert(tma_on_subscribe(&m->ams, &refuse_stock, &conn_a, 0, 0x45, true) == TMA_CLAIM && m->ams.phase == TMA_STOPPED);
+  unsigned s0 = sends; command(m, TMQ_QUERY, 0, true); uint8_t raw[32]; TMRReply r;
+  assert(tms_uncarrier(sent[s0], 74, raw, true) && tmr_decode(raw, 32, &r) && r.on == 1 && r.live == TMR_LIVE_INSTALLED);
+  assert(TMC_W_LINK_FAIL == 47 && word(m, TMC_W_LINK_FAIL) == (TMC_FAIL_TRACK_CALL | (uint32_t)TMA_SUBSCRIBE << 8 | 7u << 16 | 1u << 24));
+  now_ms += 250; media_tick(m, true); assert(word(m, TMC_W_FAIL) == 0x00ff0000u && !word(m, TMC_W_FAIL_MS));
+  tma_on_disconnect(&m->ams, &refuse_stock, &conn_a); assert(word(m, TMC_W_LINK_FAIL) >> 24 == 1);   /* since boot */
+  puts("a refused setup step: PASS");
+}
+
+// The dashboard's song (media_song): through the iPhone's own notifications, asked as the board asks it.
+static void eu(TMedia *m, uint8_t entity, uint8_t attr, const char *v) {
+  uint8_t b[128] = {entity, attr, 0}; const size_t n = strlen(v); memcpy(b + 3, v, n);
+  assert(tma_on_notify(&m->ams, &refuse_stock, &conn_a, 0x45, b, (uint16_t)(n + 3)) == TMA_CLAIM);
+}
+static bool shows(const char *want) { const char *t = media_song(); return want ? t && !strcmp(t, want) : !t; }
+static void song_line(void) {
+  TMedia *none = block; block = NULL; assert(!media_song()); block = none;                /* no block: no line */
+  TMedia *m = rc_ready(); assert(shows(NULL));
+  eu(m, 2, 2, "Song"); eu(m, 0, 1, "1,1.0,0"); assert(shows("Song"));
+  // Ten minutes in which the iPhone says nothing, with the ticks going on.
+  for (unsigned k = 0; k < 2400; k++) { now_ms += 250; media_tick(m, true); if (k % 4 == 3) assert(shows("Song")); }
+  // RayNeo's app is not logged in on this link (bit 0x80 off): the song comes over the iPhone's Bluetooth link and stays.
+  connected = 0; now_ms += 60000; assert(shows("Song")); eu(m, 2, 2, "Second"); assert(shows("Second")); connected = 1;
+  // 60 s without a tick or a call, as after a sleep of the loop: the first answer is already the present one.
+  eu(m, 2, 2, "Third"); now_ms += 60000; assert(shows("Third")); now_ms += 30000; eu(m, 0, 1, "0,0,9"); now_ms += 30000; assert(shows(NULL));
+  // A pause ends the line after the hold, not at once.
+  eu(m, 0, 1, "1,1.0,9"); assert(shows("Third")); eu(m, 0, 1, "0,0,9"); now_ms += 2000; assert(shows("Third")); now_ms += 1000; assert(shows(NULL));
+  // A snapshot being written: the last answer.
+  eu(m, 0, 1, "1,1.0,9"); assert(shows("Third")); m->ams.seq++; now_ms += 5000; assert(shows("Third")); m->ams.seq++; assert(shows("Third"));
+  // The link goes: at the next call. Asking changes nothing the phone or the feed sees.
+  TMAState ams = m->ams; TMUState up = m->up; const unsigned s0 = sends; assert(shows("Third") && !memcmp(&ams, &m->ams, sizeof ams) && !memcmp(&up, &m->up, sizeof up) && sends == s0);
+  tma_on_disconnect(&m->ams, &refuse_stock, &conn_a); assert(shows(NULL));
+  // Music from any app is off for this boot: the line goes 15 s after the last answer that saw the song play.
+  m = rc_ready(); eu(m, 2, 2, "Last"); eu(m, 0, 1, "1,1.0,0"); assert(shows("Last")); tma_disable(&m->ams);
+  now_ms += TSG_STOP_MS - 1; assert(shows("Last")); now_ms += 1; assert(shows(NULL));
+  m->magic = 0; m->song.on = true; assert(shows(NULL)); m->magic = MEDIA_MAGIC;             /* not our block */
+  puts("the song for the dashboard: PASS");
 }
 
 int main(void) {
@@ -584,6 +640,9 @@ int main(void) {
   // 8. TMG25 remote commands (TMQ1 op 3), through the real media_native.c, media_ams.c's control-thread write (tma_rc_run)
   // and its client-thread claim (tma_on_write), with a fake stock world.
   remote_commands();
+  refused_step();
+  // 9. The song the dashboard shows.
+  song_line();
 
   puts("PASS media_native: TMG25 remote commands (op 3: probe, gate, one post, write, answer, every refusal, one reply per request, retries, the control thread's re-checks); TMQ1 op 2 counter pages (one reply each, read-only: block, AMS, uplink and switch file unchanged), install and anchor reasons, always on (a SET changes nothing, a stored OFF installs and sends), uplink counts");
   return 0;
