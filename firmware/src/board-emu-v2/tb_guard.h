@@ -157,9 +157,10 @@ static inline unsigned tbg_load(const TBGIO *io, TBGRecord *out, TBGStored *st) 
 }
 /* Writes the other bank with generation + 1, then reads both back: true only when the newest good bank is the one written
  * and holds the record. On the normal path the bank written is the older one, so a failed write or a power cut leaves the
- * newest state in the other bank. The UNREADABLE trip (tbg_boot) can write the newer bank instead; a failed write there
- * leaves the older good bank in sole charge, and that path relies on littlefs keeping the old file when a write or sync
- * fails (an errored file is not committed), not on the bank order. */
+ * newest state in the other bank. The UNREADABLE trip (tbg_boot) can write the newer bank instead. A failed write does not
+ * keep the old file there: stock's open for writing already commits an empty one, which reads as damaged. The older good bank
+ * is then in sole charge, and the one step that only the newer bank held is lost. That step can be a layout or a RESET that
+ * the phone was told is done; sending it again puts it right. */
 static inline bool tbg_store(const TBGIO *io, TBGStored *s, const TBGRecord *r) {
   if (!io || !io->write || !io->read || !s || !r || s->bank > 1) return false;
   uint32_t generation = s->generation + 1;
@@ -205,8 +206,8 @@ static inline unsigned tbg_boot(const TBGIO *io, bool mounted, const uint8_t *id
    * It is written with generation + 1, which tbg_store puts in the other bank, the unreadable one. A rewrite is the
    * likeliest repair of that file; if the read-back then passes, the trip stands (it is this build's, so the next boot goes
    * by it) and the usual way back applies: TBG_CLEAN_OFF clean off boots, then probation, which for an error trip uses no
-   * retry and for a crash trip uses one. If it fails, the write is lost, this boot is OFF_READ with nothing more written,
-   * and the next boot tries again. */
+   * retry and for a crash trip uses one. If it fails, the write is lost and this boot is OFF_READ with nothing more written.
+   * The next boot goes by the good record, or tries again if the other file still cannot be read. */
   if (l == TBG_LOAD_UNREADABLE) {
     if (memcmp(r.id, id, TBG_ID_BYTES)) tbg_fresh(&r, id);
     else if (r.layout > TBG_LAY_SUSPENDED) r.layout = TBG_LAY_SUSPENDED;   /* not a value of this build: not in use */
