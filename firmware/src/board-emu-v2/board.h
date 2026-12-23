@@ -442,6 +442,7 @@ bool tb_clock_main_box(void *tail,TBClockPick *p,int *w,int *h);
 bool tb_clock_owns(TBTail *t,const void *label);                  /* a label of one of the root's clocks */
 bool tb_clock_main_drawn(TBTail *t,TBClockPick *p,int *w,int *h);  /* Main's clock as laid out on this root (the tick's layout) */
 bool tb_clock_main_date(TBTail *t,unsigned *at);                  /* where this root's build put the date (TB_ML_DATE_*) */
+bool tb_clock_mark_moved(TBTail *t,const TBRect *mark);           /* the 12-hour mark's place is not the build's */
 void tb_clock_block(TBCur *c,const TBBlock *b,const TBRect *r,const TBCtx *x);
 void tb_clocks_minute(TBTail *t,int64_t now,void *skip);         /* every clock of the root but skip */
 void tb_clocks_release(TBTail *t);                                /* the root is being deleted */

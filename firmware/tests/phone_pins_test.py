@@ -338,9 +338,9 @@ def main():
         open_tree={k:v for k,v in tree_inputs.items() if k!='archive'}|none
         refused_with(lambda:pp.release_pins('c41',untagged,c41_zip,build,open_tree,'TMG98'),'a ZIP under the label of a tree that records none','TMG98: build-inputs.json records no ZIP')
     # The same under a name of the later form. Only our name changes: the version that the glasses and RayNeo's update path read stays 1.0.7.22.
-    later_name={**c41,'firmware':'1.0.7.22.1'}
-    assert pp.release_pins('c41',later_name,c41_zip,build,tree_inputs,'1.0.7.22.1')==({**pins,'name':'1.0.7.22.1'},members,policy)
-    refused_with(lambda:pp.release_pins('c41',later_name,c41_zip,build,*T),'1.0.7.22.1 with no tag','1.0.7.22.1: no release tag fw/1.0.7.22.1')
+    later_name={**c41,'firmware':'1.0.7.22.998'}
+    assert pp.release_pins('c41',later_name,c41_zip,build,tree_inputs,'1.0.7.22.998')==({**pins,'name':'1.0.7.22.998'},members,policy)
+    refused_with(lambda:pp.release_pins('c41',later_name,c41_zip,build,*T),'1.0.7.22.998 with no tag','1.0.7.22.998: no release tag fw/1.0.7.22.998')
     refused_with(lambda:pp.release_pins('c41',{**c41,'firmware':'1.0.6.11.1'},c41_zip,build,tree_inputs,'1.0.6.11.1'),'a name of another stock base','unknown package label')
     # Once the label has its tag, the tree's file no longer counts: not to refuse the released ZIP, and not to allow another.
     moved={**copy.deepcopy(tree_inputs),'archive':{'bytes':1,'sha256':'0'*64}};other_pin={**c41,'zip':{**c41['zip'],'bytes':1,'sha256':'0'*64}}

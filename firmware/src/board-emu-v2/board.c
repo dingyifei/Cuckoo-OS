@@ -26,7 +26,7 @@
  * One wheel step past the last page of a side whose beyond action is not "none" shows
  * that side's edge stop (tail edge; the page stays on its last page): brightness down or up (one level per further step
  * after the 500 ms settle lock, through tb_brightness_step: stock's getter and setter, never during an OTA), an open
- * (a further step or a click fires) or a click-only open (Recorder, Live captions). The probe timer runs while the stop
+ * (a further step or a click fires) or a click-only open (tb_click_only). The probe timer runs while the stop
  * shows and returns to the page 3 s after its last key. Quick-action tiles (Dimmer, Brighter) step the level from a
  * click. Only the board's own launch (tail opened) returns the
  * board to the page level. The test strip (TB_TEST_STRIP) adds the Missing and Late tiles.
@@ -1391,8 +1391,8 @@ __attribute__((noinline)) static bool board_key(void *bv,TBTail *t,unsigned key,
   }
   if(d.act==TB_DO_OPEN&&d.block<pg.n){
     TBBlock b=tb_block(&pg,d.block);
-    /* While a stock launch is watched, a click on a tile is consumed and opens nothing (Recorder and Captions
-     * start work on open; a second open must not land on the first). The schedule list opens nothing either. */
+    /* While a stock launch is watched, a click on a tile is consumed and opens nothing (some apps start
+     * work on open, tb_click_only; a second open must not land on the first). The schedule list opens nothing either. */
     unsigned app=tb_block_app(&b),kind=tb_open_kind(app);
     if(t->launch_ms&&kind!=TB_OPEN_ACTION&&kind!=TB_OPEN_SCHEDULE){TLOG("[TurboBoard] launch busy app=%u ms=%u",app,(unsigned)(now-t->launch_ms));return true;}
     *open=app;

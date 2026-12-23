@@ -625,7 +625,7 @@ static unsigned main_check(TBTail *t,const uint8_t *strip,const TBData *d,const 
   unsigned at;
   bool date_moved=tb_clock_main_date(t,&at)&&at!=L.date_at;   /* the date's place is a build's (never seen with one record) */
   if(new_day&&!date_moved)tb_main_date(t,&x);
-  if(objects_of(L.live_set)!=objects_of(t->live_set)||date_moved){
+  if(objects_of(L.live_set)!=objects_of(t->live_set)||date_moved||tb_clock_mark_moved(t,&L.mark)){
     MLOG("[TurboBoard] main relayout by=%s set=%04x was=%04x",by,L.live_set,t->live_set);
     t->live_set=L.live_set;   /* the build reads the recorder's last reading from it (tb_main_page) */
     return TB_MAIN_REBUILD;

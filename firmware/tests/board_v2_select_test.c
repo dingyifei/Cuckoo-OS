@@ -419,7 +419,15 @@ static void edge_table(void)
   CHECK(tb_stop_type(TB_BEYOND_NONE, 0) == TB_STOP_NONE && tb_stop_type(TB_BEYOND_DOWN, 0) == TB_STOP_BRIGHT &&
         tb_stop_type(TB_BEYOND_UP, 0) == TB_STOP_BRIGHT && tb_stop_type(TB_BEYOND_LIST, 0) == TB_STOP_OPEN);
   CHECK(tb_stop_type(TB_BEYOND_APP, TB_APP_RECORDER) == TB_STOP_CLICK && tb_stop_type(TB_BEYOND_APP, TB_APP_CAPTIONS) == TB_STOP_CLICK);
-  for (unsigned a = TB_APP_ASSIST; a < TB_APPS; a++) CHECK(tb_stop_type(TB_BEYOND_APP, a) == TB_STOP_OPEN);
+  for (unsigned a = TB_APP_ASSIST; a < TB_APPS; a++)
+    CHECK(tb_stop_type(TB_BEYOND_APP, a) == (a == TB_APP_ASSIST || a == TB_APP_MEMORY ? TB_STOP_CLICK : TB_STOP_OPEN));
+  /* the apps that start work when they open: Memory switches Lifelog, Assist asks for a session; never the last app either */
+  for (unsigned a = 1; a < TB_APPS; a++) {
+    bool starts = a == TB_APP_RECORDER || a == TB_APP_CAPTIONS || a == TB_APP_ASSIST || a == TB_APP_MEMORY;
+    CHECK(tb_click_only(a) == starts && !(starts && tb_app_rememberable(a)));
+  }
+  CHECK(tb_app_rememberable(TB_APP_TODO) && tb_app_rememberable(TB_APP_PROMPTER) && tb_app_rememberable(TB_APP_MAPS) &&
+        tb_app_rememberable(TB_APP_MYAPPS) && !tb_click_only(TB_APP_NONE) && !tb_click_only(TB_ACT_SCHEDULE));
   CHECK(tb_stop_type(TB_BEYOND_APP, 0) == TB_STOP_NONE && tb_stop_type(TB_BEYOND_APP, TB_APPS) == TB_STOP_NONE && tb_stop_type(9, 0) == TB_STOP_NONE);
   CHECK(tb_beyond_app(TB_BEYOND_LIST, 0) == TB_APP_LIST && tb_beyond_app(TB_BEYOND_APP, TB_APP_MAPS) == TB_APP_MAPS &&
         tb_beyond_app(TB_BEYOND_DOWN, 0) == TB_APP_NONE);

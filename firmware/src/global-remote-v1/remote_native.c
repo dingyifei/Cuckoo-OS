@@ -461,8 +461,9 @@ void tio_board_record_prepare(void){
  if(b&&tb_guard_layout()!=TBG_LAY_SUSPENDED&&(!b->loaded||b->hold==2))board_load(b,"prepare");
 }
 /* The last-app memory, one byte in the block. Both use find() and never
- * control(): with no controller or no block the getter returns 0 and the setter does nothing. The setter refuses Recorder,
- * Live captions, the app list, quick actions, the schedule list and the test ids (tb_app_rememberable); 0 clears. */
+ * control(): with no controller or no block the getter returns 0 and the setter does nothing. The setter refuses the apps
+ * that start work when they open (Recorder, Live captions, Live assist, Memory), the app list, quick actions, the schedule
+ * list and the test ids (tb_app_rememberable); 0 clears. */
 unsigned tio_board_last_app(void){Control *c=find();return c&&c->board?c->board->last_app:0u;}
 void tio_board_last_app_set(unsigned app){Control *c=find();if(!c||!c->board||!tb_app_rememberable(app))return;c->board->last_app=(uint8_t)app;}
 static void board_tick(Control *c){
