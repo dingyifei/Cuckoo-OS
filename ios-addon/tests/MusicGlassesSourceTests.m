@@ -72,6 +72,7 @@ static NSMutableArray<NSString *> *LookupIDs;
 @interface TMPlayer (OwnerTest)
 - (void)chooseOwner;
 - (NSArray *)idleLyrics;
+- (NSDictionary *)livePage;   // what an OPEN says now; a clock packet says it only once the page has it (the bridge's snapshot)
 - (void)syncLyricsPreference;
 - (void)resumeFromGlasses;
 @end
@@ -85,8 +86,8 @@ static NSMutableArray<NSString *> *LookupIDs;
 @end
 @implementation SourceBridge
 - (BOOL)active{return BridgeActive;}
-- (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{Opens++;OpenLyrics=lyrics;}
-- (void)reopen{Reopens++;}   // the same generation again: the lens answer for a RESUME on the ticket it holds
+- (void)openWithCover:(NSData *)cover lyrics:(NSArray *)lyrics{Opens++;OpenLyrics=lyrics;BridgeActive=YES;}   // the bridge is active from the asking on
+- (void)reopen{Reopens++;BridgeActive=YES;}   // the same generation again: the lens answer for a RESUME on the ticket it holds
 - (void)assetsCover:(NSData *)cover lyrics:(NSArray *)lyrics{if([lyrics.firstObject[@"text"] isEqual:@"late A"])StaleAssets++;}
 - (void)changed{Clocks++;}
 - (void)whenAwake:(void(^)(void))then{Looks++;if(BridgeActive&&Awake)then();}
@@ -238,12 +239,12 @@ int main(int argc,char **argv){@autoreleasepool{
   // or the switch off), both show "Music / Play something on your iPhone". The phone's status line tells them apart:
   // reconnecting, or "Nothing playing" (the Music page's status row adds why: media-caps-gate pins the reasons).
   Now=nil;Stopped=YES;[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];Spin(.05);
-  TMMusicBridge *clock=[player valueForKey:@"bridge"];NSDictionary *idle=clock.snapshot();
+  NSDictionary *idle=[player livePage];
   BOOL stopped=!player.song&&[idle[@"title"] isEqual:TIOText(@"music.anyApp.idleTitle")]&&
    [idle[@"artist"] isEqual:TIOText(@"music.anyApp.idleArtist")]&&[player.status isEqual:TIOText(@"music.anyApp.reconnecting")]&&
    [player.idleLyrics[0][@"text"] isEqual:TIOText(@"music.anyApp.idleArtist")];
   Stopped=NO;BOOL empty=[player.status isEqual:TIOText(@"music.anyApp.idleArtist")];
-  Available=NO;idle=clock.snapshot();
+  Available=NO;idle=[player livePage];
   BOOL noSource=[idle[@"title"] isEqual:TIOText(@"music.anyApp.idleTitle")]&&[idle[@"artist"] isEqual:TIOText(@"music.anyApp.idleArtist")]&&
    [player.status isEqual:TIOText(@"music.nothing")];
   Available=YES;
@@ -266,7 +267,7 @@ int main(int argc,char **argv){@autoreleasepool{
  printf("T5 refinement: real %d, OPEN +%u, lookups +%lu, CLOCK +%u\n",real,Opens-was,(unsigned long)(Asks.count-asked),Clocks-clock);
  assert(real&&Opens==was&&Asks.count==asked&&Clocks==clock+1&&Synced(player));
  // T3: the empty page's card, then a paused glasses track: taken silently while the page is closed, shown on a page that is up.
- Now=nil;[player refreshNow];NSDictionary *idle=bridge.snapshot();
+ Now=nil;[player refreshNow];NSDictionary *idle=[player livePage];
  BOOL neutral=!player.song&&[idle[@"artist"] isEqual:TIOText(@"music.anyApp.idleArtist")]&&
   [idle[@"title"] isEqual:TIOText(@"music.anyApp.idleTitle")]&&[player.lyrics[0][@"text"] isEqual:idle[@"artist"]];
  was=Opens;BridgeActive=NO;Publish(@"Paused closed",195000,0,NO);BOOL silent=player.glassesSource&&!player.playing&&Opens==was;
@@ -319,7 +320,8 @@ int main(int argc,char **argv){@autoreleasepool{
   ![player valueForKey:@"trackID"]&&[player.lyrics.firstObject[@"text"] isEqual:TIOText(@"music.anyApp.idleArtist")]&&!StaleAssets;
  printf("S2 removed glasses song cleared, its late lyrics dropped: %d\n",cleared);assert(cleared);
 
- NSDictionary *(^card)(void)=^NSDictionary *{return ((TMMusicBridge *)[player valueForKey:@"bridge"]).snapshot();};
+ NSDictionary *(^card)(void)=^NSDictionary *{return [player livePage];};
+ BOOL (^clockSays)(NSString *)=^BOOL(NSString *title){return [bridge.snapshot()[@"title"] isEqual:title];};
  BOOL (^shows)(NSString *)=^BOOL(NSString *title){return player.glassesSource&&[player.song[@"name"] isEqual:title]&&[card()[@"title"] isEqual:title];};
  BOOL (^anyAppIdle)(void)=^BOOL{NSDictionary *c=card();
   return !player.song&&[c[@"artist"] isEqual:TIOText(@"music.anyApp.idleArtist")]&&[player.lyrics.firstObject[@"text"] isEqual:c[@"artist"]]&&
@@ -333,6 +335,11 @@ int main(int argc,char **argv){@autoreleasepool{
  Stopped=YES;clear();BOOL stoppedIdle=!player.song&&!player.glassesSource&&anyAppIdle();
  OwnerTime+=1;[player refreshNow];BOOL stillIdle=!player.song&&anyAppIdle()&&[player.status isEqual:TIOText(@"music.anyApp.reconnecting")];
  Stopped=NO;Publish(@"Apple song",200000,5000,YES);BOOL resumedFeed=shows(@"Apple song");
+ // A clock packet says what the page has: the song while the feed is stopped, its position still counted on, and the card once the page has that.
+ Stopped=YES;clear();BOOL keeps=clockSays(@"Apple song")&&[bridge.snapshot()[@"playing"] boolValue];int at=[bridge.snapshot()[@"position"] intValue];Spin(.3);
+ keeps&=[bridge.snapshot()[@"position"] intValue]-at>=250&&[bridge.snapshot()[@"position"] intValue]-at<2000;
+ Stopped=NO;clear();BOOL carded=clockSays(TIOText(@"music.anyApp.idleTitle"));Publish(@"Apple song",200000,5000,YES);carded&=clockSays(@"Apple song");
+ printf("F1 clock packets: the page's song while the feed is stopped %d, the card after it went out %d\n",keeps,carded);assert(keeps&&carded);
  printf("F1 stopped feed: idle card %d, after a refresh (reconnecting) %d, feed resumes %d\n",stoppedIdle,stillIdle,resumedFeed);
  assert(stoppedIdle&&stillIdle&&resumedFeed);
 
@@ -344,10 +351,10 @@ int main(int argc,char **argv){@autoreleasepool{
   // page when it starts to play, once.
   BridgeActive=NO;clear();
   unsigned a1=sent(^{Publish(@"Old",200000,9000,NO);Publish(@"Old",200000,9000,NO);Publish(@"Old",200000,60000,NO);[player refreshNow];Spin(.2);});
-  BOOL a1Taken=shows(@"Old")&&!looks;unsigned a1Play=sent(^{Publish(@"Old",200000,60000,YES);}),a1Again=sent(^{Publish(@"Old",200000,61000,NO);Publish(@"Old",200000,61000,YES);});
+  BOOL a1Taken=shows(@"Old")&&!looks;unsigned a1Play=sent(^{Publish(@"Old",200000,60000,YES);});unsigned a1Again=sent(^{Publish(@"Old",200000,61000,NO);Publish(@"Old",200000,61000,YES);});
   printf("A1 a paused song: OPEN %u, taken %d; it plays: OPEN %u; paused and played again: OPEN %u\n",a1,a1Taken,a1Play,a1Again);assert(!a1&&a1Taken&&a1Play==1&&!a1Again);
   // A2: the feed pauses (services changed) under a paused song and comes back with it; the page is closed. Then with a song that plays.
-  unsigned a2=sent(^{Publish(@"Old",200000,61000,NO);interrupt();Stopped=NO;Publish(@"Old",200000,61000,NO);});assert(!a2&&!looks);
+  BridgeActive=NO;unsigned a2=sent(^{Publish(@"Old",200000,61000,NO);interrupt();Stopped=NO;Publish(@"Old",200000,61000,NO);});assert(!a2&&!looks);
   a2=sent(^{Publish(@"Old",200000,61000,YES);});assert(a2==1);
   // A3: the same with the page up: the pause of the feed sends nothing; the song that comes back goes only to a lit page.
   for(int lit=0;lit<2;lit++){
@@ -357,8 +364,8 @@ int main(int argc,char **argv){@autoreleasepool{
    printf("A3 feed paused under a %s page: quiet %d; the paused song is back: OPEN %u, looks %u\n",lit?"lit":"dark",quiet,back,looks);assert(quiet&&back==(unsigned)lit&&looks==1);
   }
   // A4: a new song that does not play, on a dark page: one look, no OPEN. It plays: OPEN. A new song that plays lights a dark page, as ever.
-  Awake=NO;unsigned a4=sent(^{Publish(@"Next paused",180000,0,NO);Publish(@"Next paused",180000,4000,NO);});BOOL a4Look=looks==1;
-  unsigned a4Play=sent(^{Publish(@"Next paused",180000,4000,YES);}),a4New=sent(^{Publish(@"Next playing",180000,0,YES);});
+  Awake=NO;unsigned a4=sent(^{Publish(@"Next paused",180000,0,NO);Publish(@"Next paused",180000,4000,NO);});BOOL a4Look=looks==1&&!clockSays(@"Next paused");
+  unsigned a4Play=sent(^{Publish(@"Next paused",180000,4000,YES);assert(clockSays(@"Next paused"));}),a4New=sent(^{Publish(@"Next playing",180000,0,YES);});
   printf("A4 dark page: a paused new song OPEN %u, looked once %d; it plays: OPEN %u; a playing new song: OPEN %u\n",a4,a4Look,a4Play,a4New);assert(!a4&&a4Look&&a4Play==1&&a4New==1);
   // A5: the song is gone (the glasses say that nothing plays): the card goes to a lit page once, never to a dark or a closed one.
   for(int k=0;k<3;k++){

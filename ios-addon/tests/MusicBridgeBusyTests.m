@@ -310,6 +310,10 @@ int main(void){
   // The word may open the next song at once. Asked twice, the last one counts, and one that was asked before an OPEN or a CLOSE is forgotten.
   Fresh();Step(1);at=Logged;{__block unsigned old=0;[TB whenAwake:^{old++;}];[TB whenAwake:^{lit++;[TB openWithCover:nil lyrics:nil];}];Step(2);CHECK(!old&&lit==1&&Count(at,TM_OPEN,TM_OK)==1);}
   for(int k=0;k<2;k++){Fresh();Step(1);lit=0;[TB changed];[TB whenAwake:then];if(k)[TB close];else [TB reopen];Step(3);CHECK(!lit&&TB.active==!k);}
+  // The wearer closes the page while the look's answer is in and its file event is not yet: no word.
+  Fresh();Step(1);lit=0;[TB whenAwake:then];Drain();CHECK(Pending.count==1);{NSDictionary *f=Pending[0];[Pending removeAllObjects];TMPacket p;CHECK(tm_decode([f[@"data"] bytes],[f[@"data"] length],&p)&&p.op==TM_QUERY&&tm_receive(&GM,&p,(uint32_t)(VNow*1000))==TM_OK);
+   [TB consume:MusicReply(TM_ACK,TM_OK,3,p.sid,p.generation,p.sequence,0)];GM.active=GM.awake=false;[TB consume:MusicReply(TM_VIEW_CLOSED,TM_OK,0,p.sid,p.generation,p.sequence,81)];
+   at=Logged;[TB consume:FileEvent(f[@"native"])];Step(3);CHECK(!lit&&!TB.active&&!TB.busy&&Logged==at);}
   // The link is lost before the look went out, and while it is out: no word, and at link-up nothing but the regular clock.
   Fresh();Step(1);lit=0;[TB changed];[TB whenAwake:then];link(TIOProtocolLinkDown);at=Logged;Step(1);link(TIOProtocolLinkUp);Step(3);CHECK(!lit&&!Count(at,TM_QUERY,-1)&&!Count(at,TM_OPEN,-1));
   Fresh();Step(1);[TB whenAwake:then];CHECK(TB.busy);link(TIOProtocolLinkDown);Step(1);link(TIOProtocolLinkUp);Step(3);CHECK(!lit&&!TB.busy);

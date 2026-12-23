@@ -142,14 +142,15 @@ static const NSTimeInterval TMBusyRetryWindow=2,TMBusyRetryGap=.5;static const u
   if(![self setup])return YES;if(event!=TM_RESUME&&([q[@"sid"]unsignedIntValue]!=_sid||[q[@"generation"]unsignedIntValue]!=_gen))return YES;NSNumber *key=q[@"request"];if(![_commands containsObject:key]||(event==TM_RESUME&&!_active&&!_packet)){[_commands addObject:key];if(_commands.count>128)[_commands removeObjectAtIndex:0];if(event==TM_VIEW_CLOSED){
    // No CLOCK follows a close, so its NO_SESSION answer no longer sets these. A page that closed by itself (TM_BUSY, TMG27) may have lost its
    // lyrics and cover with the glasses' menu: the next OPEN sends them again, as after NO_SESSION. The back key leaves them there.
-   _active=NO;_needOpen=NO;_note=TIOText(@"music.bridge.noSession");if([q[@"result"]unsignedIntValue]==TM_BUSY)_lostSession=YES;}if(self.command)self.command(q);}return YES;}
+   _active=NO;_needOpen=NO;_then=nil;_note=TIOText(@"music.bridge.noSession");if([q[@"result"]unsignedIntValue]==TM_BUSY)_lostSession=YES;}if(self.command)self.command(q);}return YES;}
  if(!_packet||[q[@"sid"]unsignedIntValue]!=_sid||[q[@"generation"]unsignedIntValue]!=_sendingGen||[q[@"sequence"]unsignedIntValue]!=_seq)return YES;
  unsigned result=[q[@"result"]unsignedIntValue];
  if(result!=TM_OK){
-  // BUSY on OPEN and NO_SESSION on CLOCK/COVER/LYRICS/CLOSE/QUERY are states, not faults. BAD, STALE and anything else stay fatal.
-  BOOL soft=(result==TM_BUSY&&_op==TM_OPEN)||(result==TM_NO_SESSION&&(_op==TM_CLOCK||_op==TM_COVER||_op==TM_LYRICS||_op==TM_CLOSE||_op==TM_QUERY))||(result==TM_STALE&&_op==TM_CLOSE&&_sendingGen!=_gen);   // STALE there: the glasses did get the newer song
+  // BUSY and NO_SESSION are states, not faults; only an OPEN has no NO_SESSION. BUSY on anything but an OPEN: the glasses have no menu, so no music
+  // page and nothing of the song either (music_service.c tm_message_dispatch; folded or in another app after a restart). BAD, STALE and anything else stay fatal.
+  BOOL soft=result==TM_BUSY||(result==TM_NO_SESSION&&_op!=TM_OPEN)||(result==TM_STALE&&_op==TM_CLOSE&&_sendingGen!=_gen);   // STALE there: the glasses did get the newer song
   if(!soft){[self fail:[NSString stringWithFormat:TIOText(@"眼镜拒绝音乐包（%@）"),q[@"result"]]];return YES;}
-  if(result==TM_NO_SESSION&&_sendingGen==_gen)_lostSession=YES;
+  if((result==TM_NO_SESSION||_op!=TM_OPEN)&&_sendingGen==_gen)_lostSession=YES;
   _refused=YES;
  }
  _awake=[q[@"active"]boolValue]&&[q[@"awake"]boolValue];_ack=YES;[self finish];return YES;

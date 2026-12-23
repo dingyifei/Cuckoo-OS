@@ -41,6 +41,7 @@ static NSArray *OwnLine(NSString *key){return @[@{@"ms":@0,@"text":TIOGlassesTex
  BOOL _fromGlasses;   // the song on the page is the glasses' feed
  BOOL _closedByWearer;   // closed with the glasses' back key, and not opened again there or with "Show on glasses" since
  BOOL _unshown,_offered;   // the song (or the empty card) has not gone to the glasses yet; it was offered to the page that is up (offerToPage)
+ NSDictionary *_held;NSTimeInterval _heldAt;double _heldRate;   // what the page on the glasses still shows while _state is another song or none (beginTrack)
  NSArray *_feedIdentity;BOOL _stateDue;   // _stateDue: the feed has a new song without its own position yet (syncGlassesSource)
  NSUInteger _lyricsRetryTicket;NSTimeInterval _lyricsRetryAt;
  // Album covers for a glasses song (CoverLookup.h): asked once per ticket (AMS sends many updates per song), one retry.
@@ -85,13 +86,10 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   __weak typeof(self) weak=self;
   _bridge.snapshot=^NSDictionary *{
    TMPlayer *s=weak;if(!s)return @{};
+   if(s->_held)return [s heldPage];
    // Asked for only when an OPEN or a CLOCK is made: from here on the lens counts from this position, so the next correction is measured from it.
    s->_sample=(TMClockSample){.playing=s.playing,.position_ms=(uint32_t)(s.position*1000),.duration_ms=[s->_state[@"duration_ms"] unsignedIntValue],.at=TMPlayerUptime()};
-   // Our own words on the glasses' page, here and in place of the lyrics, are in the language of the glasses. One already sent stays until the next song or opening.
-   return @{@"title":s->_state?TMPlayerString(s->_state[@"title"]):TIOGlassesText(/*i18n:id*/@"music.anyApp.idleTitle"),
-            @"artist":s->_state?TMPlayerString(s->_state[@"artist"]):TIOGlassesText(/*i18n:id*/@"music.anyApp.idleArtist"),
-            @"position":@(s.lensPosition),@"duration":@(s.lensDuration),
-            @"playing":@(s.playing),@"mode":@(s.mode),@"request":@(s->_request)};
+   return [s livePage];
   };
   _bridge.command=^(NSDictionary *q){
    TMPlayer *s=weak;if(!s)return;
@@ -123,6 +121,21 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(tripChanged:) name:TIONavigationNoticeName object:nil];
  }
  return self;
+}
+- (NSDictionary *)livePage{
+ // Our own words on the glasses' page, here and in place of the lyrics, are in the language of the glasses. One already sent stays until the next song or opening.
+ return @{@"title":_state?TMPlayerString(_state[@"title"]):TIOGlassesText(/*i18n:id*/@"music.anyApp.idleTitle"),
+          @"artist":_state?TMPlayerString(_state[@"artist"]):TIOGlassesText(/*i18n:id*/@"music.anyApp.idleArtist"),
+          @"position":@(self.lensPosition),@"duration":@(self.lensDuration),
+          @"playing":@(self.playing),@"mode":@(self.mode),@"request":@(_request)};
+}
+/* The page keeps the song it has until another one, or the empty card, goes to it (showOnGlasses): a clock packet carries a title and an artist
+ * too, and those of the next song would stand over the cover and the lyrics of this one. Its clock runs on, as the glasses' own does. */
+- (NSDictionary *)heldPage{
+ NSMutableDictionary *page=[_held mutableCopy];
+ double ms=[_held[@"position"] doubleValue]+MAX(0,TMPlayerUptime()-_heldAt)*1000*_heldRate;
+ page[@"position"]=@((uint32_t)MAX(0,MIN([_held[@"duration"] doubleValue],ms)));page[@"mode"]=@(self.mode);page[@"request"]=@(_request);
+ return page;
 }
 - (void)dealloc{[_timer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];}
 - (NSDictionary *)song{
@@ -244,6 +257,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  return Trim(g[@"title"]).length?g:nil;
 }
 - (void)beginTrack:(NSString *)key{
+ if(_bridge.active&&!_held){_held=[self livePage];_heldAt=TMPlayerUptime();_heldRate=_fromGlasses?[_state[@"rate"] doubleValue]:(self.playing?1:0);}
  ++_ticket;_trackID=[key copy];_cover=nil;_gray=nil;_lyrics=nil;_coverLoading=_lyricsLoading=NO;_unshown=YES;_offered=NO;
 }
 // Comes on the main thread at a trip's start, before the page is asked to close, at its end and while its numbers change.
@@ -267,7 +281,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  _unshown=YES;_offered=NO;[self offerToPage];
 }
 /* The glasses said that nothing plays. No song is not enough for that: a lost link and a feed that only pauses give none either, and the page
- * keeps what it has then. */
+ * keeps what it has then (heldPage). */
 - (BOOL)nothingPlays{return TIOMediaSourceAvailable()&&(TIOMediaNowPlaying()||[TIOMediaSwitchStatus()[@"noSong"] boolValue]);}
 - (void)applyIdle{
  if(_state)[self beginTrack:nil];
@@ -329,7 +343,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  else [self fetchGlassesCover:NO];
  [self finishResume];   // shows the song, so it is not unshown any more
  if(starts&&_unshown&&_glasses&&!_closedByWearer&&[self songMayOpen]){[self showOnGlasses];return;}
- if(!changed&&drifted)[_bridge changed];
+ if(!changed&&drifted&&!_held)[_bridge changed];
  if(!playing)[self offerToPage];
 }
 // The lrclib path with the glasses' title, artist, album and duration.
@@ -476,9 +490,9 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
   // The empty page's card: "Music / Play something on your iPhone", no cover.
   _cover=nil;_gray=nil;if(!_lyrics)_lyrics=[self idleLyrics];
  }
- [self renewOwnLine];
+ [self renewOwnLine];_held=nil;
  if(_sentTicket==_ticket)[_bridge reopen];else{_sentTicket=_ticket;[_bridge openWithCover:_gray lyrics:_lyrics];if(!_bridge.active)_sentTicket=0;}
- _unshown=NO;
+ _unshown=!_bridge.active;   // a failed bridge took nothing
 }
 - (BOOL)benchActive{return _demo;}
 - (BOOL)benchShowTitle:(NSString *)title artist:(NSString *)artist playing:(BOOL)playing positionMs:(uint32_t)position durationMs:(uint32_t)duration lyrics:(NSArray *)lyrics{
@@ -491,7 +505,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  _sample=(TMClockSample){.playing=playing,.position_ms=position,.duration_ms=duration,.at=now};
  _cover=nil;_gray=nil;_coverLoading=_lyricsLoading=NO;_lyrics=lyrics.count?[lyrics copy]:[self idleLyrics];
  _status=TIOText(@"music.status.demo");
- _sentTicket=_ticket;[_bridge openWithCover:nil lyrics:_lyrics];if(!_bridge.active)_sentTicket=0;
+ _held=nil;_sentTicket=_ticket;[_bridge openWithCover:nil lyrics:_lyrics];if(!_bridge.active)_sentTicket=0;
  return _bridge.active;
 }
 - (void)benchStop{
