@@ -687,11 +687,18 @@ static UITableView *KitTable(UIView *view){
  return nil;
 }
 /* A line that appears or goes changes a row's height: the table measures again without reloading the cell. */
+static __weak UITableView *KitRefilled;static BOOL KitMeasureLater;
 static void KitRemeasureTable(UITableView *table){
  if(!table.window)return;
+ if(table==KitRefilled){KitMeasureLater=YES;return;}
  [UIView performWithoutAnimation:^{[table performBatchUpdates:nil completion:nil];}];
 }
 static void KitRemeasure(UIView *inside){KitRemeasureTable(KitTable(inside));}
+void TIOKitReconfigureRows(UITableView *table, NSArray<NSIndexPath *> *paths){
+ KitRefilled=table;KitMeasureLater=NO;
+ [UIView performWithoutAnimation:^{[table reconfigureRowsAtIndexPaths:paths];}];
+ KitRefilled=nil;if(KitMeasureLater)KitRemeasureTable(table);
+}
 void TIOKitRowSetSaveState(UITableViewCell *cell, TIOKitSaveState state, void (^retry)(void)){
  TIOKitRowView *row=KitFindRow(cell);if(!row)return;
  BOOL shown=row.statusShown,failed=row.state==TIOKitSaveFailed;

@@ -19,6 +19,8 @@ static NSMutableArray<NSString *> *Told;   /* what VoiceOver was told */
 static void Tell(UIAccessibilityNotifications what,id words){(void)what;[Told addObject:[words description]];}
 #define UIAccessibilityPostNotification Tell
 /* Mac Catalyst draws every text size as the default one, so the text sizes below the accessibility ones are made here. */
+#import <dlfcn.h>
+#import <objc/runtime.h>
 #import "../TIODesign.h"
 static double Larger=1;
 static UIFont *Enlarged(UIFont *f){return Larger==1?f:[f fontWithSize:f.pointSize*Larger];}
@@ -661,10 +663,37 @@ static void InPlace(void){
  Tap(@"style");Choose(@"Dots");[t.view layoutIfNeeded];CHECK([t.tableView cellForRowAtIndexPath:style]==clock&&[[Row1(clock) accessibilityValue] isEqual:@"Dots"]);
 }
 
+/* The first page's table as on screen, where a row that changes asks for its new height. The app's code is told that there is a window; UIKit
+ * gets the truth. */
+static BOOL Refilling;static unsigned Measured,Nested;
+@interface ShownTable:UITableView
+@end
+@implementation ShownTable
+- (UIWindow *)window{
+ Dl_info from,here;BOOL page=dladdr(__builtin_return_address(0),&from)&&dladdr(&Measured,&here)&&from.dli_fbase==here.dli_fbase;return page?(UIWindow *)self:super.window;
+}
+- (void)reconfigureRowsAtIndexPaths:(NSArray<NSIndexPath *> *)paths{Refilling=YES;[super reconfigureRowsAtIndexPaths:paths];Refilling=NO;}
+- (void)performBatchUpdates:(void(NS_NOESCAPE ^)(void))updates completion:(void(^)(BOOL))completion{if(Refilling)Nested++;else Measured++;[super performBatchUpdates:updates completion:completion];}
+@end
+/* Rows on screen that change together are measured once, after all of them have their new words. UIKit ends the app when a row asks for a
+ * measurement while it is being filled and the table then needs one more row. */
+static void OnScreen(void){
+ TIOBoardLayout own=BuiltIn();CHECK(tio_board_choose(&own.left[1],0,3,TB_BLK_SHORTCUT,TB_APP_TODO));
+ OpenOn(&own,^{});Settled();UITableView *t=Home.table.tableView;object_setClass(t,ShownTable.class);Home.view.frame=CGRectMake(0,0,390,2400);[t reloadData];[Home.view layoutIfNeeded];
+ NSIndexPath *at=Find(@"page-left-1");CHECK([t cellForRowAtIndexPath:at]!=nil);
+ Measured=Nested=0;CHECK(Do(@"page-left-1",@"Move left"));CHECK(!Nested&&Measured);CHECK([[Row1([t cellForRowAtIndexPath:at]) accessibilityLabel] isEqual:@"Left 1, 2 × 2, 4 blocks"]);
+ /* The glasses refuse the page. */
+ Toy.otherwise=^BOOL(const TBCfgPacket *q,TBCfgPacket *a){
+  if(q->op==TB_OP_COMMIT){uint8_t rec[TB_REC_MAX];TIOBoardLayout l=Now();size_t n=tio_board_encode(&l,1,rec,NULL,NULL);a->result=TB_R_RECORD;a->a=TB_CHK_SIZE;for(size_t o=0;o<n&&!a->b;o++){TIOBoardPlace p=tio_board_place(rec,n,o);if(p.at==TIO_AT_LEFT&&p.page==1)a->b=(uint32_t)o;}}
+  return YES;
+ };
+ Measured=Nested=0;PressBar();Settled();CHECK(!Nested&&Measured&&[[Row1([t cellForRowAtIndexPath:at]) accessibilityLabel] isEqual:@"Left 1, The glasses can't use this"]);
+}
+
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");Folder=[[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:[@"board-page-" stringByAppendingString:NSUUID.UUID.UUIDString]];
  Defaults=[Settings new];
- FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();Kept();
+ FirstPage();SidePage();Resized();Names();Grid();Main();Controls();Pages();AddAndMove();Undo();BackToAnOldOne();SomebodyElse();Sending();TwoLayouts();Resetting();Guards();Others();LargestText();Picture();InPlace();OnScreen();Kept();
  [NSFileManager.defaultManager removeItemAtURL:Folder error:nil];
  printf("PASS: Dashboard, Main, side pages, block chooser and picture on the draft (%u checks)\n",Checks);
 }return 0;}
