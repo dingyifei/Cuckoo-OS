@@ -267,7 +267,7 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
  __weak typeof(self) weak=self;unsigned row=_row,col=_col;int i=tio_board_block_at(p,row,col);NSMutableArray *all=[NSMutableArray new];
  if(i>=0&&tio_board_is_info(p->block[i].type)){
   const TBBlock *b=&p->block[i];NSMutableArray *rows=[NSMutableArray arrayWithObject:ValueRow(@"size",TIOText(@"board.clock.size"),TIOBoardSizeName(b->rows,b->cols),nil,^{[weak chooseSize];})];
-  if(b->type==TB_BLK_CLOCK)[rows addObject:ValueRow(@"clockStyle",TIOText(@"board.block.clockStyle"),TIOBoardStyleName(b->arg),tio_board_block_clock_ok(p,i,b->arg)?nil:TIOText(@"board.block.larger"),^{[weak chooseStyle];})];
+  if(b->type==TB_BLK_CLOCK)[rows addObject:ValueRow(@"clockStyle",TIOText(@"board.block.clockStyle"),TIOBoardStyleName(b->arg),tio_board_block_clock_ok(p,i,tb_clock_block_style(b->arg,self.desk.layout->clock[0]))?nil:TIOText(@"board.block.larger"),^{[weak chooseStyle];})];
   [all addObject:Group(nil,rows,nil)];
  }
  [all addObject:Group(nil,@[OptionRow(@"block-empty",TIOText(@"board.empty"),nil,i<0,nil,^{

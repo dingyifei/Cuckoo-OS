@@ -241,6 +241,10 @@ static void Resized(void){
  l=BuiltIn();l.left[1]=(TIOBoardPage){.grid=TB_GRID_2X2};Open(&l);Tap(@"page-left-1");Press(0,0);Tap(@"block-0-0");Press(0,0);Tap(@"size");Choose(@"2 × 2");Tap(@"clockStyle");Choose(@"Analog");
  CHECK([Label(@"clockStyle") isEqual:@"Clock style"]&&[Value(@"clockStyle") isEqual:@"Analog"]);Tap(@"size");Choose(@"1 × 1");CHECK([Label(@"clockStyle") isEqual:@"Clock style, Needs a larger block"]&&[Value(@"clockStyle") isEqual:@"Analog"]);
  Tap(@"size");Choose(@"2 × 2");CHECK([Label(@"clockStyle") isEqual:@"Clock style"]&&[Value(@"clockStyle") isEqual:@"Analog"]);
+ // "As Main" is Main's style, which can need a larger block too.
+ l=BuiltIn();l.clock[0]=TB_STYLE_ANALOGUE;l.left[1]=(TIOBoardPage){.grid=TB_GRID_2X4};Open(&l);Tap(@"page-left-1");Press(0,0);Tap(@"block-0-0");Press(0,0);
+ CHECK([Value(@"size") isEqual:@"1 × 1"]&&[Value(@"clockStyle") isEqual:@"As Main"]&&[Label(@"clockStyle") isEqual:@"Clock style, Needs a larger block"]);
+ Tap(@"size");Choose(@"2 × 2");CHECK([Value(@"clockStyle") isEqual:@"As Main"]&&[Label(@"clockStyle") isEqual:@"Clock style"]);
 }
 
 /* On the narrowest and a common phone, at the default text size and at the two largest ones below the accessibility sizes, no word of a block's
