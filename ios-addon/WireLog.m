@@ -2,6 +2,7 @@
 #import "DownloadOnlySafety.h"
 #import "lock_codec.h"
 #import "heading_codec.h"
+#include "board/tb_cfg.h"
 #import "TIOLanguage.h"
 #import <objc/runtime.h>
 #import <objc/message.h>
@@ -785,6 +786,13 @@ static BOOL IsPlainData(id data) {
     }
     return data && [TextSafe(data, @"code", WLShowAll, 0) isEqual:data];
 }
+// A message about the dashboard's layout that its own reader takes in the direction of its tag: TBS: from the phone, TBR: from the glasses.
+// It holds numbers only: a token that ends after two minutes, counters, places on a page and the numbers of apps and titles.
+static BOOL BoardFrame(NSData *frame) {
+    uint8_t raw[TB_CFG_RAW_MAX]; TBCfgPacket q;
+    for (int reply = 0; reply < 2; reply++) { size_t n = tb_cfg_unwrap(frame.bytes, frame.length, raw, sizeof raw, reply); if (n) return tb_cfg_decode(raw, n, &q, reply); }
+    return NO;
+}
 // A launcher frame: nil when it stays in full, otherwise what is written. It stays in full only if it can be read to its end, has nothing
 // beside the command and its arguments, and the command is listed here: requests, settings and states without a name, a place, a health value or a text.
 // Opened are, among others: generalStatus (prescription, name of the glasses), generalSettings, device_name_change, sync_user_name,
@@ -801,7 +809,8 @@ static NSDictionary *LauncherFrame(NSData *frame) {
                                       // Our firmware's replies: fixed records of numbers. turbo_media_v1 has song texts, too: see below.
                                       @"turbo_music_v1", @"turbo_nav_v1", @"turbo_focus_v1", @"turbo_diagnostics_v1", @"turbo_display_v1", @"turbo_media_v1"]];
         // Our firmware's 74-byte records (type 127): lock, battery, flash copy, language, media switch, menu, tiles, and the camera's
-        // commands and answers, which are numbers. A camera record with a piece of a picture is longer: see below.
+        // commands and answers, which are numbers. A camera record with a piece of a picture is longer: see below. The dashboard's layout has a rule of
+        // its own (BoardFrame).
         records = [NSSet setWithArray:@[@"TLK:", @"TKA:", @"TBQ:", @"TBA:", @"TDQ:", @"TDR:", @"TLG:", @"TLA:", @"TMS:", @"TMR:", @"TML:", @"TMA:", @"TTL:", @"TTA:", @"TCM:", @"TCA:"]];
     });
     NSString *json = nil;
@@ -812,6 +821,7 @@ static NSDictionary *LauncherFrame(NSData *frame) {
         if (json.length < 4) return envelope;
         NSString *tag = [json substringToIndex:4];
         if ([records containsObject:tag] && json.length == 68 && OnlyOf([json substringFromIndex:4], @"0123456789abcdef", 64)) return nil;
+        if (BoardFrame(frame)) return nil;
         if ([tag hasSuffix:@":"] && OnlyOf([tag substringToIndex:3], @"ABCDEFGHIJKLMNOPQRSTUVWXYZ", 3)) envelope[@"record"] = tag;
         // camera.h: "TCM1", version, operation, result, 0, then session, sequence and three numbers of 4 bytes each, checksum, picture. The first
         // 28 bytes stay, the picture and the checksum over it don't.

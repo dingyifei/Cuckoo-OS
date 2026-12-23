@@ -486,7 +486,9 @@ if selected('shared-sources'):
     # These must exist on both sides; a missing copy must not pass as 'not shared'.
     required_shared=['tile_config.c','tile_config.h','lang_store.c','lang_store.h','diagnostics.c','diagnostics.h','command.h',
                      'knob_calibration.c','knob_calibration.h','lock_codec.c','lock_codec.h','battery_codec.c','battery_codec.h','media_codec.c','media_codec.h','backup_word.c','backup_word.h','dump_codec.c','dump_codec.h',
-                     'shell_codec.c','shell_codec.h']
+                     'shell_codec.c','shell_codec.h',
+                     # The dashboard's layout rules, which the phone reads, checks and writes a layout with.
+                     'tb_layout.h','tb_switches.h','tb_strip.h','tb_text.h','tb_select.h','tb_clock.h','tb_check.h','tb_mainlay.h','tb_cfg.h','tb_guard.h']
     missing=[n+' ('+side+')' for n in required_shared for side,found in (('firmware',fw_sources),('phone',phone_sources)) if n not in found]
     if missing:raise RuntimeError('required shared source missing: '+', '.join(missing))
     stale=sorted(set(shared_exceptions)-set(common))
@@ -558,6 +560,17 @@ test('tmg5-roads',['RoadMap.m','nav_runtime.c','tests/TMG5RoadFilterTests.m'])
 test('session',['NativeNavigationTests.m','NativeNavigation.m','TNVTransport.m','nav_runtime.c','tests/diagnostic_stub.m'])
 test('glasses-file',['tests/GlassesFileTransportTests.m','TIOGlassesFileTransport.m','tests/diagnostic_stub.m','tests/fixtures/wp8/LegacyFocusTransport.m','tests/fixtures/wp8/LegacyMusicTransport.m','tests/fixtures/wp8/LegacyTDTransport.m','focus.c','music.c','command.c','diagnostics.c'])
 test('menu-layout',['MenuLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c','AppPresence.m'],extra=['-DTIO_TILE_GLASSES=1'])
+# The dashboard layout's model against records that the firmware's own tool makes from tests/fixtures/board: lossless both ways, every edit
+# leaves a record that the glasses take, and where a refused byte belongs.
+board_records=[]
+if selected('board-record'):
+    (out/'board-records').mkdir(exist_ok=True)
+    board_records=[run('board-record-'+f.stem,['python3','-I',FW/'tools/board_record.py','record',f,'-o',out/'board-records'/(f.stem+'.bin')]) for f in sorted((P/'tests/fixtures/board').glob('*.json'))]
+test('board-record',['tests/BoardRecordTests.m','BoardRecord.c'],[out/'board-records'],['-Wall','-Wextra'],after=board_records)
+test('board-draft',['tests/BoardDraftTests.m','BoardDraft.m','BoardRecord.c'],extra=['-Wall','-Wextra'])   # one draft for each pair of glasses: its file, a damaged one, a failed write, and what each reading of the glasses does to it
+test('board-link',['tests/BoardLinkTests.m','BoardLink.m','BoardDraft.m','BoardRecord.c'],extra=['-Wall','-Wextra'])   # the layout messages against the glasses' own store (board/tb_cfg.h) and boot guard (board/tb_guard.h), on two files each in memory: every packet and answer lost, refused, late or changed, the app closed, the store failing, another phone, the layout set aside, the board off, a new start in the middle, the power cut at each write; what the phone says at the end is what the glasses hold
+test('board-widgets',['tests/BoardWidgetsTests.m','BoardWidgets.m','A2UIProtocol.m','DashboardCard.m','card.c'],extra=['-Wall','-Wextra','-Wno-unused-parameter'])   # RayNeo's widget list, read only: every form of the answer, our own question and its number, the answers to RayNeo's
+test('board-ability',['tests/BoardAbilityTests.m','BoardLink.m','BoardDraft.m','BoardRecord.c','BoardWidgets.m','A2UIProtocol.m','DashboardCard.m','card.c','AppPresence.m','ProtocolContext.m','GlassesKnown.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-Wno-nullability-completeness'],runs=[[],['late']])   # which glasses take a layout, and BoardSend.m itself (the test takes it in as text): no byte to others, during an update or in the background; a lost link, other glasses, an old status
 test('glasses-known',['tests/GlassesKnownTests.m','GlassesKnown.m'])   # which glasses answered a tapped question: what creates, completes and deletes an entry, two pairs, a restart, damaged values
 test('glasses-lock',['tests/GlassesLockTests.m','GlassesLock.m','lock_codec.c','AppPresence.m'])   # TLK:/TKA: through the shared codec, token exchange, caps bit 11, caps stale or refused while locked (seen glasses), first contact while locked (QUERY proves the lock), MOTION_ON refused, page model
 test('battery-info',['tests/BatteryInfoTests.m','BatteryInfo.m','BatteryLog.m','battery_codec.c','AppPresence.m','../firmware/src/battery-v1/battery_service.c','../firmware/src/battery-v1/battery_hold.c','../firmware/src/battery-v1/battery_limit.c'])   # TBQ:/TBA: through the shared codec against the firmware services, scaling of every field, caps bits 12 to 14, paging, refusals, timeout, hold, limit

@@ -31,6 +31,7 @@
     X(camera,           YES)  \
     X(focus,            YES)  \
     X(cards,            NO)  /* the dashboard editor, the developer dashboard, A2UI, the test bench's cards */ \
+    X(board,            YES) /* the dashboard's layout: arranged here, sent on a tap */ \
     X(glassesLanguage,  YES)  \
     X(music,            YES)  \
     X(navigation,       YES)  \

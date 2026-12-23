@@ -13,6 +13,8 @@
 #import "A2UIProbe.h"
 #import "AppBridge.h"
 #import "BatteryInfoUI.h"
+#import "BoardSend.h"
+#import "BoardWidgets.h"
 #import "Brightness.h"
 #import "ClenchLab.h"
 #import "DashboardCard.h"
@@ -71,6 +73,9 @@ static NSString *Tag(id e){id p=[e isKindOfClass:NSDictionary.class]&&[e[@"messa
 #define FORMAT(tag,is,consume) BOOL is(NSDictionary *e){return [Tag(e) isEqual:@tag];} BOOL consume(NSDictionary *e){if(![Tag(e) isEqual:@tag])return NO;See(@tag);return YES;}
 FORMAT("language",TIOLanguageFlagIsReply,TIOLanguageFlagConsume)
 FORMAT("menu",TIOMenuLayoutIsReply,TIOMenuLayoutConsume)
+// The dashboard's layout: its own answers, and the answer to our question for RayNeo's widget list, which one reader takes.
+BOOL TIOBoardIsReply(NSDictionary *e){return [Tag(e) isEqual:@"layout"];} BOOL TIOBoardWidgetsIsOurs(NSDictionary *e){return [Tag(e) isEqual:@"our widget list"];}
+BOOL TIOBoardConsume(NSDictionary *e){if(!TIOBoardIsReply(e)&&!TIOBoardWidgetsIsOurs(e))return NO;See(Tag(e));return YES;}
 FORMAT("lock",TIOGlassesLockIsReply,TIOGlassesLockConsume)
 FORMAT("battery",TIOBatteryIsReply,TIOBatteryConsume)
 FORMAT("flash copy",TIOFlashDumpIsReply,TIOFlashDumpConsume)
@@ -100,6 +105,7 @@ void TIOGlassesVersionObserveEvent(NSDictionary *e){CHECK(NSThread.isMainThread)
 void TIOA2UIObserveEvent(NSDictionary *e){(void)e;See(@"a2ui");}
 void TDCObserveEvent(NSDictionary *e){(void)e;See(@"dashboard card");}
 void TCEObserveEvent(NSDictionary *e){(void)e;See(@"dashboard editor");}
+void TIOBoardObserveEvent(NSDictionary *e){(void)e;See(@"widget list");}
 void TAPObserveEvent(NSDictionary *e){(void)e;See(@"apps");}
 void TIOSubtitleObserveEvent(NSDictionary *e){(void)e;See(@"captions");}
 void TIONotifLedgerObserveEvent(NSDictionary *e){(void)e;See(@"notification counts");}
@@ -144,7 +150,7 @@ void TIOOTARecordTransportHookReady(void){}
 static int Busy;   // which of these says that it is not idle (0: none)
 BOOL TCCameraIdleForOTA(void){return Busy!=1;} BOOL TDDiagnosticsPauseForOTA(void){return Busy!=2;} static BOOL FocusRuns,MusicRuns,NavigationRuns,AppWaits;static NSUInteger Made;   // questions that make the page they ask
 BOOL TFFocusIdleForOTA(void){Made++;return Busy!=3&&!FocusRuns;} BOOL TFFocusIdleForOTAIfMade(void){return Busy!=3;}
-BOOL TMMusicPauseForOTA(void){Made++;return Busy!=4&&!MusicRuns;} BOOL TMMusicPauseForOTAIfMade(void){return Busy!=4;} NSDictionary *TIOTodoRuntimeStatus(void){return @{};}
+BOOL TMMusicPauseForOTA(void){Made++;return Busy!=4&&!MusicRuns;} BOOL TMMusicPauseForOTAIfMade(void){return Busy!=4;} BOOL TIOBoardIdleForOTA(void){return Busy!=6;} NSDictionary *TIOTodoRuntimeStatus(void){return @{};}
 BOOL TNVCanStart(void){return NO;} void TNVOffer(NSDictionary *f){(void)f;} BOOL TNVPauseForOTA(void){return Busy!=5&&!NavigationRuns;} void TNVPump(void){}
 static NSDictionary *Session;BOOL TNVStart(NSDictionary *f){(void)f;return NO;} NSDictionary *TNVStatus(void){return Session?:@{};} void TNVStop(void){}
 UIViewController *TIOImageUploadLabController(void){return nil;}
@@ -211,7 +217,7 @@ int main(int argc,char **argv){@autoreleasepool{
  objc_registerClassPair(bridge);objc_registerClassPair(engine);CHECK(TIOInstallGlassesChannelHook());Bridge=[bridge new];Engine=[engine new];
 
  if(argc==3){Closing(@(argv[2]));return 0;}
- NSArray *formats=@[@"language",@"menu",@"lock",@"battery",@"flash copy",@"shell",@"heading",@"focus",@"diagnostics",@"music",@"any-app music",@"navigation",@"camera"];
+ NSArray *formats=@[@"language",@"menu",@"layout",@"our widget list",@"lock",@"battery",@"flash copy",@"shell",@"heading",@"focus",@"diagnostics",@"music",@"any-app music",@"navigation",@"camera"];
  if(Gate){
   CHECK([AskMap(Peer) isEqual:@"no-glasses"]&&[TDPPhoneNavigationRefusal() isEqual:@"no-glasses"]);
   StockCall(20);CHECK(!TIOGlassesOpen()&&!TIOProtocolDevice()&&[TIOProtocolConnectedDevice() isEqual:Peer]);
@@ -301,16 +307,16 @@ int main(int argc,char **argv){@autoreleasepool{
  // and the music player are asked in the way that does not make them (features-off-authorize has the real ones).
  if(!Features){
   Made=0;for(int i=0;i<3;i++)CHECK(TDPPhonePauseForOTA());
-  for(Busy=1;Busy<=5;Busy++)CHECK(!TDPPhonePauseForOTA());
+  for(Busy=1;Busy<=6;Busy++)CHECK(!TDPPhonePauseForOTA());
   Busy=0;CHECK(TDPPhonePauseForOTA()&&Made==0);
   __block BOOL other=YES;dispatch_semaphore_t done=dispatch_semaphore_create(0);[NSThread detachNewThreadWithBlock:^{other=TDPPhonePauseForOTA();dispatch_semaphore_signal(done);}];dispatch_semaphore_wait(done,DISPATCH_TIME_FOREVER);CHECK(!other);
  }
  // 7. One name on at a time: only its readers run, whatever comes; and every format of ours still ends here, the display's too.
  if(Features){
-  NSDictionary *formatOf=@{@"language":@(TIOFeature_glassesLanguage),@"menu":@(TIOFeature_menu),@"lock":@(TIOFeature_lock),@"battery":@(TIOFeature_battery),@"flash copy":@(TIOFeature_flashCopy),@"shell":@(TIOFeature_glassesShell),@"heading":@(TIOFeature_headingProbe),@"focus":@(TIOFeature_focus),@"music":@(TIOFeature_music),@"any-app music":@(TIOFeature_music),@"navigation":@(TIOFeature_navigation)};
-  NSDictionary *eventOf=@{@"brightness":@(TIOFeature_display),@"display diagnostics":@(TIOFeature_display),@"a2ui":@(TIOFeature_cards),@"dashboard card":@(TIOFeature_cards),@"dashboard editor":@(TIOFeature_cards),@"apps":@(TIOFeature_apps),@"captions":@(TIOFeature_captions),@"notification counts":@(TIOFeature_notifCounts),@"to-do status":@(TIOFeature_todoList),@"sensor log":@(TIOFeature_sensorLog),@"clench event":@(TIOFeature_clench)};
+  NSDictionary *formatOf=@{@"language":@(TIOFeature_glassesLanguage),@"menu":@(TIOFeature_menu),@"layout":@(TIOFeature_board),@"our widget list":@(TIOFeature_board),@"lock":@(TIOFeature_lock),@"battery":@(TIOFeature_battery),@"flash copy":@(TIOFeature_flashCopy),@"shell":@(TIOFeature_glassesShell),@"heading":@(TIOFeature_headingProbe),@"focus":@(TIOFeature_focus),@"music":@(TIOFeature_music),@"any-app music":@(TIOFeature_music),@"navigation":@(TIOFeature_navigation)};
+  NSDictionary *eventOf=@{@"brightness":@(TIOFeature_display),@"display diagnostics":@(TIOFeature_display),@"a2ui":@(TIOFeature_cards),@"dashboard card":@(TIOFeature_cards),@"dashboard editor":@(TIOFeature_cards),@"widget list":@(TIOFeature_board),@"apps":@(TIOFeature_apps),@"captions":@(TIOFeature_captions),@"notification counts":@(TIOFeature_notifCounts),@"to-do status":@(TIOFeature_todoList),@"sensor log":@(TIOFeature_sensorLog),@"clench event":@(TIOFeature_clench)};
   NSDictionary *callOf=@{@"a2ui call":@(TIOFeature_cards),@"crash record call":@(TIOFeature_crashRecord),@"sensor log call":@(TIOFeature_sensorLog),@"captions call":@(TIOFeature_captions),@"language call":@(TIOFeature_glassesLanguage),@"to-do list":@(TIOFeature_todoList)};
-  NSDictionary *alsoOf=@{@"language":@-1,@"menu":@-1,@"lock":@(TIOFeature_stayUnlocked),@"battery":@(TIOFeature_chargeLimit),@"flash copy":@-1,@"shell":@-1,@"heading":@-1,@"focus":@-1,@"music":@-1,@"any-app music":@-1,@"navigation":@-1};   // two rows have a name of their own and share a format
+  NSDictionary *alsoOf=@{@"language":@-1,@"menu":@-1,@"layout":@-1,@"our widget list":@-1,@"lock":@(TIOFeature_stayUnlocked),@"battery":@(TIOFeature_chargeLimit),@"flash copy":@-1,@"shell":@-1,@"heading":@-1,@"focus":@-1,@"music":@-1,@"any-app music":@-1,@"navigation":@-1};   // two rows have a name of their own and share a format
   for(Only=0;Only<TIOFeatureCount;Only++){
    for(NSString *tag in formatOf){Receive(Message(15,tag));CHECK(ToDart.count==0);CHECK([Seen containsObject:tag]==([formatOf[tag]integerValue]==Only||Only==[alsoOf[tag]integerValue]));}
    Receive(Message(15,@"diagnostics"));CHECK(ToDart.count==0&&[Seen containsObject:@"diagnostics"]);Receive(Message(15,@"display"));CHECK(ToDart.count==0);

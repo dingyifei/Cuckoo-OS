@@ -1,7 +1,7 @@
 // Authorize in the flash wizard asks every page of ours whether it is idle, and makes none whose feature is off. The real flash gate
 // (ExperimentalOTAFlash.m with test.py's host seams), the real TDPPhonePauseForOTA (test.py copies its text out of DisplayPhoneUI.m),
 // and the real music player, focus bridge and app bridge, which are the three that asking makes. The music player brings a timer,
-// observers, a keychain cleanup and the display diagnostics file with it. Camera, navigation, display session and Glasses runtime only
+// observers, a keychain cleanup and the display diagnostics file with it. Camera, navigation, the dashboard's layout, display session and Glasses runtime only
 // look at what is there; they are stand-ins here that say busy when told to.
 // This is a flash gate, so most cases are refusals: a busy page refuses with its feature on, and just the same when it is off by then.
 // In the app a feature is fixed for the life of the process (FeatureList.h: a table in the build and one look at the host); here it is
@@ -10,6 +10,7 @@
 #import "FullHostFixture.h"
 #import "AppBridge.h"
 #import "AppTransport.h"
+#import "BoardSend.h"
 #import "CoverLookup.h"
 #import "DisplayDiagnostics.h"
 #import "DisplayPhoneTransport.h"
@@ -49,10 +50,11 @@ BOOL TIOFeatureOn(TIOFeature f){return f>=0&&f<TIOFeatureCount&&On[f];}
 static void All(BOOL on){for(int i=0;i<TIOFeatureCount;i++)On[i]=on;}
 
 // ---- The pages that only look at what is there -----------------------------------------------------------------------------------------
-typedef NS_ENUM(int,Page){Nobody,Camera,Navigation,Runtime,DisplayFile,DisplayFeed};
+typedef NS_ENUM(int,Page){Nobody,Camera,Navigation,Runtime,Layout,DisplayFile,DisplayFeed};
 static Page Busy;static NSUInteger RuntimeAsked;
 BOOL TCCameraIdleForOTA(void){return Busy!=Camera;}
 BOOL TNVPauseForOTA(void){return Busy!=Navigation;}
+BOOL TIOBoardIdleForOTA(void){return Busy!=Layout;}
 BOOL TDDiagnosticsPauseForOTA(void){RuntimeAsked++;return Busy!=Runtime;}
 @interface FakeSession:NSObject
 @end
