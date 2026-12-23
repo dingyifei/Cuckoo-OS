@@ -322,8 +322,9 @@ static void Main(void){
  Back();Tap(@"page-main");CHECK([Label(@"size") isEqual:@"Size"]);   /* left and opened again */
  // At the top the style and the size rest.
  want=Now();Tap(@"position");Choose(@"Top, small");want.clock[2]=TB_POS_TOP;CHECK(Same(Now(),want)&&Off(@"style")&&[Value(@"style") isEqual:@"Set by position"]&&Off(@"size")&&!Off(@"position"));
- // No clock, no rows for it.
- Turn(@"clock",NO);want.items|=TB_ITEM_CLOCK_HIDDEN;CHECK(Same(Now(),want)&&!Find(@"style")&&!Find(@"position")&&!Find(@"24h")&&[Lens().accessibilityValue hasPrefix:@"Main, No clock"]);Back();CHECK([Value(@"page-main") isEqual:@"No clock"]);
+ // No clock, no rows for it; but the clocks on the side pages follow 24-hour time, too.
+ Turn(@"clock",NO);want.items|=TB_ITEM_CLOCK_HIDDEN;CHECK(Same(Now(),want)&&!Find(@"style")&&!Find(@"size")&&!Find(@"position")&&[Lens().accessibilityValue hasPrefix:@"Main, No clock"]);
+ CHECK(Find(@"24h")&&[Value(@"24h") isEqual:@"Off"]);Turn(@"24h",YES);want.clock[3]&=(uint8_t)~TB_FMT_12H;CHECK(Same(Now(),want));Back();CHECK([Value(@"page-main") isEqual:@"No clock"]);
  // The example changes the picture and nothing else; what it has no room for says so.
  Open(NULL);Tap(@"page-main");UISegmentedControl *scene=(UISegmentedControl *)Named(Cell(At(0,0)),@"board-example");CHECK(scene.numberOfSegments==3&&[Label(@"item-16") isEqual:@"Next turn"]);
  uint16_t idle=Lens().result.shown;scene.selectedSegmentIndex=1;Fire(scene,UIControlEventValueChanged);CHECK(Lens().result.shown!=idle&&Same(Now(),BuiltIn()));

@@ -479,8 +479,9 @@ static NSString *const SceneKeys[]={@"board.example.idle",@"board.example.busy",
   [clock addObject:top?UnavailableRow(@"style",style,fixed):ValueRow(@"style",style,TIOBoardStyleName(l->clock[0]),nil,^{[weak chooseStyle];})];
   [clock addObject:top?UnavailableRow(@"size",size,fixed):ValueRow(@"size",size,TIOBoardClockSizeName(tio_board_clock_size(l)),_resized?TIOText(@"board.clock.resized"):nil,^{[weak chooseSize];})];
   [clock addObject:ValueRow(@"position",TIOText(@"board.clock.position"),TIOBoardPositionName(l->clock[2]),nil,^{[weak choosePosition];})];
-  [clock addObject:SwitchRow(@"24h",TIOText(@"board.clock.24h"),nil,tio_board_clock_24h(l),^(BOOL on){[weak edit:^BOOL(TIOBoardLayout *to){tio_board_set_clock_24h(to,on);return YES;}];})];
  }
+ /* Also without a clock on Main: the clocks on the side pages follow it. */
+ [clock addObject:SwitchRow(@"24h",TIOText(@"board.clock.24h"),nil,tio_board_clock_24h(l),^(BOOL on){[weak edit:^BOOL(TIOBoardLayout *to){tio_board_set_clock_24h(to,on);return YES;}];})];
  /* The song line is not offered: the glasses know the song only while their Music page is open and for a moment after. A layout that has it keeps it. */
  static const unsigned items[]={TB_ITEM_DATE,TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_REC,TB_ITEM_WEATHER};
  NSMutableArray *rows=[NSMutableArray new];NSString *noRoom=TIOText(@"board.example.noRoom");
