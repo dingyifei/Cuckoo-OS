@@ -226,12 +226,13 @@ The Navigation tile opens the waiting page, which asks the phone for the map onc
 
 | A page asks for | Small | Medium |
 |---|---|---|
-| 16 px | 12 px font | RayNeo's font |
+| 16 px | 12 px font | 16 px font |
 | 18 px | 12 px font | 16 px font |
 | 20 px | 12 px font | 16 px font |
 | 24 px | 16 px font | 12 px font doubled |
 
 - **The start.** Medium goes in at the one place where the pixel fonts already went in, once per boot on the LVGL thread after the first frame. Nothing runs earlier. A stored Small goes in from the 1 s timer of `src/global-remote-v1/remote_native.c` after the boot guard has decided, about 30 s after a start. When repeated failed starts have turned the guard off, the size stays Medium.
+- **16 px at Medium** goes in at that same later moment, because RayNeo's font manager makes its 16 px font only when asked and stops for good when the memory has no room for it. So the module first checks for room. Without room, with the guard off, and on a page opened before that moment, 16 px text is in RayNeo's font. The 16 px font keeps the line height of RayNeo's, but its Latin letters are 8 px wide, about a quarter wider on average, so a long Latin line at 16 px wraps or is cut earlier. Chinese is as wide as before. `TIO_STOCK16_PIXEL 0` in `src/firmware_profile.h` leaves RayNeo's font at 16 px.
 - **A change.** One pointer per size is swapped; a page takes the new size when it is next opened. The fonts are made once per boot and never freed, so an open page keeps a valid font.
 - **Our own pages** (the dashboard, navigation, music, Focus, the tuner, the lock, My apps, our Do Not Disturb look) ask `tft_page_font` and look the same at both sizes. The teleprompter's document and the notification card keep their own fonts.
 - **Simplified Chinese error pages**, and Do Not Disturb where it keeps RayNeo's look, follow the size through one call in stock's language font getter ('Call site font_zh'). In Traditional Chinese these pages keep RayNeo's font at both sizes, because our tables lack some of the characters.

@@ -5,9 +5,10 @@
  * descriptor callback and the module's bitmap callback; the 24 px pair uses the 12 px tables with the module's two doubling callbacks (text24;
  * what they draw is tests/font_double_test.c). A missing node, a node with no font, no wrapper (the request returns the stock font) or a failed
  * allocation leaves that size exactly as stock; nothing else is written, and the start asks stock for no font but the wrappers.
- * The pair below is these three fonts. The text size: Small puts the 12 px pair at 16, 18 and 20 px and turbo-px16 at 24 px, Medium puts back what the start put in, and stock's font
- * at 16 px. A change writes one pointer per node, allocates nothing and leaves every font as it was, so a page that is open keeps its fonts.
- * Only Small asks stock for a 16 px font, only when there is none and only when the heap gives more room than it needs. Before the start has put
+ * The pair below is these three fonts. The text size: Small puts the 12 px pair at 16, 18 and 20 px and turbo-px16 at 24 px, Medium puts back what the start put in, and
+ * our own pages' 16 px font at 16 px (stock's font with -DTIO_STOCK16_PIXEL=0, the second build). A change writes one pointer per node, allocates nothing
+ * and leaves every font as it was, so a page that is open keeps its fonts. Either size asks stock for a 16 px font (Medium not in the second build),
+ * only when there is none and only when the heap gives more room than it needs. Before the start has put
  * the fonts in, a size changes nothing and says so. Our own pages' fonts (tft_page_font) are the same at both sizes: turbo-px16 at 20 px, the font
  * tft_page_font16 gives too (that one is NULL before the start and while the 20 px node stays stock), and the pair at 24 px. At 16 and 18 px it is
  * turbo-px16 with the line height and the base line of stock's font of that size, which is behind it. tft_row_font gives a row the page font when the
@@ -24,6 +25,7 @@
  * Built with the tree's base flags. */
 #include "font-v1/font_test.h"
 #include "font-v1/font_abi.h"
+#include "firmware_profile.h"   /* TIO_STOCK16_PIXEL */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -180,7 +182,7 @@ static void check_page(int size)
   const int n = index_of(size);
   const TFTFont *f = tft_page_font(size);
   check_font(f, roboto[n].line_height, roboto[n].base_line, &roboto[n]);
-  assert(f->dsc == ((const TFTFont *)tft_page_font(20))->dsc && f != tft_page_font(20) && f != font_of(n));
+  assert(f->dsc == ((const TFTFont *)tft_page_font(20))->dsc && f != tft_page_font(20) && (f != font_of(n) || size == 16));
 }
 /* The font of a row, in whichever of the two fonts its label was: ours for a text that our tables hold and that fits, else stock's. */
 static void check_rows(void)
@@ -203,6 +205,59 @@ static void check_rows(void)
   assert(tft_row_font(&other, "Market St", 0) == &other && tft_row_font(NULL, "Market St", 0) == NULL);   /* any other font stays */
 }
 static void medium(void) { check_head(N18, 18); check_head(N20, 18); check_head(N24, 24); }
+/* The 16 px node at Medium: our pages' 16 px font, with the line height and the base line of stock's and only stock's 16 px font behind it. */
+static void medium16(void)
+{
+  if (!TIO_STOCK16_PIXEL) { assert(font_of(N16) == &roboto[N16]); return; }
+  check_font(font_of(N16), roboto[N16].line_height, roboto[N16].base_line, &roboto[N16]);
+  assert(font_of(N16) == tft_page_font(16) && tft_text_covered(font_of(N16), "Side Chat 进入匝道"));
+  assert(memcmp(node[N16].bytes, before[N16].bytes, TIO_STOCK_FONT_NODE_FONT) == 0 && tft_stock_font(16) == &roboto[N16]);
+}
+/* Medium when no page has asked for 16 px: from the heap's room alone, once, and never by the start. */
+static void medium_first(void)
+{
+  const int made = TIO_STOCK16_PIXEL;
+  reset();
+  tft_preload_shim();
+  assert(!asked16 && !has16 && wrapper_calls == 3);
+  const int allocs = alloc_calls;
+  assert(tft_text_size(TFT_TEXT_MEDIUM) && asked16 == made && alloc_calls == allocs + made && frees == made && wrapper_calls == 3 + made);
+  medium();
+  if (made) medium16();
+  assert(tft_text_size(TFT_TEXT_MEDIUM) && asked16 == made && alloc_calls == allocs + made);   /* the same again */
+  check_page(16);
+  check_rows();
+  assert(tft_text_size(TFT_TEXT_SMALL) && asked16 == 1);
+  check_head(N16, 12);
+  assert(tft_text_size(TFT_TEXT_MEDIUM));
+  medium16();
+  /* No room: stock is not asked, and its font stays. */
+  reset();
+  tft_preload_shim();
+  no_room = 1;
+  assert(tft_text_size(TFT_TEXT_MEDIUM) && !asked16 && !frees && is_stock(N16));
+  medium();
+  /* No wrapper: 16 px stays stock's. */
+  reset();
+  no_wrapper_size = 16;
+  tft_preload_shim();
+  assert(tft_text_size(TFT_TEXT_MEDIUM) && is_stock(N16));
+  /* A page of stock's, or of ours, asked for 16 px first. */
+  for (int ours = 0; ours < 2; ours++) {
+    reset();
+    tft_preload_shim();
+    if (ours) check_page(16);
+    else has16 = 1;
+    assert(is_stock(N16) && tft_text_size(TFT_TEXT_MEDIUM) && asked16 == ours);
+    medium16();
+    check_rows();
+  }
+  /* The 20 px node stayed stock: there is no block for the 16 px fonts. */
+  reset();
+  no_wrapper_size = 20;
+  tft_preload_shim();
+  assert(tft_text_size(TFT_TEXT_MEDIUM) && !asked16 && is_stock(N16));
+}
 
 static void text_size(void)
 {
@@ -225,10 +280,7 @@ static void text_size(void)
   const TFTFont *const own16 = tft_page_font16();
   assert(own16 == font_of(N20) && own20 == own16);   /* a page's 20 px text and the PIN screen's 16 px text: one font */
   check_font(own16, 18, 3, &roboto[N20]);
-  /* Medium is what the start put in: the same again. */
   const int allocs = alloc_calls;
-  assert(tft_text_size(TFT_TEXT_MEDIUM) && alloc_calls == allocs && !asked16 && !has16);
-  medium();
   /* Small. */
   assert(tft_text_size(TFT_TEXT_SMALL));
   assert(asked16 == 1 && alloc_calls == allocs + 1 && frees == 1);   /* the room, given back, then stock's font and its wrapper */
@@ -253,7 +305,8 @@ static void text_size(void)
   const TFTFont *small[NODES], *mid[NODES];
   for (int n = 0; n < NODES; n++) small[n] = font_of(n);
   for (int k = 0; k < 20; k++) {
-    assert(tft_text_size(TFT_TEXT_MEDIUM) && font_of(N16) == &roboto[N16]);
+    assert(tft_text_size(TFT_TEXT_MEDIUM));
+    medium16();
     medium();
     assert(tft_page_font(16) == page16 && tft_page_font(18) == page18 && tft_page_font(20) == own20 && tft_page_font(24) == own24 && tft_page_font16() == own16);
     for (int n = 0; n < NODES; n++) { assert(!k || mid[n] == font_of(n)); mid[n] = font_of(n); }
@@ -317,7 +370,7 @@ static void text_size(void)
   tft_preload_shim();
   for (int k = 0; k < 2; k++) {
     assert(tft_text_size(k ? TFT_TEXT_SMALL : TFT_TEXT_MEDIUM));
-    for (int n = k ? N16 : N18; n < NODES; n++)
+    for (int n = k || TIO_STOCK16_PIXEL ? N16 : N18; n < NODES; n++)
       for (const TFTFont *f = font_of(n); f != &roboto[n]; f = f->fallback) {
         unsigned char glyph[24];
         bitmap_calls = 0;
@@ -360,6 +413,7 @@ int main(void)
   for (int n = 0; n < NODES; n++) assert(is_stock(n));
 
   text_size();
+  medium_first();
 
   /* The bitmap callback: no draw buffer, no stock call and NULL; a buffer, at 20 px the stock callback with the same
      arguments, at 24 px the glyph itself: blocks of four lit bytes and no stock call. */
@@ -459,7 +513,7 @@ int main(void)
   printf("PASS font install: the preloader's reset first, once; the punctuation wrapper requested per size while the node holds stock; the start puts "
          "Medium in at 18, 20 and 24 px from one heap block each, only the font word written, and asks stock for no other font; a missing node, an empty "
          "node, no wrapper or a failed allocation leaves that size stock; Small and Medium swap one pointer per node, 20 changes allocate nothing and "
-         "change no font, 16 px is made only for Small and only with room, and our own pages keep their fonts; no bitmap without a draw buffer; the "
+         "change no font, 16 px is made only outside the start and only with room, Medium has our 16 px font there or, built without it, stock's, and our own pages keep their fonts; no bitmap without a draw buffer; the "
          "board label's request passes its arguments through and gives a stock font that falls back into the pair the fallback stock gives it; the "
          "clock font is a new heap copy of the clk72 table, NULL when the allocation fails\n");
   return 0;
