@@ -1280,6 +1280,7 @@
 {"key":"music.timeout.30","en":"30 s","zh":"30 秒"}
 {"key":"music.timeout.60","en":"1 min","zh":"1 分钟"}
 {"key":"music.timeout.always","en":"Never","zh":"常亮"}
+{"key":"music.timeout.always.detail","en":"Dark after 1 min with nothing playing","zh":"没有播放时，1 分钟后熄屏"}
 {"key":"music.title","en":"Music","zh":"音乐"}
 {"key":"nav.alert.busy.message","en":"Wait a few seconds for the last update to finish, then try again.","zh":"请等几秒让上一次更新完成，然后重试。"}
 {"key":"nav.alert.busy.title","en":"Glasses busy","zh":"眼镜正忙"}

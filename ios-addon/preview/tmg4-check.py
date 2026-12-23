@@ -1134,9 +1134,9 @@ def check_tiles(screen,report,lang,stem):
 # group with Lyrics lead, a stepper at its default.
 # The page has no Spotify section and Developer has no Spotify sign-in: no Spotify word on the page.
 MUSIC_SCREENS=('music','music-timeout','music-controls')
-MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min'],'developer':'Developer',
+MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min'],'never':'Dark after 1 min with nothing playing','developer':'Developer',
                    'controls':['Previous','Play or pause','Next'],'playing':'Playing','lead':['Lyrics lead','0.5 s']},
-             'zh-Hans':{'timeout':'熄屏时间','choices':['常亮','30 秒','1 分钟'],'developer':'开发者',
+             'zh-Hans':{'timeout':'熄屏时间','choices':['常亮','30 秒','1 分钟'],'never':'没有播放时，1 分钟后熄屏','developer':'开发者',
                         'controls':['上一首','播放或暂停','下一首'],'playing':'播放中','lead':['歌词提前','0.5 秒']}}
 def check_music(screen,report,lang,stem):
     tag=' in '+str(stem);w=MUSIC_WORDS[lang];rows=[r for s in report['sections'] for r in s['rows']]
@@ -1162,6 +1162,7 @@ def check_music(screen,report,lang,stem):
     elif screen=='music-timeout':
         assert report['controllerClass']=='TIOKitChoiceController' and report['screen']==w['timeout'],'the Screen timeout choice page'+tag
         assert [r['axLabel'] for r in rows]==w['choices'] and [r['axSelected'] for r in rows].count(1)==1,'three choices, one chosen'+tag
+        assert [r['axValue'] or '' for r in rows]==[w['never'],'',''],'Never says when the page goes dark'+tag+': '+str([r['axValue'] for r in rows])
 # My apps (AppUI.m) opened from the Glasses page. The preview bundles no app catalogue, so the headline names no count (it said 20 whatever
 # the catalogue held), and the page opens on the tab its title names.
 APPS_WORDS={'en':{'tabs':['My apps','App Gallery','Developer guide'],'headline':'Connect your own server and create your own small apps.'},

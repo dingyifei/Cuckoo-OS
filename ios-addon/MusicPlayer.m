@@ -42,6 +42,7 @@ static NSArray *OwnLine(NSString *key){return @[@{@"ms":@0,@"text":TIOGlassesTex
  BOOL _closedByWearer;   // closed with the glasses' back key, and not opened again there or with "Show on glasses" since; stored (noteClosed:), iOS ends and starts the app by itself
  BOOL _unshown,_offered;   // the song (or the empty card) has not gone to the glasses yet; it was offered to the page that is up (offerToPage)
  NSDictionary *_held;NSTimeInterval _heldAt;double _heldRate;   // what the page on the glasses still shows while _state is another song or none (beginTrack)
+ NSTimeInterval _quietSince;BOOL _resting;   // with "Never": since when the page that is up plays nothing (0: it plays, or no page is up); it may go dark (restQuietPage)
  NSArray *_feedIdentity;BOOL _stateDue;   // _stateDue: the feed has a new song without its own position yet (syncGlassesSource)
  NSUInteger _lyricsRetryTicket;NSTimeInterval _lyricsRetryAt;
  // Album covers for a glasses song (CoverLookup.h): asked once per ticket (AMS sends many updates per song), one retry.
@@ -94,7 +95,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   };
   _bridge.command=^(NSDictionary *q){
    TMPlayer *s=weak;if(!s)return;
-   unsigned event=[q[@"event"] unsignedIntValue];s->_request=[q[@"request"] unsignedIntValue];
+   unsigned event=[q[@"event"] unsignedIntValue];s->_request=[q[@"request"] unsignedIntValue];[s countQuietAnew];
    // A page that closes by itself (folded glasses, another page on top) sends no event today; firmware that tells gives another result.
    [s noteClosed:event==TM_VIEW_CLOSED&&[q[@"result"] unsignedIntValue]==TM_OK];
    if(event==TM_VIEW_CLOSED){++s->_viewRevision;s->_resumePending=NO;return;}
@@ -117,6 +118,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
    if(s->_coverRetryAt&&s->_coverRetryTicket==s->_ticket&&[s ownerTime]>=s->_coverRetryAt){s->_coverRetryAt=0;[s fetchGlassesCover:YES];}
    // The glasses' song can be waiting for the caps or the switch reply, or for its position; take it once both allow it.
    if(!s->_demo&&(s->_stateDue||(!s->_feedIdentity&&[s feedSong])))[s syncGlassesSource];
+   [s restQuietPage];
   }];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(foreground:) name:UIApplicationWillEnterForegroundNotification object:nil];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(mediaChanged:) name:TIOMediaDidChangeNotification object:nil];
@@ -130,15 +132,27 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
  return @{@"title":_state?TMPlayerString(_state[@"title"]):TIOGlassesText(/*i18n:id*/@"music.anyApp.idleTitle"),
           @"artist":_state?TMPlayerString(_state[@"artist"]):TIOGlassesText(/*i18n:id*/@"music.anyApp.idleArtist"),
           @"position":@(self.lensPosition),@"duration":@(self.lensDuration),
-          @"playing":@(self.playing),@"mode":@(self.mode),@"request":@(_request)};
+          @"playing":@(self.playing),@"mode":@(self.lensMode),@"request":@(_request)};
 }
 /* The page keeps the song it has until another one, or the empty card, goes to it (showOnGlasses): a clock packet carries a title and an artist
  * too, and those of the next song would stand over the cover and the lyrics of this one. Its clock runs on, as the glasses' own does. */
 - (NSDictionary *)heldPage{
  NSMutableDictionary *page=[_held mutableCopy];
  double ms=[_held[@"position"] doubleValue]+MAX(0,TMPlayerUptime()-_heldAt)*1000*_heldRate;
- page[@"position"]=@((uint32_t)MAX(0,MIN([_held[@"duration"] doubleValue],ms)));page[@"mode"]=@(self.mode);page[@"request"]=@(_request);
+ page[@"position"]=@((uint32_t)MAX(0,MIN([_held[@"duration"] doubleValue],ms)));page[@"mode"]=@(self.lensMode);page[@"request"]=@(_request);
  return page;
+}
+/* "Never" is for music that plays. A page that has played nothing for 60 s (a paused song, the empty card, a feed that stopped) gets 30 s in its
+ * clock packets instead. The glasses count those from the last opening, so the page goes dark at the next packet. A song that plays lights it
+ * again (applyGlasses); an opening and a key on the glasses begin the 60 s anew. */
+static const NSTimeInterval QuietPage=60;
+- (NSInteger)lensMode{return _resting&&!_mode?1:_mode;}
+- (void)countQuietAnew{_quietSince=0;_resting=NO;}
+- (void)restQuietPage{
+ if(_mode||self.playing||!_bridge.active||_bridge.closing){[self countQuietAnew];return;}
+ if(!_quietSince)_quietSince=[self ownerTime];
+ if(_resting||[self ownerTime]-_quietSince<QuietPage)return;
+ _resting=YES;[_bridge changed];
 }
 - (void)dealloc{[_timer invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];}
 - (NSDictionary *)song{
@@ -252,7 +266,7 @@ static BOOL Standing(NSDictionary *song){return [song[@"playing"] boolValue]&&![
  if(!_resumePending)return NO;_resumePending=NO;
  if(_resumeRevision!=_revision||_resumeViewRevision!=_viewRevision)return NO;
  _glasses=YES;[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"TurboMusicGlassesV1"];[self fetchAssets];
- if([self keepsSong]&&![TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue])[_bridge reopen];   // the page lights up again with the song that it has
+ if([self keepsSong]&&![TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue]){[self countQuietAnew];[_bridge reopen];}   // the page lights up again with the song that it has
  else [self showOnGlasses];
  return YES;
 }
@@ -355,7 +369,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
   [self fetchGlassesCover:YES searches:NO];
  else [self fetchGlassesCover:NO];
  [self finishResume];   // shows the song, so it is not unshown any more
- if(starts&&_unshown&&_glasses&&!_closedByWearer&&[self songMayOpen]){[self showOnGlasses];return;}
+ if(starts&&(_unshown||(_resting&&_bridge.active))&&_glasses&&!_closedByWearer&&[self songMayOpen]){[self showOnGlasses];return;}
  if(!changed&&drifted&&!_held)[_bridge changed];
  if(!playing)[self offerToPage];
 }
@@ -506,7 +520,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
   // The empty page's card: "Music / Play something on your iPhone", no cover.
   _cover=nil;_gray=nil;if(!_lyrics)_lyrics=[self idleLyrics];
  }
- [self renewOwnLine];_held=nil;
+ [self renewOwnLine];_held=nil;[self countQuietAnew];
  if(_sentTicket==_ticket)[_bridge reopen];else{_sentTicket=_ticket;[_bridge openWithCover:_gray lyrics:_lyrics];if(!_bridge.active)_sentTicket=0;}
  _unshown=!_bridge.active;   // a failed bridge took nothing
 }
@@ -521,7 +535,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  _sample=(TMClockSample){.playing=playing,.position_ms=position,.duration_ms=duration,.at=now};
  _cover=nil;_gray=nil;_coverLoading=_lyricsLoading=NO;_lyrics=lyrics.count?[lyrics copy]:[self idleLyrics];
  _status=TIOText(@"music.status.demo");
- _held=nil;_sentTicket=_ticket;[_bridge openWithCover:nil lyrics:_lyrics];if(!_bridge.active)_sentTicket=0;
+ _held=nil;[self countQuietAnew];_sentTicket=_ticket;[_bridge openWithCover:nil lyrics:_lyrics];if(!_bridge.active)_sentTicket=0;
  return _bridge.active;
 }
 - (void)benchStop{

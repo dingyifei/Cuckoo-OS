@@ -1740,6 +1740,7 @@ static const TIOStringRow Rows[]={
     {"music.timeout.30","30 s","30 秒"},
     {"music.timeout.60","1 min","1 分钟"},
     {"music.timeout.always","Never","常亮"},
+    {"music.timeout.always.detail","Dark after 1 min with nothing playing","没有播放时，1 分钟后熄屏"},
     {"music.title","Music","音乐"},
     {"nav.alert.busy.message","Wait a few seconds for the last update to finish, then try again.","请等几秒让上一次更新完成，然后重试。"},
     {"nav.alert.busy.title","Glasses busy","眼镜正忙"},
