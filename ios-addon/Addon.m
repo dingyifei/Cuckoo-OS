@@ -323,20 +323,23 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
     // Do not seize an unknown response shape. Wait for an eligible official template.
     Diagnostic=TIOText(@"ASR final 已到达，等待官方聊天回包模板");
 }
+// An answer that breaks off: what was shown of it is all there is to say. The speech ends with it and gives the audio back.
+- (void)endSpeechWith:(NSString *)shown {if(TTSOn()&&shown.length)[VoiceTTS appendFullText:shown finished:YES];}
 - (void)emitText:(NSString *)text done:(BOOL)done error:(NSString *)error generation:(NSUInteger)gen {
     if(gen!=_generation||!_ownsTurn||_responseDone||!_listener)return;
+    NSString *prior=_emitted;
     if(error)text=[(_emitted?:@"") stringByAppendingFormat:@"\n[%@]",error];
     NSString *delta=TIOAppendDelta(_emitted?:@"",text);
     if(!delta){
         // Close an owned turn even if a provider rewrites a previous chunk.
         // Keep ownership until the next turn so late official chunks stay suppressed.
-        [_request cancel];_request=nil;_responseDone=YES;
+        [_request cancel];_request=nil;_responseDone=YES;[self endSpeechWith:prior];
         id failure=CopyResponse(_responseTemplate,TIOWebStatusText(@"stream.rewritten",TIOScriptLanguage(_requestQuestion?:@"",AddonUILanguage())),YES);
         if(failure)OriginalNlp(_listener,NSSelectorFromString(@"onNlpResult:"),failure);
         OriginalComplete(_listener,NSSelectorFromString(@"onResponseComplete"));
         Diagnostic=@"模型输出不是追加流，已提交错误收尾";return;
     }
-    if(delta.length||done){id wrapper=CopyResponse(_responseTemplate,delta,done);if(!wrapper){[_request cancel];_request=nil;_responseDone=YES;OriginalComplete(_listener,NSSelectorFromString(@"onResponseComplete"));Diagnostic=@"回复模板复制失败，已提交收尾";return;}OriginalNlp(_listener,NSSelectorFromString(@"onNlpResult:"),wrapper);_emitted=[text copy];if(TTSOn()&&!error)[VoiceTTS appendFullText:text finished:done];}
+    if(delta.length||done){id wrapper=CopyResponse(_responseTemplate,delta,done);if(!wrapper){[_request cancel];_request=nil;_responseDone=YES;[self endSpeechWith:prior];OriginalComplete(_listener,NSSelectorFromString(@"onResponseComplete"));Diagnostic=@"回复模板复制失败，已提交收尾";return;}OriginalNlp(_listener,NSSelectorFromString(@"onNlpResult:"),wrapper);_emitted=[text copy];if(error)[self endSpeechWith:prior];else if(TTSOn())[VoiceTTS appendFullText:text finished:done];}
     if(done){_responseDone=YES;if(!error&&_request&&text.length)[_history appendQuestion:_requestQuestion answer:_request.historyText?:text hermes:_request.hermesTurn];Diagnostic=error?@"自定义回复失败，已提交错误收尾":@"自定义回复结束，已提交官方收尾回调";OriginalComplete(_listener,NSSelectorFromString(@"onResponseComplete"));}
 }
 - (BOOL)receiveNlp:(id)response listener:(id)listener {

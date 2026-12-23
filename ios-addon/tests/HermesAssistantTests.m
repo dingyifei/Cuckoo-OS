@@ -6,9 +6,10 @@
 #include <stdio.h>
 
 // ---- What the assistant uses of other files ----
+static NSMutableArray<NSString *> *Spoken;   // what the speech was given, in order
 @implementation TIOVoiceTTS
 - (void)beginTurn {}
-- (void)appendFullText:(NSString *)text finished:(BOOL)done {}
+- (void)appendFullText:(NSString *)text finished:(BOOL)done {[Spoken addObject:[NSString stringWithFormat:@"[%@] %d",text,done]];}
 - (void)cancel {}
 @end
 @implementation TIOKnowledgeClient
@@ -104,7 +105,7 @@ static void Fresh(NSInteger mode) {
     [Prefs setInteger:mode forKey:@"mode"];[Prefs setBool:YES forKey:@"voiceExitCommands"];
     [Prefs setObject:Custom forKey:@"endpoint"];[Prefs setObject:@"my-model" forKey:@"model"];StoreKey(Custom,@"custom-key");
     [Prefs setObject:Own forKey:@"hermesAddress"];StoreKey(Own,OwnKey);
-    Controller=[TIOController new];Listener=[NSObject new];Out=[NSMutableArray new];Asked=[NSMutableArray new];AppleAsked=[NSMutableArray new];AppleThere=YES;Stopped=0;
+    Controller=[TIOController new];Listener=[NSObject new];Out=[NSMutableArray new];Asked=[NSMutableArray new];AppleAsked=[NSMutableArray new];AppleThere=YES;Stopped=0;Spoken=[NSMutableArray new];
 }
 // The wearer said it and RayNeo's cloud recognised it; its own plain chat answer follows.
 static void Hear(NSString *text,BOOL final) {AsrHook(Listener,@selector(onAsrResult:isFinish:sessionId:),text,final,[NSString stringWithFormat:@"s%lu",(unsigned long)Turn]);}
@@ -149,6 +150,23 @@ static void AsBefore(void) {
     for(NSInteger mode=0;mode<4;mode++){
         Fresh(mode);Say(q);Hear(@"Never mind.",YES);Settle();assert(Stopped==1&&Controller.voiceExited);
         Fresh(mode);Turn++;Hear(@"Set a timer",YES);Cloud(NSObject.new);Settle();SAME(Out,@[@"asr Set a timer 1",@"nlp [RayNeo says hi.] 1",@"done"]);assert(!Asked.count&&!AppleAsked.count);
+    }
+}
+
+// ---- Read aloud ----
+static void Aloud(NSInteger mode) {Fresh(mode);[Prefs setBool:YES forKey:@"ttsEnabled"];VoiceTTS=[TIOVoiceTTS new];}
+// Our own answer breaks off after its first sentence. The speech is told that this was the end: only then does it give the
+// audio back to the app that played before.
+static void BreaksOff(void) {
+    NSString *first=@"The first sentence. ";
+    for(int how=0;how<4;how++){
+        Aloud(2);Say(@"What is new?");Wait(^BOOL{return Asked.count==1;});
+        if(how==3){[Asked[0] fail:NSURLErrorNetworkConnectionLost];Over();SAME(Spoken,@[]);continue;}   // nothing was said yet
+        [Asked[0] head:200 type:@"text/event-stream"];[Asked[0] say:Piece(first,NO)];Wait(^BOOL{return Out.count==2;});SAME(Spoken,@[@"[The first sentence. ] 0"]);
+        if(how==0)[Asked[0] fail:NSURLErrorNetworkConnectionLost];                                         // the connection
+        else if(how==1)[Controller emitText:@"Another one." done:NO error:nil generation:Controller.generation];   // a text that takes back what was shown
+        else {Controller.responseTemplate=NSObject.new;[Controller emitText:[first stringByAppendingString:@"More."] done:NO error:nil generation:Controller.generation];}   // no reply to copy
+        Over();SAME(Spoken,(@[@"[The first sentence. ] 0",@"[The first sentence. ] 1"]));assert([Out.lastObject isEqual:@"done"]);
     }
 }
 
@@ -344,7 +362,7 @@ int main(void) {@autoreleasepool {
     OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
     Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
     Posted=[NSMutableArray new];HermesPost=^(NSString *task,NSDictionary *notice){[Posted addObject:@[task,notice]];};
-    AsBefore();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
+    AsBefore();BreaksOff();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
     puts("hermes-assistant: the four older choices as before, Hermes' answers, lines and stops, and nothing of them to the Custom model");
 }return 0;}
