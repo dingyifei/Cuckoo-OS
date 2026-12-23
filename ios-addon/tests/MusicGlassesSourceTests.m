@@ -211,6 +211,14 @@ int main(int argc,char **argv){@autoreleasepool{
  Caps=TD_CAPS_TMG24;assert([player.bridgeStatus isEqual:TIOText(@"music.bridge.idle")]);
  Caps=0;
 
+ // "Show on glasses" is off and the Music page is closed: nobody sees the lyrics or the cover, so no service hears of a song. Opening the page
+ // asks once, for the song that plays.
+ Publish(@"Unseen",180000,0,YES);Publish(@"Unseen too",181000,0,YES);for(int i=0;i<3;i++)Spin(.2);
+ assert(player.glassesSource&&player.playing&&!Asks.count&&!coverSearches&&!player.lyrics.count);
+ player.panelVisible=YES;Spin(.2);assert(Asks.count==1&&Asks[0].unsignedIntValue==181000&&coverSearches==1&&Synced(player));
+ player.panelVisible=NO;Publish(@"Unseen again",182000,0,YES);Spin(.2);assert(Asks.count==1&&coverSearches==1);
+ Now=nil;[player refreshNow];[Asks removeAllObjects];[LookupIDs removeAllObjects];player.panelVisible=YES;
+
  // The app publishes the title first: the glasses' first set has duration 0 (unknown), and lrclib finds nothing for it.
  Publish(@"Song A",0,0,YES);
  assert(player.glassesSource);assert(Asks.count==1&&Asks[0].unsignedIntValue==0);
@@ -254,6 +262,15 @@ int main(int argc,char **argv){@autoreleasepool{
 
  SourceBridge *bridge=[SourceBridge new];bridge.snapshot=((TMMusicBridge *)[player valueForKey:@"bridge"]).snapshot;
  bridge.command=((TMMusicBridge *)[player valueForKey:@"bridge"]).command;[player setValue:bridge forKey:@"bridge"];
+ // The same with "Show on glasses", turned on here or by a Resume on the glasses: the page opens with the lyrics when they are there at once.
+ player.panelVisible=NO;
+ for(int resume=0;resume<2;resume++){
+  BridgeActive=NO;player.glasses=NO;[Asks removeAllObjects];coverSearches=0;Opens=0;
+  Publish(resume?@"Resumed":@"Shown",183000,0,YES);Spin(.2);assert(!Asks.count&&!coverSearches&&!Opens);
+  if(resume)bridge.command(@{@"event":@(TM_RESUME),@"request":@1});else player.glasses=YES;
+  Spin(.3);assert(player.glasses&&Opens==1&&Asks.count==1&&Asks[0].unsignedIntValue==183000&&coverSearches==1&&Synced(player));
+ }
+ BridgeActive=YES;Now=nil;[player refreshNow];
  player.glasses=YES;[Asks removeAllObjects];[LookupIDs removeAllObjects];Opens=0;
  // T1: a song the feed brings opens the lens page once; its refinement on the same song opens nothing more.
  Publish(@"Local",194470,0,YES);unsigned was=Opens;Publish(@"Local",195000,100,YES);Spin(.2);

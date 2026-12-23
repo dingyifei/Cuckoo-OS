@@ -174,7 +174,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 - (NSInteger)mode{return _mode;}
 - (void)setMode:(NSInteger)value{_mode=MAX(0,MIN(2,value));[NSUserDefaults.standardUserDefaults setInteger:_mode forKey:@"TurboMusicDisplayModeV1"];}
 - (BOOL)glasses{return _glasses;}
-- (void)setGlasses:(BOOL)value{_glasses=value;[self noteClosed:NO];[NSUserDefaults.standardUserDefaults setBool:value forKey:@"TurboMusicGlassesV1"];if(value){[_bridge recover];[self showOnGlasses];}else [self hideGlasses];}
+- (void)setGlasses:(BOOL)value{_glasses=value;[self noteClosed:NO];[NSUserDefaults.standardUserDefaults setBool:value forKey:@"TurboMusicGlassesV1"];if(value){[_bridge recover];[self fetchAssets];[self showOnGlasses];}else [self hideGlasses];}
 - (void)noteClosed:(BOOL)closed{if(closed==_closedByWearer)return;_closedByWearer=closed;[NSUserDefaults.standardUserDefaults setBool:closed forKey:ClosedKey];}
 - (BOOL)panelVisible{return _panelVisible;}
 - (void)setPanelVisible:(BOOL)value{_panelVisible=value;if(value)[self refreshNow];}
@@ -251,7 +251,7 @@ static BOOL Standing(NSDictionary *song){return [song[@"playing"] boolValue]&&![
 - (BOOL)finishResume{
  if(!_resumePending)return NO;_resumePending=NO;
  if(_resumeRevision!=_revision||_resumeViewRevision!=_viewRevision)return NO;
- _glasses=YES;[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"TurboMusicGlassesV1"];
+ _glasses=YES;[NSUserDefaults.standardUserDefaults setBool:YES forKey:@"TurboMusicGlassesV1"];[self fetchAssets];
  if([self keepsSong]&&![TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue])[_bridge reopen];   // the page lights up again with the song that it has
  else [self showOnGlasses];
  return YES;
@@ -310,6 +310,9 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  _lyricsRetryTicket=_ticket;_lyricsRetryAt=[self ownerTime]+20;return YES;
 }
 - (BOOL)lyricsRetryPending{return _lyricsRetryAt&&_lyricsRetryTicket==_ticket;}
+/* Whether anybody can see the song's lyrics and cover: "Show on glasses" is on, the page on the glasses is up, or the Music page is open here.
+ * Without that no other service is asked about the song. What makes it true asks then (setGlasses:, finishResume, setPanelVisible:). */
+- (BOOL)shown{return _glasses||_panelVisible||_bridge.active;}
 - (void)fetchAssets{
  if(_fromGlasses){[self fetchGlassesLyrics];[self fetchGlassesCover:NO];}
 }
@@ -358,7 +361,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
 }
 // The lrclib path with the glasses' title, artist, album and duration.
 - (void)fetchGlassesLyrics{
- if(!_state||!_fromGlasses||_lyrics.count||_lyricsLoading||self.lyricsRetryPending)return;
+ if(!_state||!_fromGlasses||_lyrics.count||_lyricsLoading||self.lyricsRetryPending||!self.shown)return;
  if(!_lyricsEnabled){_lyrics=OwnLine(/*i18n:id*/@"music.lyrics.off");if(_sentTicket==_ticket)[_bridge assetsCover:nil lyrics:_lyrics];return;}
  _lyricsLoading=YES;NSUInteger ticket=_ticket,revision=_revision;NSDictionary *state=_state;__weak typeof(self) weak=self;
  NSString *cacheKey=[NSString stringWithFormat:@"glasses:%@|%@|%ld",state[@"title"],state[@"artist"],lround([state[@"duration_ms"] doubleValue]/1000)];
@@ -379,6 +382,7 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
 // searches:NO picks from the cached search only (a duration refined on the same ticket): no search request goes out.
 - (void)fetchGlassesCover:(BOOL)retry searches:(BOOL)searches{
  if(!_state||!_fromGlasses||_demo||!_coversEnabled||_cover||_coverLoading||(_coverTriedTicket==_ticket&&!retry))return;
+ if(!self.shown){if(retry&&searches)_coverTriedTicket=0;return;}   // a retry that was due: made when somebody can see the cover
  _coverTriedTicket=_ticket;_coverLoading=YES;NSUInteger ticket=_ticket,revision=_revision;NSDictionary *state=_state;__weak typeof(self) weak=self;
  NSDictionary *song=@{@"title":TMPlayerString(state[@"title"]),@"artist":TMPlayerString(state[@"artist"]),@"album":TMPlayerString(state[@"album"]),
                       @"duration_ms":state[@"duration_ms"]?:@0,@"truncated":state[@"truncated"]?:@0};
