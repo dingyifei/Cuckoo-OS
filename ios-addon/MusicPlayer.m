@@ -95,7 +95,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   };
   _bridge.command=^(NSDictionary *q){
    TMPlayer *s=weak;if(!s)return;
-   unsigned event=[q[@"event"] unsignedIntValue];s->_request=[q[@"request"] unsignedIntValue];[s countQuietAnew];
+   unsigned event=[q[@"event"] unsignedIntValue];s->_request=[q[@"request"] unsignedIntValue];if(!s->_resting)[s countQuietAnew];   // a resting page stays one until something opens it (restQuietPage)
    // A page that closes by itself (folded glasses, another page on top) sends no event today; firmware that tells gives another result.
    [s noteClosed:event==TM_VIEW_CLOSED&&[q[@"result"] unsignedIntValue]==TM_OK];
    if(event==TM_VIEW_CLOSED){++s->_viewRevision;s->_resumePending=NO;return;}
@@ -144,7 +144,8 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
 }
 /* "Never" is for music that plays. A page that has played nothing for 60 s (a paused song, the empty card, a feed that stopped) gets 30 s in its
  * clock packets instead. The glasses count those from the last opening, so the page goes dark at the next packet. A song that plays lights it
- * again (applyGlasses); an opening and a key on the glasses begin the 60 s anew. */
+ * again (applyGlasses). An opening and a key on a lit page begin the 60 s anew. A knob turn on the dark page lights nothing, so the page still
+ * rests, and the next song that plays opens it; a press there is a Resume, which opens it. */
 static const NSTimeInterval QuietPage=60;
 - (NSInteger)lensMode{return _resting&&!_mode?1:_mode;}
 - (void)countQuietAnew{_quietSince=0;_resting=NO;}

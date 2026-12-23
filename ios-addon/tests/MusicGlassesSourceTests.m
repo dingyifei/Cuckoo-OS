@@ -412,7 +412,7 @@ int main(int argc,char **argv){@autoreleasepool{
  }
 
  // N: "Never" is for music that plays. After 60 s with nothing playing, the clock packets carry 30 s, and the glasses' own rule turns the page
- // dark. A song that plays lights it again, and an opening or a key counts anew. `after` is the clock packets sent in the time given.
+ // dark. A song that plays lights it again, and an opening, or a key on a lit page, counts anew. `after` is the clock packets sent in the time given.
  {
   int (^mode)(void)=^int{return [bridge.snapshot()[@"mode"] intValue];};
   BOOL (^dark)(void)=^BOOL{TMMusic glasses={.awake=true,.mode=(uint8_t)mode(),.last_contact=60000};return tm_expired(&glasses,60000);};   // lit a minute ago, a packet just now
@@ -432,8 +432,13 @@ int main(int argc,char **argv){@autoreleasepool{
   // N4: the empty card. Music opened on the dark page shows it for another 60 s.
   Awake=YES;clear();Awake=NO;assert(clockSays(TIOText(@"music.anyApp.idleTitle"))&&quiet()==1);
   assert(sent(^{lensKey(TM_RESUME);})==1&&mode()==0&&quiet()==1);
-  // N5: a key counts anew.
-  Publish(@"Keys",400000,0,YES);Publish(@"Keys",400000,10,NO);assert(!after(50));lensKey(TM_NEXT);assert(quiet()==1);lensKey(TM_NEXT);assert(mode()==0&&quiet()==1);
+  // N5: a key on a lit page counts anew. A knob turn on the dark page doesn't light it: it still rests, and the same song playing opens it, once.
+  Publish(@"Keys",400000,0,YES);Publish(@"Keys",400000,10,NO);assert(!after(50));lensKey(TM_NEXT);assert(quiet()==1);
+  for(int k=0;k<2;k++){
+   lensKey(k?TM_PREV:TM_NEXT);int n5Mode=mode();unsigned n5=sent(^{Publish(@"Keys",400000,10,YES);});
+   printf("N5 %s on the dark page: mode %d, the song plays: OPEN %u\n",k?"PREV":"NEXT",n5Mode,n5);assert(n5Mode==1&&n5==1&&mode()==0&&!after(200)&&!dark());
+   Publish(@"Keys",400000,10,NO);assert(quiet()==1);
+  }
   // N6: a page that was closed is not opened by the song that goes on, and a page opened later begins at 0.
   BridgeActive=NO;[tick fire];assert(mode()==0&&!sent(^{Publish(@"Keys",400000,10,YES);})&&!after(600)&&mode()==0);
   // N7: with 30 s or 1 min chosen the packets say that, and nothing is sent or opened here.
