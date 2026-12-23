@@ -174,6 +174,11 @@ bool tb_guard_on(void) {
   TBGState *s = tbg_find();
   return s && tbg_on(s->decided);
 }
+/* This boot's decision exists and is off. Not the opposite of tb_guard_on: before the decision both are false. */
+bool tb_guard_off(void) {
+  TBGState *s = tbg_find();
+  return s && !tbg_on(s->decided);
+}
 /* The failure events' per-boot latch (board.c tb_fail_event). The mask lives in this boot's
  * guard block, which exists from the guard's decision on, so the latch holds whether or not the remote controller exists.
  * Before the decision there is no block, and the only failure event that can happen there is 161 result 1 (the
