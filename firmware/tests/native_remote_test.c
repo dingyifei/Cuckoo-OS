@@ -128,10 +128,14 @@ int tap_fs_fsync(int fd){assert(fd==5);return io_fail==FAIL_SYNC?-1:0;}
 int tap_fs_fclose(void *p){(void)p;return io_fail==FAIL_CLOSE?-1:0;}
 int *tap_fs_errno(void){return &file_error;}
 /* The board's stored layout is in remote_native.c too (board_store_native_test.c). This test sends no board message and shows no
- * board, so there is no block and its two storage questions are never asked. */
+ * board, so there is no block, and neither the storage nor the boot guard is ever asked about it. */
 volatile uint8_t stock_pref_force_sync;
 int re_lstat(const char *path,void *out){(void)path;(void)out;assert(!"no stored layout in this test");return -1;}
 int tap_fs_statfs(const char *path,void *out){(void)path;(void)out;assert(!"no stored layout in this test");return -1;}
+unsigned tb_guard_layout(void){assert(!"no stored layout in this test");return TBG_LAY_SUSPENDED;}
+bool tb_guard_layout_put(unsigned lay){(void)lay;assert(!"no stored layout in this test");return false;}
+bool tb_guard_reset(void){assert(!"no stored layout in this test");return false;}
+uint32_t tb_guard_report(void){assert(!"no stored layout in this test");return 0;}
 static void reset(void){if(timer.user)free(timer.user);timer=(HostTimer){0};memset(app,0,sizeof app);*(uint32_t *)(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_COUNT)=TT_ITEMS;m8_tail_arm(app);for(unsigned a=0;a<4;a++)for(unsigned b=0;b<2;b++)files[a][b]=(File){.len=-1};v3_reads=allocations=frees=reads=writes=snaps=nexts=raw_callbacks=simulated_steps=intercepts=group_sends=0;last_sim=0;memset(encoder,0,sizeof encoder);keypad_present=false;intercept_key=true;intercepted_code=intercepted_key=sent_key=0;fail_alloc=fail_timer=cycle=blocked=detail_open=false;render_idle=awake=true;io_fail=0;chunk=0;now_ms=100;host_knob_d=0;host_no_lock=false;host_ui_thread=true;host_code=NULL;host_no_manager=false;} /* a reboot: the lock's heap state, and so the kept detent, starts zeroed */
 static TTReply request(TTCommand q){uint8_t raw[32],wire[74];tt_encode(raw,&q);tt_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);TTReply r;assert(tt_uncarrier(reply_wire,74,raw,true)&&tt_reply_decode(raw,32,&r));return r;}
 static bool layout_request(TMLCommand q,uint8_t reply[32]){uint8_t raw[32],wire[74];tml_encode(raw,&q);tml_carrier(wire,raw,false);TIONativeMessage m={.id=1,.bytes=74,.data=wire};memset(reply_wire,0,74);tgr_native_message(&m);return tml_uncarrier(reply_wire,74,reply,true);}

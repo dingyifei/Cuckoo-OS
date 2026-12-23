@@ -4,7 +4,8 @@ tests/native_host_test.py, which must still match the production text), in three
   device tree    no TIO_EMU_ONLY: TIO_BOARD 1, TIO_BOARD_STORE 1, no trace lines;
   emuOnly tree   TIO_EMU_ONLY 1: the same with the trace lines;
   no board       TIO_BOARD 0, so TIO_BOARD_STORE 0.
-tests/board_store_native_test.c (the store, the message family, the files, the last-app memory) runs against the first two.
+tests/board_store_native_test.c (the store, the message family, the files, the last-app memory) runs against the first two,
+linked with the real boot guard (tb_guard.c, copied by tests/board_guard_glue_test.py's host_tree).
 Each object's defined symbols and strings are checked: the device's has the store and none of its trace text, the one
 without the board has nothing of either. The switches for emulator runs (test token, open gate, trace, test strips) must
 stop a device tree with their own #error and compile in an emuOnly tree. menu10.c and remote_native.c are also read as a
@@ -22,7 +23,7 @@ BOARD_SYMBOLS = ('tio_board_record', 'tio_board_record_prepare', 'tio_board_last
 STORE_SYMBOLS = ('tb_cfg_message',)
 STORE_STRINGS = (b'turbo_board_v1_', b'TBS1', b'TBR1', b'TBS:', b'TBR:')
 TRACE_STRING = b'[TurboBoard]'
-STORE_NAMES = ('tb_cfg', 'TBCfg', 'board_block', 'board_load', 'board_emit', 'board_file_', 'control_by', 'stock_pref_force_sync',
+STORE_NAMES = ('tb_cfg', 'TBCfg', 'board_make', 'board_block', 'board_guard', 'board_load', 'board_emit', 'board_file_', 'control_by', 'stock_pref_force_sync',
                'tb_board_paths', 'TB_CFG_', 'board_tick')
 # (name, extra defines, TIO_BOARD, TIO_BOARD_STORE): the values firmware_profile.h must give, passed on to remote_native.c
 CONFIGS = (('emuOnly', ['-DTIO_EMU_ONLY=1'], 1, 1), ('device', [], 1, 1), ('no board', ['-DTIO_BOARD=0'], 0, 0))
@@ -79,11 +80,15 @@ def main():
             got = profile_values(cc, extra)
             assert got == (board, store), ('firmware_profile.h', name, got)
             print('firmware_profile.h %s: TIO_BOARD %d, TIO_BOARD_STORE %d' % (name, board, store))
+        glue = Path(tmp) / 'guard'
+        glue.mkdir()   # the guard beside its host timer layout: an object of its own, without the tree's base flags
+        subprocess.run(['xcrun', 'clang', '-std=c11', '-O1', '-g', '-Wall', '-Wextra', '-Werror', *san, '-I', str(glue), '-c',
+                        str(load('board_guard_glue_test').host_tree(glue)), '-o', str(out / 'tb_guard_host.o')], check=True)
         flags = {name: extra + ['-DTIO_BOARD=%d' % board, '-DTIO_BOARD_STORE=%d' % store] for name, extra, board, store in CONFIGS}
         # The store in both trees that have it; the switch variant's defines go to the emuOnly one.
         for name, more in (('emuOnly', ['-DTIO_RELEASE_LABEL="EMU-ONLY-TEST"'] + ['-D' + d for d in args.defines]), ('device', [])):
             exe = out / ('board-store-native-test-' + name)
-            subprocess.run(cc + san + flags[name] + more + [str(FW / 'tests/board_store_native_test.c'), *deps, '-o', str(exe)], check=True)
+            subprocess.run(cc + san + flags[name] + more + [str(FW / 'tests/board_store_native_test.c'), *deps, str(out / 'tb_guard_host.o'), '-o', str(exe)], check=True)
             print(name + ' tree:', end=' ', flush=True)
             subprocess.run([str(exe)], check=True)
         (out / 'tu.c').write_text('static void (*host_timer_callback(void *))(void *);static void *host_timer_user(void *);\n'

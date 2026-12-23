@@ -1,6 +1,6 @@
-/* The layout link (BoardLink.h) against the glasses' own store: tb_cfg_handle of board/tb_cfg.h on two files in memory. Every packet
- * and every answer can be lost, refused, late or changed, on both sides the power can go, and what the phone says at the end has to be
- * what the glasses hold. */
+/* The layout link (BoardLink.h) against the glasses' own store and boot guard: tb_cfg_handle of board/tb_cfg.h and the rules of
+ * board/tb_guard.h, on two files each in memory. Every packet and every answer can be lost, refused, late or changed, on both sides
+ * the power can go, and what the phone says at the end has to be what the glasses hold. */
 #import <Foundation/Foundation.h>
 #import "BoardLink.h"
 #include "board/tb_cfg.h"
@@ -19,9 +19,27 @@ static bool DKill(void *x,unsigned i){(void)x;if(Disk.killFails)return false;if(
 static void *DAlloc(void *x,size_t n){(void)x;return malloc(n);}
 static void DFree(void *x,void *p){(void)x;free(p);}
 static const TBCfgIO IO={NULL,DRead,DWrite,DKill,DAlloc,DFree};
-static void Power(void){tb_cfg_init(&Block);tb_cfg_load(&Block,&IO,NULL);}
-static NSData *Held(void){size_t n=tb_cfg_active_len(&Block);return n?[NSData dataWithBytes:Block.slot[Block.active]+TB_FILE_HEAD length:n]:NSData.data;}
-static void Ask(const TBCfgPacket *q,TBCfgPacket *a){TBCfgEnv e={.now=(uint32_t)(uint64_t)(T*1000),.token=0x1000+ ++Tokens*7,.gate=Gate,.ota=Update};tb_cfg_handle(&Block,q,&e,&IO,a);}
+/* The boot guard's own two files, and what one start decided from them; decided NO: the first seconds, before it has looked. */
+static struct{uint8_t data[2][TBG_BYTES];int len[2];BOOL unreadable,writeFails;}Mark;
+static struct{BOOL decided;unsigned d;TBGRecord rec;TBGStored st;}Start;
+static const uint8_t Identity[TBG_ID_BYTES]={1,2,3,4,5,6,7};
+static int GRead(void *x,unsigned i,uint8_t *p,size_t cap){(void)x;(void)cap;if(Mark.unreadable)return -1;memcpy(p,Mark.data[i],(size_t)Mark.len[i]);return Mark.len[i];}
+static bool GWrite(void *x,unsigned i,const uint8_t *p,size_t n){(void)x;if(Mark.writeFails)return false;memcpy(Mark.data[i],p,n);Mark.len[i]=(int)n;return true;}
+static const TBGIO GuardIO={NULL,GRead,GWrite};
+static unsigned GLayout(void *x){(void)x;return Start.decided&&tbg_on(Start.d)?Start.rec.layout:TBG_LAY_SUSPENDED;}
+static bool GPut(void *x,unsigned lay){(void)x;return Start.decided&&tbg_layout_put(&GuardIO,Start.d,&Start.rec,&Start.st,lay);}
+static bool GReset(void *x){(void)x;return Start.decided&&tbg_reset(&GuardIO,Start.d,&Start.rec,&Start.st);}
+/* Made new for each message, as the glasses do: what it says may change with every one. */
+static TBCfgGuard Guard(void){uint32_t r=Start.decided?tbg_report(Start.d,&Start.rec):TBG_REP_NOT_ON|TBG_REP_UNKNOWN;return (TBCfgGuard){NULL,!(r&TBG_REP_NOT_ON),!(r&TBG_REP_UNKNOWN),r,GLayout,GPut,GReset};}
+static void Load(void){TBCfgGuard g=Guard();tb_cfg_open(&Block,&IO,&g,NULL);}
+/* A start of the glasses: first the guard has not decided; then it has, and the board, if it runs, shows for the first time. */
+static void Early(void){tb_cfg_init(&Block);memset(&Start,0,sizeof Start);}
+static void Decide(void){unsigned load;Start.d=tbg_boot(&GuardIO,true,Identity,&Start.rec,&Start.st,&load);Start.decided=YES;if(GLayout(NULL)!=TBG_LAY_SUSPENDED&&(!Block.loaded||Block.hold==2))Load();}
+/* A start that lasts: the guard clears its count, or with the board off counts a clean start. */
+static void Power(void){Early();Decide();tbg_clear(&GuardIO,Start.d,&Start.rec,&Start.st,1,1,1,1);}
+/* The stored layout, in use or not. A start that didn't open the files opens them at the first message. */
+static NSData *Held(void){if(!Block.loaded)Load();size_t n=tb_cfg_active_len(&Block);return n?[NSData dataWithBytes:Block.slot[Block.active]+TB_FILE_HEAD length:n]:NSData.data;}
+static void Ask(const TBCfgPacket *q,TBCfgPacket *a){if(Gate&&!Block.loaded)Load();TBCfgGuard g=Guard();TBCfgEnv e={.g=&g,.now=(uint32_t)(uint64_t)(T*1000),.token=0x1000+ ++Tokens*7,.gate=Gate,.ota=Update};tb_cfg_handle(&Block,q,&e,&IO,a);}
 /* Another phone. */
 static uint32_t OtherQuery(void){TBCfgPacket q={.op=TB_OP_QUERY,.seq=5,.c=0x0107},a;Ask(&q,&a);return a.result?0:a.sid;}
 static void OtherSends(NSData *d){
@@ -60,7 +78,7 @@ static BOOL Send(NSData *wire){
  NSDictionary *e=ReplyEvent(PairA,&a);if(Inside)CHECK([Link consume:e]);else [Air addObject:e];return YES;
 }
 static NSURL *Folder;static NSUserDefaults *Defaults;static NSString *const Suite=@"tio.board.link.tests";
-static void Quiet(void){LoseRequest=LoseReply=nil;Before=nil;Instead=nil;Change=nil;Refuse=Inside=NO;Gate=Can=Allowed=YES;Update=NO;Peer=PairA;Disk.unreadable=Disk.writeFails=Disk.killFails=NO;}
+static void Quiet(void){LoseRequest=LoseReply=nil;Before=nil;Instead=nil;Change=nil;Refuse=Inside=NO;Gate=Can=Allowed=YES;Update=NO;Peer=PairA;Disk.unreadable=Disk.writeFails=Disk.killFails=Mark.unreadable=Mark.writeFails=NO;}
 /* A new start of the app: nothing is left but the files. */
 static void App(void){
  Air=[NSMutableArray new];Out=[NSMutableArray new];Commits=[NSMutableArray new];memset(Count,0,sizeof Count);BytesOut=Changes=0;
@@ -69,7 +87,7 @@ static void App(void){
  Link.changed=^{Changes++;};
 }
 static void Forget(void){chmod(Folder.path.fileSystemRepresentation,0700);[NSFileManager.defaultManager removeItemAtURL:Folder error:nil];[Defaults removePersistentDomainForName:Suite];}
-static void Fresh(void){Forget();memset(&Disk,0,sizeof Disk);Disk.len[0]=Disk.len[1]=-1;Quiet();T+=1000;Power();App();}
+static void Fresh(void){Forget();memset(&Disk,0,sizeof Disk);memset(&Mark,0,sizeof Mark);Disk.len[0]=Disk.len[1]=-1;Quiet();T+=1000;Power();App();}
 static void Step(void){T+=.25;NSArray *air=Air;Air=[NSMutableArray new];for(NSDictionary *e in air)CHECK([Link consume:e]);[Link tick];}
 static void Run(void){int n=0;while(Link.busy){Step();CHECK(++n<2000,"never ends");}CHECK(Link.phase==TIOBoardPhaseIdle&&!Link.canCancel);for(int i=0;i<4;i++)Step();CHECK(!Link.busy);}
 

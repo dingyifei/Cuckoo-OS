@@ -655,7 +655,7 @@ static void on_case(LockCtl *c, const char *what)
 }
 int main(void)
 {
-  const unsigned off[] = {TBG_OFF_TRIPPED, TBG_OFF_STAYS, TBG_OFF_WRITE, TBG_OFF_READ, TBG_OFF_UNMOUNTED, TBG_OFF_NOTIMER, 8u};
+  const unsigned off[] = {TBG_OFF_TRIPPED, TBG_OFF_STAYS, TBG_OFF_WRITE, TBG_OFF_READ, TBG_OFF_UNMOUNTED, TBG_OFF_NOTIMER, 9u};
   for (int u = 0; u < 2; u++) {
     const char *where = u ? "TLK_UNLOCKED" : "TLK_OFF";
     /* before the decision: no guard timer in the list (G walks all of it, then false) */
@@ -674,9 +674,9 @@ int main(void)
       guard_at(17, off[k]);
       off_case(c, where, u);
     }
-    /* the positive control: the guard on (and on probation) engages the hold */
-    const unsigned on[] = {TBG_ON, TBG_ON_PROBATION};
-    for (unsigned k = 0; k < 2; k++) {
+    /* the positive control: the guard on (on probation and with the built-in layout too) engages the hold */
+    const unsigned on[] = {TBG_ON, TBG_ON_PROBATION, TBG_ON_BUILTIN};
+    for (unsigned k = 0; k < sizeof on / sizeof *on; k++) {
       c = u ? unlocked() : fresh();
       list_of(40);
       guard_at(17, on[k]);
