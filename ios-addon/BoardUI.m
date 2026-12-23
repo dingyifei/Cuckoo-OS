@@ -832,8 +832,9 @@ static const double Recheck=5;
  if([self ask])return;
  if(ended&&!_link.busy&&_here)UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,_bar.look.line);
 }
-/* The app is in front again. A work that the background ended is looked into. */
-- (void)back{if(_desk.drafts.pending||(_link.work==TIOBoardWorkRead&&_link.outcome==TIOBoardOutcomeAppLeft))_wants=YES;[self heard];}
+/* The app is in front again. A work that the background ended is looked into. In the background the glasses' last answer is forgotten, also that
+ * they are folded or locked, so without anything known of them they are asked once more. */
+- (void)back{if(_visiting&&_ability()==TIOBoardAbilityNotKnown)_askGlasses();if(_desk.drafts.pending||(_link.work==TIOBoardWorkRead&&_link.outcome==TIOBoardOutcomeAppLeft))_wants=YES;[self heard];}
 - (void)edited{
  _edited=!_link.busy;__weak typeof(self) weak=self;
  /* The draft is the last known layout again, but the glasses may hold another one: which of two layouts to keep was not answered, or nobody said what

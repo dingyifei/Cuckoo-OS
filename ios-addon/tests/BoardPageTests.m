@@ -673,6 +673,13 @@ static void Others(void){
  OpenOn(&l,^{Able=TIOBoardAbilityNotKnown;Refuses=YES;});NSString *unfold=@"Unfold and unlock the glasses, go to their home page, and keep this app open. If that doesn't help, restart the glasses.";
  CHECK(Says(unfold,@"Try again",YES)&&[Value(@"reset") isEqual:@"Not ready yet"]);works();PressBar();CHECK(Asked==2&&!Toy.ops.count&&Says(unfold,@"Try again",YES));
  Refuses=NO;Able=TIOBoardAbilityReady;Changed();CHECK(Toy.ops.count==1&&Asked==2);Settled();CHECK(Says(ChangedLine,Send,YES));
+ // Another app was in front meanwhile, which makes the phone forget that answer: asked once more, and the same line after the same answer. Glasses
+ // that are known, that are asked already, or whose page is closed are not.
+ NSNotificationCenter *app=NSNotificationCenter.defaultCenter;void(^away)(void)=^{[app postNotificationName:UIApplicationWillResignActiveNotification object:nil];[app postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];};void(^again)(void)=^{[app postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];};
+ OpenOn(&l,^{Able=TIOBoardAbilityNotKnown;Refuses=YES;});CHECK(Asked==1);away();Refuses=NO;again();CHECK(Asked==2&&!Toy.ops.count);Refuses=YES;Changed();CHECK(Says(unfold,@"Try again",YES)&&[Value(@"reset") isEqual:@"Not ready yet"]&&Asked==2);
+ Able=TIOBoardAbilityAsking;away();again();CHECK(Asked==2);Able=TIOBoardAbilityNotConnected;away();again();CHECK(Asked==2);
+ Refuses=NO;Able=TIOBoardAbilityReady;Changed();Settled();unsigned known=Asked;away();again();CHECK(Asked==known&&Says(ChangedLine,Send,YES));
+ Able=TIOBoardAbilityNotKnown;[Hub popViewControllerAnimated:NO];away();again();CHECK(Asked==known);
  OpenOn(&l,^{Able=TIOBoardAbilityAsking;});CHECK(Says(@"Asking the glasses…",Send,NO));works();
  Able=TIOBoardAbilityNotKnown;Changed();CHECK(Says(@"The glasses didn't answer",@"Try again",YES)&&Asked==1);PressBar();CHECK(Asked==2&&!Toy.ops.count);
  Able=TIOBoardAbilityReady;Changed();CHECK(Toy.ops.count==1);
