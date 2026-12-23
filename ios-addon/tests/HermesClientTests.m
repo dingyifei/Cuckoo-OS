@@ -472,6 +472,17 @@ static void KeptTwice(void) {
         if(how<3){Wait(^BOOL{return StopsOf(RunOf(1))==1;});for(Server *s in [Asked copy])if([s.request.URL.absoluteString hasSuffix:@"/stop"])[s answer:200 json:@{}];Wait(^BOOL{return kept.phase==TIOHermesEnded;});}
         assert(!StopsOf(RunOf(2))&&again.phase==TIOHermesStreaming&&c.tasks.count==1&&!Notes.count);
     }
+    // Neither start is answered in time, so both questions are kept while Hermes may have both: only the later one is still followed,
+    // and the run of the earlier one is stopped, whichever answer comes first.
+    for(int how=0;how<2;how++){
+        TestClient *c=Keeping();TIOHermesTask *kept=Ask(c,@"Add milk to the list");Server *first=Last();Pass(12);
+        TIOHermesTask *again=Ask(c,@"add milk to the list");Server *second=Last();Pass(12);
+        assert([Seen.lastObject isEqual:Saw(TIOHermesShowKept,0,@"")]&&again.phase==TIOHermesWaiting&&kept.phase==TIOHermesDropping&&OnFile().count==1&&[OnFile()[0][@"key"] isEqual:Header(second,@"Idempotency-Key")]);
+        for(int i=0;i<2;i++){if((i==0)==(how==0))[first answer:202 json:@{@"run_id":RunOf(1)}];else [second answer:202 json:@{@"run_id":RunOf(2)}];Settle();}
+        Wait(^BOOL{return again.phase==TIOHermesAway;});assert(StopsOf(RunOf(1))==1);
+        for(Server *s in [Asked copy])if([s.request.URL.absoluteString hasSuffix:@"/stop"])[s answer:200 json:@{}];Wait(^BOOL{return kept.phase==TIOHermesEnded;});
+        assert(StopsOf(RunOf(1))==1&&!StopsOf(RunOf(2))&&again.phase==TIOHermesAway&&c.tasks.count==1&&!OnFile()&&!Notes.count);
+    }
     // The new one is refused: the kept one, taken meanwhile, goes on.
     TestClient *c=Keeping();TIOHermesTask *kept=Ask(c,@"Add milk to the list");Server *first=Last();Pass(12);
     Ask(c,@"Add milk to the list");Server *second=Last();[first answer:202 json:@{@"run_id":RunOf(1)}];Wait(^BOOL{return kept.phase==TIOHermesAway;});

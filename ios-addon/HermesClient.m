@@ -252,8 +252,8 @@ static TIOHermesProblem ProblemOf(NSInteger status) {
     }];
 }
 
-// Hermes has the same words from a later question now. A kept one that may have arrived is found by its start and its run stopped;
-// any other just goes. The caller saves.
+// A later question with the same words takes the place of a kept one. A kept one that may have arrived is found by its start and its
+// run stopped; any other just goes. The caller saves.
 - (void)replace:(TIOHermesTask *)kept {
     if(!kept->_run.unsure&&!kept->_run.open){[kept stop];return;}
     kept->_run.phase=TIOHermesDropping;kept->_run.startedAt=kept->_run.nextAt=_clock();kept->_run.tries=0;[self schedule:kept];
@@ -280,7 +280,8 @@ static TIOHermesProblem ProblemOf(NSInteger status) {
     }
     if(todo&TIOHermesShowKept&&like){
         // Kept once. The later one stays, unless only the earlier one may have arrived: Hermes would then work on both.
-        if((like->_run.unsure||like->_run.open)&&!(t->_run.unsure||t->_run.open))t->_run.phase=TIOHermesEnded;else [like stop];
+        // When both may have arrived, the earlier one is found and stopped.
+        if((like->_run.unsure||like->_run.open)&&!(t->_run.unsure||t->_run.open))t->_run.phase=TIOHermesEnded;else [self replace:like];
     }
     // No start of this question can have arrived yet, so this one may say when it is sent.
     if(todo&TIOHermesSendStart&&t.phase==TIOHermesWaiting&&!t->_run.unsure)t->_body=TIOHermesStartBody(t->_question,t->_asked,NSDate.date);
