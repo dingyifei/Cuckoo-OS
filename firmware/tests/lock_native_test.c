@@ -529,9 +529,30 @@ static void test_rules(void){
  (void)op(TLK_OP_ACK_FAILURES,NULL);
  /* The fold time runs from the moment the screen gate saw the panel go off, also when the tick comes later. */
  (void)unlock();folded=true;screen=false;assert(!lock_refuse_screen(0,3));pmu+=200;do_tick();pmu+=100;folded=false;do_tick();assert(c->svc.lock.state==TLK_DARK);
+ /* Unfolded after the fold time, long before the idle time, and the tick has not seen it: both gates refuse, whether the tick
+  * saw the fold or only the screen gate did, and also with the clock set back to before the fold. */
+ {TLKCommand tm={.fold_min=1,.idle_min=240};(void)op(TLK_OP_SET_TIME,&tm);}
+ for(int k=0;k<4;k++){
+  (void)unlock();pmu+=10;folded=true;screen=false;assert(!lock_refuse_screen(0,3));if(k&1)do_tick();
+  pmu+=59;folded=false;assert(!lock_refuse_can_wakeup()&&!lock_refuse_screen(1,2)&&!c->lock_request);
+  pmu+=k&2?-64:1;assert(lock_refuse_can_wakeup());c->lock_request=0;assert(lock_refuse_screen(1,2));do_tick();assert(c->locked);
+ }
+ /* The first key or knob step after such an unfold is the lock's already, not stock's. */
+ for(int k=0;k<2;k++){
+  (void)unlock();folded=true;do_tick();pmu+=60;folded=false;const int w=stock_wheel_calls;
+  if(k)assert(wheel(-400,1)==0&&stock_wheel_calls==w);else assert(key(TIO_STOCK_KEY_CONFIRM)==0);
+  assert(c->locked);key(TIO_STOCK_KEY_BACK);
+ }
+ {TLKCommand tm={.fold_min=5,.idle_min=5};(void)op(TLK_OP_SET_TIME,&tm);}
+ /* A wrong try that could not be written at the press is written by the next tick. */
+ {const uint8_t bad[4]={1,1,1,1};TLKRecord r;TLRStored st;(void)op(TLK_OP_LOCK_NOW,NULL);ms+=100;key(TIO_STOCK_KEY_CONFIRM);write_fail=true;enter_pin(bad);
+  assert(c->svc.lock.state==TLK_WRONG&&tlr_load(&tlr_io,&r,&st)==TLK_LOAD_GOOD&&r.wrong==0);write_fail=false;do_tick();
+  assert(tlr_load(&tlr_io,&r,&st)==TLK_LOAD_GOOD&&r.wrong==1);(void)op(TLK_OP_ACK_FAILURES,NULL);}
  /* Started while folded, storage ready or not yet, and unlocked by the phone: the unfold after the fold time locks. */
  for(int late=0;late<2;late++){
-  reset_world(true);folded=true;mounted=!late;c=boot();assert(c->pending==late);mounted=true;ms+=PENDING_EVERY_MS;do_tick();assert(!c->pending&&c->locked);
+  reset_world(true);folded=true;mounted=!late;c=boot();assert(c->pending==late);
+  if(late){next_key=0x45;lock_hook_key_read(NULL,lv_data);assert(!lv_data[TIO_STOCK_INDEV_DATA_STATE]);}   /* nor is a key pressed before the record is read */
+  mounted=true;ms+=PENDING_EVERY_MS;do_tick();assert(!c->pending&&c->locked);
   (void)op(TLK_OP_UNLOCK,NULL);assert(!c->locked);pmu+=300;folded=false;do_tick();assert(c->locked&&c->dark);
  }
  /* Only 2024 to 2099 is a time: with any other reading the idle rule counts as passed. */
@@ -541,6 +562,9 @@ static void test_rules(void){
  /* Factory reset with the old record unreadable and one bank not writable: Off is numbered above what this boot read, so it wins. */
  (void)op(TLK_OP_SET_PIN,&pin);TLKCommand tm={.fold_min=9,.idle_min=9};(void)op(TLK_OP_SET_TIME,&tm);assert(c->svc.stored.generation>1);
  read_fail=true;fail_bank=(int)c->svc.stored.bank;lock_on_factory_reset();reset_world(true);c=boot();assert(c->svc.lock.state==TLK_OFF&&!c->dark);
+ /* Stock did not restart after the reset: a PIN set then is numbered above the reset's records, and the next start reads it. */
+ (void)op(TLK_OP_SET_PIN,&pin);(void)op(TLK_OP_SET_TIME,&tm);lock_on_factory_reset();assert(op(TLK_OP_SET_PIN,&pin).result==TLK_R_OK);
+ reset_world(true);c=boot();assert(c->locked&&!c->svc.lock.damaged);
  reset_world(false);
 }
 int main(void){
