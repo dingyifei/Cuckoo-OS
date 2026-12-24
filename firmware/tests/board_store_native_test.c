@@ -5,7 +5,7 @@
  * controller, a block or a load; prepare makes the controller, the block and the first load), tb_cfg_message end to end with
  * wire messages (the reply sent through tdp_rnlink_send, built in the block's area; the gate, also when it closes in the
  * middle of a transfer; the OTA byte; the token), the real file calls (the 1,041-byte read, a short or oversize file, a
- * failed write and the magic zeroed with "r+b", a failed kill), a volume that is not mounted yet, the controller timer's
+ * failed write and the magic zeroed with "r+b", a failed kill, a read that fails after the open), a volume that is not mounted yet, the controller timer's
  * 10 s retry and the token's expiry, the last-app memory, and that other families' messages pass untouched. The boot guard is the real tb_guard.c on its own two files: a stored layout is checked and drawn only while its
  * record has it in use. Host only; no device, no stock bytes. */
 #include <assert.h>
@@ -142,7 +142,10 @@ int tdp_rnlink_send(unsigned business, const uint8_t *p, unsigned n, void *ctx)
 /* ---- the fake file layer: the menu, tile and language families' files, the two board banks and the boot guard's two ---- */
 typedef struct { uint8_t bytes[1200]; int len; size_t pos; bool writing; } File;
 static File files[5][2];
-static int file_error, open_fail_board, write_fail_board, kill_fail;
+static int file_error, open_fail_board, write_fail_board;
+static int kill_fail;        /* the zeros over a bank's magic: 1 the file can't be opened, 2 it takes no byte */
+static int read_fail_board;  /* every read of an open board bank: 1 an error; 2 nothing, and no reason; 3 the bytes, and an error */
+static bool is_board(const void *h) { return h == &files[3][0] || h == &files[3][1]; }
 static size_t chunk;
 static unsigned board_reads /* opens for reading: two for a bank that has no file */, board_writes, board_kills, guard_writes;
 /* The volume. mounted: every file is there, stock's lstat gives the root as a directory of mode 0777 and statfs says littlefs.
@@ -190,7 +193,7 @@ void *tap_fs_fopen(const char *path, const char *mode)
   else if (!strcmp(mode, "r+b")) {
     if (family == 3) board_kills++;
     if (f->len < 0) { file_error = 2; return NULL; }
-    if (kill_fail) { file_error = 5; return NULL; }
+    if (kill_fail == 1) { file_error = 5; return NULL; }
     f->writing = true;
   } else {
     assert(!strcmp(mode, "rb"));
@@ -203,6 +206,7 @@ void *tap_fs_fopen(const char *path, const char *mode)
 size_t tap_fs_fread(void *out, size_t size, size_t n, void *h)
 {
   File *f = h; assert(size == 1 && !f->writing);
+  if (is_board(h) && (read_fail_board == 1 || read_fail_board == 2)) return 0;
   size_t left = (size_t)f->len - f->pos;
   if (n > left) n = left;
   if (chunk && n > chunk) n = chunk;
@@ -215,13 +219,14 @@ size_t tap_fs_fwrite(const void *in, size_t size, size_t n, void *h)
   if (write_fail_board && f >= &files[3][0] && f <= &files[3][1]) {   /* a board bank: half written, then the error */
     size_t k = n / 2; memcpy(f->bytes + f->pos, in, k); f->pos += k; if ((int)f->pos > f->len) f->len = (int)f->pos; write_fail_board = 0; return 0;
   }
+  if (kill_fail == 2 && n == 4 && is_board(h)) return 0;
   if (chunk && n > chunk) n = chunk;
   assert(f->pos + n <= sizeof f->bytes);
   memcpy(f->bytes + f->pos, in, n); f->pos += n;
   if ((int)f->pos > f->len) f->len = (int)f->pos;
   return n;
 }
-int tap_fs_ferror(void *p) { (void)p; return 0; }
+int tap_fs_ferror(void *p) { return is_board(p) && !((File *)p)->writing && (read_fail_board == 1 || read_fail_board == 3); }
 int tap_fs_feof(void *p) { File *f = p; return f->pos == (size_t)f->len; }
 /* The end of a board bank that was written: its bytes are in, then the flush (1), the sync (2) or the close (3) fails. */
 static int fail_end;
@@ -272,7 +277,7 @@ static void reset_undecided(void)
   memset(app, 0, sizeof app);
   m8_tail_arm(app);
   for (unsigned a = 0; a < 5; a++) for (unsigned b = 0; b < 2; b++) files[a][b] = (File){.len = -1};
-  blocked = host_locked = host_unbonded = host_unconnected = host_folded = false; host_top = "com.rayneo.liteos.launcher"; stock_pref_force_sync = 0; host_ota = 0; host_random = 77; open_fail_board = write_fail_board = kill_fail = 0; chunk = 0; now_ms = 100;
+  blocked = host_locked = host_unbonded = host_unconnected = host_folded = false; host_top = "com.rayneo.liteos.launcher"; stock_pref_force_sync = 0; host_ota = 0; host_random = 77; open_fail_board = write_fail_board = kill_fail = read_fail_board = 0; chunk = 0; now_ms = 100;
   mounted = true; lstat_fail = statfs_fail = false; mount_finishes = 0;
   fail_alloc_at_size = false; log_n = 0; host_boots = 0;
   zero_counts();
@@ -527,14 +532,16 @@ int main(int argc, char **argv)
   CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_STORAGE && a.b == 0);
   CHECK(board_kills == 1 && !memcmp(files[3][1].bytes, "\0\0\0\0", 4));
   p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1));
-  /* the kill fails too: b = 1, not ready, the next QUERY reloads */
-  write_fail_board = 1; kill_fail = 1;
-  CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a));
-  CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_STORAGE && a.b == 1 && !find()->board->ready);
-  kill_fail = 0;
-  unsigned rd = board_reads;
-  CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && board_reads == rd + 2 && find()->board->ready);
-  p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1));
+  /* the kill fails too, at the open or at the write: b = 1, not ready, the next QUERY reloads */
+  for (int how = 1; how <= 2; how++) {
+    write_fail_board = 1; kill_fail = how;
+    CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a));
+    CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_STORAGE && a.b == 1 && !find()->board->ready);
+    kill_fail = 0;
+    unsigned before = board_reads;
+    CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_OK && board_reads == before + 2 && find()->board->ready);
+    p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1));
+  }
   /* The bytes go in, then the flush, the sync or the close fails, for the layout and for the zeros over its magic: not
    * stored, and not known to be gone either. */
   for (fail_end = 1; fail_end <= 3; fail_end++) {
@@ -557,12 +564,24 @@ int main(int argc, char **argv)
   p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1) && s == 1);   /* what it has */
   CHECK(send(TB_OP_QUERY, 0, 0, 0, 9, NULL, 0, &a) && a.result == TB_R_STORAGE);
   open_fail_board = 0;
-  rd = board_reads;
+  unsigned rd = board_reads;
   for (int i = 0; i < 9; i++) timer.callback(&timer);
   CHECK(board_reads == rd && !find()->board->ready);
   timer.callback(&timer);
   CHECK(board_reads == rd + 2 && find()->board->ready && LOG("store load by=retry"));
   p = getrec(&n, &s); CHECK(n == n2 && !memcmp(p, r2, n2) && s == 2);   /* the retry swapped to the newer bank */
+
+  /* Files that open and then can't be read are unreadable, not damaged: damaged ones would mean that no layout is stored, and
+   * the guard's record would lose the one in use. Once they can be read, it is there. */
+  for (int how = 1; how <= 3; how++) {
+    reset(); seed(0, r1, n1, 3); seed(1, r2, n2, 9); read_fail_board = how;
+    tio_board_record_prepare();
+    CHECK(!find()->board->ready && LOG("bank0=1 bank1=1 ready=0") && getrec(&n, &s) == def);
+    CHECK(guard_writes == 0 && guard_file().layout == TBG_LAY_USED);
+    read_fail_board = 0;
+    for (int i = 0; i < 10; i++) timer.callback(&timer);
+    p = getrec(&n, &s); CHECK(find()->board->ready && n == n2 && !memcmp(p, r2, n2));
+  }
 
   /* Storage that is not mounted yet is not "nothing stored": the built-in layout is drawn, no op is accepted and nothing is
    * written, by either way to a first load. The timer finds the volume later, and the newest stored layout goes in. */

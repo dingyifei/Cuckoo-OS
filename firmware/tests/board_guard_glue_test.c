@@ -1,7 +1,8 @@
 /* Host test of the boot guard's glue (src/board-emu-v2/tb_guard.c): the timer walk that finds this
  * boot's state, tb_guard_on and tb_guard_off before and after the decision, a second constructor in the same boot, the K
  * trip, the off boots and probation, a mark that can't be written, flushed or synced, a failed clear and its retry, the clear across a 32-bit
- * tick wrap, the files, the stored layout's state (tb_guard_layout, _layout_put, _reset, _report) on every kind of boot and
+ * tick wrap, the times in minutes and the link they need, the files' names and reads that fail,
+ * the stored layout's state (tb_guard_layout, _layout_put, _reset, _report) on every kind of boot and
  * under a later clear, and the failure events' latch. Built by board_guard_glue_test.py, which copies tb_guard.c and
  * tb_guard.h beside a host stock_layout.h (this file's timer layout) and a small board.h, so the glue compiles unchanged.
  * The stock calls are stubs:
@@ -26,13 +27,18 @@ static int failures;
 static char dir[512];
 static int fail_write, fail_read;   /* fail_read: a bank mask (bit b fails reads of bank b) */
 static int heal_read;               /* a bank mask; a write to a bank in it ends that bank's read failures */
-static int unmounted, fail_alloc, fail_timer;
+static int unmounted;               /* 1: statfs fails; 2: another file system is there, as before the mount */
+static int fail_alloc, fail_timer;
+static int bad_read;                /* every read of an open file: 1 an error; 2 nothing, and no reason; 3 the bytes, and an error */
 static int fail_end;                /* a written file whose bytes all went in fails at 1 the flush, 2 the sync, 3 the close */
 static unsigned synced;
 static void *written;               /* the file open for writing */
 static unsigned bank_of(const char *p) { const char *u = strrchr(p, '_'); return u && u[1] == '1' ? 1u : 0u; }
 static unsigned writes, logs;
-static const char *mp(const char *p) { static char b[1024]; const char *n = strrchr(p, '/'); snprintf(b, sizeof b, "%s%s", dir, n); return b; }
+static const char *mp(const char *p) {   /* the two names are the record of every start so far: other ones would begin afresh */
+  CHECK(!strcmp(p, "/mnt/nand_data/turbo_board_guard_v1_0.cfg") || !strcmp(p, "/mnt/nand_data/turbo_board_guard_v1_1.cfg"));
+  static char b[1024]; const char *n = strrchr(p, '/'); snprintf(b, sizeof b, "%s%s", dir, n); return b;
+}
 void *tap_fs_fopen(const char *p, const char *m) {
   unsigned b = bank_of(p);
   if (m[0] == 'w') { writes++; if (fail_write) return NULL; if (heal_read >> b & 1) fail_read &= ~(1 << b); }
@@ -41,9 +47,9 @@ void *tap_fs_fopen(const char *p, const char *m) {
   if (m[0] == 'w') written = f;
   return f;
 }
-size_t tap_fs_fread(void *p, size_t a, size_t b, void *f) { return fread(p, a, b, f); }
+size_t tap_fs_fread(void *p, size_t a, size_t b, void *f) { return bad_read == 1 || bad_read == 2 ? 0 : fread(p, a, b, f); }
 size_t tap_fs_fwrite(const void *p, size_t a, size_t b, void *f) { return fwrite(p, a, b, f); }
-int tap_fs_ferror(void *f) { return ferror(f); }
+int tap_fs_ferror(void *f) { return f != written && (bad_read == 1 || bad_read == 3) ? 1 : ferror(f); }
 int tap_fs_feof(void *f) { return feof(f); }
 int tap_fs_fflush(void *f) { int r = fflush(f); return f == written && fail_end == 1 ? -1 : r; }
 int tap_fs_fileno(void *f) { return fileno(f); }
@@ -55,7 +61,13 @@ int tap_fs_fclose(void *f) {
 }
 int tap_fs_fsync(int fd) { (void)fd; synced++; return fail_end == 2 ? -1 : 0; }
 int *tap_fs_errno(void) { return &errno; }
-int tap_fs_statfs(const char *p, void *w) { (void)p; uint32_t *x = w; if (unmounted) return -1; x[0] = 0x0a732923u; x[2] = 4096; x[4] = 100; return 0; }
+int tap_fs_statfs(const char *p, void *w) {
+  CHECK(!strcmp(p, "/mnt/nand_data"));
+  uint32_t *x = w;
+  if (unmounted == 1) return -1;
+  x[0] = unmounted ? 0x01021994u : 0x0a732923u; x[2] = 4096; x[4] = 100;
+  return 0;
+}
 void *stream_memalign(size_t a, size_t n) { (void)a; return fail_alloc ? NULL : malloc(n); }
 void stream_free(void *p) { free(p); }
 typedef struct T { uint8_t pad[16]; void (*cb)(void *); void *user; uint32_t period, last; struct T *next; } T;
@@ -70,10 +82,10 @@ void *stream_timer_next(void *t) { return t ? ((T *)t)->next : head; }
 void stream_timer_period(void *t, uint32_t p) { ((T *)t)->period = p; }
 uint32_t stream_tick(void) { return now_ms; }
 void native_log(unsigned a, unsigned b, unsigned c, unsigned d, const char *f, ...) { (void)a; (void)b; (void)c; (void)d; (void)f; logs++; }
-static int link_up;
+static int link_up, unbonded;
 void *nav_monitors(void) { return (void *)1; }
 void *nav_link(void *m) { return m; }
-bool nav_bonded(void *l) { (void)l; return true; }
+bool nav_bonded(void *l) { (void)l; return !unbonded; }
 int nav_connection(unsigned k) { (void)k; return link_up; }
 
 /* ---- the harness ---- */
@@ -144,6 +156,39 @@ static void storage_cases(void) {
   run_for(N_MS + 120000u);
   CHECK(writes > w && writes - w <= 4);
   fail_write = 0;
+  /* A file that opens and then can't be read is unreadable, not damaged: a damaged one would leave the other bank in charge,
+   * which may be a start behind, and two of them would give the board one more start. */
+  for (bad_read = 1; bad_read <= 3; bad_read++) {
+    seed(1, 0, 0, 0, TBG_LAY_NONE);
+    new_boot(28000); w = writes;
+    CHECK(!tb_guard_allow() && writes == w && tb_guard_report() == 0x60000u);
+  }
+  bad_read = 0;
+  CHECK(stored_is(1, 0, 0, 0, TBG_LAY_NONE));
+}
+/* The times as the wearer gets them, in numbers of their own: a start counts as good after 15 minutes, and a start with the
+ * board off after 15 minutes with the paired phone connected for 3 of them. */
+static void time_cases(void) {
+  const uint32_t minute = 60000u;
+  seed(0, 0, 0, 0, TBG_LAY_NONE);
+  new_boot(28000);
+  CHECK(tb_guard_allow());
+  run_for(15u * minute - 2000u);
+  CHECK(stored().count == 1);
+  run_for(4000u);
+  CHECK(stored().count == 0);
+  for (unsigned k = 0; k < 2; k++) {   /* the phone away, then a link that is not the paired phone's */
+    seed(TBG_K, TBG_OFF_CRASH, 0, 0, TBG_LAY_NONE);
+    new_boot(28000); link_up = unbonded = k;
+    CHECK(!tb_guard_allow());
+    run_for(20u * minute);
+    CHECK(stored().clean_off == 0);
+    link_up = 1; unbonded = 0;
+    run_for(3u * minute - 4000u);
+    CHECK(stored().clean_off == 0);
+    run_for(8000u);
+    CHECK(stored().clean_off == 1);
+  }
 }
 static void layout_cases(void) {
   /* Before the decision; then a boot without a layout, on which the phone stores one: one write, and none for a second one.
@@ -292,8 +337,10 @@ int main(int argc, char **argv) {
     char p[600];
     for (int b = 0; b < 2; b++) { snprintf(p, sizeof p, "%s/turbo_board_guard_v1_%d.cfg", dir, b); unlink(p); }
   }
-  new_boot(28000); unmounted = 1; w = writes;
-  CHECK(!tb_guard_allow() && writes == w && !tb_guard_on() && tb_guard_off());
+  for (unmounted = 1; unmounted <= 2; unmounted++) {
+    new_boot(28000); w = writes;
+    CHECK(!tb_guard_allow() && writes == w && !tb_guard_on() && tb_guard_off());
+  }
   unmounted = 0;
   /* No guard timer (or no state block): off-notimer, no write and no block; a later constructor in the same boot decides
    * afresh, and writes once. */
@@ -305,6 +352,7 @@ int main(int argc, char **argv) {
   fail_alloc = 0;
   CHECK(tb_guard_allow() && writes == w + 1 && tb_guard_on() && stored().count == 1);
   storage_cases();
+  time_cases();
   layout_cases();
   (void)logs;
   if (failures) { printf("%d failures\n", failures); return 1; }
@@ -313,7 +361,8 @@ int main(int argc, char **argv) {
          "a tick wrap; both banks unreadable: off with no write and the latch in its block; one bank unreadable: a trip "
          "written to it (repaired: the trip stands; not: off with one attempt and no more writes); unmounted with no bank: "
          "off with no write; tb_guard_off true on every off boot that has a block, false before the decision; no timer or no "
-         "block: off-notimer, then a later constructor decides afresh; a mark whose flush, sync or close fails: off; two empty "
+         "block: off-notimer, then a later constructor decides afresh; 15 minutes to a clear, and 3 of them with the paired "
+         "phone to count an off boot; a file that can't be read: off; a mark whose flush, sync or close fails: off; two empty "
          "files: one start; the stored layout's "
          "state read, written and reported on every kind of boot, kept by the clear; the failure-event "
          "latch only 161/1 before the decision, then one line per pair per boot\n", TBG_K, TBG_CLEAN_OFF);
