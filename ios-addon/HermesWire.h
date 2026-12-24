@@ -52,12 +52,13 @@ FOUNDATION_EXPORT TIOHermesNews * _Nullable TIOHermesState(NSData *body, NSStrin
 - (nullable NSArray<TIOHermesNews *> *)append:(NSData *)data;
 @end
 
-// The answer. shown only grows: it is what the glasses have, or may have, on them, our own lines included. History and
-// notifications take full.
+// The answer. shown only grows: it is what the glasses have, or may have, on them, our own lines included. History takes
+// full; notifications and the list of the last answers take result.
 @interface TIOHermesAnswer : NSObject
 - (instancetype)initWithLimit:(NSUInteger)limit;         // characters of the answer on the glasses; 0 for no limit
 @property(nonatomic,readonly) NSString *shown;
 @property(nonatomic,readonly) NSString *full;            // for the phone, without the limit and without our own lines
+@property(nonatomic,readonly) NSString *result;          // the final answer without what was said on the way to it; full while there is none
 @property(nonatomic,readonly) BOOL cut;                  // the limit was reached; the answer in shown ends with …
 - (void)take:(TIOHermesNews *)news;
 - (void)note:(NSString *)line;                           // a line of ours (working, later, a problem), on a line of its own

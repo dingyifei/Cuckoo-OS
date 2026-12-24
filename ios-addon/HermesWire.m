@@ -180,10 +180,12 @@ TIOHermesNews *TIOHermesState(NSData *body,NSString *runID) {
     NSMutableString *_full,*_shown;
     NSMutableArray<NSNumber *> *_parts;   // where the parts of _full start
     BOOL _boundary,_afterNote;
+    NSString *_final;
 }
 - (instancetype)initWithLimit:(NSUInteger)limit {if((self=[super init])){_limit=limit;_full=[NSMutableString new];_shown=[NSMutableString new];_parts=[NSMutableArray new];_boundary=YES;}return self;}
 - (NSString *)shown {return [_shown copy];}
 - (NSString *)full {return [_full copy];}
+- (NSString *)result {return _final?:self.full;}
 - (void)add:(NSString *)text {
     if(!text.length)return;
     if(_boundary){
@@ -221,10 +223,12 @@ TIOHermesNews *TIOHermesState(NSData *body,NSString *runID) {
 - (void)finish:(NSString *)output {
     NSCharacterSet *space=NSCharacterSet.whitespaceAndNewlineCharacterSet;
     NSString *final=[output stringByTrimmingCharactersInSet:space];if(!final.length)return;
+    _final=final;
     for(NSNumber *start in _parts){
         NSString *part=[[_full substringFromIndex:start.unsignedIntegerValue] stringByTrimmingCharactersInSet:space];
         if(!part.length)continue;
-        if([part hasPrefix:final])return;
+        // More than the answer may stand there only in the part that was still open: before a tool it is another sentence.
+        if([part isEqual:final]||(!_boundary&&start==_parts.lastObject&&[part hasPrefix:final]))return;
         if([final hasPrefix:part]){
             // Space that was streamed after the part is already there.
             NSString *rest=[final substringFromIndex:part.length];unichar last=[_full characterAtIndex:_full.length-1];

@@ -184,6 +184,10 @@ static void Last(void){
  Tap(page,@"hermes-answer-0");UITableViewController *one=Top();CHECK([Says(one,@"hermes-text") isEqual:lots]&&!Find(one,@"hermes-state")&&!Find(one,@"hermes-problem"));
  Ask(@"Count to three",@{@"event":@"run.failed",@"output":@"One, two"});CHECK([Says(page,@"hermes-answer-0") containsString:@"Count to three"]&&[Says(page,@"hermes-answer-1") containsString:@"Tell me all"]);   // the list follows by itself
  Tap(page,@"hermes-answer-0");one=Top();CHECK([Says(one,@"hermes-text") isEqual:@"One, two"]&&[Says(one,@"hermes-problem") isEqual:T(@"hermes.problem.failed")]);
+ // The row has the answer, its page also what Hermes said on the way there.
+ Ask(@"Next train",@{@"event":@"message.delta",@"delta":@"I'll check your calendar first."});Pass(25);[Poll() answer:200 json:@{@"run_id":Run,@"status":@"completed",@"output":@"Take the 8:12."}];Settle();
+ page=Page();CHECK([Says(page,@"hermes-answer-0") containsString:@"Take the 8:12."]&&![Says(page,@"hermes-answer-0") containsString:@"calendar"]);
+ Tap(page,@"hermes-answer-0");CHECK([Says(Top(),@"hermes-text") isEqual:@"I'll check your calendar first.\nTake the 8:12."]);
  // After a restart of the app the question is gone; the time is not.
  Ask(@"Long",nil);Pass(25);TIOHermesClient *again=[[TestClient alloc]initWithStore:Store address:^{return TIOHermesBase(Own);} key:^(NSURL *base){(void)base;return Key;}];again.clock=Host.client.clock;again.after=Host.client.after;[again restore];
  NSString *detail=TIOHermesStrips(again,page,^{})[0].detail;CHECK([detail containsString:@"Task from "]&&![detail containsString:@"Long"]);
