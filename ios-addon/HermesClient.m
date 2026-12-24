@@ -429,7 +429,7 @@ NSString *TIOHermesExcerpt(NSString *text,NSUInteger limit) {
 }
 NSDictionary<NSString *,NSString *> *TIOHermesNotice(TIOHermesTask *task,unsigned notify,TIOHermesProblem problem) {
     if(notify&TIOHermesNotifyNeedsOK)return @{@"title":TIOText(@"hermes.notify.ok"),@"body":TIOText(@"hermes.notify.ok.body")};
-    NSString *start=TIOHermesExcerpt(task.answer.full,NoticeMost);BOOL done=!problem&&start.length;
+    NSString *start=TIOHermesExcerpt(task.answer.result,NoticeMost);BOOL done=!problem&&start.length;
     NSString *title=TIOText(done?@"hermes.notify.title":@"hermes.notify.problem");
     if(done&&-task.asked.timeIntervalSinceNow>=600){
         NSString *format=TIOText(@"hermes.notify.late");

@@ -108,6 +108,10 @@ static void Streams(void) {
     Gives([@[Frame(1,@"message.interim",@{@"text":@"Let me look.",@"already_streamed":@NO}),tool,end] componentsJoinedByString:@""],@"Let me look.\nLunch at one.");
     // An answer that is not what was streamed is added, never put in its place.
     Gives([Delta(0,@"Maybe two.") stringByAppendingString:end],@"Maybe two.\nLunch at one.");
+    // The start of what was said before a tool is an answer of its own, and so is a repetition of all of it already there.
+    Gives([@[Delta(0,@"No problem, I'll check."),tool,Frame(5,@"run.completed",out(@"No"))] componentsJoinedByString:@""],@"No problem, I'll check.\nNo");
+    Gives([@[Delta(0,@"No problem, I'll check."),tool,Delta(3,@"N"),Frame(5,@"run.completed",out(@"No"))] componentsJoinedByString:@""],@"No problem, I'll check.\nNo");
+    Gives([@[Delta(0,@"Done."),tool,Frame(5,@"run.completed",out(@"Done."))] componentsJoinedByString:@""],@"Done.");
     // An unknown event, reasoning and another run's event are no text.
     Gives([@[Frame(0,@"reasoning.available",@{@"text":@"hmm"}),Frame(1,@"brand.new",@{}),[Delta(2,@"no") stringByReplacingOccurrencesOfString:Run withString:@"run_other"],end] componentsJoinedByString:@""],@"Lunch at one.");
     // Windows line ends.
@@ -161,6 +165,10 @@ static void Notes(void) {
     [a note:@"Hermes couldn't finish this."];
     assert([a.shown isEqual:@"Working on it…\n1234567890…\nHermes couldn't finish this."]&&a.cut&&[a.full isEqual:@"1234567890123"]);
     a=[[TIOHermesAnswer alloc]initWithLimit:0];[a take:news(TIOHermesEventFailed,@"")];assert(!a.shown.length);
+    // The result is the final answer without what was said on the way; until there is one, and without one, all of the text.
+    a=[[TIOHermesAnswer alloc]initWithLimit:0];[a take:news(TIOHermesEventText,@"Let me look.")];[a take:tool];assert([a.result isEqual:@"Let me look."]);
+    [a take:news(TIOHermesEventDone,@" Yes.\n")];assert([a.result isEqual:@"Yes."]&&[a.full isEqual:@"Let me look.\nYes."]);
+    a=[[TIOHermesAnswer alloc]initWithLimit:0];[a take:news(TIOHermesEventText,@"Let me look.")];[a take:news(TIOHermesEventDone,@" ")];assert([a.result isEqual:@"Let me look."]);
 }
 
 static void Limits(void) {

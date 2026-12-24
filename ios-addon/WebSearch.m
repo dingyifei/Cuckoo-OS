@@ -22,6 +22,9 @@ static NSDictionary<NSString*,NSArray<NSString*>*> *StatusTable(void){
         @"http.model":@[@"The model service returned HTTP {code} or an unexpected format; no valid result.",@"模型服务返回 HTTP {code} 或格式不符，未得到有效结果。" /*i18n:keep*/],
         @"searchTooLarge":@[@"The search response exceeded the size limit.",@"搜索响应超过大小限制。" /*i18n:keep*/],
         @"streamInvalid":@[@"The model stream was incomplete or used unsupported tool arguments.",@"模型流式内容不完整或工具参数不受支持。" /*i18n:keep*/],
+        @"length":@[@"\n[Cut off at the length limit.]",@"\n[已达到长度上限，回答到此为止。]" /*i18n:keep*/],
+        @"lengthEmpty":@[@"The model reached its length limit before it wrote an answer.",@"模型在写出回答前已达到长度上限。" /*i18n:keep*/],
+        @"lengthEmpty.thinking":@[@"The model reached its length limit before it wrote an answer. Turning off Deep thinking under Custom model may help.",@"模型在写出回答前已达到长度上限。在“自有模型”中关闭“深度思考”可能有帮助。" /*i18n:keep*/],
         @"streamEnded":@[@"The model connection ended early without a complete finish marker.",@"模型连接提前结束，未收到完整结束标记。" /*i18n:keep*/],
         @"searchFormat":@[@"The search returned an invalid format.",@"搜索返回格式无效。" /*i18n:keep*/],
         @"net.search":@[@"Search {reason} ({code}); no valid result.",@"搜索{reason}（{code}），未获得有效结果。" /*i18n:keep*/],
@@ -96,6 +99,7 @@ NSDictionary *TIOWebSearchResults(NSData *data){return SearchResults(data,5,1500
 @property(nonatomic) NSUInteger bytes;
 @property(nonatomic,readwrite) BOOL done;
 @property(nonatomic,readwrite) BOOL failed;
+@property(nonatomic,readwrite) BOOL cut;
 @end
 @implementation TIOWebStream
 - (instancetype)init{if((self=[super init])){_buffer=[NSMutableData new];_lines=[NSMutableArray new];_text=[NSMutableString new];_parts=[NSMutableDictionary new];}return self;}
@@ -120,9 +124,9 @@ NSDictionary *TIOWebSearchResults(NSData *data){return SearchResults(data,5,1500
         for(NSString *k in @[@"id",@"name",@"arguments"]){id v=[k isEqual:@"id"]?p[k]:f[k];if(v&&![v isKindOfClass:NSString.class]){_failed=YES;return;}NSMutableDictionary *dst=[k isEqual:@"id"]?call:call[@"function"];dst[k]=[Text(dst[k]) stringByAppendingString:Text(v)];if([dst[k] length]>([k isEqual:@"arguments"]?4000:200)){_failed=YES;return;}}
     }
     id reason=c[@"finish_reason"];if(!reason||reason==NSNull.null)return;
-    if(![@[@"stop",@"tool_calls"] containsObject:reason]||([reason isEqual:@"tool_calls"]!=(_parts.count>0))){_failed=YES;return;}
+    if(![@[@"stop",@"tool_calls",@"length"] containsObject:reason]||([reason isEqual:@"tool_calls"]!=(_parts.count>0))){_failed=YES;return;}
     NSMutableSet *ids=[NSMutableSet new];for(NSDictionary *call in self.calls){NSString *ident=call[@"id"],*name=call[@"function"][@"name"],*args=call[@"function"][@"arguments"];BOOL valid=([name isEqual:@"web_search"]&&TIOWebSearchQuery(args))||([name isEqual:@"create_todo"]&&TIOTodoToolTitle(args))||([name isEqual:@"knowledge_query"]&&TIOKnowledgeArguments(args,NO))||([name isEqual:@"knowledge_query_status"]&&TIOKnowledgeArguments(args,YES));if(!ident.length||[ids containsObject:ident]||!valid){_failed=YES;return;}[ids addObject:ident];}
-    if(_parts.count&&!_parts[@0]){_failed=YES;return;}_done=YES;
+    if(_parts.count&&!_parts[@0]){_failed=YES;return;}_cut=[reason isEqual:@"length"];_done=YES;
 }
 - (BOOL)append:(NSData *)data{
     if(_failed||_done)return !_failed;_bytes+=data.length;if(_bytes>2*1024*1024){_failed=YES;return NO;}[_buffer appendData:data];
@@ -199,6 +203,14 @@ NSDictionary *TIOWebSearchResults(NSData *data){return SearchResults(data,5,1500
 - (void)publish:(NSString *)text{_display=text;void (^callback)(NSString *,BOOL,NSString *)=[_update copy];if(callback)callback(text,NO,nil);}
 - (void)modelFinished{
     NSArray *calls=_parser.calls;[self publish:[_prefix stringByAppendingString:_parser.answer]];
+    if(_parser.cut){
+        // What there is of the answer is a normal one, with a line of ours that history does not get.
+        if(![_parser.answer stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length){
+            // Turning Deep thinking off is advice only for a request that did not already ask for that.
+            [self finish:TIOWebStatusText([_payload[@"thinking"][@"type"] isEqual:@"disabled"]?@"lengthEmpty":@"lengthEmpty.thinking",_language)];return;
+        }
+        _historyText=_display;[self publish:[_display stringByAppendingString:TIOWebStatusText(@"length",_language)]];
+    }
     if(!calls.count){[self finish:nil];return;}
     NSUInteger writes=0,searches=0,knowledge=0;for(NSDictionary *call in calls){NSString *name=call[@"function"][@"name"];if([name isEqual:@"create_todo"])writes++;else if([name hasPrefix:@"knowledge_query"])knowledge++;else searches++;}
     if(knowledge&&(knowledge!=1||calls.count!=1||_knowledgeAttempted||_searchCount||_todoAttempted||!_knowledgeQuery)){[self finish:TIOWebStatusText(@"knowledgeMixed",_language)];return;}

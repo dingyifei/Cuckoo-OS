@@ -142,6 +142,25 @@ static BOOL StoreKey(NSString *host,NSString *key) {
     return result==errSecSuccess;
 #endif
 }
+// The addresses that have a key here; nil when the Keychain doesn't say.
+static NSArray<NSString *> *KeyHosts(void) {
+#if TIO_UI_PREVIEW
+    return PreviewKeys.allKeys?:@[];
+#else
+    NSDictionary *q=@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:Domain,(__bridge id)kSecReturnAttributes:@YES,(__bridge id)kSecMatchLimit:(__bridge id)kSecMatchLimitAll};
+    CFTypeRef out=NULL;OSStatus s=SecItemCopyMatching((__bridge CFDictionaryRef)q,&out);if(s==errSecItemNotFound)return @[];if(s!=errSecSuccess)return nil;
+    NSMutableArray *hosts=[NSMutableArray new];
+    for(NSDictionary *item in CFBridgingRelease(out)){id host=item[(__bridge id)kSecAttrAccount];if([host isKindOfClass:NSString.class])[hosts addObject:host];}
+    return hosts;
+#endif
+}
+// Deletes the custom model's keys for every address but this one. An address of the custom model ends in /chat/completions
+// (TIOValidateEndpoint); Hermes' address and the search service's never do, so their keys stay.
+static BOOL DropModelKeys(NSString *keep) {
+    NSArray<NSString *> *hosts=KeyHosts();BOOL gone=hosts!=nil;
+    for(NSString *host in hosts)if(TIOValidateEndpoint(host)&&![host isEqual:keep])gone&=StoreKey(host,@"");
+    return gone;
+}
 // Hermes (Answer with 4): its address is in the settings, its key in the Keychain under that address and nowhere else.
 static NSURL *HermesAddress(void){return TIOHermesBase([Prefs stringForKey:@"hermesAddress"]);}
 static BOOL HermesReady(void){NSURL *base=HermesAddress();return base&&TIOHermesKeyValid(ReadKey(base.absoluteString));}
@@ -177,8 +196,7 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
 @property(nonatomic,copy) NSDictionary<NSString *,NSString *> *config;
 @property(nonatomic) BOOL voiceTurn;   // a question from the glasses; the tests on the pages are none
 @property(nonatomic) TIOHermesTask *hermesTask;   // while its turn is open; a run that goes on after that is the client's alone
-@property(nonatomic) BOOL hermesTurn;             // asked while Hermes was chosen, also when Apple answers it
-@property(nonatomic,copy) NSString *historyText;  // what history keeps in place of the text on the glasses; nil: that text
+@property(nonatomic) BOOL hermesTurn;             // history keeps it from the Custom model: asked while Hermes was chosen, also when Apple answers it, or answered with such a turn in view
 #if TIO_APPLE_AI
 @property(nonatomic) BOOL configMissing;
 @property(nonatomic) BOOL appleCancelled;
@@ -261,6 +279,7 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
         if(self.update)self.update(@"",YES,TIOWebStatusText(@"config.missing",TIOScriptLanguage(question,AddonUILanguage())));return;}
     // Optional provider extension, sent only when explicitly selected by user.
     NSMutableDictionary *body=[payload mutableCopy];if([Prefs boolForKey:@"deepseekDisableThinking"])body[@"thinking"]=@{@"type":@"disabled"};
+    else body[@"max_tokens"]=@4096;   // thinking counts too; as much as the transcript clean-up asks of the same model
     NSString *searchKey=TIOFeatureOn(TIOFeature_webSearch)&&[Prefs boolForKey:@"tinyfishEnabled"]?ReadKey(@"https://api.search.tinyfish.ai"):@"";
     TIOImportKnowledgeConnection();if(TIOFeatureOn(TIOFeature_knowledge)&&TIOKnowledgeEnabled()){TIOKnowledgeClient *client=[TIOKnowledgeClient new];self.cancelKnowledge=^{[client cancel];};self.knowledgeQuery=^(NSDictionary *input,BOOL statusOnly,void(^done)(NSDictionary *)){void(^completion)(NSDictionary *,NSString *)=^(NSDictionary *j,NSString *e){done(j?:@{@"status":@"failed"});};if(statusOnly)[client refreshLast:completion];else [client query:input completion:completion];};}
     [self startEndpoint:url key:key payload:body searchKey:searchKey];
@@ -384,7 +403,8 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
         TIOTodoSetChatContext(listener,response);
         if(TIOFeatureOn(TIOFeature_todoCreate))_request.createTodo=^(NSString *title,void (^completion)(NSDictionary *result)){TIOTodoCreateFromTool(title,completion);};
         _requestQuestion=[_asr copy];NSInteger mode=[Prefs integerForKey:@"mode"];
-        _request.history=mode==3||mode==4?[_history snapshot]:[_history snapshotWithoutHermes];
+        NSArray *all=[_history snapshot],*others=[_history snapshotWithoutHermes];_request.history=mode==3||mode==4?all:others;
+        _request.hermesTurn=mode==3&&all.count!=others.count;   // Apple's answer may repeat what Hermes said before
         _request.update=^(NSString *text,BOOL done,NSString *error){[weakSelf emitText:text done:done error:error generation:gen];};
         [_request startQuestion:_asr];
     }
@@ -452,17 +472,18 @@ static void AsrHook(id self,SEL cmd,id text,BOOL final,id sid) {
     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);
 }
 #endif
-// A new recording is a new sentence, also when its words and its session are those of the one before.
+// A new recording is a new sentence, also when its words and its session are those of the one before. Its answer is read in the
+// language that is set now, where the text itself has none.
 #if TIO_APPLE_AI
 static void AudioStartHook(id self,SEL cmd) {
     TIOAssistantAudioWake();
-    void (^work)(void)=^{TIONoNetworkAudioStart();TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
+    void (^work)(void)=^{TIONoNetworkAudioStart();TMMusicPauseForVoice();Controller.voiceExited=NO;VoiceTTS.fallbackLanguage=AddonUILanguage();[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
     TIONoNetworkSubmit(TIONoNetworkAudioEvent,self,NO,work);
 }
 #else
 static void AudioStartHook(id self,SEL cmd) {
     TIOAssistantAudioWake();
-    void (^work)(void)=^{TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
+    void (^work)(void)=^{TMMusicPauseForVoice();Controller.voiceExited=NO;VoiceTTS.fallbackLanguage=AddonUILanguage();[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);
 }
 #endif
@@ -534,6 +555,19 @@ static BOOL AnswerModeReady(NSInteger mode){return mode==4?HermesReady():!Custom
 static NSInteger AnswerModeInEffect(NSInteger mode){
     BOOL ready=AnswerModeReady(mode),fallback=[Prefs boolForKey:@"appleFallback"];
     return TIOAnswerModeInEffect(mode,ready,AppleModelAvailableFor(mode,ready,fallback),fallback);
+}
+// The Custom model page's Save, with an address and a name that were checked. One key at a time: another address takes the old
+// key along. NO when the Keychain doesn't take the new one, and then nothing changes.
+static BOOL CustomModelSave(NSString *url,NSString *name,NSString *key){
+    if(key.length&&!StoreKey(url,key))return NO;
+    [Controller cancel];if(![[Prefs stringForKey:@"endpoint"] isEqual:url]||![[Prefs stringForKey:@"model"] isEqual:name])[Controller.history clear];
+    [Prefs setObject:url forKey:@"endpoint"];[Prefs setObject:name forKey:@"model"];DropModelKeys(url);return YES;
+}
+// The keys go first, the one in use last: if the Keychain keeps one, the custom model stays as it is.
+static BOOL CustomModelRemove(void){
+    NSString *stored=[Prefs stringForKey:@"endpoint"]?:@"";
+    if(!DropModelKeys(stored)||(stored.length&&!StoreKey(stored,@"")))return NO;
+    [Controller cancel];[Controller.history clear];[Prefs removeObjectForKey:@"endpoint"];[Prefs removeObjectForKey:@"model"];return YES;
 }
 // The Hermes page's Save and the file below: nil, or the form's errors. One key at a time: another address takes the old
 // key and the old tasks along.
@@ -1012,11 +1046,8 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
         TIOKitFormController *form=weakForm;if(!form)return;
         NSString *message=TIOText([Prefs integerForKey:@"mode"]==2?@"hub.api.remove.messageAnswer":@"hub.api.remove.message");
         TIOConfirm(form,TIOText(@"hub.api.remove.title"),message,TIOText(@"hub.form.remove"),YES,^{
-            // The key goes first: if the Keychain keeps it, nothing else changes, so no key stays behind without its address.
-            NSString *stored=[Prefs stringForKey:@"endpoint"]?:@"";
-            if(stored.length&&!StoreKey(stored,@"")){Alert(TIOText(@"未移除"),TIOText(@"hub.api.remove.failed"));return;}
+            if(!CustomModelRemove()){Alert(TIOText(@"未移除"),TIOText(@"hub.api.remove.failed"));return;}
             if([Prefs integerForKey:@"mode"]==2)[weak setAnswerMode:0];
-            [Controller cancel];[Controller.history clear];[Prefs removeObjectForKey:@"endpoint"];[Prefs removeObjectForKey:@"model"];
             // What was typed and not saved stays in the fields.
             for(TIOKitFormField *f in form.model.fields){f.text=@"";f.saved=NO;}
             answer.on=NO;answer.enabled=NO;answer.detail=unset;weakRemove.enabled=NO;[form reloadForm];
@@ -1028,9 +1059,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
         if(!valid){done(@{@"endpoint":badEndpoint(values[@"endpoint"])?:TIOText(@"hub.api.endpoint.error.invalid")});return;}
         if(!TIOChatRequest(name,probe)){done(@{@"model":badModel});return;}
         NSString *url=valid.absoluteString;
-        if(typedKey.length&&!StoreKey(url,typedKey)){done(@{@"key":TIOText(@"hub.form.keychainFailed")});return;}
-        [Controller cancel];if(![[Prefs stringForKey:@"endpoint"] isEqual:url]||![[Prefs stringForKey:@"model"] isEqual:name])[Controller.history clear];
-        [Prefs setObject:url forKey:@"endpoint"];[Prefs setObject:name forKey:@"model"];
+        if(!CustomModelSave(url,name,typedKey)){done(@{@"key":TIOText(@"hub.form.keychainFailed")});return;}
         done(nil);
         // The address as stored, whether a key is saved for it, and the rows that need a saved address.
         TIOKitFormController *form=weakForm;[form.model fieldForKey:@"endpoint"].text=url;[form.model fieldForKey:@"key"].saved=ReadKey(url).length>0;
@@ -1367,7 +1396,9 @@ static BOOL SyncEntry(NSString *reason){
     UIWindow *host=TIOHostWindow();UIViewController *root=host.rootViewController,*top=root;while(top.presentedViewController)top=top.presentedViewController;
     BOOL presented=root.presentedViewController!=nil;
     const char *state=TIOEntryState((TIOEntryInputs){host!=nil,presented,[top isKindOfClass:UIAlertController.class],top!=nil&&TIOInsideTurboHub(top)});
-    if(!Entry){Entry=[UIButton buttonWithType:UIButtonTypeSystem];[Entry setTitle:TIOText(@"hub.entry") forState:UIControlStateNormal];Entry.accessibilityLabel=TIOText(@"hub.title");Entry.backgroundColor=TIODesignColor(TIODesignColorAccentFill);[Entry setTitleColor:TIODesignColor(TIODesignColorOnAccent) forState:UIControlStateNormal];Entry.titleLabel.font=TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold);Entry.layer.cornerRadius=TIOHitMin/2;[Entry addTarget:TIOEntryTarget.class action:@selector(show) forControlEvents:UIControlEventTouchUpInside];}
+    if(!Entry){Entry=[UIButton buttonWithType:UIButtonTypeSystem];Entry.backgroundColor=TIODesignColor(TIODesignColorAccentFill);[Entry setTitleColor:TIODesignColor(TIODesignColorOnAccent) forState:UIControlStateNormal];Entry.titleLabel.font=TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold);Entry.layer.cornerRadius=TIOHitMin/2;[Entry addTarget:TIOEntryTarget.class action:@selector(show) forControlEvents:UIControlEventTouchUpInside];}
+    // The language can change under Settings while the button stands there.
+    NSString *title=TIOText(@"hub.entry");if(![[Entry titleForState:UIControlStateNormal] isEqual:title]){[Entry setTitle:title forState:UIControlStateNormal];Entry.accessibilityLabel=TIOText(@"hub.title");}
     if(host&&host.windowScene&&EntryWindow.windowScene!=host.windowScene){
         // Never more than one: the old window (of a scene that went away) is hidden and let go.
         EntryWindow.hidden=YES;EntryWindow=[[TIOOwnWindow alloc]initWithWindowScene:host.windowScene];

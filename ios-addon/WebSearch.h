@@ -14,6 +14,7 @@ FOUNDATION_EXPORT NSString *TIOWebNetworkErrorMessageInLanguage(BOOL search,NSEr
 @interface TIOWebStream : NSObject
 @property(nonatomic,readonly) BOOL done;
 @property(nonatomic,readonly) BOOL failed;
+@property(nonatomic,readonly) BOOL cut;                  // done because the answer reached its length limit
 @property(nonatomic,readonly) NSString *answer;
 @property(nonatomic,readonly) NSArray<NSDictionary *> *calls;
 - (BOOL)append:(NSData *)data;
@@ -24,6 +25,7 @@ FOUNDATION_EXPORT NSString *TIOWebNetworkErrorMessageInLanguage(BOOL search,NSEr
 @property(nonatomic,readonly) NSUInteger searchCount;
 @property(nonatomic,readonly) BOOL modelTransportFailed;
 @property(nonatomic,copy,nullable) NSString *language;
+@property(nonatomic,copy,nullable) NSString *historyText;  // what history keeps in place of the text on the glasses; nil: that text
 // Installed by the phone integration only. Completion is metadata, never an
 // invented success. At most one mutating call per user request; no auto retry.
 @property(nonatomic,copy,nullable) void (^createTodo)(NSString *title, void (^completion)(NSDictionary *result));

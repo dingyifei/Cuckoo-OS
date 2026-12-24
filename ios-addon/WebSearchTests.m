@@ -12,7 +12,9 @@ int main(void){@autoreleasepool{
     NSData *bytes=[[a stringByAppendingString:b] dataUsingEncoding:NSUTF8StringEncoding];
     for(NSUInteger step=1;step<bytes.length;step++){TIOWebStream *p=[TIOWebStream new];for(NSUInteger n=0;n<bytes.length;n+=step)assert([p append:[bytes subdataWithRange:NSMakeRange(n,MIN(step,bytes.length-n))]]);assert(p.done&&!p.failed&&p.calls.count==1&&!p.answer.length);assert([p.calls[0][@"function"][@"arguments"] isEqual:@"{\"query\":\"天气新闻\"}"]);}
     assert(Parse(Event(@{@"content":@"你好"},@"stop")));
-    assert(!Parse(Event(@{@"content":@"截断"},@"length")));
+    // The length limit ends an answer, but never a tool call: its arguments may be cut.
+    assert(Parse(Event(@{@"content":@"截断"},@"length")));assert(!Parse([a stringByAppendingString:Event(@{},@"length")]));assert(!Parse([a stringByAppendingString:[b stringByReplacingOccurrencesOfString:@"\"finish_reason\":\"tool_calls\"" withString:@"\"finish_reason\":\"length\""]]));
+    for(NSString *reason in @[@"length",@"stop"]){TIOWebStream *p=[TIOWebStream new];[p append:[Event(@{@"content":@"x"},reason) dataUsingEncoding:NSUTF8StringEncoding]];assert(p.done&&p.cut==[reason isEqual:@"length"]);}
     assert(!Parse(@"data: [DONE]\n\n"));
     assert(!Parse(Event(@{},@"tool_calls")));
     assert(!Parse([a stringByAppendingString:Event(@{},@"stop")]));

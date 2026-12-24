@@ -720,7 +720,12 @@ if _addon.count(_addon_end)!=1:raise SystemExit('hermes-assistant: Addon.m must 
 (out/'addon-assistant.inc').write_text(_addon[:_addon.index(_addon_end)])
 catalyst_test('hermes-assistant',['tests/HermesAssistantTests.m','HermesClient.m','HermesWire.m','HermesTurn.c','Core.m','WebSearch.m','TodoProtocol.m','BrightnessCodec.m','FeatureList.m','ResearchCatalog.m',
     'AppleAICore.m','NoNetworkTurn.m','NoNetworkTurnHost.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],
-    extra=['-I',out,'-framework','Network','-framework','NaturalLanguage','-framework','Security','-DTIO_UI_PREVIEW=1','-DTIO_APPLE_AI=1'])
+    extra=['-I',out,'-framework','Network','-framework','NaturalLanguage','-framework','Security','-DTIO_UI_PREVIEW=1','-DTIO_APPLE_AI=1','-DTIO_TEST_UI_LANGUAGE_ZH=1'])   # the last one: a language of its own, not the one in the settings that all tests share
+# The floating button's title: the function that places it, cut out of Addon.m the same way.
+_entry_ends=('static BOOL SyncEntry(','// YES once the host window exists and the entry is in place.')
+if any(_addon.count(end)!=1 for end in _entry_ends):raise SystemExit('entry-language: Addon.m must have each of these once: '+str(_entry_ends))
+(out/'addon-entry.inc').write_text(_addon[_addon.index(_entry_ends[0]):_addon.index(_entry_ends[1])])
+catalyst_test('entry-language',['tests/EntryLanguageTests.m','EntryButton.m','TIODesign.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-I',out,'-framework','NaturalLanguage','-DTIO_TEST_UI_LANGUAGE_ZH=1'])
 catalyst_test('hermes-page',['tests/HermesPageTests.m','HermesUI.m','HermesClient.m','HermesWire.m','HermesTurn.c','TIODesign.m','TIOKit.m','TIOKitModel.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage'])
 with tempfile.TemporaryDirectory(prefix='turbo-navs3-test-') as tmp:
     root=Path(tmp)

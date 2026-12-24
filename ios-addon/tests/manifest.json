@@ -82,6 +82,10 @@
       "status": "run",
       "group": "entry-button"
     },
+    "tests/EntryLanguageTests.m": {
+      "status": "run",
+      "group": "entry-language"
+    },
     "HostCompatibilityTests.m": {
       "status": "run",
       "group": "host"

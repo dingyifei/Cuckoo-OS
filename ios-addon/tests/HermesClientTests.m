@@ -384,6 +384,10 @@ static void Notices(void) {
     NSString *hundred=[[@"" stringByPaddingToLength:97 withString:@"abcdefghi " startingAtIndex:0] stringByAppendingString:@"👩‍🚀yz"];
     [Poll() answer:200 json:@{@"run_id":Run,@"status":@"completed",@"output":[hundred stringByAppendingString:@" and more"]}];Wait(^BOOL{return got.count==2;});
     assert([got[1] isEqual:(@{@"title":@"Hermes is done",@"body":[hundred stringByAppendingString:@"…"]})]&&t.phase==TIOHermesEnded);
+    // What Hermes said before its tools is not the answer.
+    Ask(c,@"Long");Server *stream=Accept();[stream say:Delta(0,@"I'll check your calendar for tomorrow morning first.")];[stream say:Event(1,@"tool.started",@{@"tool":@"calendar"})];Settle();Pass(25);
+    [Poll() answer:200 json:@{@"run_id":Run,@"status":@"completed",@"output":@"Take the 8:12 from platform 4."}];Wait(^BOOL{return got.count==3;});
+    assert([got[2] isEqual:(@{@"title":@"Hermes is done",@"body":@"Take the 8:12 from platform 4."})]);[got removeLastObject];
     // A summary of what was not finished, or the reason.
     Ask(c,@"Long");Accept();Pass(25);[Poll() answer:200 json:@{@"run_id":Run,@"status":@"failed",@"output":@"Two of\n\n three."}];Wait(^BOOL{return got.count==3;});
     assert([got[2] isEqual:(@{@"title":@"Hermes didn't finish",@"body":@"Two of three."})]);

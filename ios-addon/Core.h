@@ -34,7 +34,8 @@ FOUNDATION_EXPORT NSDictionary * _Nullable TIOChatRequestWithHistory(NSString *m
 // Successful user/assistant pairs only, newest 50 messages. In-memory, no disk IO.
 @interface TIOConversationHistory : NSObject
 - (NSArray<NSDictionary *> *)snapshot;
-// Without what was asked while Hermes was chosen. That was meant for the user's own server, so it goes to no other service.
+// Without what was asked while Hermes was chosen, and without the answers that were given with such a turn in view. That was
+// meant for the user's own server, so it goes to no other service.
 - (NSArray<NSDictionary *> *)snapshotWithoutHermes;
 - (void)appendQuestion:(NSString *)question answer:(NSString *)answer;
 - (void)appendQuestion:(NSString *)question answer:(NSString *)answer hermes:(BOOL)hermes;

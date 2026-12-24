@@ -210,7 +210,7 @@ NSArray<TIOKitRunningItem *> *TIOHermesStrips(TIOHermesClient *client,UIViewCont
     NSMutableArray *groups=[NSMutableArray new],*running=[NSMutableArray new],*kept=[NSMutableArray new],*last=[NSMutableArray new];
     for(TIOHermesTask *t in Background(host.client))[running addObject:[self rowOf:t ident:[NSString stringWithFormat:@"hermes-task-%lu",(unsigned long)running.count] detail:TaskState(t)]];
     for(TIOHermesTask *t in host.client.answers)[last addObject:[self rowOf:t ident:[NSString stringWithFormat:@"hermes-answer-%lu",(unsigned long)last.count]
-        detail:t.answer.full.length?TIOHermesExcerpt(t.answer.full,100):TIOText(TIOHermesProblemKey(t.problem))]];
+        detail:t.answer.full.length?TIOHermesExcerpt(t.answer.result,100):TIOText(TIOHermesProblemKey(t.problem))]];
     if(running.count)[groups addObject:[TIOHermesGroup group:TIOText(@"hermes.group.running") rows:running footer:nil]];
     for(TIOHermesTask *t in Waiting(host.client))[kept addObject:[self rowOf:t ident:[NSString stringWithFormat:@"hermes-waiting-%lu",(unsigned long)kept.count] detail:[NSString stringWithFormat:@"%@ · %@",AskedAt(t),TIOText(TIOHermesProblemKey(t.why))]]];
     if(kept.count)[groups addObject:[TIOHermesGroup group:TIOText(@"hermes.waiting") rows:kept footer:TIOText(@"hermes.waiting.footer")]];

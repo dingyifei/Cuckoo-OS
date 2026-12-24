@@ -1,9 +1,38 @@
 // The assistant's own code (Addon.m from its first line to the Answer with helpers: the hooks, the turn and the request;
 // test.py cuts it into addon-assistant.inc), with what RayNeo's app and the glasses would do around it made up. Every web
-// request of the process ends in the stand-in below. Settings are this test's own, keys stay in memory (TIO_UI_PREVIEW).
+// request of the process ends in the stand-in below. Settings are this test's own. The assistant's Keychain code is the app's,
+// not the preview's; its four calls end in Items below, never in the host's keychain.
+#undef TIO_UI_PREVIEW
 #import "addon-assistant.inc"
 #include <assert.h>
 #include <stdio.h>
+
+// ---- The Keychain: what is asked for must match in all that the query names, as in the real one ----
+static NSMutableArray<NSMutableDictionary *> *Items;static NSString *Kept;   // Kept: an account that can't be deleted
+static BOOL Silent;                                                          // no list of what there is
+static NSArray<NSMutableDictionary *> *Matching(CFDictionaryRef query) {
+    NSMutableArray *found=[NSMutableArray new];
+    for(NSMutableDictionary *item in Items){BOOL all=YES;for(id k in @[(__bridge id)kSecClass,(__bridge id)kSecAttrService,(__bridge id)kSecAttrAccount]){id want=((__bridge NSDictionary *)query)[k];if(want&&![want isEqual:item[k]])all=NO;}if(all)[found addObject:item];}
+    return found;
+}
+OSStatus SecItemCopyMatching(CFDictionaryRef query,CFTypeRef *result) {
+    NSDictionary *q=(__bridge NSDictionary *)query;NSArray<NSMutableDictionary *> *found=Matching(query);BOOL all=[q[(__bridge id)kSecMatchLimit] isEqual:(__bridge id)kSecMatchLimitAll];
+    if(all&&Silent)return errSecInteractionNotAllowed;
+    if(!found.count)return errSecItemNotFound;
+    assert(all==!q[(__bridge id)kSecReturnData]&&all==[q[(__bridge id)kSecReturnAttributes] boolValue]);   // one key, or the list without keys
+    if(!all){*result=CFBridgingRetain(found[0][(__bridge id)kSecValueData]);return errSecSuccess;}
+    NSMutableArray *rows=[NSMutableArray new];for(NSDictionary *item in found){NSMutableDictionary *row=[item mutableCopy];[row removeObjectForKey:(__bridge id)kSecValueData];[rows addObject:row];}
+    *result=CFBridgingRetain(rows);return errSecSuccess;
+}
+OSStatus SecItemAdd(CFDictionaryRef attributes,CFTypeRef *result) {[Items addObject:[(__bridge NSDictionary *)attributes mutableCopy]];return errSecSuccess;}
+OSStatus SecItemUpdate(CFDictionaryRef query,CFDictionaryRef attributes) {
+    NSArray<NSMutableDictionary *> *found=Matching(query);for(NSMutableDictionary *item in found)[item addEntriesFromDictionary:(__bridge NSDictionary *)attributes];return found.count?errSecSuccess:errSecItemNotFound;
+}
+OSStatus SecItemDelete(CFDictionaryRef query) {
+    NSArray *found=Matching(query);if(!found.count)return errSecItemNotFound;
+    for(NSDictionary *item in found){if([item[(__bridge id)kSecAttrAccount] isEqual:Kept])return errSecInteractionNotAllowed;[Items removeObjectIdenticalTo:item];}
+    return errSecSuccess;
+}
 
 // ---- What the assistant uses of other files ----
 static NSMutableArray<NSString *> *Spoken;   // what the speech was given, in order
@@ -153,6 +182,32 @@ static void AsBefore(void) {
     }
 }
 
+// The Custom model stops at the length limit it was given: more of it while the model may think first, a normal answer with
+// a line of ours when there is text, and an error that says why when there is none.
+static void TooLong(void) {
+    NSString *q=@"What is new?",*heard=@"asr What is new? 1";
+    NSString *(^limit)(NSString *)=^(NSString *text){return [Piece(text,YES) stringByReplacingOccurrencesOfString:@"stop" withString:@"length"];};
+    for(int off=0;off<2;off++){
+        Fresh(2);[Prefs setBool:off forKey:@"deepseekDisableThinking"];Say(q);Wait(^BOOL{return Asked.count==1;});
+        NSDictionary *body=[NSJSONSerialization JSONObjectWithData:Asked[0]->body options:0 error:nil];assert([body[@"max_tokens"] integerValue]==(off?1024:4096)&&[body[@"thinking"][@"type"] isEqual:@"disabled"]==off);
+        [Asked[0] head:200 type:@"text/event-stream"];[Asked[0] say:Piece(@"One, two",NO)];Wait(^BOOL{return Out.count==2;});[Asked[0] say:limit(@", thr")];Over();
+        SAME(Out,@[heard,@"nlp [One, two] 0",@"nlp [, thr] 0",@"nlp [\n[Cut off at the length limit.]] 0",@"nlp [] 1",@"done"]);
+        SAME([Controller.history snapshot],(@[@{@"role":@"user",@"content":q},@{@"role":@"assistant",@"content":@"One, two, thr"}]));
+    }
+    // The line belongs to that answer alone.
+    Say(@"And now?");Wait(^BOOL{return Asked.count==2;});[Asked[1] head:200 type:@"text/event-stream"];[Asked[1] say:Piece(@"Yes.",YES)];Over();assert([[Controller.history snapshot].lastObject[@"content"] isEqual:@"Yes."]);
+    // Without text: turning Deep thinking off is advice only for a request that let the model think.
+    for(int off=0;off<2;off++)for(NSString *text in @[@"",@" "]){
+        Fresh(2);[Prefs setBool:off forKey:@"deepseekDisableThinking"];Say(q);Wait(^BOOL{return Asked.count==1;});[Asked[0] head:200 type:@"text/event-stream"];[Asked[0] say:limit(text)];Over();
+        SAME(Out.lastObject,@"done");NSString *said=Out[Out.count-2];
+        assert([said containsString:@"The model reached its length limit before it wrote an answer."]&&[said containsString:@"Deep thinking"]==!off&&![Controller.history snapshot].count);
+    }
+    for(NSString *language in @[@"en",@"zh"]){
+        NSString *plain=TIOWebStatusText(@"lengthEmpty",language),*advice=TIOWebStatusText(@"lengthEmpty.thinking",language),*name=[language isEqual:@"en"]?@"Deep thinking":@"深度思考";
+        assert(plain.length&&[advice hasPrefix:plain]&&[advice containsString:name]&&![plain containsString:name]);
+    }
+}
+
 // The same words twice under one session id, which RayNeo keeps over several rounds.
 static void Twice(void) {
     NSString *q=@"And the next one?";
@@ -189,6 +244,13 @@ static void BreaksOff(void) {
         Aloud(2);[Prefs setBool:NO forKey:@"ttsEnabled"];Say(@"What is new?");Wait(^BOOL{return Asked.count==1;});
         [Asked[0] head:200 type:@"text/event-stream"];[Asked[0] say:Piece(first,whole)];if(!whole){Wait(^BOOL{return Out.count==2;});[Asked[0] fail:NSURLErrorNetworkConnectionLost];}
         Over();assert([Out[1] containsString:@"The first sentence. "]&&[Out.lastObject isEqual:@"done"]&&VoiceTTS);SAME(Spoken,@[]);
+    }
+}
+
+// Digits alone are read in the app's language, also when that was changed since the app started.
+static void SpokenLanguage(void) {
+    for(NSInteger mode=0;mode<3;mode+=2)for(NSString *language in @[@"zh-Hans",@"en"]){
+        Aloud(mode);TIOSetUILanguageOverride(language);Say(@"What is new?");SAME(VoiceTTS.fallbackLanguage,language);[Controller cancel];Settle();
     }
 }
 
@@ -277,6 +339,11 @@ static void Lines(void) {
     // That pair goes to Apple later on, never to the Custom model.
     [Prefs setInteger:2 forKey:@"mode"];Say(@"And now?");SAME(Said(Next(3)),@[@{@"role":@"user",@"content":@"And now?"}]);[Controller cancel];
     [Prefs setInteger:3 forKey:@"mode"];Say(@"And now?");Over();SAME(AppleAsked[0][@"history"],Rows(q,@"Hermes says hi."));
+    // What Apple answers with that pair in view may repeat it, and so may its next answer: none of it goes there either.
+    Say(@"When was that again?");Over();[Prefs setInteger:2 forKey:@"mode"];NSUInteger asked=Asked.count;Say(@"And now?");SAME(Said(Next(asked+1)),@[@{@"role":@"user",@"content":@"And now?"}]);[Controller cancel];
+    assert([Controller.history snapshot].count==6);
+    // With no answer of Hermes in view Apple's goes along, as before.
+    Fresh(3);Say(q);Over();[Prefs setInteger:2 forKey:@"mode"];Say(@"And now?");SAME(Said(Next(1)),([Rows(q,@"Apple says hi.") arrayByAddingObject:@{@"role":@"user",@"content":@"And now?"}]));[Controller cancel];
     // An answer Apple gave in place of a Hermes that is not set up was meant for Hermes as well.
     Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];[Prefs removeObjectForKey:@"hermesAddress"];Say(q);Over();Settle();SAME([Controller.history snapshot],Rows(q,@"[On-device] Apple says hi."));assert(![Controller.history snapshotWithoutHermes].count);
     // A failed run: how far it got, then the problem. Not a finished answer, so not in the history.
@@ -352,6 +419,37 @@ static void Connection(void) {
     Fresh(4);Background();assert([Prefs stringForKey:@"hermesConversation"]);[Controller.history appendQuestion:@"a" answer:@"b" hermes:NO];ClearHistory();
     assert(![Prefs stringForKey:@"hermesConversation"]&&![Controller.history snapshot].count&&![Prefs integerForKey:@"mode"]&&Hermes().tasks.count==1);HermesRemove();Settle();
 }
+// The Custom model page: one key at a time, and Remove deletes each that was ever saved there. The keys of Hermes and of the
+// search service stay, and so does everything of others, whatever its account is called.
+static NSString *const Service=@"io.turboio.official-private-addon",*const Search=@"https://api.search.tinyfish.ai";
+static NSArray<NSString *> *Accounts(void) {
+    NSMutableArray *rows=[NSMutableArray new];for(NSDictionary *item in Items)[rows addObject:[NSString stringWithFormat:@"%@ %@",item[(__bridge id)kSecAttrService],item[(__bridge id)kSecAttrAccount]]];
+    return [rows sortedArrayUsingSelector:@selector(compare:)];
+}
+static void ModelKeys(void) {
+    NSString *a=@"https://a.example/v1/chat/completions",*b=@"https://b.example/v1/chat/completions",*c=@"https://c.example/chat/completions";
+    Items=[NSMutableArray new];Fresh(2);StoreKey(Search,@"search-key");
+    NSArray *others=@[@[@"com.rayneo.venus",a],@[@"com.rayneo.venus",Custom],@[@"io.turboio.official-knowledge",@"bridge-token"],@[@"TurboIO.DashboardBackend.v1",@"active"]];
+    for(NSArray *o in others)[Items addObject:[@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:o[0],(__bridge id)kSecAttrAccount:o[1],(__bridge id)kSecValueData:NSData.data} mutableCopy]];
+    StoreKey(Custom,@"");NSArray *stay=Accounts();assert(stay.count==6);
+    NSArray *(^with)(NSString *)=^(NSString *address){return [[stay arrayByAddingObject:[NSString stringWithFormat:@"%@ %@",Service,address]] sortedArrayUsingSelector:@selector(compare:)];};
+    // Another address takes the old key along; the same one without a key, or with another name, keeps it.
+    assert(CustomModelSave(a,@"one",@"key-a")&&[ReadKey(a) isEqual:@"key-a"]);SAME(Accounts(),with(a));
+    assert(CustomModelSave(a,@"two",@"")&&[ReadKey(a) isEqual:@"key-a"]&&[[Prefs stringForKey:@"model"] isEqual:@"two"]);
+    assert(CustomModelSave(b,@"two",@"key-b")&&!ReadKey(a).length&&[ReadKey(b) isEqual:@"key-b"]&&[[Prefs stringForKey:@"endpoint"] isEqual:b]);SAME(Accounts(),with(b));
+    // Remove, also with keys that an earlier version left behind.
+    StoreKey(a,@"key-a");StoreKey(c,@"key-c");assert(Items.count==stay.count+3);[Controller.history appendQuestion:@"q" answer:@"a"];
+    assert(CustomModelRemove());SAME(Accounts(),stay);assert(![Prefs stringForKey:@"endpoint"]&&![Prefs stringForKey:@"model"]&&![Controller.history snapshot].count);
+    assert([ReadKey(Own) isEqual:OwnKey]&&[ReadKey(Search) isEqual:@"search-key"]&&HermesReady());
+    assert(CustomModelRemove());SAME(Accounts(),stay);   // nothing to remove
+    // The Keychain keeps an old key, the one in use, or doesn't say what it has: the custom model stays as it is, its key too.
+    for(int how=0;how<3;how++){
+        assert(CustomModelSave(b,@"two",@"key-b"));StoreKey(a,@"key-a");Kept=how==0?a:how==1?b:nil;Silent=how==2;
+        assert(!CustomModelRemove()&&[[Prefs stringForKey:@"endpoint"] isEqual:b]&&[ReadKey(b) isEqual:@"key-b"]);Kept=nil;Silent=NO;
+    }
+    assert(CustomModelRemove());SAME(Accounts(),stay);
+}
+
 // A question that waits: Clear, Remove and another address take it along. One that may have arrived under the old key is given
 // up when the key changes, with a notice that has no run to be named after.
 static void Waits(void) {
@@ -400,11 +498,11 @@ int main(void) {@autoreleasepool {
     class_addMethod(helper,NSSelectorFromString(@"stopWorkflow"),(IMP)StockStop,"v@:");class_addMethod(object_getClass(helper),NSSelectorFromString(@"shared"),(IMP)StockHelper,"@@:");objc_registerClassPair(helper);
     OriginalAsr=StockAsr;OriginalNlp=(void *)StockNlp;OriginalComplete=StockDone;OriginalAudioStart=StockAudio;VoiceExitReady=YES;
     TIOSetUILanguageOverride(@"en");
-    NSString *suite=[NSString stringWithFormat:@"org.turboio.tests.assistant.%d",getpid()];Prefs=[[NSUserDefaults alloc]initWithSuiteName:suite];
+    NSString *suite=[NSString stringWithFormat:@"org.turboio.tests.assistant.%d",getpid()];Prefs=[[NSUserDefaults alloc]initWithSuiteName:suite];Items=[NSMutableArray new];
     OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
     Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
     Posted=[NSMutableArray new];HermesPost=^(NSString *task,NSDictionary *notice){[Posted addObject:@[task,notice]];};
-    AsBefore();Twice();BreaksOff();OwnAnswer();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
+    AsBefore();TooLong();Twice();BreaksOff();SpokenLanguage();OwnAnswer();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();ModelKeys();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
     puts("hermes-assistant: the four older choices as before, Hermes' answers, lines and stops, and nothing of them to the Custom model");
 }return 0;}
