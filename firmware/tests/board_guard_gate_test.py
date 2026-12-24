@@ -9,7 +9,7 @@ that stock can reach with the tail unarmed and asserts that each is
   inert    the BoardView hooks: they reach board state only through tb_tail(), and tail_arm runs once, in the
            constructor hook, after tb_guard_allow();
   board    a function only board code calls (so it runs only with the tail armed);
-  report   an explicitly listed statement that asks whether the board is off (tb_guard_off()), to tell the phone;
+  report   an explicitly listed statement that asks whether the board is off (tb_guard_off()), to tell or refuse the phone;
   data     an explicitly listed store or declaration with no call (each with its reason);
   store    the stored layout (#if TIO_BOARD_STORE), which must also work while the board is off: a layout that switched it
            off can then be read and removed. Only at the places listed in STORE_PLACES, with exactly the calls
@@ -31,8 +31,10 @@ BOARD_ONLY = {'fm_board_live', 'tn_board_open', 'tio_board_record', 'tio_board_r
               'tio_board_last_app_set'}
 # #if TIO_BOARD regions inside a stock-reachable function that are data, not entry points: (file, function, reason).
 DATA = {('focus-v1/focus_service.c', 'tf_live'): 'one bool store into the caller\'s struct (pomodoro_paused); no call, reads nothing new'}
-# #if TIO_BOARD regions that tell the phone the guard's decision: (file, function): the whole region.
-REPORTS = {('diagnostics-v1/diagnostics_service.c', 'enrich'): 'if(tb_guard_off())s->caps&=~TD_CAP_BOARD;'}
+# #if TIO_BOARD regions that tell the phone the guard's decision, or refuse it something by it: (file, function): the whole region.
+REPORTS = {('diagnostics-v1/diagnostics_service.c', 'enrich'): 'if(tb_guard_off())s->caps&=~(TD_CAP_BOARD|TD_CAP_SCREENSHOT);',
+           # The screenshot is no part of the board: it goes off with our other features, and the phone gets that as the answer.
+           ('dump-v1/dump_native.c', 'dump_io_shot_gate'): 'if(tb_guard_off())return TDD_R_OFF;'}
 # The functions with a #if TIO_BOARD_STORE region, and every call in it.
 STORE_PLACES = {('music-runtime-v1/menu10.c', 'm8_hook_message'): ['tb_cfg_message'],
                 ('global-remote-v1/remote_native.c', 'tick'): ['board_tick'],

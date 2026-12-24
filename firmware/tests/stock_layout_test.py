@@ -191,6 +191,7 @@ ENC = {
     'ldr.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf8d0), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
     'str.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf8c0), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
     'ldrb.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf890), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
+    'ldrsb.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf990), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
     'strb.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf880), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
     'ldrsh.w-imm12': dict(n=4, fixed=[(0xfff0, 0xf9b0), (0, 0)], exclude=(0x000f, 0x000f), regs=lambda h, g: {'rt': g >> 12, 'rn': h & 0xf}, field=lambda h, g, a: g & 0xfff, low=(1, 0)),
     # 32-bit load (register) with an LSL of 0 to 3 (Rn = pc excluded): its field is the scale 1 << shift, as in

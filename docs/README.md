@@ -18,6 +18,7 @@ Status column:
 | [Glasses PIN lock](lock-design.md) | Current | The lock's design: what it protects against, the PIN screen, the firmware hooks and the phone side |
 | [Apple Reminders on the glasses](reminders.md) | Current | How to use it, what goes to the glasses and the limits |
 | [Battery readout](battery-design.md) | Current | The Battery page and Battery lab: the rules, the chip reads, the wire format, the scaling, the hold, the log and the charge limit |
+| [Glasses screenshot](screenshot-design.md) | Current | A picture of what the glasses draw, sent to the phone: where it comes from, the messages, the file, the guard rails |
 | [Flash copy](flash-dump-design.md) | Current | Copying the glasses' flash to the phone, read-only: what it covers, how it works, the guard rails, and checking the recovery backup |
 | [Hermes for the glasses](hermes-setup.md) | Current | The server side of Settings › Hermes: a profile that can only read, its key, and what goes where |
 | [Tuner](tuner-design.md) | Current | A tuner that runs on the glasses alone: the page, the microphone and how it is given back, accuracy |

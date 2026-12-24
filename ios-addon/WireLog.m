@@ -1589,8 +1589,8 @@ static NSMutableDictionary *NewRecordSeq(NSString *dir, NSString *channel, NSNum
 
 static NSMutableDictionary *NewRecord(NSString *dir, NSString *channel) { return NewRecordSeq(dir, channel, nil); }
 
-// A file event of the flash copy (FlashDump.h): its transfer id starts with "tiodump1" in hex, with or without the UUID's
-// dashes. Its progress events carry the flash bytes themselves, possibly personal. Read from the raw message, so a shape
+// A file event of the flash copy (FlashDump.h) or of a screenshot (GlassesShot.h): its transfer id starts with "tiodump1" in hex, with or without the UUID's
+// dashes. Its progress events carry the bytes themselves, possibly personal. Read from the raw message, so a shape
 // the decoder does not know is covered too.
 static BOOL IsFlashCopyFile(NSData *raw) {
     NSRange all = NSMakeRange(0, raw.length);
@@ -1612,7 +1612,7 @@ static void WLEnqueue(NSMutableDictionary *rec) {
     atomic_fetch_add(&gPending, estimate);
     dispatch_async(Q(), ^{
         @try {
-            if (!atomic_load(&gFailed) && !([rec[@"_proto"] boolValue] && IsFlashCopyFile(rec[@"_raw"]))) { // a normal Stop still drains what was queued before it; the flash copy's files leave no record
+            if (!atomic_load(&gFailed) && !([rec[@"_proto"] boolValue] && IsFlashCopyFile(rec[@"_raw"]))) { // a normal Stop still drains what was queued before it; the flash copy's and the screenshot's files leave no record
                 NSMutableDictionary *r = rec;
                 NSData *bytes = r[@"_raw"];
                 BOOL protocolCall = TIOWireLogIsProtocolCall(r[@"channel"], r[@"method"]);

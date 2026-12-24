@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 CALLERS = {'BatteryInfoUI.m': 'battery', 'BoardSend.m': 'board', 'FlashDumpUI.m': 'flashCopy', 'GlassesLockUI.m': 'lock', 'GlassesShellUI.m': 'glassesShell',
-           'MenuLayoutUI.m': 'menu'}
+           'GlassesShotUI.m': 'screenshot', 'MenuLayoutUI.m': 'menu'}
 
 root = Path(sys.argv[1])
 bridge = (root / 'TDPhoneBridge.m').read_text()

@@ -25,6 +25,7 @@
     {"bit": 21, "define": "TD_CAP_WEAR_PROBE", "meaning": "retired, not to be used again: the wear-chip check's word in the status (TMG27 up to 1.0.7.22.1)"},
     {"bit": 22, "define": "TD_CAP_SHELL_A", "meaning": "glasses shell, Tier A read-only commands (shell-v1, TMG27)"},
     {"bit": 23, "define": "TD_CAP_BOARD", "meaning": "the dashboard board is there; clear on a start whose boot guard has switched it off"},
-    {"bit": 24, "define": "TD_CAP_BOARD_STORE", "meaning": "the glasses take a layout for the board (TBS:/TBR:)"}
+    {"bit": 24, "define": "TD_CAP_BOARD_STORE", "meaning": "the glasses take a layout for the board (TBS:/TBR:)"},
+    {"bit": 25, "define": "TD_CAP_SCREENSHOT", "meaning": "a screenshot of what the glasses draw (TDQ: op 6); clear on a start whose boot guard has switched our features off"}
   ]
 }

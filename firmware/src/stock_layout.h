@@ -371,6 +371,32 @@
 /* File status: the size in bytes (64-bit). */
 #define TIO_STOCK_STAT_BYTES 0x20u
 
+/* Screenshot (dump-v1/dump_shot.c): stock's display state, read only. A scan buffer holds 4 bits per pixel, a row of it a
+   margin, the 540 pixels and a margin. Its three buffers and the bases of the offsets below are the words of the
+   stock_lcd_*_ldr rows in link.ld. */
+#define TIO_STOCK_LCD_ROW_BYTES 0x12eu
+#define TIO_STOCK_LCD_MARGIN 0x10u
+/* Display state: the panel's row of the picture's first row (signed), used when a frame is sent in part or per eye. */
+#define TIO_STOCK_LCD_PANEL_ROW 0x0u
+/* Display state: not 0 when the two eye buffers hold the last frame. */
+#define TIO_STOCK_LCD_EYES 0xb2u
+/* Display state: how the last frame was sent: 0 whole, 1 in part, 2 per eye from the main buffer, 3 per eye. */
+#define TIO_STOCK_LCD_SELECTOR 0xc4u
+/* Display state: each eye's shift, signed, 1 is one byte (2 pixels), at most the margin. */
+#define TIO_STOCK_LCD_SHIFT_LEFT 0xc7u
+#define TIO_STOCK_LCD_SHIFT_RIGHT 0xc8u
+/* Frame state: the frames handed over and not yet sent; a whole redraw owed. */
+#define TIO_STOCK_LCD_WAITING 0x1e4u
+#define TIO_STOCK_LCD_REFRESH 0x298u
+/* Frame state: the number of the frame in the first of two slots; the second slot is one slot's bytes further. */
+#define TIO_STOCK_LCD_FRAME_NUMBER 0x8cu
+#define TIO_STOCK_LCD_FRAME_BYTES 0xb4u
+/* Frame state: the memory that the frame in the first slot was drawn into; the first of the two memories LVGL draws in. */
+#define TIO_STOCK_LCD_FRAME_FROM 0x7cu
+#define TIO_STOCK_LCD_FIRST_MEMORY 0x60u
+/* Panel state: not 0 while the panels are on. */
+#define TIO_STOCK_LCD_PANEL_ON 0x40u
+
 #if TIO_STOCK_QUEUE_LAUNCHER < 1 || TIO_STOCK_QUEUE_LAUNCHER > TIO_STOCK_QUEUE_MODULE_MAX
 #error stock_layout.h: the launcher queue id is outside stock's module range
 #endif

@@ -42,7 +42,7 @@ It needs no confirmation, because the record holds no personal data. For the sam
 
 | Rule | Where | Test |
 |---|---|---|
-| No write, erase or format routine is bound or called | `dump_stock.h` is the complete list of stock calls | `dump_readonly_test.py` (linker script, objects), `dump_image_test.py` (the linked image: every call, every address constant, no indirect call; altered listings must fail) |
+| No write, erase or format routine is bound or called | `dump_stock.h` is the complete list of stock calls (with those of the [screenshot](screenshot-design.md), which uses the same code to send) | `dump_readonly_test.py` (linker script, objects), `dump_image_test.py` (the linked image: every call, every address constant, no indirect call; altered listings must fail) |
 | A fixed region table; a range outside it is refused, and checked again before each read | `tdd_range`, `dump_read`, `dump_io_nand_page`, `dump_io_nor` | `dump_core_test.c` (200,000 random steps, no read outside the open segment), `dump_native_test.c` |
 | Nothing starts without a tap, and nothing goes on without a tap | the phone sends only from `startWithPersonal:` (the installer mark's `read` calls it); a drop, the app leaving the screen or an error ends the run | `FlashDumpTests.m` |
 | Two drops in a row switch it off until you switch it on again. This stops a loop of restarts | `FlashDump.m` | `FlashDumpTests.m` |

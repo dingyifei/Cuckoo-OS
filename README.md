@@ -145,6 +145,7 @@ Cuckoo › Glasses › My apps puts small pages built with the [app SDK](docs/DE
 - **Wire log** records what the RayNeo app and the glasses send each other. It can hold message contents and device IDs, so share it only privately.
 - **Glasses shell** runs a fixed set of read-only commands on the glasses.
 - **Heading test** shows which way the glasses think you look, next to the phone's own compass.
+- **Glasses screenshot** takes a picture of what the glasses draw for one eye, right away or after 5 seconds. It needs firmware 1.0.7.22.2 and a display that is on. A picture can show private text; the last one is deleted from your phone after 24 hours, or when the app next runs after that, and nothing is uploaded ([details](docs/screenshot-design.md)).
 
 All of these are under Cuckoo › Settings › Developer.
 

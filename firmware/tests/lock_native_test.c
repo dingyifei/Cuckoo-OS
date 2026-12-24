@@ -45,8 +45,9 @@ void *fm_battery_monitor(void *m){(void)m;return &battery_mon;}
 int64_t fm_local_time(void *s){assert(s==&monitors);time_reads++;return local_time;}
 int fm_battery_level(void *b){assert(b==&battery_mon);return battery_level;}
 void menu_text_align(void *o,int a,uint32_t f){(void)o;(void)f;if(a==3)aligned_right++;if(a==2)centred[n_centred++%16]=o;}
+static int whole_draws;   /* of the sys layer, for the screenshot's cover question */
 #ifndef LOCK_NATIVE_TEST_WIDGETS   /* lock_pin_font_test.c draws with the real widgets (nav_lvgl.c) and has these calls itself */
-void stream_invalidate(void *o){assert(o==cover_obj);invalidates++;}
+void stream_invalidate(void *o){if(o==(void *)sys_obj){whole_draws++;return;}assert(o==cover_obj);invalidates++;}
 #endif
 unsigned tgr_ota_status(void *s){(void)s;return ota?1:0;}
 bool nav_bonded(void *l){(void)l;return bonded;}bool nav_folded(void *i){(void)i;return folded;}bool focus_screen_on(void){return screen;}
@@ -221,6 +222,7 @@ TMedia *media_boot(void){media_boots++;if(!media_alloc)return NULL;void *m=strea
 static bool note_media_free(void *p){for(unsigned i=0;i<media_made;i++)if(media_blocks[i]==p){media_blocks[i]=NULL;media_freed++;}return false;}
 static void *no_anchor_node(size_t a,size_t n){if(n==sizeof(AnchorNode))return NULL;void *p=NULL;if(posix_memalign(&p,a<sizeof(void*)?sizeof(void*):a,n))return NULL;return p;}
 static int dump_ticks;void dump_native_tick(void *state){assert(!state);dump_ticks++;}   /* the flash dump (dump-v1): no state until a HELLO */
+static uint32_t frame_shown,frame_last;static bool frame_first;void dump_native_frames(TDNFrames *f){*f=(TDNFrames){.shown=frame_shown,.last=frame_last,.first=frame_first,.panel=screen};}   /* the display's frames, for the screenshot's cover question */
 static int shell_ticks;void shell_native_tick(void *state){assert(!state);shell_ticks++;}   /* the glasses shell (shell-v1): no state until an OPEN */
 static int refresh_ticks;static void *refresh_seen;void br_hook_tick(void *state){refresh_seen=state;refresh_ticks++;}   /* the backup refresh (recovery-v1): the slot's value, every tick */
 void media_tick(TMedia *m,bool anchor_present){assert(!m);media_anchor=anchor_present;media_ticks++;}
@@ -568,6 +570,7 @@ static void test_rules(void){
  reset_world(false);
 }
 int main(void){
+ reset_world(false);assert(lock_cover_up()&&!lock_cover_gone());(void)boot();assert(!lock_cover_up()&&lock_cover_gone());   /* no lock state counts as covered; a start without a cover is clean */
  test_diag();
  test_diag_bits();
  test_head_up();
@@ -609,6 +612,7 @@ int main(void){
  /* 4. A press brings up the PIN screen: the gate opens, the cover goes up, the panel turns on. */
  ms+=100;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_ENTRY);
  assert(!c->dark&&screen&&covers==1&&c->view_open&&hidden_set>0&&!lock_refuse_screen(1,1)&&c->locked);
+ assert(lock_cover_up()&&!lock_cover_gone()&&!lock_native_open());
  /* First press (device feedback 1): the wake press opened the PIN screen and the sync lit it (queue flushed); an impatient
   * second press and a turn inside the grace are dropped, so no digit is taken; after the grace a turn counts. */
  assert(c->svc.lock.lit&&c->svc.lock.lit_ms==ms);
@@ -621,8 +625,20 @@ int main(void){
  assert(c->svc.lock.lit&&flushes==2);
  calls=stock_wheel_calls;ms+=100;enter_pin(PIN);assert(stock_wheel_calls==calls);
  assert(c->svc.lock.state==TLK_NOTICE&&c->svc.lock.notice==1&&!c->locked&&!lock_refuse_can_wakeup()&&flushes==3);   /* + the unlock flush */
+ /* The screenshot's question: the lock is open here, but the notice still covers the page. When it goes, two frames with it may still
+  * be on their way, and only a frame that was handed over after them counts. */
+ assert(lock_native_open()&&lock_cover_up()&&!lock_cover_gone());frame_shown=11;frame_last=12;whole_draws=0;
  assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_UNLOCKED);   /* the press that dismisses the notice is consumed */
  do_tick();assert(cover_deletes==1&&hidden_clear>0&&kws_on==1);
+ assert(!lock_cover_up()&&!lock_cover_gone());frame_shown=frame_last=12;do_tick();assert(!lock_cover_gone()&&!whole_draws);
+ /* Frame 13 was drawn into the second memory: clean now, but the first memory still holds the notice. Stock clears its slots and
+  * composes from there: not clean, and the page is drawn once more. */
+ frame_shown=frame_last=13;assert(lock_cover_gone());do_tick();assert(lock_cover_gone()&&!whole_draws);
+ frame_shown=frame_last=0;assert(!lock_cover_gone()&&whole_draws==1);frame_shown=frame_last=14;assert(lock_cover_gone());
+ /* The display goes dark and wakes with a frame that brings only its own change: the same, whatever memory that frame is in. */
+ screen=false;do_tick();assert(!lock_cover_gone()&&whole_draws==1);screen=frame_first=true;frame_shown=frame_last=15;do_tick();assert(whole_draws==2&&!lock_cover_gone());
+ /* A whole one in the first memory: clean for good, also when stock clears its slots or the display was dark. */
+ frame_shown=frame_last=16;assert(lock_cover_gone());frame_shown=frame_last=0;do_tick();screen=false;do_tick();screen=true;assert(lock_cover_gone()&&whole_draws==2);
  assert(key(0x45)==0x45);next_diff=1;assert(wheel(500,1)==1);   /* unlocked: stock again */
  /* 6. Idle lock through the screen gate: screen off, 5 min without use, a wake is refused and the tick locks. */
  screen=false;pmu+=299;assert(!lock_refuse_screen(1,2));pmu+=1;
@@ -636,6 +652,8 @@ int main(void){
   ms+=TLK_UNLOCKED_SHOW_MS-200;do_tick();assert(c->svc.lock.state==TLK_UNLOCKED_MSG&&c->cover);
   ms+=200;do_tick();assert(c->svc.lock.state==TLK_UNLOCKED&&!c->cover&&screen);}
  assert(c->svc.lock.state==TLK_UNLOCKED&&!c->dark);
+ /* The tick alone sees the clean frame, also over the end of the count; without a question in between. */
+ assert(!lock_cover_up()&&c->cover_drawn);c->cover_frame=0xffffffffu;c->cover_dark=false;frame_shown=0xffffffffu;do_tick();assert(c->cover_drawn);frame_shown=1;do_tick();assert(!c->cover_drawn&&lock_cover_gone());
  screen=false;pmu+=200;assert(key(TIO_STOCK_KEY_CONFIRM)==TIO_STOCK_KEY_CONFIRM);pmu+=200;assert(!lock_refuse_screen(1,2));
  /* An input after the idle time with the screen off locks first and is then handled as locked input. */
  screen=false;pmu+=300;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_ENTRY&&screen);

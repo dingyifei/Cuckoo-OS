@@ -35,7 +35,7 @@ static NSDictionary<NSString *, NSArray *> *ExpectedPages(void) {
 #if TIO_WIRE_LOG
     [logs addObject:@"wireLog"];
 #endif
-    [logs addObjectsFromArray:@[@"glassesLog",@"sensorLog",@"flashDump"]];
+    [logs addObjectsFromArray:@[@"glassesLog",@"sensorLog",@"flashDump",@"glassesShot"]];
 #if TIO_APPLE_AI
     [labs addObject:@"appleAI"];
 #endif
@@ -160,12 +160,13 @@ static NSSet<NSString *> *OldKeys(void) {
 // There is no Spotify sign-in. Flash copy is the read-only flash dump.
 // Notification counts is the page of the notification ledger (NotifLedger.h). Hermes is the user's own agent (HermesUI.h).
 // Glasses shell is the read-only command page (GlassesShell.h). Heading test shows stock's heading channel (HeadingProbe.h).
+// Glasses screenshot is a picture of what the glasses draw (GlassesShot.h).
 // Dashboard arranges the home page of the glasses (BoardUI.h); the editor of cards for RayNeo's dashboard is in Developer.
 static void CheckAccounting(NSString *profile) {
     NSSet *removed = [NSSet setWithArray:@[@"brightness",@"assistantMore",@"agent",@"summary",@"lifelog",@"lifelogText",@"lifelogAudio",
                                            @"thinking",@"apiTest",@"searchTest"]];
     NSSet *added = [NSSet setWithArray:@[@"about",@"fontLicenses",@"developer",@"featureCodes",@"cameraCounters",@"testReplies",
-                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts",@"reminders",@"textSize",@"hermes",@"glassesShell",@"headingProbe",@"board"]];
+                                         @"chargeLimit",@"batteryLab",@"pauseMusic",@"flashDump",@"notifCounts",@"reminders",@"textSize",@"hermes",@"glassesShell",@"headingProbe",@"glassesShot",@"board"]];
     NSSet *now = [NSSet setWithArray:[TIOHubCatalogForProfile(profile) valueForKey:@"key"]];
     NSMutableSet *want = [OldKeys() mutableCopy];[want minusSet:removed];[want unionSet:added];
     assert([now isEqualToSet:want]);
@@ -209,7 +210,7 @@ static void CheckFeatures(void) {
         @"lock":@[@"glassesLock"],@"chargeLimit":@[@"chargeLimit"],@"battery":@[@"glassesBattery",@"batteryLab"],
         @"voice":@[@"mode",@"api",@"hermes",@"aboutMe",@"tts",@"ttsSpeed",@"exit",@"capture",@"history",@"archive",@"tools",@"prompt",@"testReplies",@"ttsTest"],
         @"webSearch":@[@"search"],@"knowledge":@[@"knowledge"],@"assistantAudio":@[@"pauseMusic"],@"appleAI":@[@"appleAI"],@"todoCreate":@[@"todoTest"],
-        @"crashRecord":@[@"glassesLog"],@"sensorLog":@[@"sensorLog"],@"notifCounts":@[@"notifCounts"],@"flashCopy":@[@"flashDump"],@"glassesShell":@[@"glassesShell"],@"headingProbe":@[@"headingProbe"],@"display":@[@"displayPhone"],@"imageUpload":@[@"imageRXLab"],@"clench":@[@"clenchLab"],@"captions":@[@"subtitleHUD"],@"reminders":@[@"reminders"]};
+        @"crashRecord":@[@"glassesLog"],@"sensorLog":@[@"sensorLog"],@"notifCounts":@[@"notifCounts"],@"flashCopy":@[@"flashDump"],@"glassesShell":@[@"glassesShell"],@"headingProbe":@[@"headingProbe"],@"screenshot":@[@"glassesShot"],@"display":@[@"displayPhone"],@"imageUpload":@[@"imageRXLab"],@"clench":@[@"clenchLab"],@"captions":@[@"subtitleHUD"],@"reminders":@[@"reminders"]};
     NSMutableDictionary *nameOf = [NSMutableDictionary new];
     for (NSString *name in rowsOf) for (NSString *key in rowsOf[name]) {assert(!nameOf[key]);nameOf[key] = name;}
     NSArray<NSDictionary *> *all = TIOHubCatalog();
@@ -364,7 +365,7 @@ static void CheckValues(BOOL chinese) {
     // when their page leaves the screen), nor Music and Recordings without their own facts.
     for (NSString *key in @[@"tts",@"pauseMusic",@"capture",@"testReplies",@"archive",@"about",@"fontLicenses",@"developer",@"featureCodes",@"tools",@"prompt",
                             @"ttsTest",@"todoTest",@"navigation",@"camera",@"music",@"localTranslation",@"recordings",@"menuLayout",
-                            @"glassesBattery",@"batteryLab",@"glassesLog",@"flashDump",@"glassesShell",@"headingProbe",@"testBench",@"cameraCounters",@"notifCounts"])
+                            @"glassesBattery",@"batteryLab",@"glassesLog",@"flashDump",@"glassesShot",@"glassesShell",@"headingProbe",@"testBench",@"cameraCounters",@"notifCounts"])
         assert(TIOHubValue(key, @{@"text":@"ignored",@"language":@"en",@"mode":@1,@"model":@"m",@"hooks":@YES}) == nil);
     // Bounded by composed characters, the ellipsis included: 40 in English, 20 in Chinese.
     NSString *longModel = [@"" stringByPaddingToLength:60 withString:@"m" startingAtIndex:0];

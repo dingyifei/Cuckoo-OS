@@ -6,7 +6,9 @@ static void lost(TDDSegment *x,uint32_t page){if(x->s.lost<TDP_BAD_PAGES)x->s.ba
  * against s.length, and s.offset and s.length against the region (tdd_range), before this is called; the region's size
  * is checked once more here, so a wrong caller reads nothing. */
 static bool dump_read(TDDSegment *x,uint32_t at,uint32_t n,uint8_t *out,bool count){
- if(x->s.region>=TDD_REGIONS||at>x->s.length||n>x->s.length-at)return false;
+ if(at>x->s.length||n>x->s.length-at)return false;
+ if(x->s.region==TDD_SHOT_REGION){if(!x->list||x->s.length!=TDD_SHOT_FILE_BYTES)return false;memcpy(out,x->list+at,n);return true;}
+ if(x->s.region>=TDD_REGIONS)return false;
  const TDDRegion *r=&tdd_regions[x->s.region];
  if(r->kind==TDD_K_INVENTORY){if(!x->list)return false;memcpy(out,x->list+at,n);return true;}
  if(x->s.offset>r->bytes||x->s.length>r->bytes-x->s.offset)return false;
@@ -28,11 +30,14 @@ static bool dump_read(TDDSegment *x,uint32_t at,uint32_t n,uint8_t *out,bool cou
  return true;
 }
 /* ---------------------------------------------------------------- the segment, control thread */
-/* The one way out of a segment. result OK: the phone closed it, and no END is sent. */
+/* The one way out of a segment and of a screenshot. result OK: the phone closed it, and no END is sent. A screenshot that
+ * ends before its answer gets the reason as the answer. */
 static void end(TDDState *d,unsigned result){
  TDDSegment *x=&d->x;bool was=x->phase!=TDD_IDLE;
  TDDReply r={.session=x->s.session,.sequence=x->s.sequence,.a=x->s.offset,.b=x->s.length,.result=(uint8_t)result,.op=TDD_OP_END,.region=x->s.region};
+ if(x->phase!=TDD_IDLE&&x->s.region==TDD_SHOT_REGION&&!x->answered)r=(TDDReply){.sequence=x->s.sequence,.result=(uint8_t)result,.op=TDD_OP_SHOT,.region=x->eye};
  if(was)dump_io_note("end",x,result);
+ __atomic_store_n(&d->ready,0,__ATOMIC_RELEASE);
  if(x->held){dump_io_hold(false);dump_io_fast(false);}
  if(x->chunk)dump_io_big_free(x->chunk);
  if(x->list)dump_io_big_free(x->list);
@@ -61,6 +66,26 @@ static void begin(TDDState *d,const TDDJob *j){
  if(list){x->list=dump_io_big(TDD_INVENTORY_MAX);x->s.length=0;}
  if(!x->chunk||(!nor&&!list&&!x->page)||(list&&!x->list)){end(d,TDD_R_MEMORY);return;}
  tdd_md5_start(&x->hash);
+ if(!dump_io_post(DUMP_JOB_STEP,NULL))end(d,TDD_R_SEND);
+}
+/* A screenshot: the memory, taken here like a segment's. The UI thread fills x->list once `ready` is set. */
+static void shot(TDDState *d,const TDDJob *j){
+ TDDSegment *x=&d->x;if(x->phase!=TDD_IDLE)return;
+ memset(x,0,sizeof *x);d->piece_session=j->session;d->piece=TDD_PIECE_MIN;
+ x->s=(TDPSegment){.session=j->session,.sequence=j->sequence,.length=TDD_SHOT_FILE_BYTES,.region=TDD_SHOT_REGION};
+ x->began=dump_io_ms();tdp_uuid(x->uuid,j->session,j->sequence);x->eye=j->region;x->phase=TDD_PICTURE;
+ if(!(x->held=dump_io_hold(true))){end(d,TDD_R_STOCK_BUSY);return;}
+ dump_io_fast(true);
+ x->chunk=dump_io_big(TDP_CHUNK_HEAD+TDD_CHUNK_MAX);x->list=dump_io_big(TDD_SHOT_FILE_BYTES);
+ if(!x->chunk||!x->list){end(d,TDD_R_MEMORY);return;}
+ __atomic_store_n(&d->ready,1,__ATOMIC_RELEASE);
+}
+/* The picture is in the buffer: the answer, then the MD5 pass and the offer as for a segment. */
+static void taken(TDDState *d,const TDDJob *j){
+ TDDSegment *x=&d->x;if(x->phase!=TDD_PICTURE||!x->list)return;
+ TDDReply r={.session=x->s.session,.sequence=x->s.sequence,.a=x->s.length,.b=j->id,.op=TDD_OP_SHOT,.region=x->eye};
+ d->active_ms=dump_io_ms();x->phase=TDD_HASH;tdd_md5_start(&x->hash);
+ dump_io_reply(&r);x->answered=true;
  if(!dump_io_post(DUMP_JOB_STEP,NULL))end(d,TDD_R_SEND);
 }
 static void offer(TDDState *d){
@@ -110,6 +135,8 @@ static void chunk(TDDState *d,const TDDJob *j){
 void dump_job(TDDState *d,uint8_t code,const TDDJob *j){
  if(!d)return;
  if(code==DUMP_JOB_BEGIN){if(j)begin(d,j);}
+ else if(code==DUMP_JOB_SHOT){if(j)shot(d,j);}
+ else if(code==DUMP_JOB_TAKEN){if(j)taken(d,j);}
  else if(code==DUMP_JOB_STEP)step(d);
  else if(code==DUMP_JOB_CHUNK)chunk(d,j);
  else if(code==DUMP_JOB_STATE){if(ours(&d->x,j)){pace(d);end(d,TDD_R_OK);}}
@@ -124,21 +151,22 @@ static unsigned segment(TDDState *d,const TDDCommand *q){
  unsigned r=tdd_range(q->region,q->offset,q->length,q->flags);if(r!=TDD_R_OK)return r;
  if(__atomic_load_n(&d->open,__ATOMIC_ACQUIRE))return TDD_R_BUSY;
  TDDJob j={.session=q->session,.sequence=q->sequence,.offset=q->offset,.length=q->length,.region=q->region};
- d->active_ms=d->poke_ms=d->temp_ms=dump_io_ms();d->open=1;
+ d->active_ms=d->poke_ms=d->temp_ms=dump_io_ms();d->shot=TDD_SHOT_NONE;d->open=1;
  if(dump_io_post(DUMP_JOB_BEGIN,&j))return TDD_R_OK;
  d->open=0;return TDD_R_MEMORY;
 }
-void dump_command(TDDState **state,const TDDCommand *q,TDDReply *r){
+static void answer(TDDState **state,const TDDCommand *q,TDDReply *r){
  TDDState *d=*state;*r=(TDDReply){.session=q->session,.sequence=q->sequence,.op=q->op,.region=q->region};
  if(q->op==TDD_OP_CANCEL){   /* needs no gate: it only ends things */
+  if(d&&d->open&&d->shot&&d->shot_session==q->session){d->shot=TDD_SHOT_HANDED;(void)dump_io_post(DUMP_JOB_CANCEL,NULL);return;}
   if(!d||d->session!=q->session){r->result=TDD_R_SESSION;return;}
   d->session=0;if(d->open)(void)dump_io_post(DUMP_JOB_CANCEL,NULL);return;
  }
  unsigned gate=dump_io_gate();if(gate!=TDD_R_OK){r->result=(uint8_t)gate;return;}
  uint32_t now=dump_io_ms();
  if(q->op==TDD_OP_HELLO){
-  if(!d){d=dump_io_alloc(8,sizeof *d);if(!d){r->result=TDD_R_MEMORY;return;}memset(d,0,sizeof *d);*state=d;}
-  if(d->open){(void)dump_io_post(DUMP_JOB_CANCEL,NULL);r->result=TDD_R_BUSY;return;}   /* an old segment: ended now, the phone asks again */
+  if(!d){d=dump_io_alloc(8,sizeof *d);if(!d){r->result=TDD_R_MEMORY;return;}memset(d,0,sizeof *d);dump_publish(state,d);}
+  if(d->open){if(!d->shot)(void)dump_io_post(DUMP_JOB_CANCEL,NULL);r->result=TDD_R_BUSY;return;}   /* an old segment: ended now, the phone asks again. A screenshot goes on: it is over in seconds */
   uint32_t s=dump_io_random();d->session=s?s:1;d->sequence=q->sequence;d->command_ms=now;
   r->session=d->session;r->a=TDD_REGIONS;r->b=TDD_SEGMENT_MAX;return;
  }
@@ -151,13 +179,18 @@ void dump_command(TDDState **state,const TDDCommand *q,TDDReply *r){
  }
  r->result=(uint8_t)segment(d,q);if(r->result==TDD_R_OK){r->a=q->offset;r->b=q->length;}
 }
+bool dump_command(TDDState **state,const TDDCommand *q,TDDReply *r){
+ if(q->op!=TDD_OP_SHOT){answer(state,q,r);return true;}
+ *r=(TDDReply){.sequence=q->sequence,.op=q->op,.region=q->region,.result=(uint8_t)dump_shot_command(state,q)};return r->result!=TDD_R_OK;
+}
 void dump_tick(TDDState *d){
  if(!d||(!d->session&&!d->open))return;
  uint32_t now=dump_io_ms();
  if(!d->open){if((uint32_t)(now-d->command_ms)>=TDD_SESSION_MS)d->session=0;return;}
+ if(d->shot==TDD_SHOT_TAKING){dump_shot_tick(d);return;}
  if((uint32_t)(now-d->poke_ms)<TDD_POKE_MS)return;
  d->poke_ms=d->command_ms=now;   /* an open segment keeps the session */
- TDDJob why={.region=(uint8_t)dump_io_gate()};
+ TDDJob why={.region=(uint8_t)(d->shot?dump_io_shot_gate():dump_io_gate())};
  /* One failed read on the gauges' bus does not end a long segment; a battery that is too warm does, at once. */
  if(why.region==TDD_R_OK)d->temp_ms=now;else if(why.region==TDD_R_NO_TEMP&&(uint32_t)(now-d->temp_ms)<TDD_TEMP_GRACE_MS)why.region=TDD_R_OK;
  if(why.region!=TDD_R_OK){d->session=0;if(dump_io_post(DUMP_JOB_STOP,&why))return;}   /* not posted: the idle check below still ends it */

@@ -171,14 +171,14 @@ int main(void){
  reset();now_ms=60000;snapshot_caps=TD_CAPS_SENT;send((TDCommand){TDQ_STATUS,60,1,0});assert(emits==1&&last.kind==TD_STATUS&&(last.extension_valid&TD_EXT_BACKUP));
  assert(!(last.caps&TD_CAP_WEAR_PROBE)&&!(last.extension_valid&TD_EXT_WEAR)&&!last.wear.word&&!last.wear.status);
  send((TDCommand){TDQ_START,61,1,600000});assert(emits==2&&last.kind==TD_SAMPLE&&!(last.caps&TD_CAP_WEAR_PROBE)&&!(last.extension_valid&TD_EXT_WEAR));
- // The two bits of the board, in a status reply, in one whose gate is shut and in a sample: "takes a layout" always, "the board
- // is there" unless this start's guard decision is off. No decision yet is not off. No other bit changes with the guard.
- {const uint32_t both=TD_CAP_BOARD|TD_CAP_BOARD_STORE;assert(both==(3u<<23)&&(TD_CAPS_SENT&both)==both);
-  for(unsigned g=GUARD_NONE;g<=GUARD_OFF;g++){reset();snapshot_caps=TD_CAPS_SENT;guard=g;const uint32_t want=TD_CAPS_SENT&~(g==GUARD_OFF?TD_CAP_BOARD:0u);
+ // The two bits of the board and the screenshot's, in a status reply, in one whose gate is shut and in a sample: "takes a layout" always, "the board
+ // is there" and "gives a screenshot" unless this start's guard decision is off. No decision yet is not off. No other bit changes with the guard.
+ {const uint32_t both=TD_CAP_BOARD|TD_CAP_BOARD_STORE|TD_CAP_SCREENSHOT;assert(both==(7u<<23)&&(TD_CAPS_SENT&both)==both);
+  for(unsigned g=GUARD_NONE;g<=GUARD_OFF;g++){reset();snapshot_caps=TD_CAPS_SENT;guard=g;const uint32_t want=TD_CAPS_SENT&~(g==GUARD_OFF?TD_CAP_BOARD|TD_CAP_SCREENSHOT:0u);
    send((TDCommand){TDQ_STATUS,70,1,0});assert(emits==1&&last.caps==want);
    runtime_allowed=false;send((TDCommand){TDQ_STATUS,71,1,0});assert(emits==2&&last.calibration_result==TK_BLOCKED&&last.caps==want);runtime_allowed=true;
    send((TDCommand){TDQ_START,72,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==want);
-   guard=GUARD_OFF;now_ms+=1000;timer.callback(&timer);assert(emits==4&&last.kind==TD_SAMPLE&&last.caps==(TD_CAPS_SENT&~TD_CAP_BOARD));}   /* the decision can come while a session runs */
+   guard=GUARD_OFF;now_ms+=1000;timer.callback(&timer);assert(emits==4&&last.kind==TD_SAMPLE&&last.caps==(TD_CAPS_SENT&~(TD_CAP_BOARD|TD_CAP_SCREENSHOT)));}   /* the decision can come while a session runs */
   guard=GUARD_ON;}
- reset();puts("PASS native status: exact carrier, request-only statfs/probes, gate/owner failures, no status menu/timer creation, calibration and periodic-kind/cache isolation, the board's two bits against the guard");return 0;
+ reset();puts("PASS native status: exact carrier, request-only statfs/probes, gate/owner failures, no status menu/timer creation, calibration and periodic-kind/cache isolation, the board's two bits and the screenshot's against the guard");return 0;
 }

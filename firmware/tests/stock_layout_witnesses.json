@@ -81,7 +81,10 @@
    "sha256=b45153460fc4b5c5494f10ffb229b272928ad2250c90d17072357a9a1fdac4c0,len=13": 1,
    "sha256=8d12b4558013e03e3a80e3bfdc3d7eeb93e4fafb6045cf06f9bb8da3faf419cb,len=33": 9,
    "sha256=d830715646f07520db8fcab39edd71a6f7d6a1a3f88b1bd80cb92339c06d01d6,len=33": 1,
-   "sha256=cbd6c2cf66173849961cebc4c763b929b0ade2fb034d2b2e4f8f1af5ea88655d,len=111": 2
+   "sha256=cbd6c2cf66173849961cebc4c763b929b0ade2fb034d2b2e4f8f1af5ea88655d,len=111": 2,
+   "sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99": 1,
+   "sha256=6e17c777d8db93e04a836994f740e4694bbbbb6af17cef4696d2ffb9bd4f5062,len=150": 1,
+   "sha256=42586533734ba721c5e8d8c3b1fc63246655418b5f5e9e7043978fbf9cc50f0d,len=68": 2
   }
  },
  "moduleMessageIds": [
@@ -6033,6 +6036,460 @@
    },
    "transform": "id",
    "why": "a second folder scan takes the entry name"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_ROW_BYTES",
+   "n": 1,
+   "where": "link:stock_lcd_state_ldr",
+   "at": 66,
+   "function": {
+    "where": "link:stock_lcd_state_ldr",
+    "at": -26
+   },
+   "shape": "mov.w-imm",
+   "regs": {
+    "rd": 3
+   },
+   "transform": "id",
+   "why": "stock's display capture gives a PC tool this many bytes per row, for either eye"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_ROW_BYTES",
+   "n": 2,
+   "where": "link:stock_lcd_compose_ldr",
+   "at": 1628,
+   "function": {
+    "where": "link:stock_lcd_compose_ldr",
+    "at": -28
+   },
+   "shape": "mov.w-imm",
+   "regs": {
+    "rd": 2
+   },
+   "transform": "id",
+   "why": "the compositor steps from row to row by it when it blanks the margins"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_MARGIN",
+   "n": 1,
+   "where": "call:link:stock_lcd_state_ldr@0x32",
+   "at": 18,
+   "shape": "adds-imm8",
+   "regs": {
+    "rdn": 1
+   },
+   "transform": "id",
+   "why": "the address of a row's picture is the row plus this, less the eye's shift"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_MARGIN",
+   "n": 2,
+   "where": "link:stock_lcd_compose_ldr",
+   "at": 1396,
+   "function": {
+    "where": "link:stock_lcd_compose_ldr",
+    "at": -28
+   },
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 3
+   },
+   "transform": "id",
+   "why": "the compositor tells the grey converter to start this far into the row"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_PANEL_ROW",
+   "n": 1,
+   "where": "link:stock_lcd_state_ldr",
+   "at": 30,
+   "function": {
+    "where": "link:stock_lcd_state_ldr",
+    "at": -26
+   },
+   "shape": "ldrsb.w-imm12",
+   "regs": {
+    "rt": 5,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "stock's display capture adds it to the picture's height when the selector is 1 or 3"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_PANEL_ROW",
+   "n": 2,
+   "where": "link:stock_lcd_compose_ldr",
+   "at": 450,
+   "function": {
+    "where": "link:stock_lcd_compose_ldr",
+    "at": -28
+   },
+   "shape": "ldrsb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 8
+   },
+   "transform": "id",
+   "why": "the compositor compares the wanted row with it before a frame that is sent in part or per eye"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_EYES",
+   "n": 1,
+   "where": "link:stock_lcd_state_ldr",
+   "at": 2,
+   "function": {
+    "where": "link:stock_lcd_state_ldr",
+    "at": -26
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 2,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "stock's display capture takes the main buffer for both eyes when it is 0"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_EYES",
+   "n": 2,
+   "where": "link:stock_lcd_compose_ldr",
+   "at": 306,
+   "function": {
+    "where": "link:stock_lcd_compose_ldr",
+    "at": -28
+   },
+   "shape": "strb.w-imm12",
+   "regs": {
+    "rt": 2,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the compositor clears it at the start of each compose"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_SELECTOR",
+   "n": 1,
+   "where": "link:stock_lcd_state_ldr",
+   "at": 14,
+   "function": {
+    "where": "link:stock_lcd_state_ldr",
+    "at": -26
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 1,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "stock's display capture reads the panel row only when it is 1 or 3"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_SELECTOR",
+   "n": 2,
+   "where": "link:stock_lcd_compose_ldr",
+   "at": 2486,
+   "function": {
+    "where": "link:stock_lcd_compose_ldr",
+    "at": -28
+   },
+   "shape": "strb.w-imm12",
+   "regs": {
+    "rt": 2,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the compositor stores it and then branches by it to one of the four ways to send"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_SHIFT_LEFT",
+   "n": 1,
+   "where": "link:stock_lcd_state_ldr",
+   "at": 18,
+   "function": {
+    "where": "link:stock_lcd_state_ldr",
+    "at": -26
+   },
+   "shape": "ldrsb.w-imm12",
+   "regs": {
+    "rt": 2,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "stock's display capture shifts the left eye's rows by it"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_SHIFT_LEFT",
+   "n": 2,
+   "where": "link:stock_lcd_compose_ldr",
+   "at": 164,
+   "function": {
+    "where": "link:stock_lcd_compose_ldr",
+    "at": -28
+   },
+   "shape": "ldrsb.w-imm12",
+   "regs": {
+    "rt": 2,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the compositor keeps the last frame's value to see a change"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_SHIFT_RIGHT",
+   "n": 1,
+   "where": "link:stock_lcd_state_ldr",
+   "at": 38,
+   "function": {
+    "where": "link:stock_lcd_state_ldr",
+    "at": -26
+   },
+   "shape": "ldrsb.w-imm12",
+   "regs": {
+    "rt": 6,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "stock's display capture shifts the right eye's rows by it"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_SHIFT_RIGHT",
+   "n": 2,
+   "where": "link:stock_lcd_compose_ldr",
+   "at": 168,
+   "function": {
+    "where": "link:stock_lcd_compose_ldr",
+    "at": -28
+   },
+   "shape": "ldrsb.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the compositor keeps the last frame's value to see a change"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_WAITING",
+   "n": 1,
+   "where": "link:stock_lcd_frames_ldr",
+   "at": 4,
+   "function": {
+    "where": "link:stock_lcd_frames_ldr",
+    "at": -66
+   },
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 6,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the wait for the controller logs it when it times out"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_WAITING",
+   "n": 2,
+   "where": "call:link:stock_lcd_compose_ldr@0x90a",
+   "at": 18,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 2,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the end of a send logs it"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_REFRESH",
+   "n": 1,
+   "where": "link:stock_lcd_frames_ldr",
+   "at": 8,
+   "function": {
+    "where": "link:stock_lcd_frames_ldr",
+    "at": -66
+   },
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 8,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the wait for the controller logs it when it times out"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_REFRESH",
+   "n": 2,
+   "where": "call:link:stock_lcd_compose_ldr@0x90a",
+   "at": 26,
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 3,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the end of a send logs it"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_FRAME_NUMBER",
+   "n": 1,
+   "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+   "at": 184,
+   "function": {
+    "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+    "at": -142
+   },
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 1,
+    "rn": 2
+   },
+   "transform": "id",
+   "why": "the hand-over of a frame stores the running number in the slot it fills"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_FRAME_NUMBER",
+   "n": 2,
+   "where": "str:sha256=6e17c777d8db93e04a836994f740e4694bbbbb6af17cef4696d2ffb9bd4f5062,len=150#0",
+   "at": -64,
+   "function": {
+    "where": "str:sha256=6e17c777d8db93e04a836994f740e4694bbbbb6af17cef4696d2ffb9bd4f5062,len=150#0",
+    "at": -124
+   },
+   "shape": "ldr.w-imm12",
+   "regs": {
+    "rt": 10,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the display thread logs the number of the frame in the first slot"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_FRAME_BYTES",
+   "n": 1,
+   "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+   "at": 212,
+   "function": {
+    "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+    "at": -142
+   },
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 3
+   },
+   "transform": "id",
+   "why": "the hand-over multiplies the slot number by it"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_FRAME_BYTES",
+   "n": 2,
+   "where": "str:sha256=42586533734ba721c5e8d8c3b1fc63246655418b5f5e9e7043978fbf9cc50f0d,len=68#0",
+   "at": 86,
+   "function": {
+    "where": "str:sha256=42586533734ba721c5e8d8c3b1fc63246655418b5f5e9e7043978fbf9cc50f0d,len=68#0",
+    "at": -40
+   },
+   "shape": "movs-imm8",
+   "regs": {
+    "rd": 2
+   },
+   "transform": "id",
+   "why": "when a frame is done, the second slot is moved to the first with this many bytes"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_FRAME_FROM",
+   "n": 1,
+   "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+   "at": 172,
+   "function": {
+    "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+    "at": -142
+   },
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 9,
+    "rn": 2
+   },
+   "transform": "id",
+   "why": "the hand-over of a frame stores the address of its memory in the slot it fills"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_FRAME_FROM",
+   "n": 2,
+   "where": "str:sha256=6e17c777d8db93e04a836994f740e4694bbbbb6af17cef4696d2ffb9bd4f5062,len=150#0",
+   "at": 154,
+   "function": {
+    "where": "str:sha256=6e17c777d8db93e04a836994f740e4694bbbbb6af17cef4696d2ffb9bd4f5062,len=150#0",
+    "at": -124
+   },
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "after a clear the display thread puts the first memory in the first slot"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_FIRST_MEMORY",
+   "n": 1,
+   "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+   "at": -116,
+   "function": {
+    "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+    "at": -142
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 2,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the hand-over counts a frame's address from it"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_FIRST_MEMORY",
+   "n": 2,
+   "where": "str:sha256=6e17c777d8db93e04a836994f740e4694bbbbb6af17cef4696d2ffb9bd4f5062,len=150#0",
+   "at": 152,
+   "function": {
+    "where": "str:sha256=6e17c777d8db93e04a836994f740e4694bbbbb6af17cef4696d2ffb9bd4f5062,len=150#0",
+    "at": -124
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "after a clear the display thread reads it as the source of the whole picture"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_PANEL_ON",
+   "n": 1,
+   "where": "link:stock_lcd_panel_ldr",
+   "at": 4,
+   "function": {
+    "where": "link:stock_lcd_panel_ldr",
+    "at": -2
+   },
+   "shape": "ldrb.w-imm12",
+   "regs": {
+    "rt": 0,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the getter of the panels being on returns it"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_PANEL_ON",
+   "n": 2,
+   "where": "call:link:stock_lcd_compose_ldr@0x8fc",
+   "at": 38,
+   "shape": "strb.w-imm12",
+   "regs": {
+    "rt": 4,
+    "rn": 3
+   },
+   "transform": "id",
+   "why": "the switch of the panels stores the new state"
   }
  ],
  "runtime": [

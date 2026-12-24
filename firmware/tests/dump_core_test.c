@@ -1,4 +1,4 @@
-/* Host tests of the flash dump (src/dump-v1: codec, proto, md5, core, list) with fakes for every dump_io_* function.
+/* Host tests of the flash dump and the screenshot (src/dump-v1: codec, proto, md5, core, list, shot) with fakes for every dump_io_* function.
  * The fakes hold the rules the stock side needs: each flash read is inside its chip and, while a segment is open, inside
  * that segment; every buffer is given back; stock's sender byte is back at 0 whenever nothing is open. */
 #include "dump_core.h"
@@ -68,6 +68,7 @@ const char *dump_io_dir_next(void *v,bool *folder){
 void dump_io_dir_end(void *d){OpenDirs--;free(d);}
 bool dump_io_file_bytes(const char *p,uint32_t *n){if(strstr(p,"file6"))return false;*n=(uint32_t)strlen(p);return true;}
 void dump_io_note(const char *w,const TDDSegment *x,unsigned v){(void)w;(void)x;(void)v;}
+#include "dump_shot_fakes.inc"
 /* ---- helpers */
 static void settled(void){CHECK(!State->open&&!Hold&&!Fast&&!Big&&Blocks==1&&State->x.phase==TDD_IDLE&&Head==Tail&&!OpenDirs);}
 static TDDReply ask(TDDCommand q){   /* through the wire form, as on the glasses */
@@ -252,10 +253,11 @@ static void clock_and_cancel(void){
  s=hello();CHECK(segment(s,2,0,2048,0).result==0);Head=Tail;was=Replies;Now+=TDD_IDLE_MS;dump_tick(State);run();CHECK(Replies==was);settled();
  dump_job(NULL,DUMP_JOB_BEGIN,NULL);dump_tick(NULL);
 }
+#include "dump_shot_test.inc"
 static uint32_t rnd(void){static uint32_t s=2463534242u;s^=s<<13;s^=s>>17;return s^=s<<5;}
 /* Random commands, requests, clock and faults. The fakes refuse every read outside the open segment. */
 static void fuzz(void){
- uint32_t s=1;unsigned opened=0,refused=0;
+ uint32_t s=1;unsigned opened=0,refused=0,pictures=0,shots=0;show_reset();
  for(unsigned i=0;i<200000;i++){
   unsigned k=rnd()%16;Gate=rnd()%50?0:1+rnd()%6;HoldBusy=rnd()%40==0;NoBig=rnd()%40==0;SendFails=rnd()%60==0;PostFails=rnd()%80==0;
   if(k==0){TDDReply r=ask((TDDCommand){.op=TDD_OP_HELLO,.sequence=++Sequence});if(!r.result)s=r.session;}
@@ -266,13 +268,20 @@ static void fuzz(void){
    TDDReply r=segment(rnd()%30?s:rnd()|1,region,at,n,rnd()%8?1:0);if(r.result)refused++;else opened++;
   }else if(k<12){TDDJob j={.offset=rnd()%3?rnd()%65536:rnd(),.length=rnd()%3?rnd()%60000:rnd(),.id=rnd()};if(State&&rnd()%8)memcpy(j.uuid,State->x.uuid,sizeof j.uuid);(void)dump_io_post(rnd()%9?DUMP_JOB_CHUNK:DUMP_JOB_STATE,&j);}
   else if(k==12&&s)ask((TDDCommand){.op=TDD_OP_CANCEL,.session=s,.sequence=++Sequence});
+  else if(k==13&&rnd()%2){   /* a screenshot between everything else, with a display that moves, goes dark and is covered */
+   ShotGate=rnd()%30?0:TDD_R_LOCKED;Screen.panel=rnd()%20!=0;Uncovered=rnd()%9!=0;Screen.waiting=rnd()%5==0;Screen.compose+=rnd()%3==0;
+   if(shoot(rnd()%2).result==TDD_R_OK)shots++;
+   if(rnd()%2){uint32_t t=Now;for(unsigned n=rnd()%12;n;n--){Now+=250;dump_tick(State);run();}Now=t+250;}
+   if(State&&State->x.answered)pictures++;
+   if(State&&State->shot&&rnd()%3==0)ask((TDDCommand){.op=TDD_OP_CANCEL,.session=State->shot_session,.sequence=++Sequence});
+  }
   else{Now+=rnd()%9?rnd()%3000:40000;dump_tick(State);}
   for(unsigned n=rnd()%6;n&&one();n--);
   if(Tail-Head>40)run();
  }
- Gate=0;HoldBusy=NoBig=SendFails=PostFails=false;
+ Gate=0;show_reset();HoldBusy=NoBig=SendFails=PostFails=false;
  for(unsigned i=0;i<200;i++){run();Now+=1000;dump_tick(State);}
- run();settled();CHECK(opened>3000&&refused>3000);printf("dump-core fuzz: %u segments, %u refusals, %u flash reads, none outside its segment\n",opened,refused,Reads);
+ run();settled();CHECK(opened>3000&&refused>3000&&shots>500&&pictures>100);printf("dump-core fuzz: %u segments, %u refusals, %u flash reads, none outside its segment; %u screenshots, %u seen being served\n",opened,refused,Reads,shots,pictures);
 }
 static void codec(void){   /* every one-bit change and wrong length is refused */
  uint8_t raw[32],bad[32],wire[74],out[32];TDDCommand q={.op=TDD_OP_SEGMENT,.session=9,.sequence=4,.region=5,.flags=1,.offset=0x1000,.length=0x800},c;
@@ -284,6 +293,6 @@ static void codec(void){   /* every one-bit change and wrong length is refused *
  for(size_t i=0;i<sizeof no/sizeof *no;i++){tdq_encode(raw,&no[i]);CHECK(!tdq_decode(raw,32,&c));}
 }
 int main(void){
- codec();md5();table();serving();pacing();altered();inventory();refusals();clock_and_cancel();fuzz();
- puts("dump-core: PASS (codec, MD5, region table, serving, pacing, inventory, refusals, clock, fuzz)");return 0;
+ codec();md5();table();serving();pacing();altered();inventory();refusals();clock_and_cancel();shots();fuzz();
+ puts("dump-core: PASS (codec, MD5, region table, serving, pacing, inventory, refusals, clock, screenshot, fuzz)");return 0;
 }

@@ -1,5 +1,6 @@
-/* The flash dump's stock side (docs/flash-dump-design.md): the messages, the gate, the one hook, and the dump_io_*
- * functions of dump_core.h. Nothing runs at boot or when a phone connects: the first HELLO makes the state (kept in the
+/* The stock side of the flash dump (docs/flash-dump-design.md) and of the screenshot (docs/screenshot-design.md): the
+ * messages, the two gates, the one hook, and the dump_io_*
+ * functions of dump_core.h. Nothing runs at boot or when a phone connects: the first HELLO or SHOT makes the state (kept in the
  * lock's heap state, as the music block is), and without it the hook and the clock return at once.
  *
  * Read only. The flash is reached through stock's NAND page read, its bad-block test and map lookup, and its NOR copy.
@@ -10,8 +11,13 @@
 #include "dump_stock.h"
 #include "battery_stock.h"
 #include "../recovery-v1/refresh.h"
+#include "../shell-v1/shell_core.h"   /* TSHState: is a session of the glasses shell open */
 #include <string.h>
 #define NOT_FROM_HERE (-1)
+#ifndef TMG4_INPUT_SHA_BYTES
+#define TMG4_INPUT_SHA_BYTES {0}
+#endif
+static const uint8_t build_id[32]=TMG4_INPUT_SHA_BYTES;   /* the running build's identity (build.py stamp_text) */
 /* ---------------------------------------------------------------- messages and the clock, UI thread */
 static bool linked(void){
  void *m=nav_monitors(),*l=m?nav_link(m):NULL,*sys=m?fm_system(m):NULL;
@@ -47,12 +53,27 @@ unsigned dump_io_gate(void){
                                                   and each second of an open segment, so a segment ends if a worker appears */
  return warmth();   /* last, so NO_TEMP means that everything else passed */
 }
+/* The screenshot's gate: the same link, update, lock and refresh rules, and none of the three that protect a long reading of the
+ * flash (uptime, battery, temperature). Before the boot guard's decision, about 30 s after a start, it is open. */
+#if TIO_BOARD
+extern bool tb_guard_off(void);   /* board-emu-v2/tb_guard.c: this boot's guard decision exists and is off */
+#endif
+static bool shell_open(void){void **slot=lock_shell_slot();const TSHState *s=slot?*slot:NULL;return s&&(s->session||__atomic_load_n(&s->busy,__ATOMIC_ACQUIRE));}
+unsigned dump_io_shot_gate(void){
+ if(!linked())return TDD_R_BLOCKED;
+ if(!lock_native_open()||lock_cover_up())return TDD_R_LOCKED;
+#if TIO_BOARD
+ if(tb_guard_off())return TDD_R_OFF;
+#endif
+ if(br_copy_question())return TDD_R_BLOCKED;
+ return shell_open()?TDD_R_BUSY:TDD_R_OK;
+}
 bool dump_native_message(const uint8_t *data,unsigned bytes){
  uint8_t raw[32];if(!tdd_uncarrier(data,bytes,raw,false))return false;
  TDDCommand q;void **slot=lock_dump_slot();if(!slot||!tdq_decode(raw,sizeof raw,&q))return true;
- TDDState *d=*slot;TDDReply r;dump_command(&d,&q,&r);
- __atomic_store_n(slot,d,__ATOMIC_RELEASE);   /* made once, never freed */
- dump_io_reply(&r);return true;
+ /* The slot itself, not a copy: a SHOT posts a job, and the job's thread, which looks there for the state, runs before the post returns. */
+ TDDReply r;if(dump_command((TDDState **)slot,&q,&r))dump_io_reply(&r);
+ return true;
 }
 void dump_native_tick(void *state){dump_tick(state);}
 /* ---------------------------------------------------------------- the hook, frame-receive thread */
@@ -101,6 +122,31 @@ bool dump_io_send(const uint8_t *p,size_t n){return tdp_rnlink_send(FILE_BUSINES
 void dump_io_reply(const TDDReply *r){
  uint8_t raw[32],out[74];tdr_encode(raw,r);tdd_carrier(out,raw,true);(void)tdp_rnlink_send(TIO_STOCK_RNLINK_BUSINESS,out,sizeof out,NULL);
 }
+/* ---------------------------------------------------------------- the display, read only */
+_Static_assert(TIO_STOCK_LCD_MARGIN+TDD_SHOT_ROW+TIO_STOCK_LCD_MARGIN==TIO_STOCK_LCD_ROW_BYTES,"a row is margin, picture, margin");
+static uint32_t word(const volatile uint8_t *p,uint32_t at){return *(const volatile uint32_t *)(p+at);}
+bool dump_io_screen(TDDScreen *s){
+ memset(s,0,sizeof *s);s->stride=TIO_STOCK_LCD_ROW_BYTES;s->margin=TIO_STOCK_LCD_MARGIN;
+ s->main=screen_literal(stock_lcd_main_ldr);s->left=screen_literal(stock_lcd_left_ldr);s->right=screen_literal(stock_lcd_right_ldr);
+ const volatile uint8_t *state=screen_literal(stock_lcd_state_ldr),*frames=screen_literal(stock_lcd_frames_ldr),*busy=screen_literal(stock_lcd_busy_ldr),
+  *compose=screen_literal(stock_lcd_compose_ldr),*panel=screen_literal(stock_lcd_panel_ldr);
+ if(!s->main||!s->left||!s->right||!state||!frames||!busy||!compose||!panel)return false;
+ /* The clock first: a compose that begins after this line gives the second look another reading, and one that began before it
+  * shows in the words below until its frame is out. The other way round it could begin and end unseen. */
+ s->compose=word(compose,0);
+ s->panel=panel[TIO_STOCK_LCD_PANEL_ON];s->waiting=word(frames,TIO_STOCK_LCD_WAITING);s->refresh=word(frames,TIO_STOCK_LCD_REFRESH);
+ s->busy=word(busy,0);
+ s->frame=s->last=word(frames,TIO_STOCK_LCD_FRAME_NUMBER);
+ if(s->waiting>1)s->last=word(frames,TIO_STOCK_LCD_FRAME_BYTES+TIO_STOCK_LCD_FRAME_NUMBER);   /* two slots, never more than two frames */
+ /* Whose memory: only while the slot still holds the same frame, as stock can move or clear its slots at any moment. */
+ uint32_t from=word(frames,TIO_STOCK_LCD_FRAME_FROM);s->first=from==word(frames,TIO_STOCK_LCD_FIRST_MEMORY)&&word(frames,TIO_STOCK_LCD_FRAME_NUMBER)==s->frame;
+ s->selector=state[TIO_STOCK_LCD_SELECTOR];s->eyes=state[TIO_STOCK_LCD_EYES];s->panel_row=(int8_t)state[TIO_STOCK_LCD_PANEL_ROW];
+ s->shift_left=(int8_t)state[TIO_STOCK_LCD_SHIFT_LEFT];s->shift_right=(int8_t)state[TIO_STOCK_LCD_SHIFT_RIGHT];
+ return true;
+}
+void dump_native_frames(TDNFrames *f){TDDScreen s;(void)dump_io_screen(&s);*f=(TDNFrames){.shown=s.frame,.last=s.last,.first=s.first,.panel=s.panel!=0};}
+bool dump_io_uncovered(void){return lock_cover_gone();}
+void dump_io_build(char out[8]){for(unsigned i=0;i<4;i++)tdp_hex(out+2*i,build_id[i],2);}
 /* ---------------------------------------------------------------- the flash */
 void *dump_io_nand(void){
  void *node=NULL,*dev=NULL;if(stock_find_mtd("/dev/bes_nand",&node)||!node)return NULL;

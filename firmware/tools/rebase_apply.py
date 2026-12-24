@@ -80,7 +80,7 @@ TABLE_SHA256 = {'rebase-1.0.5.5-to-1.0.5.12.json': '4c151b9546baea5630ec7f257c44
 # The reviewed newOnly rows of build-inputs.json, by stock base (new_only_sha256). No table carries these rows, so no table
 # hash covers them, and the other checks only prove that a row agrees with itself. A reviewed new or changed row brings
 # its new hash here.
-NEW_ONLY_SHA256 = {'1.0.7.22': '990944511dbc6969a694674b4fc9b6036c4a6b9a24647d0213a28574aa7e4c3a'}
+NEW_ONLY_SHA256 = {'1.0.7.22': '0d7b05035e427fb78dbd768528a0260d1c49cd73e81bd18c1fbcc4c803a0174c'}
 NEW_ONLY_FIELDS = ('symbol', 'role', 'offset', 'address', 'before', 'pad', 'callee', 'context', 'entry', 'bytes')
 FLASH = 0x10190000
 DATA_RUNTIME = 0x18000000

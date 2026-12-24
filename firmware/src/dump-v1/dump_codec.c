@@ -33,6 +33,7 @@ void tdq_encode(uint8_t *p,const TDDCommand *q){
 bool tdq_decode(const uint8_t *p,size_t n,TDDCommand *q){
  if(!p||!q||n!=32||memcmp(p,"TDQ1",4)||p[4]!=1||u32(p+24)||u32(p+28)!=crc(p,28))return false;
  TDDCommand c={.session=u32(p+8),.sequence=u32(p+12),.offset=u32(p+16),.length=u32(p+20),.op=p[5],.region=p[6],.flags=p[7]};
+ if(c.op==TDD_OP_SHOT){if(!c.sequence||c.session||c.region>TDD_EYE_RIGHT||c.flags||c.offset||c.length)return false;*q=c;return true;}
  if(!c.sequence||c.op<TDD_OP_HELLO||c.op>TDD_OP_CANCEL||(c.op==TDD_OP_HELLO)!=!c.session)return false;
  if(c.op!=TDD_OP_SEGMENT&&(c.flags||c.offset||c.length||(c.region&&c.op!=TDD_OP_REGION)))return false;
  if(c.flags&~TDD_F_CONFIRM)return false;
@@ -43,11 +44,28 @@ void tdr_encode(uint8_t *p,const TDDReply *r){
  w32(p+16,r->a);w32(p+20,r->b);w32(p+24,r->c);w32(p+28,crc(p,28));
 }
 bool tdr_decode(const uint8_t *p,size_t n,TDDReply *r){
- if(!p||!r||n!=32||memcmp(p,"TDR1",4)||p[4]!=1||p[5]>TDD_R_LAST||p[6]<TDD_OP_HELLO||p[6]>TDD_OP_END||!u32(p+12)||u32(p+28)!=crc(p,28))return false;
+ if(!p||!r||n!=32||memcmp(p,"TDR1",4)||p[4]!=1||p[5]>TDD_R_LAST||p[6]<TDD_OP_HELLO||p[6]>TDD_OP_SHOT||!u32(p+12)||u32(p+28)!=crc(p,28))return false;
  TDDReply v={.session=u32(p+8),.sequence=u32(p+12),.a=u32(p+16),.b=u32(p+20),.c=u32(p+24),.result=p[5],.op=p[6],.region=p[7]};
  if(v.op==TDD_OP_END){if(v.result==TDD_R_OK)return false;}   /* a segment that went well ends on the phone, with no reply */
  else if(v.result!=TDD_R_OK&&(v.a||v.b||v.c))return false;
+ if(v.op==TDD_OP_SHOT){
+  if(v.region>TDD_EYE_RIGHT||(v.result==TDD_R_OK&&(!v.session||v.a!=TDD_SHOT_FILE_BYTES||!v.b||v.b>TDD_SHOT_TRIES||v.c)))return false;
+ }else if(v.result>TDD_R_NO_TEMP&&(v.op!=TDD_OP_END||v.region!=TDD_SHOT_REGION))return false;
  *r=v;return true;
+}
+static void w16(uint8_t *p,unsigned v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
+void tsc_encode(uint8_t *p,const TDDShotHead *h){
+ memset(p,0,TDD_SHOT_HEAD);memcpy(p,"TSC1",4);p[4]=1;p[5]=4;w16(p+6,TDD_SHOT_HEAD);w16(p+8,TDD_SHOT_WIDTH);w16(p+10,TDD_SHOT_HEIGHT);w16(p+12,TDD_SHOT_ROW);
+ p[14]=h->eye;p[15]=h->selector;p[16]=h->eyes;p[17]=(uint8_t)h->shift_left;p[18]=(uint8_t)h->shift_right;p[19]=h->panel_row;p[20]=h->tries;
+ w32(p+24,h->compose);w32(p+28,h->uptime);memcpy(p+32,h->build,sizeof h->build);
+}
+bool tsc_decode(const uint8_t *p,size_t n,TDDShotHead *h){
+ if(!p||!h||n!=TDD_SHOT_FILE_BYTES)return false;
+ TDDShotHead v;memset(&v,0,sizeof v);v.eye=p[14];v.selector=p[15];v.eyes=p[16];v.shift_left=(int8_t)p[17];v.shift_right=(int8_t)p[18];v.panel_row=p[19];v.tries=p[20];
+ v.compose=u32(p+24);v.uptime=u32(p+28);memcpy(v.build,p+32,sizeof v.build);
+ uint8_t same[TDD_SHOT_HEAD];tsc_encode(same,&v);   /* every byte that is not a field is what the encoder writes */
+ if(memcmp(p,same,sizeof same)||v.eye>TDD_EYE_RIGHT||!v.tries||v.tries>TDD_SHOT_TRIES)return false;
+ *h=v;return true;
 }
 size_t tdd_carrier(uint8_t *p,const uint8_t *raw,bool reply){
  static const char h[]="0123456789abcdef";const uint8_t head[]={8,1,16,127,26,68};memcpy(p,head,6);memcpy(p+6,reply?"TDR:":"TDQ:",4);

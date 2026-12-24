@@ -1,6 +1,6 @@
 #ifndef TIO_DUMP_STOCK_H
 #define TIO_DUMP_STOCK_H
-/* Everything of stock the flash dump calls: the complete list (tests/dump_readonly_test.py holds the same one). Addresses
+/* Everything of stock the flash dump and the screenshot call or read: the complete list (tests/dump_readonly_test.py holds the same one). Addresses
  * are in link.ld with their rows in build-inputs.json newOnly. Static evidence only:
  * read from the stock code. */
 #include <stdbool.h>
@@ -35,6 +35,15 @@ extern void *stock_rnl_alloc(size_t);
 extern void stock_rnl_free(void *);
 extern int stock_ctl_post(void (*)(uint8_t,void *),uint8_t,void *,int,uint8_t);   /* media-v1/media_stock.h */
 extern int tdp_rnlink_send(unsigned,const uint8_t *,unsigned,void *);
+/* ---- the display, read only: eight 16-bit LDR (literal) instructions in stock's display code, data and never called. Their
+ * words are the scan buffers (both eyes, left, right) and stock's own state (stock_layout.h TIO_STOCK_LCD_*). No display
+ * routine of stock is bound. tests/shot_stock_test.py holds the eight words. ---- */
+extern const uint8_t stock_lcd_main_ldr[],stock_lcd_left_ldr[],stock_lcd_right_ldr[];
+extern const uint8_t stock_lcd_state_ldr[];      /* selector, eye-buffer flag, shifts, the panel's row */
+extern const uint8_t stock_lcd_frames_ldr[];     /* the frames handed over: how many wait, two slots of them, a redraw owed */
+extern const uint8_t stock_lcd_busy_ldr[];       /* a word, not 0 while the controller sends */
+extern const uint8_t stock_lcd_compose_ldr[];    /* a word, the fast clock at the start of the last compose */
+extern const uint8_t stock_lcd_panel_ldr[];      /* the panels' state */
 /* ---- already bound by other parts of the module ---- */
 #define GAUGE_TEMP 0x1bu
 extern void *nav_monitors(void),*nav_link(void *),*fm_system(void *),*fm_battery_monitor(void *);
@@ -48,6 +57,8 @@ extern void native_log(unsigned,unsigned,unsigned,unsigned,const char *,...);
 extern bool lock_native_open(void);
 extern void **lock_dump_slot(void);
 extern void *lock_dump_any(void);
+extern bool lock_cover_up(void),lock_cover_gone(void);
+extern void **lock_shell_slot(void);
 /* The 16-bit LDR (literal) at ins (01001 Rt imm8): the word it loads when that is an AP RAM address, else NULL. The row's
  * byte pin already fixes the instruction (the rule of media-v1/media_stock.c, for byte addresses). */
 static inline void *dump_literal(const uint8_t *ins_thumb){
@@ -55,5 +66,13 @@ static inline void *dump_literal(const uint8_t *ins_thumb){
  if((ins&0xf800u)!=0x4800u)return NULL;
  uintptr_t at=((pc+4)&~(uintptr_t)3)+(uintptr_t)(ins&0xffu)*4;uint32_t v=*(const volatile uint32_t *)at;
  return v>>24>=0x18u&&v>>24<=0x1fu?(void *)(uintptr_t)v:NULL;
+}
+/* The word that a 16-bit LDR (literal) loads, by dump_literal's rule, up to the RAM above it, where the scan
+ * buffers are. For the display's rows: what it returns is only read. */
+static __attribute__((noinline)) const uint8_t *screen_literal(const uint8_t *ins_thumb){
+ uintptr_t pc=(uintptr_t)ins_thumb&~(uintptr_t)1;uint16_t ins=*(const volatile uint16_t *)pc;
+ if((ins&0xf800u)!=0x4800u)return NULL;
+ uintptr_t at=((pc+4)&~(uintptr_t)3)+(uintptr_t)(ins&0xffu)*4;uint32_t v=*(const volatile uint32_t *)at;
+ return v>>24>=0x18u&&v>>24<=0x20u?(const uint8_t *)(uintptr_t)v:NULL;
 }
 #endif

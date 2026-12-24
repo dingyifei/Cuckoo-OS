@@ -19,6 +19,7 @@
 #import "EditorTransport.h"
 #import "AppBridge.h"
 #import "FlashDumpUI.h"
+#import "GlassesShotUI.h"
 #import "InstallerCheck.h"
 #import "GlassesLogProbe.h"
 #import "GlassesLogContract.h"
@@ -173,7 +174,8 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
         Class cls=NSClassFromString(@"FlutterStandardMethodCodec");
         @try{if([cls respondsToSelector:@selector(sharedInstance)]){id codec=((id(*)(id,SEL))objc_msgSend)(cls,@selector(sharedInstance));id event=((id(*)(id,SEL,id))objc_msgSend)(codec,NSSelectorFromString(@"decodeEnvelope:"),message);
             if([event isKindOfClass:NSDictionary.class]){TIOOTAFlashObserveLink(event);dispatch_async(dispatch_get_main_queue(),^{EventEngine=self;EventChannel=channel;if(TIOFeatureOn(TIOFeature_camera))TCCameraObserveConnection(event);TIOProtocolObserveLink(event);});NSMutableDictionary *copy=[event mutableCopy];id original=copy[@"message"];if([original isKindOfClass:NSDictionary.class]){NSMutableDictionary *m=[original mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;copy[@"message"]=m;}
-                // The flash copy's own files first: no other reader of file events may take their bytes for its own.
+                // The screenshot's and the flash copy's own files first: no other reader of file events may take their bytes for its own.
+                if(TIOFeatureOn(TIOFeature_screenshot)&&TIOGlassesShotConsumeFile(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}
                 if(TIOFeatureOn(TIOFeature_flashCopy)?TIOFlashDumpConsumeFile(copy):TIOInstallerCheckConsumeFile(copy)){if(reply)((void(^)(NSData *))reply)(nil);return;}
                 // Sensor log: read-only copy to the main queue, only while its one request is open; the event continues unchanged.
                 if(TIOFeatureOn(TIOFeature_sensorLog)&&TIOSyslogCapturing()){NSDictionary *seen=[copy copy];dispatch_async(dispatch_get_main_queue(),^{TIOSyslogObserveEvent(seen);});}

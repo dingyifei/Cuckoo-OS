@@ -280,6 +280,14 @@ re_local = 0x10860a05;
 re_reply = 0x1085e8d9;
 re_word = 0x10868db1;
 br_ready_ldr = 0x1085bd99;
+stock_lcd_main_ldr = 0x1068b763;
+stock_lcd_left_ldr = 0x1068b703;
+stock_lcd_right_ldr = 0x1068d163;
+stock_lcd_state_ldr = 0x1068b6fb;
+stock_lcd_frames_ldr = 0x1068dd57;
+stock_lcd_busy_ldr = 0x1068becb;
+stock_lcd_compose_ldr = 0x1068c611;
+stock_lcd_panel_ldr = 0x1089057b;
 
 
 re_open = 0x1090f589;

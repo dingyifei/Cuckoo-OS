@@ -90,6 +90,14 @@ static NSData *Small(NSURL *from,NSString *md5,uint32_t length){
    that an event with our transfer id named is ever removed there. */
 static NSString *const ReceiverFolder=@"tmp/ShareFileRecevier";
 static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length==32&&[s rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"].invertedSet].location==NSNotFound;}
+void TIOFlashDumpDropFile(NSDictionary *event,NSURL *sandbox){
+ NSURL *u=TIOGlassesLogLocalURL(@{@"filePath":event[@"filePath"]?:@"",@"fileName":event[@"fileName"]?:@""},sandbox,NSUIntegerMax);
+ if(u&&IsMD5(u.lastPathComponent)&&[u.URLByDeletingLastPathComponent.path hasSuffix:[@"/" stringByAppendingString:ReceiverFolder]])[NSFileManager.defaultManager removeItemAtURL:u error:nil];
+}
+NSData *TIOFlashDumpTakeFile(NSDictionary *event,NSURL *sandbox,uint32_t length){
+ NSURL *u=TIOGlassesLogLocalURL(@{@"filePath":event[@"filePath"]?:@"",@"fileName":event[@"fileName"]?:@""},sandbox,length);NSString *md5=u.lastPathComponent.lowercaseString;
+ NSData *bytes=u&&IsMD5(md5)?Small(u,md5,length):nil;TIOFlashDumpDropFile(event,sandbox);return bytes;
+}
 
 @implementation TIOFlashDump{
  NSURL *_directory,*_sandbox;NSMutableDictionary *_manifest;NSArray<TIOFlashDumpPart *> *_plan;TIOFlashDumpPart *_part;
@@ -251,10 +259,7 @@ static BOOL IsMD5(NSString *s){return [s isKindOfClass:NSString.class]&&s.length
  [fm removeItemAtURL:u error:nil];if(![fm fileExistsAtPath:u.path])_manifest[@"received"]=[[self received] filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != %@",name]];
 }
 /* A finished file of ours that no run takes: it came after the run ended, or its checks failed. */
-- (void)drop:(NSDictionary *)event{
- NSURL *u=TIOGlassesLogLocalURL(@{@"filePath":event[@"filePath"]?:@"",@"fileName":event[@"fileName"]?:@""},_sandbox,NSUIntegerMax);
- if(u&&IsMD5(u.lastPathComponent)&&[u.URLByDeletingLastPathComponent.path hasSuffix:[@"/" stringByAppendingString:ReceiverFolder]])[NSFileManager.defaultManager removeItemAtURL:u error:nil];
-}
+- (void)drop:(NSDictionary *)event{TIOFlashDumpDropFile(event,_sandbox);}
 - (void)linkDown{   /* counts only when the glasses left during a run */
  if(!self.running)return;_manifest[@"drops"]=@([_manifest[@"drops"] unsignedIntValue]+1);[self stop:self.switchedOff?@"flashDump.problem.dropped2":@"flashDump.problem.dropped"];
 }

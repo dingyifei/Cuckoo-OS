@@ -51,8 +51,8 @@ int main(int argc,char **argv){@autoreleasepool{
  CHECK(TIOProtocolStatusPlugin()==Plugin&&[TIOProtocolRoute(15) isEqual:(@{@"deviceId":Peer,@"businessId":@15})]);   // for Glasses runtime
  // The callers of the shared function and what they send, all on business 15 but the heading command, which is on stock's 0x58.
  NSArray<NSString *> *callers=@[@"language (LanguageFlagRuntime.m)",@"music switch question (MediaRuntime.m)",@"music remote command (MediaRuntime.m)",@"music counters question (MediaRuntime.m)",
-  @"lock question (GlassesLockUI.m)",@"battery question (BatteryInfoUI.m)",@"wake-up setting (ClenchLabUI.m)",@"flash copy command (FlashDumpUI.m)",@"shell request (GlassesShellSend.m)",@"heading command (HeadingProbeSend.m)",@"dashboard layout (BoardSend.m)"];
- const TIOFeature names[]={TIOFeature_glassesLanguage,TIOFeature_music,TIOFeature_music,TIOFeature_music,TIOFeature_lock,TIOFeature_battery,TIOFeature_clench,TIOFeature_flashCopy,TIOFeature_glassesShell,TIOFeature_headingProbe,TIOFeature_board};CHECK(callers.count==sizeof names/sizeof names[0]);
+  @"lock question (GlassesLockUI.m)",@"battery question (BatteryInfoUI.m)",@"wake-up setting (ClenchLabUI.m)",@"flash copy command (FlashDumpUI.m)",@"shell request (GlassesShellSend.m)",@"heading command (HeadingProbeSend.m)",@"screenshot request (GlassesShotSend.m)",@"dashboard layout (BoardSend.m)"];
+ const TIOFeature names[]={TIOFeature_glassesLanguage,TIOFeature_music,TIOFeature_music,TIOFeature_music,TIOFeature_lock,TIOFeature_battery,TIOFeature_clench,TIOFeature_flashCopy,TIOFeature_glassesShell,TIOFeature_headingProbe,TIOFeature_screenshot,TIOFeature_board};CHECK(callers.count==sizeof names/sizeof names[0]);
  NSUInteger sent=0;
  for(NSUInteger i=0;i<callers.count;i++){
   NSData *message=[callers[i] dataUsingEncoding:NSUTF8StringEncoding];NSUInteger before=Calls.count;

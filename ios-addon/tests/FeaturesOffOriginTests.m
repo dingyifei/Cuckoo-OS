@@ -23,6 +23,7 @@
 #import "AppBridge.h"
 #import "FlashDump.h"
 #import "FlashDumpUI.h"
+#import "GlassesShotUI.h"
 #import "InstallerCheck.h"
 #import "NotifLedgerHook.h"
 #import "RemindersRuntime.h"
@@ -50,7 +51,7 @@ void TIOSyslogObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(voi
 BOOL TIOGlassesLogBlockCall(id c){(void)c;return NO;} BOOL TIOGlassesLogConsumeEvent(NSDictionary *e){(void)e;return NO;} BOOL TIOSyslogCapturing(void){return NO;} void TIOSyslogObserveEvent(NSDictionary *e){(void)e;}
 BOOL TIOFlashDumpOwnsFile(NSDictionary *e){(void)e;return NO;} static NSUInteger DumpFiles;
 static BOOL DumpFile(NSDictionary *e){if(![[e[@"taskId"] description] hasPrefix:@"74696f64756d7031"])return NO;DumpFiles++;return YES;}
-BOOL TIOFlashDumpConsumeFile(NSDictionary *e){return DumpFile(e);} BOOL TIOInstallerCheckConsumeFile(NSDictionary *e){return DumpFile(e);}
+BOOL TIOGlassesShotConsumeFile(NSDictionary *e){(void)e;return NO;} BOOL TIOFlashDumpConsumeFile(NSDictionary *e){return DumpFile(e);} BOOL TIOInstallerCheckConsumeFile(NSDictionary *e){return DumpFile(e);}
 static NSMutableDictionary<NSData *,id> *Events;   // the codec's messages by their bytes
 @interface FlutterStandardMethodCodec:NSObject
 @end
