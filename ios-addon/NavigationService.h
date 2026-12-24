@@ -78,7 +78,7 @@ NSString *TIONavTurnText(NSInteger icon);
 - (void)navigationServiceTicked:(TIONavigationService *)service;                                      // every tick, 10 a second
 - (void)navigationService:(TIONavigationService *)service simulatedTo:(CLLocationCoordinate2D)position; // the simulated position moved
 - (void)navigationService:(TIONavigationService *)service foundRoute:(BOOL)reroute;                   // service.route is a new route
-- (void)navigationServiceFirstFix:(TIONavigationService *)service;                                    // the first location fix since the plan was forgotten
+- (void)navigationServiceFirstFix:(TIONavigationService *)service;                                    // the first location fix since the plan was forgotten, or while a plan waits for one
 - (void)navigationService:(TIONavigationService *)service showsUserLocation:(BOOL)shows;
 @end
 
@@ -123,6 +123,7 @@ NSString *TIONavTurnText(NSInteger icon);
 - (void)setSimulationStart:(CLLocationCoordinate2D)start;
 - (void)clearSimulationStart;
 - (void)planFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode;
+- (void)planWaitsForPosition;        // there is no position to plan from, or only an old one: an earlier route goes, and the next fix comes as navigationServiceFirstFix:
 // The trip.
 - (void)startSimulated:(BOOL)simulated mode:(NSInteger)mode;
 - (void)endTrip;                     // the End button; with no trip running both do nothing (no STOP to the glasses)

@@ -148,6 +148,7 @@ static NSString *AppState(void){switch(UIApplication.sharedApplication.applicati
 @property(nonatomic,readwrite) MKRoute *route;
 @property(nonatomic,readwrite) TIOGuideRoute *guide;
 @property(nonatomic,readwrite) CLLocation *fix;
+@property(nonatomic) BOOL planWaits; // for a position to start from (-planWaitsForPosition)
 @property(nonatomic,readwrite) BOOL planning,navigating,simulated,rerouting,arrived,glassesTried,inBackground;
 @property(nonatomic,readwrite) NSInteger mode;
 @property(nonatomic,readwrite) NSDictionary *display;
@@ -247,7 +248,7 @@ static TIONavigationService *Shared;
 - (void)checkPage{if(self.pageVisible&&!self.delegate)[self pageClosed];}
 // What a new page started from when it held the trip itself: no destination, route, fix or notes.
 - (void)forgetPlan{
-    self.generation++;self.planning=NO;self.rerouting=NO;self.destination=nil;self.destinationName=self.destinationKey=nil;self.route=nil;self.guide=nil;self.hasSimStart=NO;
+    self.generation++;self.planning=NO;self.rerouting=NO;self.destination=nil;self.destinationName=self.destinationKey=nil;self.route=nil;self.guide=nil;self.planWaits=NO;self.hasSimStart=NO;
     self.fix=nil;if(!self.nearNote)self.note=nil;if(!self.nearby)self.display=nil;self.inBackground=NO;self.openMapsPending=NO;self.pendingAlert=nil;
     if(!self.nearby)self.roadMap.enabled=[NSUserDefaults.standardUserDefaults boolForKey:RoadsKey];self.reroute=TIOGuideRerouteInitial();
 }
@@ -276,8 +277,8 @@ static TIONavigationService *Shared;
 }
 - (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations{
     CLLocation *l=locations.lastObject;if(!l||l.horizontalAccuracy<0||fabs(l.timestamp.timeIntervalSinceNow)>4)return;
-    BOOL centerFirst=!self.fix;self.fix=l;
-    if(centerFirst)[self.delegate navigationServiceFirstFix:self]; // the page centers the map, or plans a destination chosen before the first fix
+    BOOL awaited=!self.fix||self.planWaits;self.fix=l;self.planWaits=NO;
+    if(awaited)[self.delegate navigationServiceFirstFix:self]; // the page centers the map, or plans a destination chosen while there was no position to start from
     if(self.nearby){if(self.areaAllowed)[self nearFix:l];return;}
     if(!self.navigating||self.simulated||self.arrived)return;
     NSTimeInterval now=self.seams.clock();self.anyFixAt=now;
@@ -348,8 +349,12 @@ static const NSTimeInterval kNoGPSMoving=8,kNoGPSSlow=20; // at more than 3 m/s,
 #pragma mark Routing
 // Not during a trip: planning drops the route until the answer comes, and with no route found the trip would be left without one.
 - (void)planFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode{if(self.navigating)return;[self calculateFrom:from mode:mode reroute:NO];}
+// The route on the page, or the search under way, is for what was chosen before: none of it is for the destination or mode that waits now.
+- (void)planWaitsForPosition{
+    if(self.navigating||!self.destination)return;self.generation++;self.planning=NO;self.route=nil;self.guide=nil;self.planWaits=YES;[self changed];
+}
 - (void)calculateFrom:(CLLocationCoordinate2D)from mode:(NSInteger)mode reroute:(BOOL)reroute{
-    if(!self.destination)return;NSUInteger g=++self.generation;self.planning=!reroute;if(!reroute){self.route=nil;self.guide=nil;}
+    if(!self.destination)return;NSUInteger g=++self.generation;self.planning=!reroute;self.planWaits=NO;if(!reroute){self.route=nil;self.guide=nil;}
     MKDirectionsRequest *r=[MKDirectionsRequest new];r.source=[[MKMapItem alloc]initWithPlacemark:[[MKPlacemark alloc]initWithCoordinate:from]];r.destination=self.destination;
     r.transportType=Transport(mode);r.requestsAlternateRoutes=NO;
     if(!reroute){self.note=TIOText(@"nav.note.finding");[self changed];}
