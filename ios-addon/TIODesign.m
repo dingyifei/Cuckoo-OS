@@ -187,6 +187,26 @@ void TIODesignStyleBarAction(UIBarButtonItem *item){
  [item setTitleTextAttributes:@{NSFontAttributeName:bold,NSForegroundColorAttributeName:TIODesignColor(TIODesignColorAccent)} forState:UIControlStateNormal];
  [item setTitleTextAttributes:@{NSFontAttributeName:bold,NSForegroundColorAttributeName:TIODesignColor(TIODesignColorLabelTertiary)} forState:UIControlStateDisabled];
 }
+void TIODesignFitTitle(UIViewController *page){
+ UINavigationController *nav=page.navigationController;if(nav.navigationBar.prefersLargeTitles&&nav.viewControllers.firstObject==page)return;   /* it has the large one */
+ NSDictionary *look=nav.navigationBar.standardAppearance.titleTextAttributes;UIFont *font=look[NSFontAttributeName]?:TIODesignFontWeight(TIODesignTextStyleHeadline,UIFontWeightSemibold);
+ UIColor *color=look[NSForegroundColorAttributeName];
+ UILabel *title=[page.navigationItem.titleView isKindOfClass:UILabel.class]?(UILabel *)page.navigationItem.titleView:[UILabel new];
+ title.text=page.title;title.font=[font fontWithSize:MIN(font.pointSize,UIFont.labelFontSize)];title.textColor=!color||[color isEqual:UIColor.labelColor]?TIODesignColor(TIODesignColorLabel):color;   /* a plain bar gives the system's */
+ title.adjustsFontSizeToFitWidth=YES;title.minimumScaleFactor=.8;title.accessibilityTraits=UIAccessibilityTraitHeader;page.navigationItem.titleView=title;
+}
+void TIODesignFitLargeTitle(UIViewController *page){
+ UINavigationBar *bar=page.navigationController.navigationBar;UINavigationItem *item=page.navigationItem;NSString *title=item.title?:page.title?:@"";
+ CGFloat room=bar.bounds.size.width-MAX(bar.layoutMargins.left,TIOSpace4)-MAX(bar.layoutMargins.right,TIOSpace4);if(!bar||room<=0)return;
+ UIFont *full=TIODesignFontWeight(TIODesignTextStyleLargeTitle,UIFontWeightBold),*font=full;
+ while(font.pointSize>UIFont.labelFontSize&&ceil([title sizeWithAttributes:@{NSFontAttributeName:font}].width)>room)font=[font fontWithSize:font.pointSize-1];
+ if(font==full){if(item.scrollEdgeAppearance)item.standardAppearance=item.scrollEdgeAppearance=nil;return;}   /* the bar's own look */
+ if([item.scrollEdgeAppearance.largeTitleTextAttributes[NSFontAttributeName] isEqual:font])return;
+ UINavigationBarAppearance *(^with)(UINavigationBarAppearance *)=^(UINavigationBarAppearance *from){
+  UINavigationBarAppearance *own=[from copy];NSMutableDictionary *look=[NSMutableDictionary dictionaryWithDictionary:own.largeTitleTextAttributes];look[NSFontAttributeName]=font;own.largeTitleTextAttributes=look;return own;
+ };
+ item.scrollEdgeAppearance=with(bar.scrollEdgeAppearance?:bar.standardAppearance);item.standardAppearance=with(bar.standardAppearance);
+}
 void TIODesignStyleRow(UITableViewCell *c){
  UIColor *original=c.textLabel.textColor;BOOL disabled=(c.accessibilityTraits&UIAccessibilityTraitNotEnabled)!=0;
  BOOL warning=IsWarning(original);

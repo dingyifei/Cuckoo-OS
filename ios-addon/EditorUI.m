@@ -26,7 +26,7 @@ static NSNumber *Integer(NSString *s){NSScanner *scan=[NSScanner scannerWithStri
 @implementation TCEProperties
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"组件属性");
  /* Between two buttons: the title does not grow with the text size, so it is not cut. */
- UILabel *title=[UILabel new];title.text=self.title;title.font=[TIODesignFontWeight(TIODesignTextStyleHeadline,UIFontWeightSemibold) fontWithSize:UIFont.labelFontSize];title.textColor=TIODesignColor(TIODesignColorLabel);title.adjustsFontSizeToFitWidth=YES;title.minimumScaleFactor=.8;title.accessibilityTraits=UIAccessibilityTraitHeader;self.navigationItem.titleView=title;
+ TIODesignFitTitle(self);
  TIOStyleResearchTable(self);self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithTitle:TIOText(@"common.done") style:UIBarButtonItemStylePlain target:self action:@selector(close)];TIODesignStyleBarAction(self.navigationItem.rightBarButtonItem);NSMutableArray *a=[@[@"x",@"y",@"w",@"h"]mutableCopy];NSString *k=_item[@"kind"];if([k isEqual:@"text"])[a addObjectsFromArray:@[@"text",@"font",@"align"]];if([k isEqual:@"icon"])[a addObject:@"icon"];if([k isEqual:@"progress"])[a addObject:@"value"];if([k hasSuffix:@"Chart"])[a addObject:@"points"];_keys=a;}
 - (void)close{[self dismissViewControllerAnimated:YES completion:nil];}
 - (void)replacePhoto{void(^run)(void)=_replaceImage;[self dismissViewControllerAnimated:YES completion:run];}
@@ -152,7 +152,7 @@ static NSNumber *Integer(NSString *s){NSScanner *scan=[NSScanner scannerWithStri
  add.accessibilityIdentifier=@"hub-dashboard-add";source.accessibilityIdentifier=@"hub-dashboard-source";add.accessibilityLabel=TIOText(@"新建卡片");source.accessibilityLabel=TIOText(@"数据源");
  self.navigationItem.rightBarButtonItems=@[add,source];}
 - (void)backend{[self.navigationController pushViewController:TCEBackendController() animated:YES];}
-- (void)viewWillAppear:(BOOL)a{[super viewWillAppear:a];_drafts=Load();[self.tableView reloadData];}
+- (void)viewWillAppear:(BOOL)a{[super viewWillAppear:a];TIODesignFitTitle(self);_drafts=Load();[self.tableView reloadData];}
 - (NSInteger)tableView:(UITableView *)v numberOfRowsInSection:(NSInteger)s{return MAX(_drafts.count,1);}
 - (NSString *)tableView:(UITableView *)v titleForFooterInSection:(NSInteger)s{return TIOText(@"common.editor.footer");}
 - (UITableViewCell *)tableView:(UITableView *)v cellForRowAtIndexPath:(NSIndexPath *)p{

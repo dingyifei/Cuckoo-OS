@@ -76,6 +76,7 @@ static NSString *TIOImageUploadStateText(NSString *state){
  __weak typeof(self) weak=self;self.client.changed=^{[weak.tableView reloadData];};
  self.timer=[NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t){[weak.client tick:NSProcessInfo.processInfo.systemUptime];}];
 }
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];TIODesignFitTitle(self);}
 #if TIO_IMAGE_RX_LAB
 - (void)armManualSession{
  if(!self.pixels){self.note=TIOText(@"先在手机选图，再在眼镜打开 Turbo Image RX；这样不会浪费眼镜 120 秒的窗口。");[self.tableView reloadData];return;}

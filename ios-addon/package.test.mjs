@@ -1585,7 +1585,7 @@ test('the version row says in full which version was read when the chosen packag
  for(const id of ['ota-check-version','ota-install-version']){
   const end=t.indexOf(`cell.accessibilityIdentifier=@"${id}";`),row=t.slice(t.lastIndexOf('title=TIOText(@"ota.check.version");',end),end);assert.ok(end>0&&row.length<900,id);
   assert.match(row,/\n\s*detail=\[self versionStatus\];\n\s*whole=\[s\[@"alreadyRuns"\] length\] \|\| \[s\[@"versionText"\] length\];\n/,id);
-  assert.match(row,/\n\s*if \(!\[s\[@"alreadyRuns"\] length\] && state!=TIOOTACheckOK && !self\.actionBusy\) cell\.accessoryView=\[self fixButton:TIOText\(@"ota\.fix"\) identifier:@"ota-fix-version" tag:3\];\n/,id);
+  assert.match(row,/\n\s*if \(!\[s\[@"alreadyRuns"\] length\] && state!=TIOOTACheckOK && !self\.actionBusy\) \[self put:\[self fixButton:TIOText\(@"ota\.fix"\) identifier:@"ota-fix-version" tag:3\] in:cell\];\n/,id);
  }
  assert.match(t,/\n    if \(whole \|\| [^\n]*\) cell\.detailTextLabel\.text=detail;/);
  assert.match(body('- (NSString *)layoutSignature {','\n}\n'),/self\.snapshot\[@"versionText"\]/);

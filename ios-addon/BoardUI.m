@@ -374,7 +374,9 @@ static BOOL Whole(NSString *name,UIFont *font,CGFloat room){
 - (void)layoutSubviews{
  [super layoutSubviews];if(!_grid.cols)return;
  CGFloat w=(self.bounds.size.width+TIOSpace2)/_grid.cols,h=(self.bounds.size.height+TIOSpace2)/_grid.rows;UIFont *font=TIODesignFontForTraits(TIODesignTextStyleFootnote,self.traitCollection);
- for(TIOBoardCanvasCell *c in _cells){c.frame=CGRectMake(c.place.col*w,c.place.row*h,c.place.cols*w-TIOSpace2,c.place.rows*h-TIOSpace2);[c fit:c.frame.size.width font:font];}
+ /* The fill alone hardly shows in dark: a hairline goes around each cell, in the colour of this appearance. */
+ CGColorRef line=[TIODesignColor(TIODesignColorSeparator) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+ for(TIOBoardCanvasCell *c in _cells){c.layer.borderWidth=1;c.layer.borderColor=line;c.frame=CGRectMake(c.place.col*w,c.place.row*h,c.place.cols*w-TIOSpace2,c.place.rows*h-TIOSpace2);[c fit:c.frame.size.width font:font];}
 }
 @end
 

@@ -50,13 +50,6 @@ static NSString *RuntimeState(NSString *state);
  UIView *header=[[UIView alloc]initWithFrame:CGRectMake(0,0,360,130)];intro.autoresizingMask=UIViewAutoresizingFlexibleWidth;[header addSubview:intro];self.tableView.tableHeaderView=header;
 }
 - (void)viewDidLayoutSubviews{[super viewDidLayoutSubviews];UIView *header=self.tableView.tableHeaderView;CGFloat width=CGRectGetWidth(self.tableView.bounds);CGSize size=[self.intro sizeThatFits:CGSizeMake(MAX(1,width-40),CGFLOAT_MAX)];self.intro.frame=CGRectMake(20,12,width-40,ceil(size.height));CGFloat height=ceil(size.height)+24;if(fabs(CGRectGetHeight(header.frame)-height)>.5||CGRectGetWidth(header.frame)!=width){header.frame=CGRectMake(0,0,width,height);self.tableView.tableHeaderView=header;}}
-/* Back, Share, (i) and Close leave the title little room: at the largest text sizes it lost its end. It shrinks a little instead. */
-- (void)fitTitle{
- UINavigationController *n=self.navigationController;if(!n||n.viewControllers.firstObject==self||self.navigationItem.titleView)return;
- NSDictionary *look=n.navigationBar.standardAppearance.titleTextAttributes;UILabel *title=[UILabel new];title.text=self.title;UIFont *font=look[NSFontAttributeName]?:title.font;title.font=[font fontWithSize:MIN(font.pointSize,UIFont.labelFontSize)];   /* a bar's title does not grow with the text size */
- title.textColor=look[NSForegroundColorAttributeName]?:TIODesignColor(TIODesignColorLabel);
- title.adjustsFontSizeToFitWidth=YES;title.minimumScaleFactor=.8;title.accessibilityTraits=UIAccessibilityTraitHeader;self.navigationItem.titleView=title;
-}
 - (void)shareButton{self.navigationItem.rightBarButtonItem=self.statusOnly?nil:[[UIBarButtonItem alloc]initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share)];}
 /* Where Cuckoo OS asks first, the line on top says that nothing is asked before the tap, and after a question without an answer, or a
  * tap that sent none, what to do. */
@@ -78,7 +71,7 @@ static NSString *RuntimeState(NSString *state);
  * other time; the page's redraw only shows what is known. */
 - (BOOL)motionPart{return !self.statusOnly&&!self.preview&&TIOFeatureOn(TIOFeature_lock);}
 - (void)readMotion{if(self.motionPart)TIOGlassesLockReadCheck();}
-- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[self fitTitle];[self endRepeat];if(!self.statusOnly&&!TIOHostAsksFirst()){self.waiting=[self.runtime query]||self.runtime.pending;[self readMotion];}__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak stepRepeat];[weak refresh];}];}
+- (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];TIODesignFitTitle(self);[self endRepeat];if(!self.statusOnly&&!TIOHostAsksFirst()){self.waiting=[self.runtime query]||self.runtime.pending;[self readMotion];}__weak typeof(self) weak=self;self.timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *t){(void)t;[weak stepRepeat];[weak refresh];}];}
 /* When the glasses ran out of time, the page asks again by itself, one tick (1 s) after each answer, TD_BACKUP_TRIES
  * questions in all. Only the 1 s timer calls this, and only through query (never the tapped ask). A run starts from an answer to
  * this visit's own question: the one asked on opening, or on a host that asks first (1.0.37) the user's tapped one; that host's

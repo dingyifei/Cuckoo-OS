@@ -362,6 +362,7 @@ static NSString *InfoBody(void) {
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    TIODesignFitLargeTitle(self);
     if (fabs(self.header.bounds.size.width-self.tableView.bounds.size.width)>.5) {
         CGRect frame=self.header.frame;frame.size.width=self.tableView.bounds.size.width;
         self.header.frame=frame;self.tableView.tableHeaderView=self.header;
@@ -508,7 +509,7 @@ static NSString *InfoBody(void) {
     // The installer row and the look show their whole text, so a longer one needs a new height.
     // So does another text size, which the 1 s timer finds: measured inside the change itself, the page's header keeps the old size. And at the accessibility sizes a button that comes or goes, because it stands under the text.
     NSString *size=self.traitCollection.preferredContentSizeCategory;
-    if ([self largeText]) size=[size stringByAppendingFormat:@":%@:%@:%d",self.snapshot[@"installerTap"],[self look][@"check"],self.actionBusy];
+    if ([self largeText]) size=[size stringByAppendingFormat:@":%@:%@:%d:%@:%@:%@:%@",self.snapshot[@"installerTap"],[self look][@"check"],self.actionBusy,self.snapshot[@"version"],self.snapshot[@"package"],self.snapshot[@"autoUpdate"],self.snapshot[@"recordAtLaunch"]];
     return [NSString stringWithFormat:@"%ld|%@|%@|%@|%@",(long)self.step,self.snapshot[@"phase"],size,rows,[[self.snapshot[@"installerNeeded"] boolValue]?self.snapshot[@"installerText"]:@"" stringByAppendingFormat:@"|%@|%@|%@",[self lookText],self.snapshot[@"installText"],[self.snapshot[@"folderText"] stringByAppendingFormat:@"%@%@",self.snapshot[@"alreadyRuns"],self.snapshot[@"versionText"]]]];
 }
 
@@ -718,7 +719,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
     return [lines componentsJoinedByString:@"\n"];
 }
 - (BOOL)largeText { return UIContentSizeCategoryIsAccessibilityCategory(self.traitCollection.preferredContentSizeCategory); }
-// The button of a row that shows a long text: beside it, or under it at the accessibility text sizes.
+// A row's button: beside its text, or under it at the accessibility text sizes.
 - (void)put:(UIButton *)button in:(UITableViewCell *)cell {
     if ([self largeText] && [cell isKindOfClass:TIOOTACell.class]) ((TIOOTACell *)cell).fixUnder=button; else cell.accessoryView=button;
 }
@@ -848,7 +849,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
 #if TIO_WIRE_LOG
         if ([key isEqual:@"recordAtLaunch"]) {
             TIOOTACheck recording=[s[@"recordAtLaunch"] integerValue];
-            if (recording==TIOOTACheckAction && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-recordAtLaunch" tag:4];
+            if (recording==TIOOTACheckAction && !self.actionBusy) [self put:[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-recordAtLaunch" tag:4] in:cell];
             cell.accessibilityIdentifier=@"ota-check-recordAtLaunch";
             [self finishCell:cell title:TIOText(@"wirelog.autostart") detail:TIOText(recording==TIOOTACheckOK?@"ota.record.on":@"ota.record.off") state:recording];
             return;
@@ -872,7 +873,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             detail=state==TIOOTACheckOK?TIOText(@"ota.package.ok"):
                    state==TIOOTACheckPending?TIOText(@"ota.package.checking"):
                    self.packageMissing?TIOText(@"ota.package.missing"):TIOText(@"ota.package.bad");
-            if (state==TIOOTACheckFail && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.package.import") identifier:@"ota-fix-package" tag:1];
+            if (state==TIOOTACheckFail && !self.actionBusy) [self put:[self fixButton:TIOText(@"ota.package.import") identifier:@"ota-fix-package" tag:1] in:cell];
             cell.accessibilityIdentifier=@"ota-check-package";
         } else if ([key isEqual:@"source"]) {
             title=TIOText(@"ota.check.source");state=[s[@"source"] integerValue];
@@ -886,7 +887,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             title=TIOText(@"ota.check.auto");state=[s[@"autoUpdate"] integerValue];
             TIOAutoUpdateState autoState=[s[@"autoUpdateState"] integerValue];
             detail=TIOText(autoState==TIOAutoUpdateOff?@"ota.auto.off":autoState==TIOAutoUpdateOn?@"ota.auto.on":@"ota.auto.missing");
-            if (state==TIOOTACheckAction && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-autoUpdate" tag:2];
+            if (state==TIOOTACheckAction && !self.actionBusy) [self put:[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-autoUpdate" tag:2] in:cell];
             cell.accessibilityIdentifier=@"ota-check-autoUpdate";
         } else if ([key isEqual:@"version"]) {
             // The version read's one action, the same Fix as on the Install step: where to read it.
@@ -894,7 +895,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             detail=[self versionStatus];
             whole=[s[@"alreadyRuns"] length] || [s[@"versionText"] length];
             // On glasses that run it already there is nothing to fix.
-            if (![s[@"alreadyRuns"] length] && state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
+            if (![s[@"alreadyRuns"] length] && state!=TIOOTACheckOK && !self.actionBusy) [self put:[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3] in:cell];
             cell.accessibilityIdentifier=@"ota-check-version";
         } else return;
     } else if (self.step==2) {
@@ -927,7 +928,7 @@ static UILabel *CardLabel(UIFont *font,TIODesignColorToken color,NSString *text)
             detail=[self versionStatus];
             whole=[s[@"alreadyRuns"] length] || [s[@"versionText"] length];
             // On glasses that run it already there is nothing to fix.
-            if (![s[@"alreadyRuns"] length] && state!=TIOOTACheckOK && !self.actionBusy) cell.accessoryView=[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3];
+            if (![s[@"alreadyRuns"] length] && state!=TIOOTACheckOK && !self.actionBusy) [self put:[self fixButton:TIOText(@"ota.fix") identifier:@"ota-fix-version" tag:3] in:cell];
             cell.accessibilityIdentifier=@"ota-install-version";
         } else if ([key isEqual:@"directory"]) {
             title=TIOText(@"ota.download.verify");state=[s[@"directory"] integerValue];

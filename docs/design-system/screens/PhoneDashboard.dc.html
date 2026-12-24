@@ -55,7 +55,7 @@ button{font:inherit;cursor:pointer}
           </sc-for>
           <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: {{g.pad}};">
             <sc-for list="{{g.cells}}" as="c" hint-placeholder-count="0">
-            <button aria-label="{{c.name}}" style="height: 56px; border: 0; border-radius: 8px; background: {{p.sunken}}; color: {{p.label}}; font-size: 13px;">{{c.t}}</button>
+            <button aria-label="{{c.name}}" style="height: 56px; border: 1px solid {{p.sep}}; border-radius: 8px; background: {{p.sunken}}; color: {{p.label}}; font-size: 13px;">{{c.t}}</button>
             </sc-for>
           </div>
         </div>

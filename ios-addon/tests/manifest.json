@@ -525,6 +525,10 @@
       "status": "run",
       "group": "board-page"
     },
+    "tests/TitleFitTests.m": {
+      "status": "run",
+      "group": "title-fit"
+    },
     "tests/BoardWordsTests.m": {
       "status": "run",
       "group": "board-words"
