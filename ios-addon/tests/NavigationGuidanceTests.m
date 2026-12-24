@@ -10,6 +10,39 @@ static TIOGuideRoute *Turn(double degrees,NSString *text){
     double r=degrees*M_PI/180;
     return [TIOGuideRoute routeWithSteps:@[Step(@[P(0,0),P(0,100)],text),Step(@[P(0,100),P(100*sin(r),100+100*cos(r))],@"Arrive at the destination")] expectedSeconds:200];
 }
+// Exits as MKDirections returned them in December 2026: the line from 240 m before Apple's junction point to 130 m after it, in metres east
+// and north of it, and the side on which it leaves the line of a second route that stays on the motorway (1 right, -1 left).
+typedef struct {double x,y;} XY;
+typedef struct {const char *text;int side,shown;XY before[9],after[11];} Exit; // both lists end at or start from {0,0}
+static const Exit Exits[]={
+    {"Take exit 402 onto Embarcadero Rd",1,1,{{-179.8,156.4},{-107.1,102.8},{-27.1,37.4},{-9.1,15.6},{0,0}},{{0,0},{12.1,-14.5},{87.6,-96.1}}},                          // US-101 South
+    {"Take exit 46 toward Century Blvd",1,1,{{-7.9,239.7},{-8.6,181.6},{-8,124.9},{0,0}},{{0,0},{-4.1,-18},{-4.1,-29.7},{2.5,-129.3}}},                               // I-405 South
+    {"Take exit 161 onto Albro Place toward Swift Ave",1,1,{{-105.7,214.5},{-90.4,175.9},{-68.5,125.4},{-37.9,69.8},{-18.3,40.7},{-11.2,19.4},{0,0}},{{0,0},{63.2,-87.4},{77.2,-104.5}}}, // I-5 South, which curves to the left
+    {"Take exit 32 toward Gardanne, Fuveau",1,1,{{212.5,-102.6},{37.2,-38},{2,-2.1},{0,0}},{{0,0},{-44.6,15.8},{-63.7,26.4},{-96.2,47.2},{-113,61.8}}},               // A 8, France: 26 degrees back to the left at the junction point
+    {"Take exit 8 onto A414 toward Hemel Hempstead",-1,-1,{{177.6,-160.3},{40.9,-26.7},{0,0}},{{0,0},{-65.6,59.4},{-95.3,88.4}}},                                     // M1, Britain
+    {"Take exit 11 onto A505 toward Luton(C), Dunstable(C)",-1,-1,{{102.2,-216.4},{99.6,-212.3},{73.8,-164.7},{53.9,-122.8},{36.2,-79},{20.8,-34.5},{9.8,-16.2},{0,0}},{{0,0},{-12.9,47.5},{-22.8,98.1},{-26.2,127.1}}}, // M1, which curves to the right
+    {"Take the exit toward Swanscombe, Erith. Bluewater",-1,-1,{{182,156.1},{103.1,81.9},{62.2,47.6},{0,0}},{{0,0},{-5.2,-9.4},{-27.2,-34.8},{-69.6,-74.2},{-89,-94.1}}}, // M25, which curves to the right
+    {"Take the exit at Oi Matsuda IC toward Odawara, Oimatsuda",-1,0,{{204.3,-125},{194.8,-120.7},{151.2,-98.8},{109,-74.7},{59.5,-43.5},{0,0}},{{0,0},{-49.8,31.2},{-70.1,43.9},{-89.8,55.8},{-102,60.4},{-113,62.7}}}, // Tomei, Japan: the line does not show the split
+    {"Take exit 57 onto B297 toward Kirchheim unter Teck",1,0,{{-230.6,64.9},{-188.3,52.9},{-105.5,31.1},{-33.2,14.3},{0,0}},{{0,0},{23.8,-7.2},{33.7,-12.7},{44.2,-22.5},{48.1,-28.7},{53.4,-45.7},{54.1,-72},{44.4,-85.7},{41,-90.6},{36.9,-93.9}}}, // A8, Germany: a bend to each side
+};
+// The recorded line, or its mirror image, with the step before the exit cut to its last `step` metres.
+static TIOGuideRoute *ExitRoute(const Exit *e,int mirror,double step,NSString *text){
+    NSMutableArray *in=[NSMutableArray new],*out=[NSMutableArray new];int n=1,m=1;while(e->before[n].x||e->before[n].y)n++;while(m<11&&(e->after[m].x||e->after[m].y))m++;
+    double left=step;[in addObject:P(0,0)];for(int i=n;i>0&&left>0;i--){XY a=e->before[i],b=e->before[i-1];double d=hypot(a.x-b.x,a.y-b.y),t=MIN(1,left/d);[in insertObject:P(mirror*(a.x+(b.x-a.x)*t),a.y+(b.y-a.y)*t) atIndex:0];left-=d;}
+    for(int i=0;i<m;i++)[out addObject:P(mirror*e->after[i].x,e->after[i].y)];
+    return [TIOGuideRoute routeWithSteps:@[Step(in,text),Step(out,@"Arrive at the destination")] expectedSeconds:30];
+}
+// A motorway with a radius of `radius` m from `from` m before the junction on (0: straight; above 0 it curves to the right), and an exit that
+// leaves by `split` degrees from `at` m before the junction on and turns back by two thirds of that after 40 m.
+static TIOGuideRoute *Curve(double radius,double from,double split,double at,NSString *text){
+    NSMutableArray *in=[NSMutableArray arrayWithObject:P(0,0)],*out=[NSMutableArray new];double x=0,y=0;
+    for(int m=-400;m<150;m+=5){
+        double h=radius&&m>=-from?(m+from)/radius*180/M_PI:0;if(m>=-at)h+=m<40-at?split:split/3;
+        x+=5*sin(h*M_PI/180);y+=5*cos(h*M_PI/180);if(m==0)[out addObject:in.lastObject];[m<0?in:out addObject:P(x,y)];
+    }
+    return [TIOGuideRoute routeWithSteps:@[Step(in,text),Step(out,@"Arrive at the destination")] expectedSeconds:30];
+}
+static int Side(NSInteger icon){return icon==TIOGuideIconSlightRight||icon==TIOGuideIconRight||icon==TIOGuideIconSharpRight?1:icon==TIOGuideIconSlightLeft||icon==TIOGuideIconLeft||icon==TIOGuideIconSharpLeft?-1:0;}
 // The words of a maneuver as NavigationService.m makes them (TIONavWords).
 static NSString *Words(TIOGuideRoute *route,NSInteger k,NSInteger icon,NSString *lang){
     NSString *number=@"left over",*words=TIOTextForLanguage(TIOGuideStepKey(route,k,icon,&number),lang);
@@ -64,9 +97,27 @@ int main(void){@autoreleasepool{
     for(NSString *text in worded)for(NSNumber *deg in @[@5,@(-30),@45,@100])assert(TIOGuideIcon(Turn(deg.doubleValue,text),0)==[worded[text] integerValue]);
     // Words that are only part of a road's name name no side.
     assert(TIOGuideIcon(Turn(2,@"Continue onto Keep Right Lane"),0)==TIOGuideIconStraight&&TIOGuideIcon(Turn(-90,@"Continue onto Turn Right Alley"),0)==TIOGuideIconLeft);
-    // A motorway exit leaves at a few degrees: the side from the line further on, and the words whatever the line shows.
-    assert(TIOGuideIcon(Turn(8,@"Take exit 432B toward San Francisco"),0)==TIOGuideIconSlightRight&&TIOGuideIcon(Turn(-8,@"Take the exit"),0)==TIOGuideIconSlightLeft);
-    assert(TIOGuideIcon(Turn(1,@"Take exit 432B toward San Francisco"),0)==TIOGuideIconStraight&&TIOGuideIcon(Turn(8,@"Continue"),0)==TIOGuideIconStraight);
+    // A motorway exit without a side in its words: the side of the split, which lies near Apple's junction point, not the ramp's way back. Where
+    // the line does not settle it, the straight arrow: never the wrong side. Every exit also mirrored, for the other driving side.
+    for(size_t i=0;i<sizeof Exits/sizeof *Exits;i++)for(int mirror=-1;mirror<2;mirror+=2){
+        const Exit *e=&Exits[i];NSString *text=@(e->text),*number=nil;TIOGuideRoute *t=ExitRoute(e,mirror,240,text);NSInteger icon=TIOGuideIcon(t,0);assert(!e->shown||e->shown==e->side);
+        if(icon!=(!e->shown?TIOGuideIconStraight:mirror*e->shown>0?TIOGuideIconSlightRight:TIOGuideIconSlightLeft)){printf("%s, mirror %d: icon %ld\n",e->text,mirror,(long)icon);abort();}
+        assert([TIOGuideStepKey(t,0,icon,&number) hasPrefix:@"nav.turn.exit"]);
+        for(int step=5;step<240;step+=5){int side=Side(TIOGuideIcon(ExitRoute(e,mirror,step,text),0));assert(!side||side==mirror*e->side);if(step<135)assert(!side);} // a short step
+        for(NSString *side in @[@"left",@"right"])for(NSString *worded in @[@"Take exit 12 on the %@ onto Main Rd",@"Exit %@ toward Main St",@"Take the %@ exit"]) // the words win
+            assert(TIOGuideIcon(ExitRoute(e,mirror,240,[NSString stringWithFormat:worded,side]),0)==([side isEqual:@"left"]?TIOGuideIconSlightLeft:TIOGuideIconSlightRight));
+    }
+    const double radii[]={0,400,-400,700,-700,1500,-1500,4000,-4000},starts[]={400,120,80,40,0};
+    for(int i=0;i<9;i++)for(int j=0;j<5;j++)for(int split=-15;split<=15;split+=30)for(int at=-20;at<=60;at+=10){
+        int side=Side(TIOGuideIcon(Curve(radii[i],starts[j],split,at,@"Take exit 12"),0)),right=split>0?1:-1;assert(side==right||(!side&&fabs(radii[i])==400));
+    }
+    for(int i=0;i<9;i++)for(int j=0;j<5;j++)assert(TIOGuideIcon(Curve(radii[i],starts[j],0,0,@"Take the exit onto Main Rd"),0)==TIOGuideIconStraight); // the road's own curve is no side
+    assert(TIOGuideIcon(Turn(8,@"Take exit 432B toward San Francisco"),0)==TIOGuideIconStraight&&TIOGuideIcon(Turn(-30,@"Take the exit"),0)==TIOGuideIconStraight&&TIOGuideIcon(Turn(8,@"Continue"),0)==TIOGuideIconStraight);
+    assert(TIOGuideIcon(Turn(90,@"Take the ramp onto I-280 South"),0)==TIOGuideIconRight&&TIOGuideIcon(Turn(-90,@"Take the exit onto I-90 West"),0)==TIOGuideIconLeft); // off a street, a turn at the junction itself
+    TIOGuideRoute *leave=Turn(1,@"Exit left to merge onto US-101 South toward San Jose");assert(TIOGuideIcon(leave,0)==TIOGuideIconSlightLeft&&[TIOGuideStepKey(leave,0,TIOGuideIconSlightLeft,NULL) isEqual:@"nav.turn.exit"]);
+    // "Rotary" in a name is no roundabout.
+    NSString *five=nil;TIOGuideRoute *park=Turn(1,@"Take exit 5 toward Rotary Park");assert([TIOGuideStepKey(park,0,TIOGuideIcon(park,0),&five) isEqual:@"nav.turn.exitNumber"]&&[five isEqual:@"5"]);
+    assert(TIOGuideIcon(Turn(90,@"Turn right onto Rotary Dr"),0)==TIOGuideIconRight&&TIOGuideIcon(Turn(-90,@"Turn left at Rotary Park"),0)==TIOGuideIconLeft&&TIOGuideIcon(Turn(90,@"At the rotary, take the second exit onto Main St"),0)==TIOGuideIconRoundabout);
     NSDictionary *said=@{@"Take exit 432B toward San Francisco":@[@"Take exit 432B",@"从 432B 出口驶出"],@"Take exit 20a onto CA-1 South":@[@"Take exit 20A",@"从 20A 出口驶出"],@"Take exit 111A-114C onto CA-1 South":@[@"Take exit 111A-114C",@"从 111A-114C 出口驶出"],
         @"Take the exit":@[@"Take the exit",@"从出口驶出"],@"Take the ramp onto I-280 South":@[@"Take the ramp",@"进入匝道"],@"Keep right at the fork":@[@"Keep right",@"靠右行驶"],@"Keep left at the fork":@[@"Keep left",@"靠左行驶"],
         @"Turn right onto Mission Street":@[@"Turn right",@"右转"],@"At the roundabout, take the 2nd exit onto Oak Road":@[@"Enter roundabout",@"进入环岛"],@"Continue onto Exit 5 Road":@[@"Continue straight",@"直行"]};
@@ -109,5 +160,5 @@ int main(void){@autoreleasepool{
     pose=TIOGuideSimulate(route,250/1.4,1.4);assert(!pose.done&&Near(pose.heading,90,1)&&TIOGuideDistance(pose.lat,pose.lon,[P(50,200)[0] doubleValue],[P(50,200)[1] doubleValue])<0.5);
     pose=TIOGuideSimulate(route,1000,1.4);assert(pose.done&&TIOGuideDistance(pose.lat,pose.lon,[route.points.lastObject[0] doubleValue],[route.points.lastObject[1] doubleValue])<0.01);
     pose=TIOGuideSimulate(route,NAN,1.4);assert(!pose.done&&TIOGuideDistance(pose.lat,pose.lon,Lat0,Lon0)<0.5);
-    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, the way back beside the way there after a U-turn, progress/ETA, >=2 upcoming points, icon bands, the side and the exit from Apple's words, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing (slower after ten, never over) and the fix's own error, arrival, standing still, simulation");
+    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, the way back beside the way there after a U-turn, progress/ETA, >=2 upcoming points, icon bands, the side and the exit from Apple's words, the side of recorded and drawn exits on straight and curved motorways, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing (slower after ten, never over) and the fix's own error, arrival, standing still, simulation");
 }return 0;}

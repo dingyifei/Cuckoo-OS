@@ -100,21 +100,24 @@ static NSString *ManeuverWords(NSString *text){
     for(NSString *cut in @[@" onto ",@" toward"]){NSRange c=[text rangeOfString:cut options:NSCaseInsensitiveSearch];if(c.location!=NSNotFound)text=[text substringToIndex:c.location];}
     return text;
 }
-static BOOL AtCircle(NSString *text){text=text.lowercaseString;return [text containsString:@"roundabout"]||[text containsString:@"traffic circle"]||[text containsString:@"rotary"];}
-// A motorway exit or ramp: 1 exit, 2 ramp, 0 neither. "Take the 2nd exit" of a roundabout is not one.
+static BOOL AtCircle(NSString *text){ // "Turn right onto Rotary Dr" and "Turn left at Rotary Park" are none
+    static NSRegularExpression *circle;static dispatch_once_t once;dispatch_once(&once,^{circle=Pattern(@"\\b(?:the|a) (?:roundabout|traffic circle|rotary)\\b");});
+    NSString *words=ManeuverWords(text);return [circle firstMatchInString:words options:0 range:NSMakeRange(0,words.length)]!=nil;
+}
+// A motorway exit or ramp: 1 exit, 2 ramp, 0 neither. "Exit left" is one; "Take the 2nd exit" of a roundabout is not.
 static int LeavesRoad(NSString *text){
-    static NSRegularExpression *leave;static dispatch_once_t once;dispatch_once(&once,^{leave=Pattern(@"\\btake (?:the )?(?:(?:left|right|next) )?(exit|ramp|off-ramp|on-ramp)\\b");});
-    if(AtCircle(text))return 0;NSString *words=ManeuverWords(text),*kind=Group(words,[leave firstMatchInString:words options:0 range:NSMakeRange(0,words.length)],1);
-    return !kind.length?0:[kind isEqual:@"exit"]?1:2;
+    static NSRegularExpression *leave;static dispatch_once_t once;dispatch_once(&once,^{leave=Pattern(@"\\btake (?:the )?(?:(?:left|right|next) )?(exit|ramp|off-ramp|on-ramp)\\b|^(exit) (?:left|right)\\b");});
+    if(AtCircle(text))return 0;NSString *words=ManeuverWords(text);NSTextCheckingResult *m=[leave firstMatchInString:words options:0 range:NSMakeRange(0,words.length)];
+    return !m?0:[Group(words,m,1) hasSuffix:@"ramp"]?2:1;
 }
 // The icon those words name, or -1: "Turn right", "Take a slight left", "Bear right", "Keep left at the fork", "Take the exit on the right".
 static NSInteger WordedIcon(NSString *text){
     static NSRegularExpression *side,*exitSide;static dispatch_once_t once;dispatch_once(&once,^{
         side=Pattern(@"\\b(slight|sharp|hard|bear|keep|stay|merge|turn|take a|make a)\\s+(?:(slight|sharp|hard)\\s+)?(left|right)\\b");
-        exitSide=Pattern(@"\\b(?:exit|ramp)\\b.*\\bon (?:the|your) (left|right)\\b|\\b(left|right) (?:exit|ramp)\\b");});
+        exitSide=Pattern(@"\\b(?:exit|ramp)\\b.*\\bon (?:the|your) (left|right)\\b|\\b(left|right) (?:exit|ramp)\\b|^exit (left|right)\\b");});
     NSString *words=ManeuverWords(text);NSRange all=NSMakeRange(0,words.length);
     if(LeavesRoad(text)){
-        NSTextCheckingResult *m=[exitSide firstMatchInString:words options:0 range:all];NSString *s=Group(words,m,1);if(!s.length)s=Group(words,m,2);
+        NSTextCheckingResult *m=[exitSide firstMatchInString:words options:0 range:all];NSString *s=Group(words,m,1);if(!s.length)s=Group(words,m,2);if(!s.length)s=Group(words,m,3);
         if(s.length)return [s isEqual:@"left"]?TIOGuideIconSlightLeft:TIOGuideIconSlightRight;
     }
     NSTextCheckingResult *m=[side firstMatchInString:words options:0 range:all];if(!m)return -1;
@@ -140,6 +143,23 @@ NSString *TIOGuideStepKey(TIOGuideRoute *r,NSInteger k,NSInteger icon,NSString *
     NSString *side=AtCircle(text)?@"":Group(words,[keep firstMatchInString:words options:0 range:all],1);
     return !side.length?plain:[side isEqual:@"left"]?/*i18n:id*/@"nav.turn.keepLeft":/*i18n:id*/@"nav.turn.keepRight";
 }
+static double Heading(TIOGuideRoute *r,double from,double to){TIOGuidePose a=[r poseAt:from],b=[r poseAt:to];return Bearing(a.lat,a.lon,b.lat,b.lon);}
+// The side on which an exit leaves the road at `junction`: 1 right, -1 left, 0 when the line does not settle it. start and end: metres along
+// the route where this step begins and the next one ends.
+// A split is a short bend out of the road's direction and back, within some tens of metres of Apple's junction point, on either side of it. The
+// road's own curve bends one way only, and the bend back is no exit to the other side. So: the piece of 20 or 40 m that differs most from the
+// 40 m before it and the 40 m after it, both the same way. Two such pieces to opposite sides are the split and what the ramp does next; the
+// first one counts, unless it is the smaller.
+static int ExitSide(TIOGuideRoute *r,double start,double junction,double end){
+    double most[2]={0,0},where[2]={0,0};if(junction-start<140)return 0; // a short step does not show all of the split
+    for(int length=20;length<=40;length+=20)for(int at=-100;at+length<=60;at+=5){
+        double from=junction+at,to=from+length;if(to+40>end)break;
+        double h=Heading(r,from,to),out=Delta(Heading(r,from-40,from),h),back=Delta(Heading(r,to,to+40),h);if(out*back<=0)continue;
+        int side=out>0;double size=MIN(fabs(out),fabs(back));if(size>most[side]){most[side]=size;where[side]=at;}
+    }
+    int side=most[1]>=most[0];double size=most[side],other=most[!side];
+    return size>=5&&(size>=2*other||where[side]<where[!side])?(side?1:-1):0;
+}
 NSInteger TIOGuideIcon(TIOGuideRoute *r,NSInteger k){
     NSInteger last=(NSInteger)r.steps.count-1;if(k<0)return TIOGuideIconUnknown;if(k>=last)return TIOGuideIconArrive;
     NSString *text=r.steps[k].instructions,*next=text.lowercaseString; // MapKit: a step's text is the maneuver at its end
@@ -151,9 +171,10 @@ NSInteger TIOGuideIcon(TIOGuideRoute *r,NSInteger k){
     if(junction-inFrom<1||outTo-junction<1)return TIOGuideIconStraight;
     TIOGuidePose a=[r poseAt:inFrom],b=[r poseAt:junction],c=[r poseAt:outTo];
     double d=Delta(Bearing(a.lat,a.lon,b.lat,b.lon),Bearing(b.lat,b.lon,c.lat,c.lon)),m=fabs(d);BOOL right=d>0;
-    if(m<20&&LeavesRoad(text)){ // a motorway exit leaves at a few degrees: look further along, and if even that shows no side the words ("Take exit 432B") must do
-        TIOGuidePose e=[r poseAt:MAX(stepStart,junction-40)],f=[r poseAt:MIN(nextEnd,junction+100)];
-        double far=Delta(Bearing(e.lat,e.lon,b.lat,b.lon),Bearing(b.lat,b.lon,f.lat,f.lon));if(fabs(far)>=3)return far>0?TIOGuideIconSlightRight:TIOGuideIconSlightLeft;
+    if(LeavesRoad(text)){ // the bend at the junction itself can be the ramp's way back; only a turn off a street is a side of its own. No side: the words ("Take exit 432B") must do
+        int side=ExitSide(r,stepStart,junction,nextEnd);
+        if(m<45)return !side?TIOGuideIconStraight:side>0?TIOGuideIconSlightRight:TIOGuideIconSlightLeft;
+        if(side&&(side>0)!=right)return TIOGuideIconStraight;
     }
     if(m<20)return TIOGuideIconStraight;if(m<60)return right?TIOGuideIconSlightRight:TIOGuideIconSlightLeft;
     if(m<135)return right?TIOGuideIconRight:TIOGuideIconLeft;if(m<=170)return right?TIOGuideIconSharpRight:TIOGuideIconSharpLeft;
