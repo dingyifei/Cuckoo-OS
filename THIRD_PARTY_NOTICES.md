@@ -36,7 +36,7 @@ The two stock firmware ZIPs under `firmware-research/` and the stock parts of ev
 
 ## RayNeo app and its SDKs
 
-The RayNeo app is a user-supplied interoperability target, not a component licensed by this repository. This source release contains no official app executable, decrypted image, IPA, vendor framework, signing material, credentials or account session. Vendor app and SDK rights are unchanged. The AMap SDK and services keep their own terms and require the user's own configuration.
+The RayNeo app is a user-supplied interoperability target, not a component licensed by this repository. This source release contains no official app executable, decrypted image, IPA, vendor framework, signing material, credentials or account session. Vendor app and SDK rights are unchanged. The AMap SDK that the official app contains keeps its own terms; Cuckoo OS has no AMap navigation of its own.
 
 ## On-device translation module
 
