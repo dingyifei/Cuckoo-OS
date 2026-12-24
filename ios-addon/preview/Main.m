@@ -448,7 +448,7 @@ static void TapInfo(UIViewController *page) {
 static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
                                NSMutableArray<NSDictionary *> *results, dispatch_block_t finished);
 
-// Cuckoo covers the app's root with a full-screen page, which takes the root out of the window. A caller that names no page must still be seen.
+// With hubOverHost off, Cuckoo covers the app's root with a full-screen page, which takes the root out of the window. A caller that names no page must still be seen.
 static void RunConfirmCoveredCase(UIViewController *host, NSUInteger kind,
                                   NSMutableArray<NSDictionary *> *results, dispatch_block_t finished) {
     if (kind==3) { finished(); return; }

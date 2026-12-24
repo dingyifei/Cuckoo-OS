@@ -1,6 +1,7 @@
 #import "ResearchUI.h"
 #import "TIOLanguage.h"
 #import "TIODesign.h"
+#import "FeatureList.h"
 /* Pre-design-system helpers. They only forward to TIODesign so existing call
  * sites keep compiling; new code uses TIODesign directly. */
 UIColor *TIOInk(void){return TIODesignColor(TIODesignColorLabel);}
@@ -100,7 +101,16 @@ UIViewController *TIOFocusController(void){return [TIOFocus new];}
 UINavigationController *TIOCreateTurboHub(UIViewController *root){
  NSCAssert(root!=nil,@"Turbo hub requires a root controller");
  TIOHubNavigation *hub=[[TIOHubNavigation alloc]initWithRootViewController:root];
+ /* A full-screen presentation takes RayNeo's view out of the window. When the user comes back from another app, RayNeo's app delegate
+  * (deferFlutterViewUntilActive) then finds its view without a window, puts a black root controller in its place and gives the old one back
+  * once the app is active. iOS ends every presentation of a root that is replaced, so our page was gone. Over the full screen, RayNeo's view
+  * keeps its window and it leaves the root alone. Its view goes on as if our pages were not there: it gets no touches, but it isn't told
+  * that it is covered either. The hub has to be opaque and to say how the status bar looks, which a full-screen page does by itself. */
  hub.modalPresentationStyle=UIModalPresentationFullScreen;
+ if(TIOFeatureOn(TIOFeature_hubOverHost)){
+  hub.modalPresentationStyle=UIModalPresentationOverFullScreen;hub.modalPresentationCapturesStatusBarAppearance=YES;
+  hub.view.backgroundColor=TIOPaper();hub.view.accessibilityViewIsModal=YES;
+ }
  hub.view.tag=7920;
  return hub;
 }

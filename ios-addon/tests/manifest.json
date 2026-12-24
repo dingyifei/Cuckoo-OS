@@ -783,6 +783,10 @@
       "status": "run",
       "group": "app-sends"
     },
+    "tests/HubOverHostTests.m": {
+      "status": "run",
+      "group": "hub-over-host"
+    },
     "tests/FocusTimerPageTests.m": {
       "status": "run",
       "group": "focus-timer-page"

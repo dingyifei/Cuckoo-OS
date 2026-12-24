@@ -40,7 +40,7 @@ static UIViewController *TIOWindowRoot(void) {
 }
 
 static UIViewController *TIOPresentationSource(UIViewController *from) {
-    // A page under a full-screen one has no window, but what it presents is on screen: Cuckoo covers the app's root like that.
+    // A page under a full-screen one has no window, but what it presents is on screen: Cuckoo covers the app's root like that with hubOverHost off.
     if (!from || (!from.view.window && !from.presentedViewController)) return nil;
     while (from.isBeingDismissed && from.presentingViewController) from=from.presentingViewController;
     while (from.presentedViewController && !from.presentedViewController.isBeingDismissed) {

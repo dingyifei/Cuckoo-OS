@@ -151,7 +151,9 @@ static void MiscTests(void){
  TIOSetUILanguageOverride(@"en");
  // Format strings keep their placeholders in both languages.
  for(NSString *lang in @[@"en",@"zh"]){TIOSetUILanguageOverride(lang);
-  assert([TIOText(@"bench.music.positionOf") containsString:@"%@"]&&[TIOText(@"bench.card.size") containsString:@"%lu"]&&[TIOText(@"bench.timer.state.left") containsString:@"%@"]);}
+  assert([TIOText(@"bench.music.positionOf") containsString:@"%@"]&&[TIOText(@"bench.card.size") containsString:@"%lu"]&&[TIOText(@"bench.timer.state.left") containsString:@"%@"]);
+  /* One tap on Start is a start (FocusBridge.m), so the footer names a second tap for Pause and Resume only. */
+  NSString *footer=TIOText(@"bench.timer.footer");assert([footer containsString:[lang isEqual:@"en"]?@"One tap on Start":@"点一次“开始”"]&&![footer containsString:@"again to send"]&&![footer containsString:@"才会发送"]);}
  TIOSetUILanguageOverride(@"en");
 }
 

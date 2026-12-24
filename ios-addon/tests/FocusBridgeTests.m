@@ -100,6 +100,8 @@ static unsigned Stage;
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@(Stage)};}
 static NSTimeInterval VNow=1000;
 static NSTimeInterval Uptime(id self,SEL _cmd){(void)self;(void)_cmd;return VNow;}
+static NSTimeInterval Asleep;   // time the phone slept: the clock on the wall ran on, the uptime did not
+static NSDate *Wall(id self,SEL _cmd){(void)self;(void)_cmd;return [NSDate dateWithTimeIntervalSince1970:1700000000+VNow+Asleep];}
 @interface FlutterMethodCall:NSObject
 @property(nonatomic,copy) NSString *method;@property(nonatomic,copy) NSDictionary *args;
 + (instancetype)methodCallWithMethodName:(NSString *)method arguments:(id)arguments;
@@ -171,6 +173,70 @@ static void Bridge(void){
  // Once an update is under way nothing goes out.
  b=Fresh();Stage=1;sends=Sends;[b query];[b perform:TF_STOP seconds:0 phase:0];Drain();CHECK(Sends==sends&&!b.busy);Stage=0;
 }
+// A start without a fresh status: one tap asks the glasses, and their answer starts the round or does not.
+static TFFocusBridge *Stale(void){TFFocusBridge *b=Fresh();[b query];Settle(b);Advance(b,21);CHECK(!b.ready&&!b.busy&&Number(b,@"status")==TF_IDLE);return b;}
+static void Tap(TFFocusBridge *b){[b perform:TF_START seconds:600 phase:0];}
+static void Start(void){
+ // The status is 21 s old: the question goes out, and with its answer the start, once.
+ TFFocusBridge *b=Stale();unsigned sends=Sends;Tap(b);CHECK(b.starting&&b.asking&&Sends==sends+1&&Command().op==TF_QUERY&&[b.note isEqual:TIOText(@"focus.start.asking")]);
+ Tap(b);CHECK(b.starting&&Sends==sends+1);Tap(b);CHECK(b.starting&&Sends==sends+1);   // a double tap is one start, and so are three
+ Settle(b);CHECK(!b.starting&&!b.asking&&b.busy&&Sends==sends+2&&Command().op==TF_START&&Command().seconds==600&&Command().phase==0);
+ Tap(b);CHECK(!b.starting&&Sends==sends+2);Settle(b);CHECK(!b.busy&&Sends==sends+2&&Number(b,@"status")==TF_RUNNING&&b.remaining==600&&!b.startNote);
+ unsigned sid=G.state.sid;Advance(b,1);Drain();CHECK(Sends==sends+2&&G.state.sid==sid);
+ // Never asked before, and a question of the page's own already out: the start joins it.
+ b=Fresh();sends=Sends;Tap(b);Settle(b);Settle(b);CHECK(Sends==sends+2&&G.state.status==TF_RUNNING);
+ b=Fresh();sends=Sends;[b query];CHECK(b.asking&&!b.starting);[b perform:TF_START seconds:300 phase:1];CHECK(b.starting&&Sends==sends+1);Settle(b);Settle(b);CHECK(Sends==sends+2&&G.state.status==TF_RUNNING&&G.state.duration_s==300&&G.state.phase==1);
+
+ // A round that runs or is paused on the glasses stays as it is, whatever the phone knew.
+ for(unsigned paused=0;paused<2;paused++){
+  b=Stale();uint32_t now=(uint32_t)(VNow*1000);CHECK(tf_local(&G.state,TF_START,now,900,0)&&(!paused||tf_local(&G.state,TF_PAUSE,now,0,0)));sid=G.state.sid;sends=Sends;Tap(b);Settle(b);Drain();
+  CHECK(!b.busy&&!b.starting&&Sends==sends+1&&G.state.sid==sid&&G.state.duration_s==900&&Number(b,@"status")==(paused?TF_PAUSED:TF_RUNNING)&&[b.note isEqual:TIOText(@"focus.start.running")]&&!b.startNote);
+  // That round ends on the glasses: nothing speaks of it any more.
+  now=(uint32_t)(VNow*1000);if(paused)CHECK(tf_local(&G.state,TF_STOP,now,0,0));else tf_tick(&G.state,now+900000);
+  CHECK([b consume:Emit(TF_OK,NULL)]&&Number(b,@"status")==(paused?TF_STOPPED:TF_DONE)&&!b.startNote&&![b.note isEqual:TIOText(@"focus.start.running")]);
+ }
+ // The round began on the glasses between their answer and the start: they refuse it.
+ b=Stale();Tap(b);Settle(b);CHECK(Command().op==TF_START&&tf_local(&G.state,TF_START,(uint32_t)(VNow*1000),900,0));sid=G.state.sid;Settle(b);CHECK(!b.busy&&G.state.sid==sid&&G.state.duration_s==900&&!b.startNote&&[b.note isEqual:[NSString stringWithFormat:TIOText(@"眼镜拒绝（%u），没有执行本次操作"),TF_BUSY]]);
+ // A refusal with no round there is said, until the glasses' timer changes.
+ b=Fresh();[b query];Settle(b);uint32_t now=(uint32_t)(VNow*1000);CHECK(tf_local(&G.state,TF_START,now,900,0)&&tf_local(&G.state,TF_STOP,now,0,0));Tap(b);Settle(b);CHECK(Number(b,@"result")==TF_STALE&&b.startNote);
+ CHECK([b consume:Emit(TF_OK,NULL)]&&b.startNote);CHECK(tf_local(&G.state,TF_START,now,900,0)&&[b consume:Emit(TF_OK,NULL)]&&!b.startNote);
+
+ // Anything else tapped or changed drops the start: the answer only refreshes.
+ b=Stale();sends=Sends;Tap(b);[b cancelStart];CHECK(!b.starting&&b.busy);Settle(b);Drain();CHECK(!b.busy&&Sends==sends+1&&G.state.status==TF_IDLE&&!b.startNote);
+ b=Stale();sends=Sends;Tap(b);[b perform:TF_START seconds:300 phase:1];CHECK(!b.starting);Settle(b);Drain();CHECK(Sends==sends+1&&G.state.status==TF_IDLE);
+ b=Stale();sends=Sends;Tap(b);[b perform:TF_STOP seconds:0 phase:0];Settle(b);Drain();CHECK(Sends==sends+1&&G.state.status==TF_IDLE);
+ b=Stale();sends=Sends;Tap(b);[b perform:TF_PEEK seconds:0 phase:0];Settle(b);Drain();CHECK(Sends==sends+1&&G.state.status==TF_IDLE);
+
+ // No answer: it says so after 12 s, and an answer that comes later starts nothing.
+ b=Stale();sends=Sends;Tap(b);Drain();CHECK([b consume:FileEvent(@"fileShareSuccess")]);Advance(b,11.9);CHECK(b.starting&&!b.startNote);Advance(b,.2);
+ CHECK(!b.starting&&!b.busy&&[b.startNote isEqual:TIOText(@"focus.start.noAnswer")]&&[b.note isEqual:b.startNote]);
+ CHECK([b consume:Answer()]);Drain();CHECK(!b.busy&&Sends==sends+1&&G.state.status==TF_IDLE);
+ Tap(b);CHECK(!b.startNote&&(b.starting||b.busy));   // the next tap clears it
+ // The phone slept in between, so the uptime hardly moved: still no late start.
+ b=Stale();sends=Sends;Tap(b);Drain();CHECK([b consume:FileEvent(@"fileShareSuccess")]);Asleep+=600;CHECK([b consume:Answer()]);Drain();
+ CHECK(!b.busy&&!b.starting&&Sends==sends+1&&G.state.status==TF_IDLE&&[b.startNote isEqual:TIOText(@"focus.start.noAnswer")]);
+ // The file failed, the glasses changed, no glasses, an update under way.
+ b=Stale();sends=Sends;Tap(b);Drain();CHECK([b consume:FileEvent(@"fileShareFailed")]&&!b.starting&&Sends==sends+1&&[b.startNote isEqual:TIOText(@"focus.start.noAnswer")]);
+ b=Stale();sends=Sends;Tap(b);Drain();Peer=@"other";[b pump];CHECK(!b.starting&&!b.busy&&Sends==sends+1&&b.startNote);Peer=@"peer";
+ b=Fresh();sends=Sends;Peer=nil;Tap(b);CHECK(!b.starting&&!b.busy&&Sends==sends&&[b.startNote isEqual:TIOText(@"眼镜未连接；已开始的眼镜计时不受影响")]);Peer=@"peer";
+ b=Stale();sends=Sends;Stage=1;Tap(b);CHECK(!b.starting&&Sends==sends&&b.startNote);Stage=0;
+ // The start itself went out and is not confirmed: that is another message, and the next tap asks again before it starts anything.
+ b=Stale();Tap(b);Settle(b);CHECK(Command().op==TF_START);(void)Answer();Advance(b,12.1);CHECK(!b.busy&&!b.snapshot&&[b.startNote isEqual:TIOText(@"focus.start.unconfirmed")]);
+ sid=G.state.sid;sends=Sends;Tap(b);Settle(b);Drain();CHECK(Sends==sends+1&&G.state.sid==sid&&!b.startNote&&[b.note isEqual:TIOText(@"focus.start.running")]);
+ // Not confirmed, and the glasses' answer comes late: it runs, so the note goes, and doesn't come back when the round ends or the next question fails.
+ for(unsigned lost=0;lost<2;lost++){
+  b=Stale();Tap(b);Settle(b);NSDictionary *late=Answer();Advance(b,12.1);CHECK([b.startNote isEqual:TIOText(@"focus.start.unconfirmed")]);
+  CHECK([b consume:late]&&Number(b,@"status")==TF_RUNNING&&!b.startNote);
+  if(lost){[b query];Advance(b,12.1);CHECK(!b.snapshot&&!b.startNote);}
+  tf_tick(&G.state,(uint32_t)(VNow*1000)+600000);CHECK([b consume:Emit(TF_OK,NULL)]&&Number(b,@"status")==TF_DONE&&!b.startNote);
+ }
+ // No answer in time, then a late one without a round: the reason stays until the glasses' timer changes, also when the round's own message is lost.
+ b=Stale();Tap(b);Settle(b);(void)Answer();Advance(b,12.1);tf_tick(&G.state,(uint32_t)(VNow*1000)+600000);CHECK([b consume:Emit(TF_OK,NULL)]&&Number(b,@"status")==TF_DONE&&!b.startNote);
+ b=Stale();Tap(b);Drain();Advance(b,12.1);CHECK([b consume:Emit(TF_OK,NULL)]&&[b.startNote isEqual:TIOText(@"focus.start.noAnswer")]);
+ now=(uint32_t)(VNow*1000);CHECK(tf_local(&G.state,TF_START,now,900,0)&&tf_local(&G.state,TF_STOP,now,0,0)&&[b consume:Emit(TF_OK,NULL)]&&!b.startNote&&![b.note isEqual:TIOText(@"focus.start.noAnswer")]);
+ // An idle page asks for nothing by itself.
+ b=Stale();sends=Sends;for(int i=0;i<100;i++)Advance(b,1);Drain();CHECK(Sends==sends);
+}
 static void IdleForOTA(void){
  TFFocusBridge *b=TFFocusBridge.shared;memset(&G,0,sizeof G);tf_init(&G.state,(uint32_t)(VNow*1000));
  CHECK(TFFocusIdleForOTA());[b query];CHECK(!TFFocusIdleForOTA());Drain();CHECK(TFFocusConsume(FileEvent(@"fileShareSuccess")));CHECK(!TFFocusIdleForOTA());
@@ -183,8 +249,9 @@ int main(void){@autoreleasepool{
  Root=[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"focus-reply-%d",getpid()]];
  CHECK([NSFileManager.defaultManager createDirectoryAtPath:Root withIntermediateDirectories:YES attributes:nil error:nil]);Forget();
  Method uptime=class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo),@selector(systemUptime));CHECK(uptime);method_setImplementation(uptime,(IMP)Uptime);
- CHECK(NSProcessInfo.processInfo.systemUptime==VNow);Plugin=[FakePlugin new];
- Reader();Bridge();IdleForOTA();
+ CHECK(NSProcessInfo.processInfo.systemUptime==VNow);
+ Method date=class_getClassMethod(NSDate.class,@selector(date));CHECK(date);method_setImplementation(date,(IMP)Wall);CHECK(NSDate.date.timeIntervalSince1970==1700000000+VNow);Plugin=[FakePlugin new];
+ Reader();Bridge();Start();IdleForOTA();
  Forget();[NSFileManager.defaultManager removeItemAtPath:Root error:nil];
  printf("focus-reply: PASS (%u checks)\n",Checks);
 }return 0;}

@@ -1750,8 +1750,6 @@
 {"key":"允许联网搜索","en":"Allow web search"}
 {"key":"允许语音调用只读知识库","en":"Allow voice access to the read-only knowledge base"}
 {"key":"先关闭手机互联网、保留蓝牙，并结束其他眼镜任务。此操作会让眼镜生成日志归档；可能包含私人信息。扩展接收本次任务，不调用上传、不自动解压、不删除原件。未恢复前请勿操作官方日志反馈。","en":"Turn off phone internet, keep Bluetooth on, and end other glasses tasks first. This creates a glasses log archive that may contain private information. The extension receives this task; it makes no upload call, does not unzip automatically, and does not delete originals. Do not use RayNeo app log feedback until recovery is complete."}
-{"key":"先刷新眼镜状态","en":"Refresh glasses status first"}
-{"key":"先刷新眼镜计时状态，再操作以免覆盖已有专注","en":"Refresh the glasses timer status before acting to avoid replacing an existing focus session"}
 {"key":"先在手机选图，再在眼镜打开 Turbo Image RX；这样不会浪费眼镜 120 秒的窗口。","en":"Choose an image on the phone first, then open Turbo Image RX on the glasses; this avoids wasting the glasses’ 120-second window."}
 {"key":"先在眼镜打开咕咕显示，再启动高德模拟","en":"Open Display Test on the glasses first, then start AMap simulation","zh":"先在眼镜打开“显示测试”，再启动高德模拟"}
 {"key":"先在眼镜进入 Cuckoo Display SID 页面。只查询一次，5秒无匹配回执停止；不根据旧提示猜测固件版本。","en":"First open Display Test on the glasses. Sends only one query and stops if no matching acknowledgement arrives within 5 seconds. Does not guess the firmware version from an old notice.","zh":"先在眼镜打开“显示测试”。只查询一次，5 秒无匹配回执停止；不根据旧提示猜测固件版本。"}
@@ -2915,6 +2913,11 @@
 {"key":"focus.duration","en":"Timer length","zh":"计时时长"}
 {"key":"focus.info.body","en":"On this phone\nThe timer runs on the phone. Going back or leaving the app does not reset it. Nothing is sent to the glasses, and the phone gives no reminder.\n\nTimer on glasses\nThe timer runs on the glasses and keeps going when the phone disconnects. On the glasses, press to pause or continue and press and hold to stop. Restarting the glasses ends the session.\n\nMore\nYou can set your own length, from 5 to 120 minutes. With the timer on the glasses you can also start a 5- or 15-minute break, or a 30-second check with a reminder.","zh":"手机计时\n计时在手机上进行。返回或离开 App 不会重置计时。不向眼镜发送任何内容，手机也不会提醒。\n\n眼镜独立计时\n计时在眼镜上进行，手机断开后仍会继续。在眼镜上单击暂停或继续，长按停止。重启眼镜会中断本轮计时。\n\n更多\n可以设置 5 到 120 分钟的自定义时长。选择眼镜独立计时时，还可以开始 5 分钟或 15 分钟的休息，或带提醒的 30 秒快速测试。"}
 {"key":"focus.target","en":"Run timer on","zh":"计时位置"}
+{"key":"focus.glasses.unknown","en":"No status from the glasses yet","zh":"还没有收到眼镜的状态"}
+{"key":"focus.start.asking","en":"Asking the glasses, then it starts…","zh":"正在询问眼镜，随后开始…"}
+{"key":"focus.start.noAnswer","en":"Not started: the glasses did not answer. Tap Start focus to try again.","zh":"没有开始：眼镜没有回应。请再点一次“开始专注”。"}
+{"key":"focus.start.running","en":"Not started: the glasses already have a timer.","zh":"没有开始：眼镜上已有一轮计时。"}
+{"key":"focus.start.unconfirmed","en":"The glasses did not confirm the start. Look at the glasses: the timer may be running.","zh":"眼镜没有确认开始。请看一下眼镜，计时可能已经在进行。"}
 {"key":"focus.minutes.label","en":"Minutes","zh":"分钟数"}
 {"key":"focus.minutes.range","en":"Enter a whole number from 5 to 120.","zh":"请输入 5 到 120 之间的整数。"}
 {"key":"focus.minutes.footer","en":"A running or paused timer keeps its time left; the new length starts with the next one.","zh":"进行中或已暂停的计时保留剩余时间，新时长从下一轮开始。"}
@@ -3204,7 +3207,7 @@
 {"key":"bench.notes.tile.detail","en":"The Music tile on the glasses menu shows the song line only after the music page closes, and keeps it for 30 seconds.","zh":"眼镜菜单里的音乐入口只在音乐页关闭后才显示歌曲行，并保留 30 秒。"}
 {"key":"bench.notes.tile.detail.any","en":"Up to Strix OS 1.0.6.11, the Music tile on the glasses menu shows the song line only after the music page closes, and keeps it for 30 seconds. On Strix OS 1.0.7.22 the tile has no song line.","zh":"在 Strix OS 1.0.6.11 及更早版本上，眼镜菜单里的音乐入口只在音乐页关闭后才显示歌曲行，并保留 30 秒。在 Strix OS 1.0.7.22 上，音乐入口没有歌曲行。"}
 {"key":"bench.notes.tile.title","en":"Music tile line","zh":"音乐入口的歌曲行"}
-{"key":"bench.timer.footer","en":"This is a real timer on the glasses. The first tap reads the glasses timer, so tap again to send. It ends after one minute or when you stop it.","zh":"这是眼镜上的真实计时。第一次轻点会先读取眼镜计时，再点一次才会发送。一分钟后自动结束，也可随时停止。"}
+{"key":"bench.timer.footer","en":"This is a real timer on the glasses. One tap on Start asks the glasses, and the timer starts if none is running or paused there. Pause and Resume may need a second tap. The timer ends after one minute or when you stop it.","zh":"这是眼镜上的真实计时。点一次“开始”会先询问眼镜，眼镜上没有进行中或已暂停的计时就会开始。暂停和继续可能需要再点一次。一分钟后自动结束，也可随时停止。"}
 {"key":"bench.timer.header","en":"Focus timer","zh":"专注计时"}
 {"key":"bench.timer.pause","en":"Pause timer","zh":"暂停计时"}
 {"key":"bench.timer.resume","en":"Resume timer","zh":"继续计时"}
