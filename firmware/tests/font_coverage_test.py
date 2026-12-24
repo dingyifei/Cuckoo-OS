@@ -50,10 +50,10 @@ EXPECTED = {
     'arabic': (0, 0), 'thai': (0, 0), 'hangul-jamo': (0, 0), 'phonetic-ext': (0, 0), 'latin-ext-additional': (1, 1),
     'greek-ext': (0, 0), 'general-punct': (23, 23), 'currency': (3, 3), 'letterlike': (5, 5), 'arrows': (10, 10),
     'math': (9, 31), 'enclosed-alnum': (10, 10), 'box-geometric': (16, 16), 'misc-symbols-dingbats': (11, 11), 'cjk-punct': (21, 21), 'kana': (1, 1),
-    'bopomofo': (0, 0), 'hangul-compat-jamo': (0, 0), 'cjk-ideographs': (3511, 3908), 'hangul-syllables': (0, 0),
+    'bopomofo': (0, 0), 'hangul-compat-jamo': (0, 0), 'cjk-ideographs': (3908, 3908), 'hangul-syllables': (0, 0),
     'private-use': (0, 0), 'fullwidth': (97, 97), 'emoji': (0, 0),
 }
-TOTALS = {'chain20': 4402, 'card16': 5022}   # every code point each surface holds, in or out of BLOCKS
+TOTALS = {'chain20': 4799, 'card16': 5022}   # every code point each surface holds, in or out of BLOCKS
 failures = []
 
 
@@ -112,6 +112,8 @@ def main():
     surf = {'chain20': set().union(*(tables.get(n, set()) for n in t20)),
             'chain24': set().union(*(tables.get(n, set()) for n in t24)), 'card16': tables.get('uni16', set())}
     check(surf['chain20'] == surf['chain24'], 'chain24 holds other code points than chain20')
+    hanzi = {n: {c for c in cps if 0x4E00 <= c <= 0x9FFF} for n, cps in surf.items()}
+    check(hanzi['chain20'] == hanzi['card16'], 'a name is in pixels at one size and not at the other: %s' % ''.join(map(chr, sorted(hanzi['chain20'] ^ hanzi['card16'])[:20])))
     for name, cps in surf.items():
         marks = sorted(c for c in cps if c < 0x110000 and unicodedata.category(chr(c)) in ('Mn', 'Me', 'Cf'))
         check(not marks, '%s holds combining or format marks: %s' % (name, ' '.join('U+%04X' % c for c in marks[:8])))
