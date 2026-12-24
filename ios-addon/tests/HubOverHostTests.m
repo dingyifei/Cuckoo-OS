@@ -1,5 +1,6 @@
 // How our pages are presented over RayNeo's (TIOCreateTurboHub in ResearchUI.m), with the real UIKit (Mac Catalyst). RayNeo's app delegate replaces
 // its root controller when the app comes back while its view has no window, and iOS drops our pages with it; so they must not take that view away.
+// This reads the settings of the page that the function makes: nothing is presented here, and no window is asked.
 #import <UIKit/UIKit.h>
 #import "ResearchUI.h"
 #import "FeatureList.h"
@@ -24,5 +25,5 @@ int main(void){@autoreleasepool{
    CHECK([paper getRed:NULL green:NULL blue:NULL alpha:&alpha]&&alpha==1&&!hub.view.hidden&&hub.view.alpha==1);
   }
  }
- puts("PASS hub over host: our pages leave RayNeo's view in its window, opaque, with their own status bar; the switch off is a full-screen page");
+ puts("PASS hub over host: the hub is made for over the full screen, opaque, with its own status bar; the switch off is a full-screen page (settings only, nothing presented)");
 }return 0;}
