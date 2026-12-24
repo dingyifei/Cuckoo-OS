@@ -1,6 +1,7 @@
 #include "nav_view.h"
 #include "nav_text.h"
 #include "../common-v1/tio_ui.h"
+#include "../common-v1/tio_cut.h"
 #include <string.h>
 TIO_PAGES_CHECK;
 static int mag(int v){return v<0?-v:v;}
@@ -50,6 +51,11 @@ static void line(uint8_t *p,int w,int h,TNXY a,TNXY b,int radius,uint8_t gray){
 #define NV_DIST_W 112
 #define NV_TURN_X (NV_TEXT_X+NV_DIST_W)                          /* 196 */
 #define NV_TURN_W (NV_B_R-NV_TURN_X)                             /* 152 */
+#define NV_ROAD_W (NV_B_R-NV_TEXT_X)                             /* 264 */
+/* An instruction too wide for its slot even at 16 px, 20 letters or 10 hanzi, stands in two rows of 16 px beside the distance: from the top of
+ * band B to the road's line, in a label of its own, so that the one-row labels keep their place. */
+#define NV_TWO_Y TIO_PAGE_M1                                     /* 112 */
+#define NV_TWO_H (NV_ROAD_Y-NV_TWO_Y)                            /* 40 */
 static const unsigned turn_fonts[TN_TURN_SIZES]={TIO_FONT_TITLE,TIO_FONT_BODY,TIO_FONT_MIN};
 static const unsigned trip_fonts[TN_TRIP_SIZES]={TIO_FONT_BODY,TIO_FONT_MIN};
 static const unsigned pass_fonts[TN_PASS_SIZES]={TIO_FONT_LABEL,TIO_FONT_MIN};
@@ -75,19 +81,7 @@ static unsigned est_px(const char *s,unsigned font){
  }
  return (u*font+99)/100;
 }
-/* A line's width in the two pixel fonts, whose letters all have one width: 24 px is the 12 px table doubled (12 px a letter), 16 to 20 px
- * is turbo-px16 (8 px a letter); Chinese and other wide characters take twice that. Never below the drawn width of a character these
- * fonts hold. */
-static unsigned cell_px(const char *s,unsigned font){
- unsigned half=font==TIO_FONT_TITLE?12u:8u,n=0;
- for(const unsigned char *p=(const unsigned char *)s;*p;p++){
-  unsigned c=*p;if(c>=0x80&&c<0xc0)continue;
-  bool one=c<0xe0&&!(c==0xc2&&(p[1]==0xa9||p[1]==0xae||(p[1]>=0xbc&&p[1]<=0xbe)));   /* (c), (r) and the fractions are wide */
-  if(c==0xe2&&p[1]==0x80&&((p[2]>=0x98&&p[2]<=0x9f)||p[2]==0xa6))one=true;           /* curly quotes and the ellipsis are not */
-  n+=one?half:half*2;
- }
- return n;
-}
+static unsigned cell_px(const char *s,unsigned font){return tio_cells(s,strlen(s),font==TIO_FONT_TITLE?TIO_CELL_TITLE:TIO_CELL);}
 /* The first font size the line fits in, else the last. At 24 px a line may be 4 px over: a letter's last 2 px are blank, so this
  * costs the last letter 2 px, less than a smaller size would cost the whole line. */
 static unsigned pick(const unsigned *fonts,unsigned count,const char *s,unsigned width){
@@ -98,6 +92,25 @@ static unsigned pick(const unsigned *fonts,unsigned count,const char *s,unsigned
  }
  return count-1;
 }
+/* An instruction in two rows for NV_TURN_W, with a line feed between them. The first row is the longest that leaves three hanzi (six letters) to
+ * the second, so no short end stands alone; it ends at a blank or beside a hanzi, and inside a word only when the word fills the row. The
+ * second one is cut with "…". */
+static void two_rows(const char *s,char *out,size_t cap){
+ size_t n=strlen(s),any=0,word=0,at=0;
+ for(size_t i=1;i<n;i++){
+  unsigned c=(unsigned char)s[i],before=i>=3?(unsigned char)s[i-3]:0;
+  if((c&0xc0)==0x80)continue;
+  if(tio_cells(s,i,TIO_CELL)>NV_TURN_W)break;
+  any=i;
+  bool mark=c==0xef||(c==0xe3&&(unsigned char)s[i+1]==0x80);   /* no row starts with a wide comma or stop */
+  if(c!=' '&&(mark||(!(c>=0xe3&&c<=0xe9)&&!(before>=0xe3&&before<=0xe9))))continue;
+  word=i;if(tio_cells(s+i,n-i,TIO_CELL)>=6*TIO_CELL+(c==' '?TIO_CELL:0u))at=i;
+ }
+ if(!at)at=word?word:any;
+ memcpy(out,s,at);size_t used=at;while(used&&out[used-1]==' ')used--;
+ while(s[at]==' ')at++;
+ out[used++]='\n';tio_cut(s+at,NV_TURN_W,out+used,cap-used);
+}
 /* The text of a row that pixel letters could make too wide for its box (row_static, nav_view.h). */
 static void row(TNView *v,void *o,const char *s,unsigned width){
  if(v->api.row_static)v->api.row_static(v->api.ctx,o,s,width);else v->api.text_static(v->api.ctx,o,s);
@@ -105,20 +118,21 @@ static void row(TNView *v,void *o,const char *s,unsigned width){
 /* Where a font step of the turn and the trip line stands: 16 px at the place of 20 px, because both draw the same turbo-px16 letters and a longer
  * text should not make them jump. */
 static int step_px(unsigned font){return (int)(font==TIO_FONT_MIN?TIO_FONT_BODY:font);}
-static void *make(TNView *v,unsigned font,uint32_t rgb,int x,int y,int w){
+static void *make_box(TNView *v,unsigned font,uint32_t rgb,int x,int y,int w,int h){
  TNWidgets *a=&v->api;void *o=a->label(a->ctx,v->root,font);if(!o)return NULL;
  if(a->color)a->color(a->ctx,o,rgb);if(a->clip_text)a->clip_text(a->ctx,o);
- a->place(a->ctx,o,x,y,w,TIO_LINE(font));a->visible(a->ctx,o,false);return o;
+ a->place(a->ctx,o,x,y,w,h);a->visible(a->ctx,o,false);return o;
 }
+static void *make(TNView *v,unsigned font,uint32_t rgb,int x,int y,int w){return make_box(v,font,rgb,x,y,w,TIO_LINE(font));}
 static void forget(TNView *v){
- v->root=v->icon=v->map=v->distance=v->road=v->scale=NULL;
+ v->root=v->icon=v->map=v->distance=v->turn_two=v->road=v->scale=NULL;
  for(unsigned i=0;i<TN_TURN_SIZES;i++)v->turn[i]=NULL;
  for(unsigned i=0;i<TN_TRIP_SIZES;i++)v->trip[i]=NULL;
  for(unsigned i=0;i<TN_PASS_SIZES;i++)v->pass[i]=NULL;
  for(unsigned i=0;i<TN_WIDE_SIZES;i++)v->wide[i]=NULL;
 }
 static bool built(const TNView *v){
- bool ok=v->icon&&v->map&&v->distance&&v->road&&v->scale;
+ bool ok=v->icon&&v->map&&v->distance&&v->turn_two&&v->road&&v->scale;
  for(unsigned i=0;i<TN_TURN_SIZES;i++)ok=ok&&v->turn[i];
  for(unsigned i=0;i<TN_TRIP_SIZES;i++)ok=ok&&v->trip[i];
  for(unsigned i=0;i<TN_PASS_SIZES;i++)ok=ok&&v->pass[i];
@@ -228,11 +242,14 @@ static void publish(TNView *v,TNViewFrame *f){
  a->text_static(a->ctx,v->distance,f->visual.distance);a->visible(a->ctx,v->distance,!f->visual.no_position);   /* no position: the last distance is not true any more */
  unsigned size=pick(turn_fonts,TN_TURN_SIZES,f->visual.turn,NV_TURN_W);
  /* No route: the line under the number is free, and takes the name of the street met when it is too wide for its slot. */
- bool under=f->visual.nearby&&(est_px(f->visual.turn,TIO_FONT_MIN)>NV_TURN_W||cell_px(f->visual.turn,TIO_FONT_MIN)>NV_TURN_W);const char *road=f->visual.nearby?f->visual.turn:f->visual.road;
+ bool wide=cell_px(f->visual.turn,TIO_FONT_MIN)>NV_TURN_W,two=wide&&!f->visual.nearby,under=f->visual.nearby&&(wide||est_px(f->visual.turn,TIO_FONT_MIN)>NV_TURN_W);
+ if(two)two_rows(f->visual.turn,f->turn_two,sizeof f->turn_two);else f->turn_two[0]=0;
+ tio_cut(f->visual.nearby?f->visual.turn:f->visual.road,NV_ROAD_W,f->road,sizeof f->road);
  for(unsigned i=0;i<TN_TURN_SIZES;i++){
-  row(v,v->turn[i],f->visual.turn,turn_fonts[i]==TIO_FONT_MIN?NV_TURN_W:0);a->visible(a->ctx,v->turn[i],i==size&&f->visual.turn[0]&&!under);
+  row(v,v->turn[i],f->visual.turn,turn_fonts[i]==TIO_FONT_MIN?NV_TURN_W:0);a->visible(a->ctx,v->turn[i],i==size&&f->visual.turn[0]&&!under&&!two);
  }
- row(v,v->road,road,NV_B_R-NV_TEXT_X);a->visible(a->ctx,v->road,f->visual.nearby?under:road[0]!=0);
+ row(v,v->turn_two,f->turn_two,NV_TURN_W);a->visible(a->ctx,v->turn_two,two);
+ row(v,v->road,f->road,NV_ROAD_W);a->visible(a->ctx,v->road,f->visual.nearby?under:f->road[0]!=0);
  unsigned whole=pick(wide_fonts,TN_WIDE_SIZES,f->visual.wide,NV_WIDE_W);
  for(unsigned i=0;i<TN_WIDE_SIZES;i++){a->text_static(a->ctx,v->wide[i],f->visual.wide);a->visible(a->ctx,v->wide[i],i==whole&&f->visual.wide[0]);}
  /* The trip line has a single owner pair: semantic updates re-compose it, tn_view_clock changes its arrival time.
@@ -254,7 +271,8 @@ bool tn_view_open(TNView *v,const TNWidgets *a,void *parent,const TNScene *s){
  /* Intensity: B lens-full, M and the road to take lens-high, T lens-mid (18 px) or lens-high (16 px fallback). */
  v->distance=make(v,TIO_FONT_PRIMARY,TIO_LENS_FULL,NV_TEXT_X,NV_DIST_Y,NV_DIST_W);if(!v->distance)goto fail;
  for(unsigned i=0;i<TN_TURN_SIZES;i++){v->turn[i]=make(v,turn_fonts[i],TIO_LENS_FULL,NV_TURN_X,NV_DIST_Y+(int)TIO_FONT_PRIMARY-step_px(turn_fonts[i]),NV_TURN_W);if(!v->turn[i])goto fail;}
- v->road=make(v,TIO_FONT_MIN,TIO_LENS_HIGH,NV_TEXT_X,NV_ROAD_Y,NV_B_R-NV_TEXT_X);if(!v->road)goto fail;
+ v->turn_two=make_box(v,TIO_FONT_MIN,TIO_LENS_FULL,NV_TURN_X,NV_TWO_Y,NV_TURN_W,NV_TWO_H);if(!v->turn_two)goto fail;
+ v->road=make(v,TIO_FONT_MIN,TIO_LENS_HIGH,NV_TEXT_X,NV_ROAD_Y,NV_ROAD_W);if(!v->road)goto fail;
  for(unsigned i=0;i<TN_TRIP_SIZES;i++){
   v->trip[i]=make(v,trip_fonts[i],TIO_LENS_HIGH,TIO_CORE_X0,NV_TRIP_Y+(int)TIO_FONT_BODY-step_px(trip_fonts[i]),NV_TRIP_W);if(!v->trip[i])goto fail;}
  for(unsigned i=0;i<TN_PASS_SIZES;i++){

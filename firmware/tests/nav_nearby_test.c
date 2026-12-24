@@ -36,7 +36,7 @@ static void menu(void){
  s=route();assert(send(&r,&g,TN_UPDATE,2,&s,200).result==TN_OK);tn_live_fill(&r,300,&l);assert(l.nav_active&&l.nav_turn&&l.nav_remaining_m==1200);
 }
 /* ---- the page */
-enum {Root,Icon,Map,Dist,Turn0,Turn1,Turn2,Road,Trip0,Trip1,Pass0,Pass1,Scale,Wide0,Wide1,Objects};
+enum {Root,Icon,Map,Dist,Turn0,Turn1,Turn2,Two,Road,Trip0,Trip1,Pass0,Pass1,Scale,Wide0,Wide1,Objects};
 typedef struct {unsigned n;int object[Objects],box[Objects][4];bool shown[Objects];const char *text[Objects];const uint8_t *pixels[Objects];uint32_t rgb[Objects];unsigned font[Objects];} Lens;
 static Lens *lens_of;
 static unsigned of(void *o){return (unsigned)((int *)o-lens_of->object);}
@@ -54,7 +54,7 @@ static void page(void){
  static TNView v;Lens l={0};lens_of=&l;TNWidgets a={&l,yes,create,create,label,place,buffer,text,visible,destroy,NULL,color};a.idle=yes;
  TNScene s=here();assert(tn_view_open(&v,&a,&l,&s)&&l.n==Objects);
  /* The next intersection: its sign, 80 m, the street met, the line of the one after it. No trip, no arrival time, and not the road twice. */
- assert(!strcmp(seen(Dist,1),"80 m")&&!strcmp(seen(Turn0,3),"Cameron Rd")&&!strcmp(seen(Trip0,2),"then Humphreys Ave \xc2\xb7 140 m")&&!l.shown[Road]&&!*seen(Wide0,2));
+ assert(!strcmp(seen(Dist,1),"80 m")&&!strcmp(seen(Turn0,4),"Cameron Rd")&&!strcmp(seen(Trip0,2),"then Humphreys Ave \xc2\xb7 140 m")&&!l.shown[Road]&&!*seen(Wide0,2));
  const uint8_t *i=l.pixels[Icon];   /* ways to the left and right at row 30, the stem below, nothing straight ahead */
  assert(lit(i,64,8,28,28,33)>=40&&lit(i,64,36,28,56,33)>=40&&lit(i,64,30,36,35,54)>=60&&!lit(i,64,0,0,64,26));
  s.remaining_s=1;assert(tn_view_update(&v,&s,false));i=l.pixels[Icon];assert(lit(i,64,30,6,35,26)>=60&&!lit(i,64,0,28,26,33));   /* only ahead */
@@ -62,12 +62,12 @@ static void page(void){
  assert(tn_view_clock(&v,946684800+3600,946684800+4200,false)&&!strcmp(seen(Trip0,2),"then Humphreys Ave \xc2\xb7 140 m"));
  assert(tn_view_clock(&v,0,0,true)&&!strcmp(seen(Trip0,2),"Nav data stale - check phone"));assert(tn_view_clock(&v,946684800+3600,946684800+4200,false));
  /* A name too wide for its slot beside the number: whole, in the free line under it. */
- s=here();strcpy(s.turn,"Embarcadero North St");assert(tn_view_update(&v,&s,false)&&!*seen(Turn0,3)&&!strcmp(seen(Road,1),"Embarcadero North St")&&!strcmp(seen(Dist,1),"80 m")&&l.box[Road][0]+l.box[Road][2]<=l.box[Map][0]);
+ s=here();strcpy(s.turn,"Embarcadero North St");assert(tn_view_update(&v,&s,false)&&!*seen(Turn0,4)&&!strcmp(seen(Road,1),"Embarcadero North St")&&!strcmp(seen(Dist,1),"80 m")&&l.box[Road][0]+l.box[Road][2]<=l.box[Map][0]);
  /* Nameless: the number alone. */
- s=here();s.turn[0]=0;assert(tn_view_update(&v,&s,false)&&!strcmp(seen(Dist,1),"80 m")&&!*seen(Turn0,3));
+ s=here();s.turn[0]=0;assert(tn_view_update(&v,&s,false)&&!strcmp(seen(Dist,1),"80 m")&&!*seen(Turn0,4));
  /* The way is not known: no sign and no number; the street takes the whole width, left of the map. */
  s=(TNScene){.nearby=1,.remaining_s=TN_NEARBY_LOST};strcpy(s.turn,"Nathan Rd");strcpy(s.road,"Walk a few steps for the direction");assert(tn_view_update(&v,&s,false));
- assert(!*seen(Dist,1)&&!*seen(Turn0,3)&&!strcmp(seen(Wide0,2),"Nathan Rd")&&!strcmp(seen(Trip0,2),"Walk a few steps for the direction")&&!lit(l.pixels[Icon],64,0,0,64,56));
+ assert(!*seen(Dist,1)&&!*seen(Turn0,4)&&!strcmp(seen(Wide0,2),"Nathan Rd")&&!strcmp(seen(Trip0,2),"Walk a few steps for the direction")&&!lit(l.pixels[Icon],64,0,0,64,56));
  assert(l.shown[Wide0]&&l.box[Wide0][0]==TIO_CORE_X0&&l.box[Wide0][0]+l.box[Wide0][2]<=l.box[Map][0]&&l.rgb[Wide0]==TIO_LENS_FULL);
  strcpy(s.turn,"Open RayNeo AI on the phone");assert(tn_view_update(&v,&s,false)&&l.shown[Wide1]&&!l.shown[Wide0]);   /* too wide for 24 px: 20 px */
  /* The map: a ring where the arrow stands, from the page's word alone, also after a clear, and the arrow again once the way is known. */
@@ -78,7 +78,7 @@ static void page(void){
  s=here();assert(tn_view_update(&v,&s,false));m=l.pixels[Map];assert(lit(m,192,94,86,99,91)>=4&&m[109*192+96]==255&&m[95*192+96]!=255);
  assert(tn_view_map_restore(&v,&kept)&&tn_view_map_tick(&v,40));m=l.pixels[Map];assert(m[109*192+96]==255);   /* a page opened again goes by its own scene */
  /* The route that takes the page over: turn glyph, trip line and road as ever. */
- s=route();assert(tn_view_update(&v,&s,false)&&!strcmp(seen(Turn0,3),"Turn right")&&l.shown[Road]&&!*seen(Wide0,2)&&strstr(seen(Trip0,2),"1.2 km"));
+ s=route();assert(tn_view_update(&v,&s,false)&&!strcmp(seen(Turn0,4),"Turn right")&&l.shown[Road]&&!*seen(Wide0,2)&&strstr(seen(Trip0,2),"1.2 km"));
  assert(lit(l.pixels[Icon],64,0,0,64,56)>200);assert(tn_view_close(&v));
 }
 int main(void){codec();menu();page();puts("PASS nav nearby: the byte, the fields, the sign, the ring, no trip in the menu, and a route in the same session");return 0;}

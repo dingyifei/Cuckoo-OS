@@ -132,11 +132,16 @@ static void drawn_with(const char *state,unsigned smooth_rows){
   if(width<0)fail(o,"a character that our tables lack, so the row mixes two fonts");
   else if(width>o->w+(o->font->line_height==24?4:0)){   /* 24 px letters end in 2 blank px, and navigation takes 2 px of the last one (nav_view.c pick) */
    snprintf(why,sizeof why,"%d px wide, cut off by its box",width);fail(o,why);}
-  if(o->font->line_height>o->h)fail(o,"higher than its box");}
+  int lines=1;for(const char *c=o->text;*c;c++)lines+=*c=='\n';if(o->font->line_height*lines>o->h)fail(o,"higher than its box");}
  if(smooth_rows&&found<smooth_rows){failures++;printf("FAIL %s, %s: %u rows in stock's font, expected %u\n",page,state,found,smooth_rows);}
  PAGE_SHOT(state);
 }
 static void drawn(const char *state){drawn_with(state,0);}
+/* The page shows this text. */
+static void text_shown(const char *text){
+ for(unsigned i=0;i<made;i++)if(objects[i].label&&shown(&objects[i])&&!strcmp(objects[i].text,text))return;
+ failures++;printf("FAIL %s, %s: no label shows \"%s\"\n",page,lang?"Chinese":"English",text);
+}
 static void begin(const char *name){
  page=name;made=0;for(page_seen=pages;page_seen->name&&strcmp(page_seen->name,name);)page_seen++;assert(page_seen<pages+sizeof pages/sizeof *pages-1);page_seen->name=name;
 }
@@ -204,11 +209,14 @@ static void navigation(void){
  s=scene(turns[lang][0],lang?"上海市浦东新区世纪大道辅路延长":"Martin Luther King Jr Boulevard");s.remaining_s=100*3600+59*60;s.remaining_m=1234500;
  assert(tn_view_update(v,&s,false)&&tn_view_clock(v,946684800+14*3600,946684800+4*86400,false));drawn("navigation-long");
  assert(tn_view_update(v,&s,true)&&tn_view_clock(v,946684800,946684800,true));drawn("navigation-stale");
- /* A name that would be cut off in pixel letters and one that our tables don't hold: that row alone is in stock's font. */
- s=scene(turns[lang][0],"Martin Luther King Jr Boulevard North");assert(tn_view_update(v,&s,false)&&tn_view_clock(v,946684800,946684800+60,false));drawn_with("navigation-wide-road",1);
+ /* A name wider than its row ends in "…" in pixel letters; one that our tables don't hold is in stock's font, that row alone. */
+ s=scene(turns[lang][0],lang?"沿人民南路高架路向西北方向行驶进入中山北路辅路":"Martin Luther King Jr Boulevard North");assert(tn_view_update(v,&s,false)&&tn_view_clock(v,946684800,946684800+60,false));drawn("navigation-wide-road");text_shown(lang?"沿人民南路高架路向西北方向行驶进…":"Martin Luther King Jr Boulevard…");
  s=scene(turns[lang][0],"忠孝東路");assert(tn_view_update(v,&s,false));drawn_with("navigation-traditional",1);
- /* A turn that the estimate gives 16 px (nav_view.c est_px) but that is 160 px wide there, in 152: the same row in stock's font, not cut off. */
- s=scene("Slight right in 20 m",road);assert(tn_view_update(v,&s,false));drawn_with("navigation-wide-turn",1);
+ /* A turn that fills its slot at 16 px, and ones that are too wide for it there, in two rows; with characters that our tables lack both rows are in stock's font. */
+ s=scene("Continue straight 1",road);assert(tn_view_update(v,&s,false));drawn("navigation-full-turn");text_shown("Continue straight 1");
+ s=scene(lang?"进入匝道右转上人民路":"Turn right onto Main St",road);assert(tn_view_update(v,&s,false));drawn("navigation-wide-turn");text_shown(lang?"进入匝道右转上\n人民路":"Turn right onto\nMain St");
+ s=scene("Turn right onto Little Lilli Hill St",road);assert(tn_view_update(v,&s,false));drawn("navigation-wide-turn-cut");text_shown("Turn right onto\nLittle Lilli Hill…");
+ s=scene("進入匝道右轉上忠孝東路",road);assert(tn_view_update(v,&s,false));drawn_with("navigation-wide-turn-traditional",1);
  s=scene(turns[lang][0],road);assert(tn_view_update(v,&s,false));drawn("navigation-again");
  assert(tn_view_close(v));
  /* Without a route: the street met beside the number, or under it when it is too wide, the phone's line, and one line for the whole width. */
@@ -252,7 +260,10 @@ static void apps(void){
  static TAPRunner r;static TAPStore store;static TAPLVGL l;memset(&r,0,sizeof r);memset(&store,0,sizeof store);memset(&l,0,sizeof l);TAPWidgets w;
  begin("my-apps");assert(tap_lvgl_bind(&l,&r.view,&w));tap_runner_init(&r,&store,&w,&screen);
  store.slots[0]=(TAPSlot){.present=true,.name="Shopping list"};store.slots[2]=(TAPSlot){.present=true,.name="番茄食谱"};
- assert(tap_shelf_open(&r));drawn("my-apps");end();assert(tap_view_close(&r.view));
+ assert(tap_shelf_open(&r));drawn("my-apps");assert(tap_view_close(&r.view));
+ /* Names too long for their column of 222 px end in "…". */
+ store.slots[1]=(TAPSlot){.present=true,.name="A page with a rather long name for the shelf"};store.slots[2]=(TAPSlot){.present=true,.name="名字相当长的一个小应用放在架子上"};
+ made=0;memset(&l,0,sizeof l);assert(tap_lvgl_bind(&l,&r.view,&w));tap_runner_init(&r,&store,&w,&screen);assert(tap_shelf_open(&r));drawn("my-apps-long");text_shown("A page with a rather long…");text_shown("名字相当长的一个小应用放在…");end();assert(tap_view_close(&r.view));
  /* A mini-app with a text and a button of every size the format has. 14 px is drawn at 16. */
  static const uint8_t sizes[]={14,16,18,20,24,28};static uint8_t wire[2048];static TAPDocument d;
  static const char *const texts[2]={"Next train 14:05","下一班 14:05"};size_t n=16;memset(wire,0,sizeof wire);memcpy(wire,"TAP1",4);wire[4]=1;wire[6]=12;wire[14]=12;
@@ -308,7 +319,7 @@ int main(void){
   menu();navigation();pomodoro();tuner();camera();lock();apps();card();editor_card();
  }
  all_seen("menu",4);         /* the names of the third row, which has icons only, and the carousel's status line, which this base has not */
- all_seen("navigation",5);   /* with a route the two lines for the whole width; without one the passing street and the smallest step of the turn, whose text goes under the number */
+ all_seen("navigation",6);   /* with a route the two lines for the whole width; without one the passing street, and the smallest step and the two rows of the turn, whose text goes under the number */
  all_seen("pomodoro",0);all_seen("tuner",0);all_seen("camera",0);all_seen("lock",0);all_seen("my-apps",0);all_seen("mini-app",0);all_seen("card",0);all_seen("editor-card",0);
  if(failures){printf("page fonts: %u failures\n",failures);return 1;}
  printf("PASS page fonts: %u rows on 10 pages in English and Chinese, at both text sizes: pixel letters but for the %u sizes we have none for, no row mixes two fonts, none is cut off\n",rows,(unsigned)(sizeof smooth/sizeof *smooth));
