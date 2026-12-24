@@ -87,6 +87,23 @@ static void cases(uint32_t t0) {
   { char full[TMN_TITLE_BYTES + 1]; memset(full, 't', TMN_TITLE_BYTES); full[TMN_TITLE_BYTES] = 0;
     start(t0); memset(&song.title, 'x', sizeof song.title); title(full); player("1,1.0,0"); assert(is(full) && strlen(song.title) == TMN_TITLE_BYTES);
     title("s"); assert(is("s")); }
+
+  // The line is one row. A run of control bytes and spaces is one space, at the start nothing; the zero-width and direction marks and
+  // U+FEFF go; every other character stays whole.
+  { static const struct { const char *in, *out; } t[] = {
+      {"A\nB", "A B"}, {"\nA", "A"}, {"  \t A", "A"}, {"A\r\n B\x7f" "C", "A B C"}, {"\xe2\x80\x8b\xef\xbb\xbf" "A\xe2\x80\x8f" "B\xe2\x80\xae" "C\xe2\x81\xa0", "ABC"},
+      {"\xe4\xbd\xa0\n\xe5\xa5\xbd\xe2\x80\x8b\xc3\xa9 \xf0\x9f\x8e\xb5", "\xe4\xbd\xa0 \xe5\xa5\xbd\xc3\xa9 \xf0\x9f\x8e\xb5"}};
+    for (unsigned i = 0; i < sizeof t / sizeof *t; i++) { start(t0); title(t[i].in); player("1,1.0,0"); assert(is(t[i].out)); now += 1000; assert(is(t[i].out) && changes == 1); }
+    // All 96 bytes, with a break in the middle and a 3-byte character at the end; the parser has dropped the character that doesn't fit.
+    char in[121] = "", out[121] = ""; for (unsigned i = 0; i < 40; i++) { strcat(in, i == 9 ? "abc" : "\xe7\x95\x8c"); strcat(out, i == 9 ? "a c" : "\xe7\x95\x8c"); }
+    in[28] = '\n'; out[TMN_TITLE_BYTES] = 0; start(t0); title(in); player("1,1.0,0"); assert(is(out));
+    // The snapshot, which goes up to the phone, keeps the title as the iPhone sent it.
+    assert(st.snap.title_len == TMN_TITLE_BYTES && !memcmp(st.snap.title, in, TMN_TITLE_BYTES)); }
+  // Nothing left: no title. After a song with one, its line goes as at an empty title, and a title with text brings the line back.
+  { static const char *const blank[] = {"   ", "\n", " \t\n", "\xe2\x80\x8b", "\xef\xbb\xbf\n"};
+    for (unsigned i = 0; i < sizeof blank / sizeof *blank; i++) {
+      start(t0); title(blank[i]); player("1,1.0,0"); assert(is(NULL)); title("Named"); assert(is("Named"));
+      title(blank[i]); now += TSG_PAUSE_MS - 1; assert(is("Named")); now += 1; assert(is(NULL)); title("Next"); assert(is("Next")); } }
 }
 
 int main(void) {
@@ -95,6 +112,6 @@ int main(void) {
   cases(UINT32_MAX - 10000);    /* ... inside the 15 s */
   cases(UINT32_MAX - 300000);   /* ... inside the ten minutes */
   _Static_assert(sizeof(((TSGSong *)0)->title) == TMN_TITLE_BYTES + 1, "a whole title and its end");
-  puts("PASS media_song: the line stays for as long as the song plays, silent minutes included; a new title in place; the holds after a pause and a feed pause; link loss at once; a busy read keeps the answer; right after a stall; a full title; across the clock's wrap");
+  puts("PASS media_song: the line stays for as long as the song plays, silent minutes included; a new title in place; the holds after a pause and a feed pause; link loss at once; a busy read keeps the answer; right after a stall; a full title; one row without control bytes and invisible marks, and a blank title as none; across the clock's wrap");
   return 0;
 }
