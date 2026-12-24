@@ -38,7 +38,9 @@ bool lock_cover_up(void){return Cover;}bool lock_cover_gone(void){return !Cover&
 const uint8_t stock_lcd_main_ldr[4],stock_lcd_left_ldr[4],stock_lcd_right_ldr[4],stock_lcd_state_ldr[4],stock_lcd_frames_ldr[4],stock_lcd_busy_ldr[4],stock_lcd_compose_ldr[4],stock_lcd_panel_ldr[4];
 static unsigned Forwarded,Posts,PostFails;static TDDJob Last;static uint8_t LastCode;static void (*LastFn)(uint8_t,void *);static int LastBytes;
 void stock_ft_select(void *m){(void)m;Forwarded++;}static unsigned Interval;void stock_ft_interval(unsigned u){CHECK(u==0x0c||u==0x30);Interval=u;}
-int stock_ctl_post(void (*f)(uint8_t,void *),uint8_t c,void *a,int n,uint8_t q){CHECK(!q);if(PostFails)return -1;Posts++;LastFn=f;LastCode=c;LastBytes=n;if(a){CHECK(n==sizeof Last);memcpy(&Last,a,sizeof Last);free(a);}else CHECK(!n);return 0;}
+/* Stock's control thread has a higher priority than the UI thread, so on the glasses a job runs before the post returns: AtOnce. Without it a test runs the job itself. */
+static bool AtOnce;
+int stock_ctl_post(void (*f)(uint8_t,void *),uint8_t c,void *a,int n,uint8_t q){CHECK(!q);if(PostFails)return -1;Posts++;LastFn=f;LastCode=c;LastBytes=n;if(a){CHECK(n==sizeof Last);memcpy(&Last,a,sizeof Last);}else CHECK(!n);if(AtOnce)f(c,a);free(a);return 0;}
 static uint8_t Sent[128];static unsigned SentBytes,SentOn,Sends;int tdp_rnlink_send(unsigned b,const uint8_t *p,unsigned n,void *x){(void)x;Sends++;SentOn=b;SentBytes=n;memcpy(Sent,p,n<128?n:128);return 0;}
 void *stock_rnl_alloc(size_t n){return malloc(n);}void stock_rnl_free(void *p){free(p);}
 static char Order[64];static void mark(char c){size_t n=strlen(Order);if(n<63)Order[n]=c;}
@@ -97,6 +99,19 @@ static void screenshot(void){
  while(LastCode==DUMP_JOB_STEP&&d->x.phase==TDD_HASH)LastFn(DUMP_JOB_STEP,NULL);
  CHECK(SentOn==0x11&&d->x.phase==TDD_SERVE&&d->open);LastFn(DUMP_JOB_CANCEL,NULL);CHECK(!d->open&&!Asked&&!d->x.list&&!d->x.chunk&&Interval==0x30);HoldTest=false;
 }
+/* The first screenshot after a start, with nothing before it and every job run inside its post: the job must find the state that the same
+ * command has just made. */
+static void first_shot(void){
+ for(unsigned eye=0;eye<2;eye++){
+  uint8_t r=99;free(Slot);Slot=NULL;HoldTest=AtOnce=true;Asked=0;State[TIO_STOCK_FILE_SENDING]=0;unsigned was=Sends;
+  CHECK(!shoot(eye,&r)&&Slot);TDDState *d=Slot;CHECK(d->open&&d->ready&&d->x.phase==TDD_PICTURE&&Asked==1&&Sends==was);
+  Ms+=250;dump_native_tick(Slot);CHECK(Sends==was+2&&SentOn==0x11&&d->x.phase==TDD_SERVE&&d->x.answered&&d->shot_tries==1);   /* the answer, then the file's offer */
+  LastFn(DUMP_JOB_CANCEL,NULL);CHECK(!d->open&&!Asked&&!d->x.list&&!d->x.chunk);
+ }
+ /* The flash copy's first messages the same way. */
+ uint8_t r=99;free(Slot);Slot=NULL;CHECK(hello(&r)&&r==TDD_R_OK&&Slot&&!((TDDState *)Slot)->open);
+ HoldTest=AtOnce=false;
+}
 int main(void){
  uint8_t r=99;Node.dev=&Any;
  /* Nothing exists before the first HELLO: the clock and the hook return at once, and the hook still forwards. */
@@ -150,6 +165,6 @@ int main(void){
  }
  HoldTest=false;
  dump_io_fast(true);CHECK(Interval==0x0c);dump_io_fast(false);CHECK(Interval==0x30);   /* short during a part, stock's own value after it */
- screenshot();
+ screenshot();first_shot();
  free(Slot);puts("dump-native: PASS (gate, screenshot, hook, jobs, hold, page order, bounds, literals)");return 0;
 }

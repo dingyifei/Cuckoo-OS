@@ -71,9 +71,8 @@ unsigned dump_io_shot_gate(void){
 bool dump_native_message(const uint8_t *data,unsigned bytes){
  uint8_t raw[32];if(!tdd_uncarrier(data,bytes,raw,false))return false;
  TDDCommand q;void **slot=lock_dump_slot();if(!slot||!tdq_decode(raw,sizeof raw,&q))return true;
- TDDState *d=*slot;TDDReply r;bool now=dump_command(&d,&q,&r);
- __atomic_store_n(slot,d,__ATOMIC_RELEASE);   /* made once, never freed */
- if(now)dump_io_reply(&r);
+ /* The slot itself, not a copy: a SHOT posts a job, and the job's thread, which looks there for the state, runs before the post returns. */
+ TDDReply r;if(dump_command((TDDState **)slot,&q,&r))dump_io_reply(&r);
  return true;
 }
 void dump_native_tick(void *state){dump_tick(state);}

@@ -165,7 +165,7 @@ static void answer(TDDState **state,const TDDCommand *q,TDDReply *r){
  unsigned gate=dump_io_gate();if(gate!=TDD_R_OK){r->result=(uint8_t)gate;return;}
  uint32_t now=dump_io_ms();
  if(q->op==TDD_OP_HELLO){
-  if(!d){d=dump_io_alloc(8,sizeof *d);if(!d){r->result=TDD_R_MEMORY;return;}memset(d,0,sizeof *d);*state=d;}
+  if(!d){d=dump_io_alloc(8,sizeof *d);if(!d){r->result=TDD_R_MEMORY;return;}memset(d,0,sizeof *d);dump_publish(state,d);}
   if(d->open){if(!d->shot)(void)dump_io_post(DUMP_JOB_CANCEL,NULL);r->result=TDD_R_BUSY;return;}   /* an old segment: ended now, the phone asks again. A screenshot goes on: it is over in seconds */
   uint32_t s=dump_io_random();d->session=s?s:1;d->sequence=q->sequence;d->command_ms=now;
   r->session=d->session;r->a=TDD_REGIONS;r->b=TDD_SEGMENT_MAX;return;

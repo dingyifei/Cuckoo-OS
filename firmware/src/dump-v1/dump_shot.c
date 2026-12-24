@@ -36,7 +36,7 @@ unsigned dump_shot_command(TDDState **state,const TDDCommand *q){
  TDDState *d=*state;TDDScreen s;
  if(d&&(d->session||__atomic_load_n(&d->open,__ATOMIC_ACQUIRE)))return TDD_R_BUSY;   /* a screenshot, a flash copy or the installer check */
  if(!dump_io_screen(&s)||!s.panel)return TDD_R_SCREEN_OFF;
- if(!d){d=dump_io_alloc(8,sizeof *d);if(!d)return TDD_R_MEMORY;memset(d,0,sizeof *d);*state=d;}
+ if(!d){d=dump_io_alloc(8,sizeof *d);if(!d)return TDD_R_MEMORY;memset(d,0,sizeof *d);dump_publish(state,d);}
  uint32_t id=dump_io_random();
  d->shot_session=id?id:1;d->shot_eye=q->region;d->shot_tries=0;d->ready=0;
  d->shot_ms=d->active_ms=d->poke_ms=dump_io_ms();d->shot=TDD_SHOT_TAKING;d->open=1;

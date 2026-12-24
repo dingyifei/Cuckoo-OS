@@ -63,7 +63,8 @@ typedef struct {
  uint32_t piece,piece_session;                   /* the largest piece to send, and the session it was measured in */
 } TDDState;
 /* UI thread. True: the reply is filled in and the caller sends it. False: a SHOT was accepted, and its answer comes from the
- * control thread. *state: in, the state or NULL; HELLO and SHOT make it. */
+ * control thread. *state: the place where dump_job's caller finds the state, NULL until HELLO or SHOT make it. */
+static inline void dump_publish(TDDState **state,TDDState *made){__atomic_store_n(state,made,__ATOMIC_RELEASE);}   /* before any post: the control thread may run the job at once. Made once, never freed */
 bool dump_command(TDDState **state,const TDDCommand *,TDDReply *);
 void dump_tick(TDDState *);
 /* Control thread. */
