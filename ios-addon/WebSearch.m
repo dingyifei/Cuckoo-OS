@@ -12,7 +12,7 @@ static NSDictionary<NSString*,NSArray<NSString*>*> *StatusTable(void){
         @"todoRefused":@[@"To-do not created: only one standalone create is allowed per request, and never after a search.",@"待办写入未执行：本轮只允许一次独立创建，搜索后不执行写入。" /*i18n:keep*/],
         @"searchRefused":@[@"Search is off or the tool limit for this request was reached.",@"未启用搜索或达到本轮工具上限。" /*i18n:keep*/],
         @"progress.knowledge":@[@"\nCodex is searching the knowledge base…\n",@"\nCodex 正在查询知识库…\n" /*i18n:keep*/],
-        @"progress.todo":@[@"\nAdding the to-do and checking the official list…\n",@"\n正在提交待办并核对官方列表…\n" /*i18n:keep*/],
+        @"progress.todo":@[@"\nAdding the to-do and checking RayNeo's list…\n",@"\n正在提交待办并核对官方列表…\n" /*i18n:keep*/],
         @"progress.search":@[@"\nSearching the web…\n",@"\n正在联网搜索…\n" /*i18n:keep*/],
         @"knowledgeUnavailable":@[@"The knowledge tool is unavailable.",@"知识库工具不可用。" /*i18n:keep*/],
         @"todoInvalid":@[@"To-do tool arguments were invalid or repeated; nothing was done.",@"待办工具参数无效或重复调用，未执行。" /*i18n:keep*/],
@@ -33,7 +33,7 @@ static NSDictionary<NSString*,NSArray<NSString*>*> *StatusTable(void){
         @"net.offline":@[@"no network; check this app's network permission",@"手机无可用网络，请检查本 App 的联网权限" /*i18n:keep*/],
         @"net.lost":@[@"network connection lost; try again",@"网络连接中断，请重试" /*i18n:keep*/],
         @"net.tls":@[@"TLS or certificate check failed; security checks were not lowered",@"TLS 或证书校验失败，未降低安全校验" /*i18n:keep*/],
-        @"net.cancelled":@[@"request cancelled",@"请求被取消" /*i18n:keep*/],
+        @"net.cancelled":@[@"request canceled",@"请求被取消" /*i18n:keep*/],
         @"config.missing":@[@"Set up a valid HTTPS endpoint, model and key first.",@"请先配置有效的 HTTPS 接口、模型和 Key。" /*i18n:keep*/],
         @"stream.rewritten":@[@"\n[The reply stream changed format; this turn was stopped.]",@"\n[回复流格式变化，本轮已停止。]" /*i18n:keep*/],
     };});return table;

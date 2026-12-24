@@ -1,28 +1,28 @@
 {"key":"\n---\n\n# 输入转写（原样保留）\n\n%@\n","en":"\n---\n\n# Input transcript (preserved verbatim)\n\n%@\n"}
 {"key":"\n内存容量不是当前可分配量；渲染提交不是面板 FPS。会话编号不是启动计数。本报告不等于崩溃日志；缓冲丢弃/传输缺口不能被解释为完整记录。\n","en":"\nMemory capacity is not the amount currently allocatable; render submissions are not panel FPS. A session ID is not a boot count. This report is not a crash log; a record with dropped buffers or transfer gaps must not be treated as complete.\n"}
-{"key":"\n前3秒完整显示，随后小提示；10秒后释放亮屏保持，随后按系统息屏。短按暂停/继续，长按停止并退出（TFP1-04）；手机断连也可操作。抬头需开启原厂头控；到时空闲才提醒。重启眼镜会中断本轮计时。","en":"\nShow the full timer for the first 3 seconds, then a small hint; release the keep-awake setting after 10 seconds and follow the system screen-off timer. Short press to pause/resume; long press to stop and exit. Works even when the phone disconnects. Raise-to-wake requires the factory head-control feature. When time is up, alerts appear only while the glasses are idle. Restarting the glasses interrupts this timer.","zh":"\n前3秒完整显示，随后小提示；10秒后释放亮屏保持，随后按系统息屏。短按暂停/继续，长按停止并退出；手机断连也可操作。抬头需开启原厂头控；到时空闲才提醒。重启眼镜会中断本轮计时。"}
+{"key":"\n前3秒完整显示，随后小提示；10秒后释放亮屏保持，随后按系统息屏。短按暂停/继续，长按停止并退出（TFP1-04）；手机断连也可操作。抬头需开启原厂头控；到时空闲才提醒。重启眼镜会中断本轮计时。","en":"\nShow the full timer for the first 3 seconds, then a small hint; release the keep-awake setting after 10 seconds and follow the system screen-off timer. Short press to pause/resume; long press to stop and exit. Works even when the phone disconnects. Raise-to-wake needs RayNeo's head control to be on. When time is up, alerts appear only while the glasses are idle. Restarting the glasses interrupts this timer.","zh":"\n前3秒完整显示，随后小提示；10秒后释放亮屏保持，随后按系统息屏。短按暂停/继续，长按停止并退出；手机断连也可操作。抬头需开启原厂头控；到时空闲才提醒。重启眼镜会中断本轮计时。"}
 {"key":"\n存在范围限制或跳过文件","en":"\nSome scope limits apply or files were skipped"}
 {"key":"\n官方完成回调：%lu；语音退出入口：%@","en":"\nRayNeo app completion callbacks: %lu; voice exit entry point: %@"}
 {"key":" · 已保存","en":" · Saved"}
 {"key":" · 正在运行","en":" · Running"}
 {"key":" · 点此管理清空","en":" · Tap here to manage and clear"}
 {"key":"# 咕咕OS 眼镜诊断\n\n保留采样：%lu；序号缺口：%lu；窗口淘汰：%lu。\n\n","en":"# Cuckoo OS glasses diagnostics\n\nSamples retained: %lu; sequence gaps: %lu; window evictions: %lu.\n\n"}
-{"key":"# 全天智记导出\n\n来源：启用私用扩展后旁路保存的官方最终文字。不代表完整历史或逐字准确稿。\n\n","en":"# All-day Lifelog export\n\nSource: Final text from the RayNeo app, saved in parallel after enabling the private extension. This does not guarantee a complete history or a verbatim transcript.\n\n"}
-{"key":"# 全天智记已保存文字\n\n仅含启用扩展保存后收到的最终文字，不是完整历史或原音频。时间为手机接收时间。\n\n","en":"# All-day Lifelog saved text\n\nIncludes only final text received after saving was enabled in the extension; not the complete history or original audio. Times are when the phone received it.\n\n"}
+{"key":"# 全天智记导出\n\n来源：启用私用扩展后旁路保存的官方最终文字。不代表完整历史或逐字准确稿。\n\n","en":"# Lifelog export\n\nSource: Final text from the RayNeo app, saved in parallel after enabling the private extension. This does not guarantee a complete history or a verbatim transcript.\n\n"}
+{"key":"# 全天智记已保存文字\n\n仅含启用扩展保存后收到的最终文字，不是完整历史或原音频。时间为手机接收时间。\n\n","en":"# Lifelog saved text\n\nIncludes only final text received after saving was enabled in the extension; not the complete history or original audio. Times are when the phone received it.\n\n"}
 {"key":"# 自有模型整理\n\n模型：%@\n\n来源：用户确认的转写文字；保留官方 ASR。共 %lu 段，全部处理完成。以下是逐段整理，不冒充全文综合结论；行动项仅为建议，未自动创建待办。\n\n","en":"# Custom model summary\n\nModel: %@\n\nSource: user-confirmed transcript; original RayNeo app ASR retained. %lu segments processed. The following is a segment-by-segment summary, not an overall conclusion. Action items are suggestions only; no to-dos were created automatically.\n\n"}
 {"key":"## 第 %lu 段\n\n%@\n\n","en":"## Segment %lu\n\n%@\n\n"}
 {"key":"%@\n## 自动记录\n\n运行：%@；手机版：DIAGNOSTICS-PHONE-02；进程：%d；快照版本：%lu。\n\n状态：%@；停止原因：%@；事件：%lu；事件淘汰：%lu。\n\n完整时间线见 JSON。协议回执不等于镜片视觉确认；采样静默的原因可能未知。报告不是崩溃转储。\n","en":"%@\n## Automatic record\n\nRun: %@; phone build: DIAGNOSTICS-PHONE-02; process: %d; snapshot version: %lu.\n\nStatus: %@; stop reason: %@; events: %lu; events evicted: %lu.\n\nSee JSON for the full timeline. A protocol acknowledgement does not confirm what appeared on the glasses display; the reason for silent sampling may be unknown. This report is not a crash dump.\n"}
 {"key":"%@\n官方发送上下文：%@","en":"%@\nRayNeo app send context: %@"}
 {"key":"%@ · %@ 条\n更新时间：%@\n%@%@","en":"%@ · %@ items\nUpdated: %@\n%@%@"}
 {"key":"%@ · %lu 字节，等待眼镜回执","en":"%@ · %lu bytes; waiting for glasses acknowledgement"}
-{"key":"%@ · v%@\n%lu 页 · %@ 字节（解压）\n540 × 180 原生组件预览，字体以镜片为准。\n权限：%@\nZIP SHA-256\n%@","en":"%@ · v%@\n%lu pages · %@ bytes (uncompressed)\n540 × 180 native component preview; check font appearance on the glasses display.\nPermissions: %@\nZIP SHA-256\n%@"}
+{"key":"%@ · v%@\n%lu 页 · %@ 字节（解压）\n540 × 180 原生组件预览，字体以镜片为准。\n权限：%@\nZIP SHA-256\n%@","en":"%@ · v%@\nPages: %lu · %@ bytes (uncompressed)\n540 × 180 native component preview; check font appearance on the glasses display.\nPermissions: %@\nZIP SHA-256\n%@"}
 {"key":"%@ · 版本 %@\n来源：%@\n仅发布此快照，保留其他卡片，不改变排序。","en":"%@ · Version %@\nSource: %@\nPublishes only this snapshot; preserves other cards and their order."}
 {"key":"%@ · 离线模板\n%@","en":"%@ · Offline template\n%@"}
 {"key":"%@，%@","en":"%@, %@"}
 {"key":"%d KiB 灰度像素；等比缩小留黑边。协议 v%d，需匹配本轮 AP。","en":"%d KiB grayscale pixels; scaled to fit with black bars. Protocol v%d; must match this session’s AP."}
 {"key":"%lu / 50 条 · 当前进程内存 · 只含成功问答","en":"%lu / 50 entries · in-process memory · successful Q&A only"}
-{"key":"%lu 个组件 · 本机草稿 · 点按编辑","en":"%lu components · Phone draft · Tap to edit"}
-{"key":"%lu 个组件 · 点选使用 · 示例数据","en":"%lu components · Tap to use · Sample data"}
+{"key":"%lu 个组件 · 本机草稿 · 点按编辑","en":"Components: %lu · Phone draft · Tap to edit"}
+{"key":"%lu 个组件 · 点选使用 · 示例数据","en":"Components: %lu · Tap to use · Sample data"}
 {"key":"%u 米","en":"%u m"}
 {"key":"0–100 · 静态示例","en":"0–100 · Static demo"}
 {"key":"1 · 从照片选择","en":"1 · Choose from Photos"}
@@ -207,7 +207,7 @@
 {"key":"flashDump.again","en":"Delete copy and start again","zh":"删除副本并重新开始"}
 {"key":"flashDump.again.title","en":"Delete the copy and start again?","zh":"删除副本并重新开始？"}
 {"key":"flashDump.backup","en":"Recovery backup","zh":"恢复备份"}
-{"key":"flashDump.backup.check","en":"Compare it on the computer with the ZIP of the last 1.0.6.11 firmware that ran on the glasses (tools/flash-dump).","zh":"请在电脑上与眼镜最后运行过的 1.0.6.11 固件 ZIP 比对（tools/flash-dump）。"}
+{"key":"flashDump.backup.check","en":"Compare it on the computer (tools/flash-dump). Once Glasses runtime says \"Backup complete\", use the ZIP of the firmware that runs on the glasses. RayNeo's own 1.0.7.22 does not renew the backup: then use the ZIP of the firmware that ran before it.","zh":"请在电脑上与眼镜最后运行过的 1.0.6.11 固件 ZIP 比对（tools/flash-dump）。"}
 {"key":"flashDump.backup.notRead","en":"Not read yet","zh":"尚未读取"}
 {"key":"flashDump.backup.read","en":"Read","zh":"已读取"}
 {"key":"flashDump.confirm.message","en":"The glasses send the list of their files, the recovery backup, then fonts and resources. Nothing on the glasses is changed. Keep the RayNeo app in front and the glasses connected and charging, and make no voice recording until the copy has ended.","zh":"眼镜会依次发送文件列表、恢复备份、字体和资源。眼镜上的内容不会改变。请让 RayNeo 应用保持在前台，眼镜保持连接并充电，复制结束前请勿录音。"}
@@ -226,12 +226,12 @@
 {"key":"flashDump.detail.unstable","en":"%u parts did not arrive whole","zh":"%u 段未能完整收到"}
 {"key":"flashDump.detail.unstable.one","en":"1 part did not arrive whole","zh":"1 段未能完整收到"}
 {"key":"flashDump.footer","en":"The copy starts and goes on only when you tap, and stops when the glasses disconnect or the app leaves the screen.","zh":"只有点按后才会开始或继续；眼镜断开或应用离开前台时会停止。"}
-{"key":"flashDump.info","en":"What it is\nA copy of the glasses' own flash memory, made by the glasses and kept on this phone: the list of files, the recovery backup, fonts, resources and, if you allow it, settings and personal data.\n\nOrder and time\nThe list of files and the recovery backup come first, then fonts and resources. Personal data comes last, and only if you add it. After the first 2 MB the copy stops and shows how long the rest takes. You can stop at any time and go on later, as long as the firmware and the backup on the glasses stay the same.\n\nWhat it changes\nNothing on the glasses. The firmware part can only read, and only from a fixed list of regions.\n\nWhat it leaves out\nThe Bluetooth core's own memory and the spare bytes of the flash pages.\n\nDuring a copy\nMake no voice recording, Lifelog recording or call. Nobody has tried it, and neither the phone nor the glasses check for it.\n\nWhen it does not run\nNot while this app's wire log records: switch it off first on the Wire log page. The glasses refuse in the first 5 minutes after a start, while they are locked or updating, when a battery is too warm, and when one is low without a charger.\nWith a PIN set, the glasses can lock during a long copy, and the copy stops. Unlock them and go on.\n\nChecking the backup\nThe computer tool compares it with the ZIP of the last 1.0.6.11 firmware that ran on the glasses, also after a move to 1.0.7.22, which does not renew the backup. If it says READ ERROR, stop, keep the copied files, send the tool's output, and wait for us. Do not copy again and take the better result.\n\nPrivacy\nThe files stay in this app's private folder until you share or delete them. Nothing is uploaded.\n\nIf the glasses drop\nThe copy stops and waits for your tap. After two drops in a row it switches itself off.","zh":"这是什么\n眼镜自身闪存的副本，由眼镜读取并保存在这台手机上：文件列表、恢复备份、字体、资源，以及经你允许后的设置和个人数据。\n\n顺序和时间\n先复制文件列表和恢复备份，然后是字体和资源。个人数据排在最后，而且只有你加入后才会复制。收到最初的 2 MB 后，复制会停下并显示其余部分所需的时间。你可以随时停止，以后再继续，只要眼镜上的固件和备份没有变化。\n\n会改变什么\n不会改变眼镜上的任何内容。固件部分只能读取，而且只能读取固定列表中的区域。\n\n不包含什么\n蓝牙核心自己的存储器，以及闪存页的备用字节。\n\n复制期间\n请勿录音、使用全天智记录音或通话。这些情况尚未试过，手机和眼镜都不会检查。\n\n何时不会运行\n本应用的通信记录录制期间不会复制，请先在“通信记录”页面关闭。眼镜启动后的 5 分钟内、锁定或更新时、电池温度过高时，以及电量低且未充电时，眼镜会拒绝。\n如果设置了 PIN，眼镜可能在长时间复制期间锁定，复制随即停止。解锁后可以继续。\n\n检查备份\n电脑端工具会把备份与眼镜最后运行过的 1.0.6.11 固件 ZIP 比对。升级到 1.0.7.22 后也是如此，因为它不会更新备份。如果结果是 READ ERROR，请停止，保留已复制的文件，发送工具的输出，并等待我们答复。不要重新复制再挑选更好的结果。\n\n隐私\n文件保存在本应用的私有文件夹中，直到你分享或删除。不会上传任何内容。\n\n眼镜断开时\n复制会停止并等待你点按。连续断开两次后会自动关闭。"}
+{"key":"flashDump.info","en":"What it is\nA copy of the glasses' own flash memory, made by the glasses and kept on this phone: the list of files, the recovery backup, fonts, resources and, if you allow it, settings and personal data.\n\nOrder and time\nThe list of files and the recovery backup come first, then fonts and resources. Personal data comes last, and only if you add it. After the first 2 MB the copy stops and shows how long the rest takes. You can stop at any time and go on later, as long as the firmware and the backup on the glasses stay the same.\n\nWhat it changes\nNothing on the glasses. The firmware part can only read, and only from a fixed list of regions.\n\nWhat it leaves out\nThe Bluetooth core's own memory and the spare bytes of the flash pages.\n\nDuring a copy\nMake no voice recording, Lifelog recording or call. Nobody has tried it, and neither the phone nor the glasses check for it.\n\nWhen it does not run\nNot while this app's wire log records: switch it off first on the Wire log page. The glasses refuse in the first 5 minutes after a start, while they are locked or updating, when a battery is too warm, and when one is low without a charger.\nWith a PIN set, the glasses can lock during a long copy, and the copy stops. Unlock them and go on.\n\nChecking the backup\nThe computer tool compares it with a ZIP. Once Glasses runtime says \"Backup complete\", that is the ZIP of the firmware that runs on the glasses. RayNeo's own 1.0.7.22 does not renew the backup: then it is the ZIP of the firmware that ran before it. If it says READ ERROR, stop, keep the copied files, send the tool's output, and wait for us. Do not copy again and take the better result.\n\nPrivacy\nThe files stay in this app's private folder until you share or delete them. Nothing is uploaded.\n\nIf the glasses drop\nThe copy stops and waits for your tap. After two drops in a row it switches itself off.","zh":"这是什么\n眼镜自身闪存的副本，由眼镜读取并保存在这台手机上：文件列表、恢复备份、字体、资源，以及经你允许后的设置和个人数据。\n\n顺序和时间\n先复制文件列表和恢复备份，然后是字体和资源。个人数据排在最后，而且只有你加入后才会复制。收到最初的 2 MB 后，复制会停下并显示其余部分所需的时间。你可以随时停止，以后再继续，只要眼镜上的固件和备份没有变化。\n\n会改变什么\n不会改变眼镜上的任何内容。固件部分只能读取，而且只能读取固定列表中的区域。\n\n不包含什么\n蓝牙核心自己的存储器，以及闪存页的备用字节。\n\n复制期间\n请勿录音、使用全天智记录音或通话。这些情况尚未试过，手机和眼镜都不会检查。\n\n何时不会运行\n本应用的通信记录录制期间不会复制，请先在“通信记录”页面关闭。眼镜启动后的 5 分钟内、锁定或更新时、电池温度过高时，以及电量低且未充电时，眼镜会拒绝。\n如果设置了 PIN，眼镜可能在长时间复制期间锁定，复制随即停止。解锁后可以继续。\n\n检查备份\n电脑端工具会把备份与眼镜最后运行过的 1.0.6.11 固件 ZIP 比对。升级到 1.0.7.22 后也是如此，因为它不会更新备份。如果结果是 READ ERROR，请停止，保留已复制的文件，发送工具的输出，并等待我们答复。不要重新复制再挑选更好的结果。\n\n隐私\n文件保存在本应用的私有文件夹中，直到你分享或删除。不会上传任何内容。\n\n眼镜断开时\n复制会停止并等待你点按。连续断开两次后会自动关闭。"}
 {"key":"flashDump.installer","en":"Installer in use","zh":"正在使用的安装程序"}
 {"key":"flashDump.installer.a","en":"A","zh":"A"}
 {"key":"flashDump.installer.b","en":"B","zh":"B"}
 {"key":"flashDump.installer.copying","en":"Not while the flash copy runs.","zh":"复制闪存期间不可用。"}
-{"key":"flashDump.installer.footer","en":"The glasses keep their installer twice, as copy A and copy B. RayNeo's 1.0.7.22 may go on only when this says A. If it says B or Unclear, don't install it, and send a screenshot of this page. Only this mark is read, nothing personal.","zh":"眼镜里有两份安装程序：A 和 B。只有这里显示 A 时，才能安装 RayNeo 的 1.0.7.22。如果显示 B 或“无法确定”，请不要安装，并发送此页面的截图。这里只读取这个标记，不涉及个人内容。"}
+{"key":"flashDump.installer.footer","en":"The glasses keep their installer twice, as copy A and copy B. This matters before the step from 1.0.6.11 to RayNeo's 1.0.7.22, which may go on only when this says A. If it says B or Unclear, don't install it, and send a screenshot of this page. Only this mark is read, nothing personal.","zh":"眼镜里有两份安装程序：A 和 B。只有这里显示 A 时，才能安装 RayNeo 的 1.0.7.22。如果显示 B 或“无法确定”，请不要安装，并发送此页面的截图。这里只读取这个标记，不涉及个人内容。"}
 {"key":"flashDump.installer.noTemperature","en":"The glasses could not read a battery temperature. Restart the glasses once, wait 5 minutes and try again. If this comes back, stop and send a screenshot of this page.","zh":"眼镜无法读取电池温度。请重启眼镜一次，等待 5 分钟后再试。若再次出现，请停止并发送此页面的截图。"}
 {"key":"flashDump.installer.notRead","en":"Not read","zh":"未读取"}
 {"key":"flashDump.installer.read","en":"Read installer mark","zh":"读取安装程序标记"}
@@ -605,7 +605,7 @@
 {"key":"lock.idle.worn","en":"Also while worn","zh":"佩戴时也计时"}
 {"key":"lock.idle.noMotion","en":"Worn glasses lock after this time too.","zh":"佩戴时也会在这段时间后锁定。"}
 {"key":"lock.idle.withMotionLine","en":"%1$@. %2$@","zh":"%1$@。%2$@"}
-{"key":"lock.info.auto","en":"Automatic locking\nAfter folding: glasses folded for at least this long lock when they are unfolded. When idle: glasses not used for this long lock before their screen turns on again. Without head motion only knob and button use counts, so worn glasses also lock after the idle time. Choose 240 min to lock mainly when folded.","zh":"自动锁定\n折叠后：眼镜折叠达到这段时间后，再打开时会锁定。闲置时：眼镜在这段时间内没有使用，屏幕再次亮起前会锁定。没有头部动作时，只有旋钮和按键操作算作使用，所以即使正在佩戴，眼镜也会在闲置时间后锁定。选择 240 分钟可主要在折叠后锁定。"}
+{"key":"lock.info.auto","en":"Automatic locking\nAfter folding: glasses folded for at least this long lock when they are unfolded. When idle: glasses not used for this long lock before their screen turns on again. Without head motion only use of the wheel and the button counts, so worn glasses also lock after the idle time. Choose 240 min to lock mainly when folded.","zh":"自动锁定\n折叠后：眼镜折叠达到这段时间后，再打开时会锁定。闲置时：眼镜在这段时间内没有使用，屏幕再次亮起前会锁定。没有头部动作时，只有旋钮和按键操作算作使用，所以即使正在佩戴，眼镜也会在闲置时间后锁定。选择 240 分钟可主要在折叠后锁定。"}
 {"key":"lock.info.title","en":"About the glasses lock","zh":"关于眼镜锁"}
 {"key":"lock.info.unlock","en":"Unlocking\nThe phone paired with the glasses can always unlock them, without the PIN. Change PIN does not ask for the old PIN, so it also helps when the PIN is forgotten.","zh":"解锁\n与眼镜配对的手机无需 PIN 即可随时解锁眼镜。更改 PIN 不需要旧 PIN，忘记 PIN 时也可以用它。"}
 {"key":"lock.info.worn","en":"Stay unlocked while worn\nUses head motion. Works after this phone has connected to the glasses. When off, the glasses lock after the idle time even while worn.","zh":"佩戴时保持解锁\n使用头部动作。本手机连接眼镜后生效。关闭时，即使正在佩戴，眼镜也会在闲置时间后锁定。"}
@@ -840,8 +840,8 @@
 {"key":"apple.assets.unsupported","en":"Unsupported","zh":"不支持"}
 {"key":"apple.captions.unavailable.message","en":"Requires iOS 26+ and the packaged TurboAppleAI module. The Hy-MT2 module is optional. Prepare speech and translation packs on the Live captions page.","zh":"需要 iOS 26 或更新版本，并已打包 TurboAppleAI 模块。Hy-MT2 模块可选。请在实时字幕页面准备语音和翻译资源。"}
 {"key":"apple.captions.unavailable.title","en":"Live captions unavailable","zh":"实时字幕不可用"}
-{"key":"apple.fallback.detail","en":"Applies only to voice questions in custom-endpoint mode. The official voice service must remain reachable.","zh":"仅用于自有接口模式的语音问题，官方语音服务仍须可用。"}
-{"key":"apple.fallback.title","en":"Use Apple model when my endpoint fails","zh":"自有接口失败时改用 Apple 模型"}
+{"key":"apple.fallback.detail","en":"Applies only to voice questions while Answer with is Custom model or Hermes. RayNeo's voice service must still be reachable.","zh":"仅用于自有接口模式的语音问题，官方语音服务仍须可用。"}
+{"key":"apple.fallback.title","en":"Use the Apple model when Custom model or Hermes fails","zh":"自有接口失败时改用 Apple 模型"}
 {"key":"apple.model.unavailable","en":"Apple model unavailable","zh":"Apple 模型不可用"}
 {"key":"apple.recording.auto","en":"Transcribe on device · Auto","zh":"本机转写 · 自动"}
 {"key":"apple.recording.en","en":"Transcribe on device · English","zh":"本机转写 · 英语"}
@@ -982,7 +982,7 @@
 {"key":"common.info","en":"About this screen","zh":"关于本页"}
 {"key":"common.ok","en":"OK","zh":"好"}
 {"key":"common.save","en":"Save","zh":"保存"}
-{"key":"common.ui.alwaysOnAudio.notice.title","en":"All-day Lifelog audio","zh":"全天智记音频"}
+{"key":"common.ui.alwaysOnAudio.notice.title","en":"Lifelog audio","zh":"全天智记音频"}
 {"key":"common.ui.alwaysOnAudio.save.action","en":"Save audio","zh":"保存音频"}
 {"key":"common.ui.alwaysOnAudio.save.message","en":"When you next use Lifelog in the RayNeo app, the audio of real conversations is also saved on this phone. Make sure everyone recorded agrees.","zh":"之后使用官方全天智记时，真实谈话的音频也会保存在这台手机上。请确保被录音的人都已同意。"}
 {"key":"common.ui.alwaysOnAudio.save.title","en":"Save audio from future Lifelog sessions?","zh":"保存之后的智记音频？"}
@@ -1011,15 +1011,15 @@
 {"key":"common.ui.recordingText.send.title","en":"Send transcript text?","zh":"发送转写文字？"}
 {"key":"common.ui.sensorLog.copying","en":"Not while Flash copy is reading the glasses","zh":"闪存副本页正在读取眼镜时不可用"}
 {"key":"common.ui.sensorLog.confirm.action","en":"Request once","zh":"请求一次"}
-{"key":"common.ui.sensorLog.confirm.message","en":"Asks the glasses for their system log once and reads the sensor lines out of it on this phone. Nothing is uploaded. Keep the official connection open.","zh":"向眼镜请求一次系统日志，并在本机读取其中的传感器行。不会上传任何内容。请保持官方连接。"}
+{"key":"common.ui.sensorLog.confirm.message","en":"Asks the glasses for their system log once and reads the sensor lines out of it on this phone. Nothing is uploaded. Keep the RayNeo app open and the glasses connected.","zh":"向眼镜请求一次系统日志，并在本机读取其中的传感器行。不会上传任何内容。请保持官方连接。"}
 {"key":"common.ui.sensorLog.confirm.title","en":"Request the glasses log?","zh":"请求眼镜日志？"}
-{"key":"common.ui.sensorLog.footer","en":"Read-only. Sends one request and only watches the reply; the stock app still handles the file. Results stay on this phone. Pull soon after power-on, since the glasses log ring is small.","zh":"只读。只发送一次请求并旁听回复，文件仍由官方应用处理。结果只留在本机。请在眼镜开机后尽早读取，日志环形缓冲区很小。"}
+{"key":"common.ui.sensorLog.footer","en":"Read-only. Sends one request and only watches the reply; the RayNeo app still handles the file. Results stay on this phone. Pull soon after power-on, since the glasses log ring is small.","zh":"只读。只发送一次请求并旁听回复，文件仍由官方应用处理。结果只留在本机。请在眼镜开机后尽早读取，日志环形缓冲区很小。"}
 {"key":"common.ui.sensorLog.lines","en":"Sensor and crash lines","zh":"传感器和崩溃行"}
 {"key":"common.ui.sensorLog.nomatch","en":"The log decoded but holds no sensor or crash lines.","zh":"日志已解码，但没有传感器或崩溃行。"}
-{"key":"common.ui.sensorLog.notready","en":"Not ready: open the official home page first","zh":"未就绪：请先打开官方首页"}
+{"key":"common.ui.sensorLog.notready","en":"Not ready: open the RayNeo app's home page first","zh":"未就绪：请先打开官方首页"}
 {"key":"common.ui.sensorLog.ready","en":"Ready","zh":"就绪"}
 {"key":"common.ui.sensorLog.request","en":"Request sensor log","zh":"请求传感器日志"}
-{"key":"common.ui.sensorLog.state.abi","en":"Not sent: the official transport is not available","zh":"未发送：官方传输不可用"}
+{"key":"common.ui.sensorLog.state.abi","en":"Not sent: the RayNeo app's transport is not available","zh":"未发送：官方传输不可用"}
 {"key":"common.ui.sensorLog.state.done","en":"Decoded %lu bytes of log; %lu sensor and crash lines","zh":"已解码 %lu 字节日志；传感器和崩溃行 %lu 条"}
 {"key":"common.ui.sensorLog.state.doneEarly","en":"Completion notice arrived before a file notice; nothing to read","zh":"完成通知早于文件通知；没有可读内容"}
 {"key":"common.ui.sensorLog.state.exception","en":"The send call raised an error; result unknown, not retried","zh":"发送调用出错；结果未知，不重试"}
@@ -1028,7 +1028,7 @@
 {"key":"common.ui.sensorLog.state.nodecode","en":"Received %lu of %llu bytes; could not decode them as lz4","zh":"收到 %lu / %llu 字节；无法按 lz4 解码"}
 {"key":"common.ui.sensorLog.state.notaccepted","en":"The transport did not confirm the request; result unknown, not retried","zh":"传输层未确认请求；结果未知，不重试"}
 {"key":"common.ui.sensorLog.state.notice","en":"Glasses announced %@ (%llu bytes)","zh":"眼镜通知了 %@（%llu 字节）"}
-{"key":"common.ui.sensorLog.state.notready","en":"Not sent: no recent official traffic; open the official home page and try again","zh":"未发送：没有近期官方通信；请打开官方首页后重试"}
+{"key":"common.ui.sensorLog.state.notready","en":"Not sent: no recent glasses traffic; open the RayNeo app's home page and try again","zh":"未发送：没有近期官方通信；请打开官方首页后重试"}
 {"key":"common.ui.sensorLog.state.progress","en":"Received %lu of %llu bytes","zh":"已收到 %lu / %llu 字节"}
 {"key":"common.ui.sensorLog.state.requested","en":"Requested once; waiting for the glasses","zh":"已请求一次；等待眼镜"}
 {"key":"common.ui.sensorLog.state.timeout","en":"No log in 180 seconds; result unknown, not retried","zh":"180 秒内没有日志；结果未知，不重试"}
@@ -1036,7 +1036,7 @@
 {"key":"common.ui.subtitle.confirm.action","en":"Mark as exited","zh":"标记为已退出"}
 {"key":"common.ui.subtitle.confirm.message","en":"Only when the glasses show Home and recording, Lifelog, teleprompter, captions and voice conversations have stopped. This is not a protocol exit acknowledgement.","zh":"仅当眼镜已回首页，且录音、智记、提词、字幕、语音对话均已结束时使用。这不是协议退出回执。"}
 {"key":"common.ui.subtitle.confirm.title","en":"Mark the glasses as exited?","zh":"把眼镜标记为已退出？"}
-{"key":"common.ui.tdPhone.noReport.message","en":"After capture is enabled, samples or the failure reason are saved automatically.","zh":"开启过采集后，会自动保存采样或失败原因。"}
+{"key":"common.ui.tdPhone.noReport.message","en":"Once a collection has started, its samples, or the reason it failed, are saved automatically.","zh":"开启过采集后，会自动保存采样或失败原因。"}
 {"key":"common.ui.tdPhone.noReport.title","en":"No report yet","zh":"还没有报告"}
 {"key":"common.ui.todo.create.action","en":"Create test item","zh":"创建测试项"}
 {"key":"common.ui.todo.create.message","en":"The RayNeo app's to-do flow tries to add a test item with a random number; other to-dos stay as they are. It is not sent again, even after a timeout.","zh":"将通过官方待办流程尝试新增一条随机编号测试项，不动其他待办。即使超时也不会重发。"}
@@ -1119,7 +1119,7 @@
 {"key":"hub.info.topic.editor.appInstall","en":"Installing\nOnly the app is installed; no firmware is flashed. The glasses hold up to four apps, and an app already there can only be replaced by a newer version. Bring the glasses back to Home and end other tasks first.","zh":"安装\n只安装应用，不刷固件。眼镜最多保存四个应用，已有的应用只能用更高版本替换。安装前请让眼镜回到首页并结束其他任务。"}
 {"key":"hub.info.topic.editor.backend","en":"Your backend\nUse your own HTTPS service and a token with the phone role. Cuckoo OS reads the service's identity, then links its device ID to the glasses connected now. Linking sends no cards.","zh":"你的后端\n使用你自己的 HTTPS 服务和 phone 角色的 Token。咕咕OS 读取服务的身份后，把它的设备 ID 绑定到当前连接的眼镜。绑定时不发送卡片。"}
 {"key":"hub.info.topic.editor.dashboard","en":"The test card\nSending adds or updates this test card and moves it to the top; the other cards move down in their order. It shows demo values only and reads no accounts or computers. Older firmware cannot show this layout.","zh":"测试卡片\n发送会新增或更新这张测试卡并置顶，其他卡片按原顺序后移。卡片只显示演示数值，不读取账户或电脑。旧固件无法显示这种排版。"}
-{"key":"hub.info.topic.history","en":"Conversation memory\nKeeps the last 50 messages between you and your own model until the app quits, so it can follow the conversation. Clearing it removes this memory and the questions that wait to be sent to Hermes, not the RayNeo app's records, and Hermes starts a new conversation; an answer in progress is cancelled and Answer with goes back to RayNeo assistant.","zh":"对话上下文\n保存你与自有模型之间最近 50 条消息，直到 App 退出，供模型理解上下文。清空会删除这份上下文和等待发送给 Hermes 的问题，不删除 RayNeo App 的记录，Hermes 会开始新的对话；正在生成的回答会取消，回答方式回到“RayNeo 助手”。"}
+{"key":"hub.info.topic.history","en":"Conversation memory\nKeeps the last 50 messages between you and your own model until the app quits, so it can follow the conversation. Clearing it removes this memory and the questions that wait to be sent to Hermes, not the RayNeo app's records, and Hermes starts a new conversation; an answer in progress is canceled and Answer with goes back to RayNeo assistant.","zh":"对话上下文\n保存你与自有模型之间最近 50 条消息，直到 App 退出，供模型理解上下文。清空会删除这份上下文和等待发送给 Hermes 的问题，不删除 RayNeo App 的记录，Hermes 会开始新的对话；正在生成的回答会取消，回答方式回到“RayNeo 助手”。"}
 {"key":"hub.info.topic.mode","en":"Answer with\nRayNeo assistant answers as the RayNeo app does. Custom model sends each recognized question to the model set under Custom model, and can be chosen once its address is set. Hermes is your own agent, set under Hermes. Only ordinary questions are answered this way: commands, such as adding a to-do, stay with the RayNeo app. Each time the RayNeo app starts, Answer with goes back to RayNeo assistant.","zh":"回答方式\n选择“RayNeo 助手”时，由 RayNeo App 照常回答。选择“自有模型”时，识别出的问题会发给你在“自有模型”中设置的模型；设置好接口地址后才能选择。“Hermes”是你自己的智能体，在“Hermes”中设置。只有普通问题会这样回答，添加待办等指令仍由 RayNeo App 处理。每次启动 RayNeo App 时，回答方式都会回到“RayNeo 助手”。"}
 {"key":"hub.info.topic.pauseMusic","en":"Pause music\nPauses music and other audio while the assistant answers, then lets it resume. Off keeps the RayNeo app's own handling, which can leave CarPlay audio at call quality.","zh":"暂停音乐\n助手回答时暂停音乐等其他音频，回答后让它继续播放。关闭则保持 RayNeo 应用原有处理，CarPlay 音频可能停留在通话音质。"}
 {"key":"hub.info.topic.search","en":"Web search\nWhen enabled, the custom model may send necessary search terms to TinyFish and receive search summaries. RayNeo app ASR is unchanged. Not suitable for sensitive searches. The API key is stored only in this device's Keychain; leave blank to retain the existing key.","zh":"联网搜索\n开启后，自有模型可把必要检索词发给 TinyFish，将搜索摘要交回模型。官方 ASR 不变。不适合检索敏感信息。Key 仅存本机钥匙串；留空保留已有 Key。"}
@@ -1575,13 +1575,13 @@
 {"key":"tmg4.knob.cancel","en":"Cancel measurement","zh":"取消测量"}
 {"key":"tmg4.knob.estimate","en":"Counts per rotation estimate","zh":"每圈计数估算"}
 {"key":"tmg4.knob.finish","en":"Finish measurement","zh":"结束测量"}
-{"key":"tmg4.knob.instructions","en":"Open the glasses main menu, then tap Start. Rotate one full turn in one direction, then tap Finish. This measures raw movement; it does not change calibration.","zh":"打开眼镜主菜单，然后点开始。沿一个方向转满一圈，再点完成。仅测量原始转动量，不会修改校准值。"}
+{"key":"tmg4.knob.instructions","en":"Open the menu on the glasses, then tap Start one-turn measurement. Rotate one full turn in one direction, then tap Finish measurement. This measures raw movement; it does not change calibration.","zh":"打开眼镜主菜单，然后点开始。沿一个方向转满一圈，再点完成。仅测量原始转动量，不会修改校准值。"}
 {"key":"tmg4.knob.noEstimate","en":"No valid estimate yet","zh":"暂无有效估算"}
 {"key":"tmg4.knob.progress","en":"%@ · %@ samples · net %@ / total %@ raw units","zh":"%@ · %@ 次采样 · 净值 %@ / 总计 %@ 原始单位"}
 {"key":"tmg4.knob.result","en":"%@ raw units / rotation (estimate)","zh":"每圈 %@ 原始单位（估算）"}
 {"key":"tmg4.knob.start","en":"Start one-turn measurement","zh":"开始测量一圈"}
 {"key":"tmg4.knob.state","en":"Calibration window","zh":"校准窗口"}
-{"key":"tmg4.knob.title","en":"Knob calibration","zh":"旋钮校准"}
+{"key":"tmg4.knob.title","en":"Wheel calibration","zh":"旋钮校准"}
 {"key":"tmg4.nav.noMirror","zh":"导航预测状态无法分配；已停止发送，请重启 App。","en":"Navigation prediction state is unavailable. Sending stopped; restart the app."}
 {"key":"tmg4.nav.requiresPose2","zh":"眼镜不支持 POSE2；请先升级 TMG4，导航已停止。","en":"Glasses lack POSE2. Upgrade to TMG4 before navigation."}
 {"key":"tmg4.runtime.applied","en":"Menu applied","zh":"菜单已应用"}
@@ -1602,7 +1602,7 @@
 {"key":"tmg4.runtime.refresh","en":"Refresh status","zh":"刷新状态"}
 {"key":"tmg4.runtime.saved","en":"Saved on glasses","zh":"已保存在眼镜上"}
 {"key":"tmg4.runtime.fromRayNeo","en":"Set in RayNeo AI","zh":"在 RayNeo AI 中设置"}
-{"key":"tmg4.runtime.state.blocked","en":"The glasses can't answer now. Unfold and unlock them, close the app on the lens, then try again.","zh":"眼镜暂时无法回应。请展开并解锁眼镜，关闭镜片上的应用，然后重试。"}
+{"key":"tmg4.runtime.state.blocked","en":"The glasses can't answer now. Unfold and unlock them, close the app that is open on them, then try again.","zh":"眼镜暂时无法回应。请展开并解锁眼镜，关闭镜片上的应用，然后重试。"}
 {"key":"tmg4.runtime.state.busy","en":"Another measurement is active","zh":"其他测量正在进行"}
 {"key":"tmg4.runtime.state.canceled","en":"Measurement canceled","zh":"测量已取消"}
 {"key":"tmg4.runtime.state.canceling","en":"Canceling measurement…","zh":"正在取消测量…"}
@@ -1610,7 +1610,7 @@
 {"key":"tmg4.runtime.state.finished","en":"Measurement finished","zh":"测量已结束"}
 {"key":"tmg4.runtime.state.finishing","en":"Waiting for the final count…","zh":"正在等待最终计数…"}
 {"key":"tmg4.runtime.state.idle","en":"Not read","zh":"尚未读取"}
-{"key":"tmg4.runtime.state.menuRequired","en":"Open the glasses main menu, then tap Start. End any active task or update first.","zh":"打开眼镜主菜单，然后点开始。请先结束正在运行的任务或升级。"}
+{"key":"tmg4.runtime.state.menuRequired","en":"Open the menu on the glasses, then tap Start one-turn measurement. End any active task or update first.","zh":"打开眼镜主菜单，然后点开始。请先结束正在运行的任务或升级。"}
 {"key":"tmg4.runtime.state.overflow","en":"Counter overflow · no estimate","zh":"计数溢出 · 无估算"}
 {"key":"tmg4.runtime.state.querying","en":"Reading status…","zh":"正在读取状态…"}
 {"key":"tmg4.runtime.state.ready","en":"Status received","zh":"已收到状态"}
@@ -1619,7 +1619,7 @@
 {"key":"tmg4.runtime.state.unavailable","en":"No verified reply · read again explicitly","zh":"没有有效回执 · 请手动重新读取"}
 {"key":"tmg4.runtime.status","en":"Glasses status","zh":"眼镜状态"}
 {"key":"tmg4.runtime.sync","en":"Sync language now","zh":"立即同步语言"}
-{"key":"tmg4.runtime.syncHint","en":"Open the glasses launcher first. A saved acknowledgment is required.","zh":"请先打开眼镜主菜单，需要收到已保存的确认。"}
+{"key":"tmg4.runtime.syncHint","en":"Open the menu on the glasses first. It is done only when the glasses say that they saved it.","zh":"请先打开眼镜主菜单，需要收到已保存的确认。"}
 {"key":"tmg4.runtime.tiles","en":"Tile configuration","zh":"入口设置"}
 {"key":"tmg4.runtime.tiles.format","en":"Generation %@ · %@","zh":"代次 %@ · %@"}
 {"key":"tmg4.tile.0","en":"Recorder","zh":"录音"}
@@ -1643,10 +1643,10 @@
 {"key":"tmg4.tiles.custom","en":"Custom tiles","zh":"自定义入口"}
 {"key":"tmg4.tiles.expired","en":"The editing grant expired or was used. Read again before saving.","zh":"编辑凭证已过期或已使用，保存前请重新读取。"}
 {"key":"tmg4.tiles.fixed","en":"Fixed position · always visible","zh":"固定位置 · 始终可见"}
-{"key":"tmg4.tiles.instructions","en":"Drag to reorder custom tiles. Switches control visibility; Camera stays visible. Save verifies a persistent copy on the glasses. Open the launcher first.","zh":"拖动可调整自定义入口顺序，开关控制显示，相机始终可见。保存会在眼镜上校验持久副本，请先打开主菜单。"}
+{"key":"tmg4.tiles.instructions","en":"Drag to reorder custom tiles. The switches show or hide a tile; Camera stays visible. Save to glasses stores the order there and checks the copy the glasses keep. Open the menu on the glasses first.","zh":"拖动可调整自定义入口顺序，开关控制显示，相机始终可见。保存会在眼镜上校验持久副本，请先打开主菜单。"}
 {"key":"tmg4.tiles.invalid","en":"Invalid tile configuration. Camera must remain visible.","zh":"入口设置无效，相机必须保持可见。"}
 {"key":"tmg4.tiles.kept","en":"The glasses were read. Your unsaved order is still shown: Save to glasses sends it, Read from glasses replaces it.","zh":"已读取眼镜上的设置。此处仍显示您未保存的顺序：“保存到眼镜”会发送它，“读取眼镜设置”会替换它。"}
-{"key":"tmg4.tiles.loaded","en":"Saved configuration read. Drag custom tiles and choose which to show, then Save.","zh":"已读取保存的设置。拖动自定义入口并选择显示项，然后保存。"}
+{"key":"tmg4.tiles.loaded","en":"Saved configuration read. Drag custom tiles and choose which to show, then tap Save to glasses.","zh":"已读取保存的设置。拖动自定义入口并选择显示项，然后保存。"}
 {"key":"tmg4.tiles.noAnswer","en":"The glasses did not answer, so their saved tile order is not known and nothing was changed. Open the glasses menu and read again.","zh":"眼镜没有回答，无法得知已保存的入口顺序，也没有更改任何设置。请打开眼镜主菜单，再重新读取。"}
 {"key":"tmg4.tiles.read","en":"Read from glasses","zh":"读取眼镜设置"}
 {"key":"tmg4.tiles.readFirst","en":"Read the glasses menu before editing.","zh":"编辑前请读取眼镜菜单。"}
@@ -1658,8 +1658,8 @@
 {"key":"tmg4.tiles.stock","en":"Fixed stock tiles","zh":"固定的系统入口"}
 {"key":"tmg4.tiles.storage","en":"Storage verification failed. Read again to check the actual state.","zh":"存储校验失败，请重新读取以确认实际状态。"}
 {"key":"tmg4.tiles.title","en":"Tile order and visibility","zh":"入口顺序与显示"}
-{"key":"tmg4.tiles.unavailable","en":"Open the glasses launcher first, then read again.","zh":"请先打开眼镜主菜单，再重新读取。"}
-{"key":"tmg4.tiles.uncertain","en":"No verified acknowledgment. Open the glasses menu and read again; no automatic retry.","zh":"未收到有效确认。请打开眼镜菜单并重新读取，不会自动重试。"}
+{"key":"tmg4.tiles.unavailable","en":"Open the menu on the glasses first, then read again.","zh":"请先打开眼镜主菜单，再重新读取。"}
+{"key":"tmg4.tiles.uncertain","en":"No verified acknowledgement. Open the menu on the glasses and read again; no automatic retry.","zh":"未收到有效确认。请打开眼镜菜单并重新读取，不会自动重试。"}
 {"key":"一次导出 Markdown 与 JSON","en":"Export Markdown and JSON together"}
 {"key":"三排 · 九宫格（默认）","en":"Three rows · 3×3 grid (default)"}
 {"key":"上一张照片还在保存，请稍候。","en":"The previous photo is still saving. Please wait."}
@@ -1765,14 +1765,14 @@
 {"key":"先重新查询眼镜槽位。","en":"Query the glasses slots again first."}
 {"key":"入口未加载","en":"Entry not loaded"}
 {"key":"全天智记","en":"All-day Lifelog"}
-{"key":"全天智记归档失败，官方数据未改","en":"All-day Lifelog archive failed; RayNeo app data unchanged"}
+{"key":"全天智记归档失败，官方数据未改","en":"Lifelog archive failed; RayNeo app data unchanged"}
 {"key":"全天智记文字","en":"All-day Lifelog text"}
-{"key":"全天智记最终文字已保存到扩展本机归档","en":"All-day Lifelog final text saved to the extension’s local archive"}
+{"key":"全天智记最终文字已保存到扩展本机归档","en":"Lifelog final text saved to the extension’s local archive"}
 {"key":"全部分段已整理，已另存本机 Markdown（含输入原文）。点击分享可 AirDrop / 存储到文件。","en":"All segments summarized and saved as a local Markdown file (including the input transcript). Tap Share to use AirDrop or Save to Files."}
 {"key":"公开区域离线路网 · © OpenStreetMap","en":"Public-area offline road network · © OpenStreetMap"}
 {"key":"关闭 咕咕OS","en":"Close Cuckoo OS"}
 {"key":"关闭 咕咕OS，返回官方 App","en":"Close Cuckoo OS and return to the RayNeo app"}
-{"key":"关闭未通过回读验证，请核对开关状态；没有删除音频。停止官方全天智记可停止新音频输入。","en":"Could not verify the setting was turned off. Check its state; no audio was deleted. Stop All-day Lifelog in the RayNeo app to stop new audio input."}
+{"key":"关闭未通过回读验证，请核对开关状态；没有删除音频。停止官方全天智记可停止新音频输入。","en":"Could not verify the setting was turned off. Check its state; no audio was deleted. Stop Lifelog in the RayNeo app to stop new audio input."}
 {"key":"关闭深度思考","en":"Turn off extended thinking"}
 {"key":"关闭眼镜测试页","en":"Close glasses test page"}
 {"key":"其他功能","en":"More features"}
@@ -1817,7 +1817,7 @@
 {"key":"包含来源、数据映射、限制和验收要求","en":"Includes sources, data mapping, limitations, and acceptance criteria"}
 {"key":"包未通过校验，无法继续。","en":"Package validation failed; cannot continue."}
 {"key":"包装属性不匹配，未调用。","en":"Wrapper properties do not match; not called."}
-{"key":"升级保护中，暂不发送番茄命令。请先等眼镜升级完成并回首页，再重新打开 App；也可在眼镜长按停止。","en":"Update lock is active; Focus timer commands are not sent. Wait for the glasses update to finish and return to Home, then reopen the app. You can also stop the timer with a long press on the glasses."}
+{"key":"升级保护中，暂不发送番茄命令。请先等眼镜升级完成并回首页，再重新打开 App；也可在眼镜长按停止。","en":"A glasses update is under way, so Focus timer commands are not sent. Wait for the glasses update to finish and return to Home, then reopen the app. You can also stop the timer with a long press on the glasses."}
 {"key":"协议回执超时，结果未知；未继续传输","en":"Protocol acknowledgement timed out; result unknown; transfer stopped"}
 {"key":"协议实验","en":"Protocol experiments"}
 {"key":"单帧139块；此前真机约20秒。完整校验后才换画面，25秒未完成停止。首次发送后建立局部更新基线。","en":"139 blocks per frame; previously took about 20 sec on a real device. The image changes only after full validation; stops if incomplete after 25 sec. The first send establishes the baseline for partial updates."}
@@ -1935,7 +1935,7 @@
 {"key":"复制 Agent 开发提示词","en":"Copy agent development prompt"}
 {"key":"复制 Skill 安装命令","en":"Copy skill installation command"}
 {"key":"复制完整开发任务","en":"Copy full development task"}
-{"key":"复用「模型与对话」中的自定义模型。仅发送本次描述与组件约束，不发送聊天记录、图标原图或账户数据。生成内容是静态草稿，不能查询实时额度；不会自动发送到眼镜。","en":"Reuses the custom model in Models & Chat. Sends only this description and component constraints, not chat history, original icon images, or account data. Generated content is a static draft and cannot query real-time quotas; it is not sent to the glasses automatically."}
+{"key":"复用「模型与对话」中的自定义模型。仅发送本次描述与组件约束，不发送聊天记录、图标原图或账户数据。生成内容是静态草稿，不能查询实时额度；不会自动发送到眼镜。","en":"Uses the model from Settings › Custom model. Sends only this description and component constraints, not chat history, original icon images, or account data. Generated content is a static draft and cannot query real-time quotas; it is not sent to the glasses automatically."}
 {"key":"大数字","en":"Big number"}
 {"key":"天气 · 图标示例","en":"Weather · Icon example"}
 {"key":"字号","en":"Font size"}
@@ -2139,7 +2139,7 @@
 {"key":"手机提交或任务 ID 未确认：保留任务，禁止盲目重发；检查文件回执","en":"Phone submission or task ID unconfirmed: task retained; do not blindly resend. Check the file acknowledgement."}
 {"key":"手机本机","en":"On this phone"}
 {"key":"手机本机计时 · 后台不会重置","en":"Phone timer · Not reset in background"}
-{"key":"手机离开前台或研究页面关闭","en":"App left the foreground or the Research page closed"}
+{"key":"手机离开前台或研究页面关闭","en":"App left the foreground or this page closed"}
 {"key":"手机绘图 · 不改变眼镜固件","en":"Phone drawing · Does not change glasses firmware"}
 {"key":"手机草稿保留，不删除天气、待办或其他卡片。","en":"Phone drafts stay. Weather, to-dos, and other cards are not deleted."}
 {"key":"手机解压目录 · 只读复核","en":"Phone extracted directory · Read-only review"}
@@ -2227,7 +2227,7 @@
 {"key":"新建卡片","en":"New card"}
 {"key":"新文字","en":"New text"}
 {"key":"旁路保存最终文字","en":"Save final text separately"}
-{"key":"旋钮滚动选择，短按执行，长按退出。最多四个应用，只运行一个。","en":"Scroll the crown to select, short press to activate, long press to exit. Up to four apps; only one runs at a time."}
+{"key":"旋钮滚动选择，短按执行，长按退出。最多四个应用，只运行一个。","en":"Turn the wheel to select, short press to activate, long press to exit. Up to four apps; only one runs at a time."}
 {"key":"无","en":"None"}
 {"key":"无效","en":"Invalid"}
 {"key":"无效的番茄时钟参数","en":"Invalid Focus timer parameters"}
@@ -2238,7 +2238,7 @@
 {"key":"无法创建本机报告 · 未开始","en":"Could not create local report · Not started"}
 {"key":"无法发送","en":"Cannot send"}
 {"key":"无法构造官方包装，未调用。","en":"Could not construct the RayNeo app wrapper; not called."}
-{"key":"无法生成稳定的智记音频副本。请先停止本次全天智记，再刷新重试；原文件未改。","en":"Could not create a stable copy of Lifelog audio. Stop the current All-day Lifelog session, refresh, and try again; the original file was not changed."}
+{"key":"无法生成稳定的智记音频副本。请先停止本次全天智记，再刷新重试；原文件未改。","en":"Could not create a stable copy of Lifelog audio. Stop the current Lifelog session, refresh, and try again; the original file was not changed."}
 {"key":"无法继续成帧；已停止，不重复提交","en":"Cannot continue building the frame; stopped without resubmitting."}
 {"key":"无法读取文件","en":"Could not read file"}
 {"key":"无网络、麦克风或定位权限","en":"No network, microphone, or location permissions"}
@@ -2262,7 +2262,7 @@
 {"key":"暂无任务","en":"No tasks yet"}
 {"key":"暂无可分享文件","en":"No files to share yet"}
 {"key":"暂无引用","en":"No citations yet"}
-{"key":"暂无本扩展保存的最终文字。请先开启旁路保存，再使用官方全天智记；旧历史记录暂未导入。","en":"No final text has been saved by this extension yet. Enable parallel saving first, then use All-day Lifelog in the RayNeo app. Older history has not been imported."}
+{"key":"暂无本扩展保存的最终文字。请先开启旁路保存，再使用官方全天智记；旧历史记录暂未导入。","en":"No final text has been saved by this extension yet. Turn on “Save Lifelog text” in Settings first, then use Lifelog in the RayNeo app. Older history has not been imported."}
 {"key":"暂无本次完整整理结果。取消、超时或截断不会生成成功文件。","en":"No complete summary is available for this request. Canceled, timed-out, or truncated results are not saved as completed summaries."}
 {"key":"更多","en":"More"}
 {"key":"更多属性","en":"More properties"}
@@ -2663,16 +2663,16 @@
 {"key":"说说你想看什么\n例如：一张专注卡，显示今天读书30分钟，目标60分钟，带书本图标和进度条。","en":"What would you like to see?\nFor example: A focus card showing 30 minutes of reading today, a 60-minute goal, a book icon, and a progress bar."}
 {"key":"请以实际眼镜状态确认","en":"Confirm based on the actual glasses state"}
 {"key":"请使用 咕咕OS 的 turboio-developer Skill，阅读 https://github.com/dingyifei/Cuckoo-OS/blob/main/docs/DEVELOPER_ECOSYSTEM.md 。在我的 Server 连接我授权的 MCP，只读获取我选择的数据，密钥留在 Server。仪表盘使用 TCE1 API 的草稿/发布/手机批准；小应用使用 TAP1 540×180 原生组件、20KiB 解压预算、最多4页，生成 ZIP 并校验/预览。先离线演示，再接真实数据；不要假装联网、自动安装、刷机或执行付款等写操作。交付源码、ZIP、SHA256、测试、部署配置和手机导入步骤。App v1 是数据快照包，自动刷新和按钮后端回流尚未接入。","en":"Use the Cuckoo OS turboio-developer Skill and read https://github.com/dingyifei/Cuckoo-OS/blob/main/docs/DEVELOPER_ECOSYSTEM.md . On my Server, connect to the MCP services I authorize and retrieve only the data I select, read-only; keep keys on the Server. For the Dashboard, use the TCE1 API draft/publish/phone approval flow. For small apps, use TAP1 native components at 540×180, with a 20KiB uncompressed budget and at most 4 pages; generate a ZIP, then validate and preview it. Demonstrate offline first, then connect real data; do not pretend to be online, install automatically, flash firmware, or perform write actions such as payments. Deliver source code, ZIP, SHA256, tests, deployment configuration, and phone import steps. App v1 is a data snapshot package; automatic refresh and button events sent back to the backend are not implemented yet."}
-{"key":"请先停止官方全天智记，等音频落盘后刷新再分享。","en":"Stop All-day Lifelog in the RayNeo app first. Wait for audio files to finish writing, then refresh before sharing."}
-{"key":"请先关闭上方音频保存开关，让官方写完文件尾，再刷新分享。不会删除原件。","en":"Turn off the audio-saving switch above and let the RayNeo app finish writing the file, then refresh to share. The original will not be deleted."}
+{"key":"请先停止官方全天智记，等音频落盘后刷新再分享。","en":"Stop Lifelog in the RayNeo app first. Wait for audio files to finish writing, then refresh before sharing."}
+{"key":"请先关闭上方音频保存开关，让官方写完文件尾，再刷新分享。不会删除原件。","en":"Turn off “Save audio” above and let the RayNeo app finish writing the file, then refresh to share. The original will not be deleted."}
 {"key":"请先在官方眼镜软件版本页关闭自动更新；未读到明确关闭状态，不授予试刷权限。","en":"Turn off automatic updates on the RayNeo app glasses software version page first. Without a clear disabled status, test flashing is not authorized."}
 {"key":"请先在官方首页保持眼镜连接，再读取仪表盘基线","en":"Keep the glasses connected on the RayNeo app home page, then read the Dashboard baseline."}
-{"key":"请先在模型与对话里配置自定义模型地址、模型和 Key。无需重复填写。","en":"Set up a custom model URL, model, and API key in Models & Chat. You do not need to enter them again."}
+{"key":"请先在模型与对话里配置自定义模型地址、模型和 Key。无需重复填写。","en":"Set the endpoint, model and API key in Settings › Custom model. You do not need to enter them again."}
 {"key":"请先用眼镜语音新增一条专用测试待办，再在两分钟内回此页测试。","en":"Use voice on the glasses to add a dedicated test to-do first, then return here within two minutes to test."}
 {"key":"请先确认眼镜已经安装 TCE1 配套固件。此页面不会刷机，也不能自动识别旧固件。","en":"Confirm the companion TCE1 firmware is installed on the glasses. This page does not flash firmware or automatically detect old firmware."}
 {"key":"请先等待当前操作结束。","en":"Wait for the current operation to finish first."}
 {"key":"请先返回官方首页确认眼镜连接","en":"Return to the RayNeo app home page and confirm the glasses connection first."}
-{"key":"请先连接眼镜、结束其他任务并退出升级保护；未启动相机。","en":"Connect the glasses, finish other tasks, and exit the update lock first. Camera not started."}
+{"key":"请先连接眼镜、结束其他任务并退出升级保护；未启动相机。","en":"Connect the glasses, and finish other tasks and any update first. Camera not started."}
 {"key":"请先连接眼镜。","en":"Connect the glasses first."}
 {"key":"请先配置知识库连接。","en":"Configure the knowledge base connection first."}
 {"key":"请先配置连接，并选择 Codex。","en":"Configure the connection and select Codex first."}
@@ -2749,7 +2749,7 @@
 {"key":"连接已失效；等待重新查询。未确认结束的文件不会重发","en":"Connection invalid; waiting for a new query. Files with unconfirmed completion will not be resent."}
 {"key":"连接并刷新状态","en":"Connect and refresh status"}
 {"key":"连接或传输失败，已停止；请用实体键退出","en":"Connection or transfer failed; stopped. Exit using the physical button."}
-{"key":"连接或升级保护状态改变，已停止预览","en":"Connection or update-lock state changed; preview stopped"}
+{"key":"连接或升级保护状态改变，已停止预览","en":"The connection changed or an update started; preview stopped"}
 {"key":"连接独立 API","en":"Connect to a separate API"}
 {"key":"连接用户自己的 HTTPS API。只读取你授权的设备任务；不会上传本机草稿或聊天。","en":"Connect your own HTTPS API. Reads only device tasks you authorize; does not upload phone drafts or chats."}
 {"key":"连接目标变化，请重新读取基线","en":"Connection target changed; read the baseline again."}
@@ -2818,7 +2818,7 @@
 {"key":"音乐播放器 · 演示","en":"Music player · Demo"}
 {"key":"音乐随行","en":"Music on the go"}
 {"key":"音频、转写集中管理；分享只创建副本，不删除原件。","en":"Audio and transcripts in one place; sharing creates a copy and does not delete the original."}
-{"key":"音频保存已开启。请用官方界面开启一次短智记，停止后回这里刷新。之前未保存的历史音频不会出现。","en":"Audio saving is on. Start a short All-day Lifelog session in the RayNeo app, stop it, then return here and refresh. Older audio that was not saved will not appear."}
+{"key":"音频保存已开启。请用官方界面开启一次短智记，停止后回这里刷新。之前未保存的历史音频不会出现。","en":"“Save audio” is on. Start a short Lifelog session in the RayNeo app, stop it, then return here and refresh. Older audio that was not saved will not appear."}
 {"key":"预览回执拒绝或格式未知，不强制抢占","en":"Preview acknowledgement rejected or format unknown; will not force takeover."}
 {"key":"预览并发送到眼镜","en":"Preview and send to glasses"}
 {"key":"预览并安装示例","en":"Preview and install example"}
@@ -2869,7 +2869,7 @@
 {"key":"camera.countdown","en":"Countdown","zh":"倒计时"}
 {"key":"camera.action.start","en":"Start camera","zh":"开启相机"}
 {"key":"camera.action.stop","en":"Stop","zh":"停止"}
-{"key":"camera.hint","en":"Then take photos with the glasses crown.","zh":"然后用眼镜旋钮拍照。"}
+{"key":"camera.hint","en":"Then take photos with the glasses' wheel.","zh":"然后用眼镜旋钮拍照。"}
 {"key":"camera.options","en":"Options","zh":"选项"}
 {"key":"camera.options.footer","en":"Photos are saved to Photos on this phone.","zh":"照片保存在这台手机的照片图库中。"}
 {"key":"camera.quality.fast","en":"Fast","zh":"快速"}
@@ -2879,7 +2879,7 @@
 {"key":"camera.quality.size.small","en":"Small","zh":"小画面"}
 {"key":"camera.quality.size.medium","en":"Medium","zh":"中画面"}
 {"key":"camera.quality.size.full","en":"Full size","zh":"全尺寸"}
-{"key":"camera.quality.detail","en":"%@, %u grey levels, up to %g s a frame","zh":"%@，%u 级灰度，每帧最长 %g 秒"}
+{"key":"camera.quality.detail","en":"%@, %u gray levels, up to %g s a frame","zh":"%@，%u 级灰度，每帧最长 %g 秒"}
 {"key":"camera.quality.footer","en":"Higher quality is sharper on the glasses but refreshes more slowly.","zh":"画质越高，眼镜上越清楚，但刷新越慢。"}
 {"key":"camera.view.portrait","en":"Portrait","zh":"竖向"}
 {"key":"camera.view.landscape","en":"Landscape","zh":"横向"}
@@ -2888,7 +2888,7 @@
 {"key":"camera.countdown.off","en":"Off","zh":"关闭"}
 {"key":"camera.countdown.seconds","en":"%u s","zh":"%u 秒"}
 {"key":"camera.info.title","en":"About Camera remote","zh":"关于遥控拍照"}
-{"key":"camera.info.crown","en":"The glasses crown\nPress to take a photo, turn to zoom, press and hold to cancel a countdown or leave the camera.","zh":"眼镜旋钮\n短按拍照，滚动变焦，长按取消倒计时或退出相机。"}
+{"key":"camera.info.crown","en":"The glasses' wheel\nPress to take a photo, turn to zoom, press and hold to cancel a countdown or leave the camera.","zh":"眼镜旋钮\n短按拍照，滚动变焦，长按取消倒计时或退出相机。"}
 {"key":"camera.info.quality","en":"Quality\nThe glasses show the picture at up to 256×144. Higher quality looks sharper but refreshes more slowly. Only the newest frame waits to be sent, so changing quality never builds a backlog.","zh":"画质\n眼镜上的取景画面最大 256×144。画质越高越清楚，但刷新越慢。只保留最新一帧待发送，切换画质不会积压旧画面。"}
 {"key":"camera.info.view","en":"View\nTo fill the glasses view, turn the phone on its side and choose Landscape. The picture is never cropped.","zh":"取景方向\n要填满眼镜取景区，请把手机横放并选择“横向”。画面不会被裁剪。"}
 {"key":"camera.info.running","en":"While the camera runs\nKeep this page open and the phone unlocked. Leaving the page or the app stops the camera.","zh":"相机运行时\n保持此页打开，不要锁屏。离开此页或应用时，相机会停止。"}
@@ -2898,7 +2898,7 @@
 {"key":"camera.counters.last","en":"Last session","zh":"上次运行"}
 {"key":"camera.counters.none","en":"No session yet","zh":"尚未运行"}
 {"key":"camera.counters.none.detail","en":"Start the camera once and its counts show here.","zh":"开启一次相机后，计数会显示在这里。"}
-{"key":"camera.counters.profile","en":"%u×%u · %u grey levels","zh":"%u×%u · %u 级灰度"}
+{"key":"camera.counters.profile","en":"%u×%u · %u gray levels","zh":"%u×%u · %u 级灰度"}
 {"key":"camera.counters.frames","en":"Frames sent","zh":"已发送帧"}
 {"key":"camera.counters.lastFrame","en":"Last frame","zh":"上一帧"}
 {"key":"camera.counters.lastFrame.value","en":"%u×%u · %.2f s","zh":"%u×%u · %.2f 秒"}
@@ -2924,27 +2924,27 @@
 {"key":"clench.section.wake","en":"Voice wake-up","zh":"语音唤醒"}
 {"key":"clench.phase.idle","en":"Ready","zh":"就绪"}
 {"key":"clench.phase.capturing","en":"Capturing","zh":"采集中"}
-{"key":"clench.phase.stopping","en":"Stop LifeLog now","zh":"请停止 LifeLog"}
+{"key":"clench.phase.stopping","en":"Stop Lifelog now","zh":"请停止 LifeLog"}
 {"key":"clench.phase.pending","en":"Action needed","zh":"需要处理"}
 {"key":"clench.phase.saved","en":"Saved","zh":"已保存"}
-{"key":"clench.status.idle","en":"Choose a label, then tap Start. You start and stop LifeLog yourself in the official app.","zh":"先选择标签，再点开始。LifeLog 由你在官方 App 中自行开始和停止。"}
-{"key":"clench.status.officialUnavailable","en":"Official audio status unavailable","zh":"官方音频状态不可用"}
-{"key":"clench.status.capturing","en":"%ld s left. Marks: %ld. Packets: %ld. Dropped: %ld. Official packets: %@.","zh":"剩余 %ld 秒。标记：%ld。数据包：%ld。丢弃：%ld。官方数据包：%@。"}
-{"key":"clench.status.stopping","en":"Stop LifeLog in the official app now. Receiving ends in %ld s. Marks: %ld.","zh":"请立即在官方 App 中停止 LifeLog。%ld 秒后停止接收。标记：%ld。"}
-{"key":"clench.status.saved","en":"%@, %ld s, %ld marks, %ld packets.","zh":"%@，%ld 秒，%ld 个标记，%ld 个数据包。"}
-{"key":"clench.pending.title","en":"LifeLog stop not confirmed","zh":"LifeLog 停止未确认"}
-{"key":"clench.pending.detail.stop","en":"Stop LifeLog in the official app. Start stays off until the stop is seen or you confirm it.","zh":"请在官方 App 中停止 LifeLog。在检测到停止或你确认之前，无法开始新的采集。"}
-{"key":"clench.pending.detail.dump","en":"The official audio debug settings are not back to what they were. Retry to restore them.","zh":"官方音频调试设置尚未恢复原样。请重试恢复。"}
+{"key":"clench.status.idle","en":"Choose a label, then tap Start. You start and stop Lifelog yourself in the RayNeo app.","zh":"先选择标签，再点开始。LifeLog 由你在官方 App 中自行开始和停止。"}
+{"key":"clench.status.officialUnavailable","en":"RayNeo audio status unavailable","zh":"官方音频状态不可用"}
+{"key":"clench.status.capturing","en":"%ld s left. Marks: %ld. Packets: %ld. Dropped: %ld. RayNeo packets: %@.","zh":"剩余 %ld 秒。标记：%ld。数据包：%ld。丢弃：%ld。官方数据包：%@。"}
+{"key":"clench.status.stopping","en":"Stop Lifelog in the RayNeo app now. Receiving ends in %ld s. Marks: %ld.","zh":"请立即在官方 App 中停止 LifeLog。%ld 秒后停止接收。标记：%ld。"}
+{"key":"clench.status.saved","en":"%@, %ld s. Marks: %ld. Packets: %ld.","zh":"%@，%ld 秒，%ld 个标记，%ld 个数据包。"}
+{"key":"clench.pending.title","en":"Lifelog stop not confirmed","zh":"LifeLog 停止未确认"}
+{"key":"clench.pending.detail.stop","en":"Stop Lifelog in the RayNeo app. Start stays off until the stop is seen or you confirm it.","zh":"请在官方 App 中停止 LifeLog。在检测到停止或你确认之前，无法开始新的采集。"}
+{"key":"clench.pending.detail.dump","en":"The RayNeo app's audio debug settings are not back to what they were. Retry to restore them.","zh":"官方音频调试设置尚未恢复原样。请重试恢复。"}
 {"key":"clench.pending.retry","en":"Retry restore and check","zh":"重试恢复并检查"}
-{"key":"clench.pending.confirm","en":"I stopped LifeLog","zh":"我已停止 LifeLog"}
-{"key":"clench.pending.confirm.title","en":"Mark LifeLog as stopped?","zh":"将 LifeLog 标记为已停止？"}
-{"key":"clench.pending.confirm.message","en":"Mark it only after you checked the official app or the glasses. Clench Lab cannot see the glasses' state.","zh":"请在检查官方 App 或眼镜后再标记。咬合实验无法读取眼镜的状态。"}
+{"key":"clench.pending.confirm","en":"I stopped Lifelog","zh":"我已停止 LifeLog"}
+{"key":"clench.pending.confirm.title","en":"Mark Lifelog as stopped?","zh":"将 LifeLog 标记为已停止？"}
+{"key":"clench.pending.confirm.message","en":"Mark it only after you checked the RayNeo app or the glasses. Clench Lab cannot see the glasses' state.","zh":"请在检查官方 App 或眼镜后再标记。咬合实验无法读取眼镜的状态。"}
 {"key":"clench.pending.confirm.action","en":"Mark as stopped","zh":"标记为已停止"}
 {"key":"clench.pending.resolved","en":"Resolved.","zh":"已处理。"}
-{"key":"clench.pending.unresolved","en":"Still not resolved. Check the official app and try again.","zh":"仍未处理。请检查官方 App 后重试。"}
+{"key":"clench.pending.unresolved","en":"Still not resolved. Check the RayNeo app and try again.","zh":"仍未处理。请检查官方 App 后重试。"}
 {"key":"clench.source.title","en":"Source","zh":"来源"}
-{"key":"clench.source.lifelog","en":"LifeLog (passive)","zh":"LifeLog（被动）"}
-{"key":"clench.source.detail","en":"Clench Lab only listens. It never starts or stops LifeLog on the glasses.","zh":"咬合实验只做监听，不会在眼镜上开始或停止 LifeLog。"}
+{"key":"clench.source.lifelog","en":"Lifelog (passive)","zh":"LifeLog（被动）"}
+{"key":"clench.source.detail","en":"Clench Lab only listens. It never starts or stops Lifelog on the glasses.","zh":"咬合实验只做监听，不会在眼镜上开始或停止 LifeLog。"}
 {"key":"clench.label.title","en":"Label","zh":"标签"}
 {"key":"clench.label.choose","en":"Choose","zh":"选择"}
 {"key":"clench.label.double-tap","en":"Double clench","zh":"双次咬合"}
@@ -2959,47 +2959,47 @@
 {"key":"clench.stop","en":"Stop","zh":"停止"}
 {"key":"clench.mark","en":"Mark","zh":"标记"}
 {"key":"clench.mark.count","en":"Mark (%ld)","zh":"标记（%ld）"}
-{"key":"clench.capture.footer.idle","en":"After Start, open the official app and start LifeLog. Stop it within 120 seconds; receiving ends at 125 seconds.","zh":"点开始后，打开官方 App 并开始 LifeLog。请在 120 秒内停止；125 秒时停止接收。"}
+{"key":"clench.capture.footer.idle","en":"After Start, open the RayNeo app and start Lifelog. Stop it within 120 seconds; receiving ends at 125 seconds.","zh":"点开始后，打开官方 App 并开始 LifeLog。请在 120 秒内停止；125 秒时停止接收。"}
 {"key":"clench.capture.footer.active","en":"Tap Mark at each event. Leaving the app or changing glasses ends the capture.","zh":"每次动作时点标记。离开 App 或更换眼镜会结束采集。"}
-{"key":"clench.consent.title","en":"Record LifeLog audio?","zh":"录制 LifeLog 音频？"}
-{"key":"clench.consent.message","en":"Audio from the glasses' microphones is stored on this phone only. The official audio debug settings are turned on for this session and restored afterwards, so the official app also keeps its own debug audio and event files in its debug folder. Deleting a Lab session does not remove those.","zh":"眼镜麦克风的音频只保存在这台手机上。本次采集期间会打开官方音频调试设置，结束后恢复原样，因此官方 App 也会在它的调试文件夹中保留自己的调试音频和事件文件。删除实验记录不会删除这些文件。"}
+{"key":"clench.consent.title","en":"Record Lifelog audio?","zh":"录制 LifeLog 音频？"}
+{"key":"clench.consent.message","en":"Audio from the glasses' microphones is stored on this phone only. The RayNeo app's audio debug settings are turned on for this session and restored afterwards, so the RayNeo app also keeps its own debug audio and event files in its debug folder. Deleting a Lab session does not remove those.","zh":"眼镜麦克风的音频只保存在这台手机上。本次采集期间会打开官方音频调试设置，结束后恢复原样，因此官方 App 也会在它的调试文件夹中保留自己的调试音频和事件文件。删除实验记录不会删除这些文件。"}
 {"key":"clench.consent.action","en":"Record","zh":"录音"}
-{"key":"clench.started.title","en":"Now start LifeLog","zh":"现在开始 LifeLog"}
-{"key":"clench.started.message","en":"Open the official app and start LifeLog. Come back to mark events. You will be asked to stop it at 120 seconds.","zh":"打开官方 App 并开始 LifeLog，然后回来标记动作。120 秒时会提醒你停止。"}
-{"key":"clench.stopPrompt.title","en":"Stop LifeLog now","zh":"请立即停止 LifeLog"}
-{"key":"clench.stopPrompt.message","en":"Stop LifeLog in the official app. The official audio debug settings are restored.","zh":"请在官方 App 中停止 LifeLog。官方音频调试设置已恢复。"}
-{"key":"clench.stopPrompt.restoreFailed","en":"Stop LifeLog in the official app. The official audio debug settings could not be restored; retry in Clench Lab.","zh":"请在官方 App 中停止 LifeLog。官方音频调试设置未能恢复，请在咬合实验中重试。"}
+{"key":"clench.started.title","en":"Now start Lifelog","zh":"现在开始 LifeLog"}
+{"key":"clench.started.message","en":"Open the RayNeo app and start Lifelog. Come back to mark events. You will be asked to stop it at 120 seconds.","zh":"打开官方 App 并开始 LifeLog，然后回来标记动作。120 秒时会提醒你停止。"}
+{"key":"clench.stopPrompt.title","en":"Stop Lifelog now","zh":"请立即停止 LifeLog"}
+{"key":"clench.stopPrompt.message","en":"Stop Lifelog in the RayNeo app. The RayNeo app's audio debug settings are restored.","zh":"请在官方 App 中停止 LifeLog。官方音频调试设置已恢复。"}
+{"key":"clench.stopPrompt.restoreFailed","en":"Stop Lifelog in the RayNeo app. The RayNeo app's audio debug settings could not be restored; retry in Clench Lab.","zh":"请在官方 App 中停止 LifeLog。官方音频调试设置未能恢复，请在咬合实验中重试。"}
 {"key":"clench.error.busy","en":"A capture is already running.","zh":"已有采集在进行。"}
 {"key":"clench.error.pending","en":"Resolve the earlier session first.","zh":"请先处理之前的记录。"}
 {"key":"clench.error.label","en":"Choose a label first.","zh":"请先选择标签。"}
 {"key":"clench.error.source","en":"This source is not available.","zh":"此来源不可用。"}
 {"key":"clench.error.device","en":"Connect the glasses first.","zh":"请先连接眼镜。"}
-{"key":"clench.error.dump-unavailable","en":"Official audio debug status is unavailable.","zh":"官方音频调试状态不可用。"}
-{"key":"clench.error.dump-enable-failed","en":"Official audio debug settings could not be turned on. Nothing was recorded.","zh":"无法打开官方音频调试设置，未录制任何内容。"}
+{"key":"clench.error.dump-unavailable","en":"The RayNeo app's audio debug status is unavailable.","zh":"官方音频调试状态不可用。"}
+{"key":"clench.error.dump-enable-failed","en":"The RayNeo app's audio debug settings could not be turned on. Nothing was recorded.","zh":"无法打开官方音频调试设置，未录制任何内容。"}
 {"key":"clench.error.storage","en":"Could not save on this phone.","zh":"无法保存到这台手机。"}
 {"key":"clench.error.inactive","en":"Not available right now. Keep the app open and wait for any update to finish.","zh":"当前不可用。请保持 App 打开，并等待更新完成。"}
 {"key":"clench.sessions.empty","en":"No sessions yet","zh":"暂无记录"}
 {"key":"clench.sessions.row","en":"%@, %ld s","zh":"%@，%ld 秒"}
-{"key":"clench.sessions.detail","en":"%ld marks, %ld packets. %@","zh":"%ld 个标记，%ld 个数据包。%@"}
-{"key":"clench.sessions.dump.waiting","en":"Official audio not attached yet","zh":"尚未附加官方音频"}
-{"key":"clench.sessions.dump.none","en":"No official audio found","zh":"未找到官方音频"}
-{"key":"clench.sessions.dump.attached","en":"%ld official audio files","zh":"%ld 个官方音频文件"}
-{"key":"clench.sessions.stopPending","en":"LifeLog stop not confirmed","zh":"LifeLog 停止未确认"}
+{"key":"clench.sessions.detail","en":"Marks: %ld. Packets: %ld. %@","zh":"%ld 个标记，%ld 个数据包。%@"}
+{"key":"clench.sessions.dump.waiting","en":"RayNeo audio not attached yet","zh":"尚未附加官方音频"}
+{"key":"clench.sessions.dump.none","en":"No RayNeo audio found","zh":"未找到官方音频"}
+{"key":"clench.sessions.dump.attached","en":"RayNeo audio files: %ld","zh":"%ld 个官方音频文件"}
+{"key":"clench.sessions.stopPending","en":"Lifelog stop not confirmed","zh":"LifeLog 停止未确认"}
 {"key":"clench.sessions.incompleteTitle","en":"Incomplete session","zh":"不完整的记录"}
 {"key":"clench.sessions.incomplete","en":"Never finished. It cannot be shared; delete it.","zh":"未完成，无法分享，请删除。"}
 {"key":"clench.sessions.interrupted","en":"Interrupted: the app ended during the capture. Saved up to its last checkpoint.","zh":"已中断：采集期间 App 已退出。已保存到最后一个检查点。"}
 {"key":"clench.action.share","en":"Share","zh":"分享"}
-{"key":"clench.action.attach","en":"Attach official audio","zh":"附加官方音频"}
+{"key":"clench.action.attach","en":"Attach RayNeo audio","zh":"附加官方音频"}
 {"key":"clench.action.delete","en":"Delete","zh":"删除"}
 {"key":"clench.delete.title","en":"Delete session?","zh":"删除记录？"}
 {"key":"clench.delete.message","en":"The audio and marks of this session are removed from this phone.","zh":"本次记录的音频和标记将从这台手机删除。"}
 {"key":"clench.delete.action","en":"Delete","zh":"删除"}
-{"key":"clench.share.blocked","en":"Stop the capture and resolve the LifeLog stop first.","zh":"请先结束采集并处理 LifeLog 停止。"}
+{"key":"clench.share.blocked","en":"Stop the capture and resolve the Lifelog stop first.","zh":"请先结束采集并处理 LifeLog 停止。"}
 {"key":"clench.share.failed","en":"Could not prepare the file.","zh":"无法准备文件。"}
-{"key":"clench.attach.blocked","en":"Stop LifeLog in the official app first.","zh":"请先在官方 App 中停止 LifeLog。"}
-{"key":"clench.attach.done","en":"Attached %ld files and %ld events.","zh":"已附加 %ld 个文件和 %ld 条事件。"}
-{"key":"clench.attach.already","en":"Official audio was already attached to this session. Nothing new was copied.","zh":"此记录已附加过官方音频，未复制新的内容。"}
-{"key":"clench.attach.failed","en":"Could not attach official audio.","zh":"无法附加官方音频。"}
+{"key":"clench.attach.blocked","en":"Stop Lifelog in the RayNeo app first.","zh":"请先在官方 App 中停止 LifeLog。"}
+{"key":"clench.attach.done","en":"Attached. Files: %ld. Events: %ld.","zh":"已附加 %ld 个文件和 %ld 条事件。"}
+{"key":"clench.attach.already","en":"The RayNeo audio was already attached to this session. Nothing new was copied.","zh":"此记录已附加过官方音频，未复制新的内容。"}
+{"key":"clench.attach.failed","en":"Could not attach the RayNeo audio.","zh":"无法附加官方音频。"}
 {"key":"clench.wake.off","en":"Turn voice wake-up off","zh":"关闭语音唤醒"}
 {"key":"clench.wake.off.detail","en":"Only the wake word is turned off; the microphones stay on.","zh":"只关闭唤醒词，麦克风保持开启。"}
 {"key":"clench.wake.restore","en":"Restore voice wake-up","zh":"恢复语音唤醒"}
@@ -3009,16 +3009,16 @@
 {"key":"clench.wake.unavailable","en":"Connect the glasses and keep the app open.","zh":"请连接眼镜并保持 App 打开。"}
 {"key":"clench.wake.capturing","en":"Stop the capture first. A change made during a session would not be recorded in it.","zh":"请先停止采集。会话期间的更改不会记录到该会话中。"}
 {"key":"clench.wake.confirm.title","en":"Turn voice wake-up off?","zh":"关闭语音唤醒？"}
-{"key":"clench.wake.confirm.message","en":"The glasses stop listening for the wake word until you restore it here or in the official app.","zh":"眼镜将不再监听唤醒词，直到你在这里或官方 App 中恢复。"}
+{"key":"clench.wake.confirm.message","en":"The glasses stop listening for the wake word until you restore it here or in the RayNeo app.","zh":"眼镜将不再监听唤醒词，直到你在这里或官方 App 中恢复。"}
 {"key":"clench.wake.confirm.action","en":"Turn off","zh":"关闭"}
 {"key":"clench.wake.sent","en":"Sent. The glasses do not confirm this setting.","zh":"已发送。眼镜不会回传此设置的确认。"}
 {"key":"clench.wake.failed","en":"Could not send.","zh":"发送失败。"}
 {"key":"clench.wake.footer","en":"Sent only: the glasses do not report this setting back, so the row shows what was last sent, not the glasses' state.","zh":"仅发送：眼镜不会回报此设置，因此这里显示的是上次发送的内容，而不是眼镜的状态。"}
 {"key":"clench.info.heading","en":"Lab sessions","zh":"实验记录"}
-{"key":"clench.footer.privacy","en":"Lab sessions stay on this phone, are not backed up, and leave it only when you share them. The official app's own debug audio and event files stay in its debug folder; deleting a session here does not remove them.","zh":"实验记录只保存在这台手机上，不会备份，只有你分享时才会离开手机。官方 App 自己的调试音频和事件文件保留在它的调试文件夹中，在这里删除记录不会删除它们。"}
-{"key":"clench.sessions.dump.retry","en":"%ld official audio files so far. Some could not be copied yet: attach again.","zh":"目前已附加 %ld 个官方音频文件。部分文件暂时无法复制，请再次附加。"}
-{"key":"clench.attach.partial","en":"Attached %ld files and %ld events. Some official files could not be copied yet. Attach again in a moment.","zh":"已附加 %ld 个文件和 %ld 条事件。部分官方文件暂时无法复制，请稍后再次附加。"}
-{"key":"clench.attach.settling","en":"Checking that LifeLog has stopped on these glasses. Official audio is attached in a few seconds.","zh":"正在确认这副眼镜上的 LifeLog 已停止。几秒后附加官方音频。"}
+{"key":"clench.footer.privacy","en":"Lab sessions stay on this phone, are not backed up, and leave it only when you share them. The RayNeo app's own debug audio and event files stay in its debug folder; deleting a session here does not remove them.","zh":"实验记录只保存在这台手机上，不会备份，只有你分享时才会离开手机。官方 App 自己的调试音频和事件文件保留在它的调试文件夹中，在这里删除记录不会删除它们。"}
+{"key":"clench.sessions.dump.retry","en":"RayNeo audio files so far: %ld. Some could not be copied yet: attach again.","zh":"目前已附加 %ld 个官方音频文件。部分文件暂时无法复制，请再次附加。"}
+{"key":"clench.attach.partial","en":"Attached. Files: %ld. Events: %ld. Some RayNeo files could not be copied yet. Attach again in a moment.","zh":"已附加 %ld 个文件和 %ld 条事件。部分官方文件暂时无法复制，请稍后再次附加。"}
+{"key":"clench.attach.settling","en":"Checking that Lifelog has stopped on these glasses. The RayNeo audio is attached in a few seconds.","zh":"正在确认这副眼镜上的 LifeLog 已停止。几秒后附加官方音频。"}
 {"key":"clench.delete.busy","en":"This session is being attached or exported. Delete it when that has finished.","zh":"此记录正在附加或导出，完成后再删除。"}
 {"key":"tmg8.runtime.detent.format","en":"%@ raw units / step","zh":"每步 %@ 原始单位"}
 {"key":"tmg8.layout.carouselNeedsTMG8","en":"The carousel needs glasses firmware TMG8. Nothing was sent.","zh":"轮播需要 TMG8 眼镜固件，未发送任何设置。"}
@@ -3126,7 +3126,7 @@
 {"key":"menu.info.wheel","en":"Wheel step\nThe menu moves one item each time the wheel turns by this many counts. A full turn is about 2000 counts, so 400 moves about 5 items per turn; smaller steps move faster. When you stop tapping, the step is saved on the glasses and then confirmed by reading it back from them; nothing is retried by itself. With newer glasses firmware, lists wrap from the last item to the first; older firmware stops at the ends. Changing the step needs newer firmware on the glasses.","zh":"滚轮步长\n滚轮每转过这么多计数，菜单移动一项。转一整圈约 2000 计数，所以 400 约为每圈 5 项；步长越小，移动越快。停止点按后，步长会保存到眼镜，再从眼镜读回来确认；不会自动重试。较新的眼镜固件中，列表从最后一项回到第一项；较旧的固件停在首项和末项。调整步长需要更新的眼镜固件。"}
 {"key":"menu.info.wheel.any","en":"Wheel step\nOne item for each time the wheel turns by this many counts. On Strix OS 1.0.7.22 this works only inside Cuckoo pages; the main menu keeps RayNeo's own speed. A full turn is about 2000 counts, so 400 moves about 5 items per turn; smaller steps move faster. When you stop tapping, the step is saved on the glasses and then confirmed by reading it back from them; nothing is retried by itself. Changing the step needs newer firmware on the glasses.","zh":"滚轮步长\n滚轮每转过这么多计数，移动一项。在 Strix OS 1.0.7.22 上，这只在咕咕页面内有效；主菜单保持 RayNeo 自己的速度。转一整圈约 2000 计数，所以 400 约为每圈 5 项；步长越小，移动越快。停止点按后，步长会保存到眼镜，再从眼镜读回来确认；不会自动重试。调整步长需要更新的眼镜固件。"}
 {"key":"menu.info.fast","en":"Fast turns\nIn a long list, turning the wheel fast moves further. The start of a turn, a slow turn and a turn back move as before: it takes most of a wheel turn without a pause before anything speeds up. A fast turn stops at the end of the list. It works in the app list, in long selections on the dashboard and in a long schedule list. The lock PIN, music and the short lists are not affected. Fast turns need newer firmware on the glasses.","zh":"快速转动\n在较长的列表中，快速转动滚轮会移动得更远。刚开始转动、慢慢转动或往回转时，移动方式不变；要不停顿地转过大半圈才会加快。快速转动会停在列表末尾。它适用于应用列表、仪表盘上较长的选择和较长的日程列表。它不影响锁定 PIN、音乐和较短的列表。此功能需要更新的眼镜固件。"}
-{"key":"menu.info.tiles","en":"Tile order and visibility\nDrag the custom tiles into the order you want and switch off the ones you do not need; Camera always shows. Save stores the order on the glasses and checks the copy they keep. Open the menu on the glasses before you save.","zh":"入口顺序与显示\n拖动自定义入口调整顺序，关闭不需要的入口；相机始终显示。保存会把顺序存到眼镜上，并校验眼镜保留的副本。保存前请先在眼镜上打开主菜单。"}
+{"key":"menu.info.tiles","en":"Tile order and visibility\nDrag the custom tiles into the order you want and switch off the ones you do not need; Camera always shows. Save to glasses stores the order there and checks the copy they keep. Open the menu on the glasses before you save.","zh":"入口顺序与显示\n拖动自定义入口调整顺序，关闭不需要的入口；相机始终显示。保存会把顺序存到眼镜上，并校验眼镜保留的副本。保存前请先在眼镜上打开主菜单。"}
 {"key":"menu.tile.voiceMemo","en":"Voice Memo","zh":"录音"}
 {"key":"menu.tile.translation","en":"Translation","zh":"翻译"}
 {"key":"menu.tile.liveAnswers","en":"Live Answers","zh":"有问必答"}
@@ -3194,7 +3194,7 @@
 {"key":"bench.music.show","en":"Show demo song on glasses","zh":"在眼镜上显示演示歌曲"}
 {"key":"bench.music.stop","en":"Stop demo song","zh":"停止演示歌曲"}
 {"key":"bench.music.title","en":"Demo song","zh":"演示歌曲"}
-{"key":"bench.notes.camera.detail","en":"Live view cannot be tested from here. Check it in the host preview only.","zh":"这里无法测试实时取景，只能在宿主预览中查看。"}
+{"key":"bench.notes.camera.detail","en":"Live view can't be tested from here. Open Camera remote for it.","zh":"这里无法测试实时取景，只能在宿主预览中查看。"}
 {"key":"bench.notes.camera.title","en":"Camera live view","zh":"相机实时取景"}
 {"key":"bench.notes.header","en":"Check on the glasses","zh":"在眼镜上查看"}
 {"key":"bench.notes.route.detail","en":"There is no fake route. Test navigation with a real route in the Navigation screen.","zh":"这里没有假路线。请在「导航」页用真实路线测试导航。"}
@@ -3203,7 +3203,7 @@
 {"key":"bench.notes.tile.detail.any","en":"Up to Strix OS 1.0.6.11, the Music tile on the glasses menu shows the song line only after the music page closes, and keeps it for 30 seconds. On Strix OS 1.0.7.22 the tile has no song line.","zh":"在 Strix OS 1.0.6.11 及更早版本上，眼镜菜单里的音乐磁贴只在音乐页关闭后才显示歌曲行，并保留 30 秒。在 Strix OS 1.0.7.22 上，磁贴没有歌曲行。"}
 {"key":"bench.notes.tile.title","en":"Music tile line","zh":"音乐磁贴的歌曲行"}
 {"key":"bench.timer.footer","en":"This is a real timer on the glasses. The first tap reads the glasses timer, so tap again to send. It ends after one minute or when you stop it.","zh":"这是眼镜上的真实计时。第一次点击会先读取眼镜计时，再点一次才会发送。一分钟后自动结束，也可随时停止。"}
-{"key":"bench.timer.header","en":"Pomodoro timer","zh":"番茄计时"}
+{"key":"bench.timer.header","en":"Focus timer","zh":"番茄计时"}
 {"key":"bench.timer.pause","en":"Pause timer","zh":"暂停计时"}
 {"key":"bench.timer.resume","en":"Resume timer","zh":"继续计时"}
 {"key":"bench.timer.start","en":"Start 1-minute timer","zh":"开始 1 分钟计时"}
@@ -3224,7 +3224,7 @@
 {"key":"ota.look.silent","en":"No answer. That is expected with RayNeo's original firmware.","zh":"没有回答。原厂固件不会回答，这是正常的。"}
 {"key":"ota.look.silentKnown","en":"No answer, although these glasses answered before. Check again.","zh":"没有回答，但这副眼镜以前回答过。请再次检查。"}
 {"key":"ota.look.stale","en":"The last answer no longer counts. Check again.","zh":"上次的回答已失效。请再次检查。"}
-{"key":"ota.look.blocked","en":"The glasses can't answer now. Unfold and unlock them, close the app on the lens, then try again.","zh":"眼镜暂时无法回应。请展开并解锁眼镜，关闭镜片上的应用，然后重试。"}
+{"key":"ota.look.blocked","en":"The glasses can't answer now. Unfold and unlock them, close the app that is open on them, then try again.","zh":"眼镜暂时无法回应。请展开并解锁眼镜，关闭镜片上的应用，然后重试。"}
 {"key":"ota.look.verified","en":"The recovery backup is complete.","zh":"恢复备份完整。"}
 {"key":"ota.look.previous","en":"The recovery backup is for an older version. If this install fails, the glasses go back to it.","zh":"恢复备份属于旧版本。如果这次安装失败，眼镜会回到旧版本。"}
 {"key":"ota.look.incomplete","en":"The recovery backup is not complete.","zh":"恢复备份不完整。"}
@@ -3263,7 +3263,7 @@
 {"key":"wirelog.autostart.action","en":"Record at launch","zh":"启动时记录","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.footer.start","en":"Off by default. When off, recording stops with the app and has to be switched on again.","zh":"默认关闭。关闭时，记录随应用退出而停止，需要重新开启。","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.export","en":"Export logs","zh":"导出日志","if":"TIO_WIRE_LOG"}
-{"key":"wirelog.files","en":"%lu files · %@","zh":"%lu 个文件 · %@","if":"TIO_WIRE_LOG"}
+{"key":"wirelog.files","en":"Files: %lu · %@","zh":"%lu 个文件 · %@","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.export.none","en":"There are no logs yet.","zh":"还没有日志。","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.delete","en":"Delete logs","zh":"删除日志","if":"TIO_WIRE_LOG"}
 {"key":"wirelog.delete.title","en":"Delete all logs?","zh":"删除全部日志？","if":"TIO_WIRE_LOG"}
@@ -3312,7 +3312,7 @@
 {"key":"backup.footer","en":"This compares no contents, so only the computer tool's COMPLETE opens a flash step.","zh":"这里不比对文件内容，因此只有电脑端工具给出 COMPLETE 才允许进行刷写步骤。"}
 {"key":"backup.footer.refresh","en":"Only the computer tool's COMPLETE opens a flash step.","zh":"只有电脑端工具给出 COMPLETE 才允许进行刷写步骤。"}
 {"key":"backup.info","en":"Recovery backup\nThe glasses keep a copy of the last confirmed update, which the update installer restores if a later update fails.\n\nWhat is checked\nThe page repeats the installer's tests of names, sizes and first bytes: the file list is there and readable, it lists the installer (nuttx_ota.bin), every file it lists is there and fits, and the three system images start the way the installer requires. It does not compare the contents.\n\nAfter an update\nKeep the glasses connected for more than 5 minutes, then refresh. The glasses only read for this and change nothing.\n\nSpare Bluetooth file\nA Bluetooth line under the glasses' status means that they could not use their normal Bluetooth file and started with the spare one in their firmware. Do not flash. Stop and send the log.","zh":"恢复备份\n眼镜会保留上一次确认成功的更新副本；之后的更新失败时，更新安装程序会用它恢复。\n\n检查什么\n这里重复安装程序对文件名、大小和开头字节的检查：文件清单存在且可读、清单里有安装程序（nuttx_ota.bin）、清单列出的每个文件都在且大小合适、三个系统镜像的开头符合安装程序的要求。它不比对文件内容。\n\n更新之后\n请保持眼镜连接 5 分钟以上再刷新。眼镜只为此读取，不会改动任何东西。\n\n备用蓝牙文件\n眼镜状态下出现“蓝牙”一行，表示眼镜无法使用正常的蓝牙文件，而是用固件中的备用文件启动。请不要刷写。请停止并发送日志。"}
-{"key":"backup.info.any","en":"Recovery backup\nThe glasses keep a copy of an update, which the update installer restores if a later update fails. Up to Strix OS 1.0.6.11 it is the last confirmed update. Strix OS 1.0.7.22 does not copy a confirmed update there by itself, so the backup can be from an older version.\n\nWhat is checked\nThe page repeats the installer's tests of names, sizes and first bytes: the file list is there and readable, it lists the installer (nuttx_ota.bin), every file it lists is there and fits, and the three system images start the way the installer requires. It does not compare the contents.\n\nAfter an update\nOn Strix OS 1.0.6.11, keep the glasses connected for more than 5 minutes, then refresh. The glasses only read for this and change nothing.\n\nSpare Bluetooth file\nA Bluetooth line under the glasses' status means that they could not use their normal Bluetooth file and started with the spare one in their firmware. Do not flash. Stop and send the log.","zh":"恢复备份\n眼镜会保留一份更新副本；之后的更新失败时，更新安装程序会用它恢复。在 Strix OS 1.0.6.11 及更早版本上，它是上一次确认成功的更新。Strix OS 1.0.7.22 自己不会把确认成功的更新复制到这里，因此备份可能来自较旧的版本。\n\n检查什么\n这里重复安装程序对文件名、大小和开头字节的检查：文件清单存在且可读、清单里有安装程序（nuttx_ota.bin）、清单列出的每个文件都在且大小合适、三个系统镜像的开头符合安装程序的要求。它不比对文件内容。\n\n更新之后\n在 Strix OS 1.0.6.11 上，请保持眼镜连接 5 分钟以上再刷新。眼镜只为此读取，不会改动任何东西。\n\n备用蓝牙文件\n眼镜状态下出现“蓝牙”一行，表示眼镜无法使用正常的蓝牙文件，而是用固件中的备用文件启动。请不要刷写。请停止并发送日志。"}
+{"key":"backup.info.any","en":"Recovery backup\nThe glasses keep a copy of an update, which the update installer restores if a later update fails. Cuckoo OS firmware renews the copy after each confirmed update. RayNeo's own Strix OS 1.0.7.22 does not, so there the backup can be from an older version.\n\nWhat is checked\nThe page repeats the installer's tests of names, sizes and first bytes: the file list is there and readable, it lists the installer (nuttx_ota.bin), every file it lists is there and fits, and the three system images start the way the installer requires. It does not compare the contents.\n\nAfter an update\nKeep the glasses connected. After 8 minutes, refresh. The glasses only read for this and change nothing.\n\nSpare Bluetooth file\nA Bluetooth line under the glasses' status means that they could not use their normal Bluetooth file and started with the spare one in their firmware. Do not flash. Stop and send the log.","zh":"恢复备份\n眼镜会保留一份更新副本；之后的更新失败时，更新安装程序会用它恢复。在 Strix OS 1.0.6.11 及更早版本上，它是上一次确认成功的更新。Strix OS 1.0.7.22 自己不会把确认成功的更新复制到这里，因此备份可能来自较旧的版本。\n\n检查什么\n这里重复安装程序对文件名、大小和开头字节的检查：文件清单存在且可读、清单里有安装程序（nuttx_ota.bin）、清单列出的每个文件都在且大小合适、三个系统镜像的开头符合安装程序的要求。它不比对文件内容。\n\n更新之后\n在 Strix OS 1.0.6.11 上，请保持眼镜连接 5 分钟以上再刷新。眼镜只为此读取，不会改动任何东西。\n\n备用蓝牙文件\n眼镜状态下出现“蓝牙”一行，表示眼镜无法使用正常的蓝牙文件，而是用固件中的备用文件启动。请不要刷写。请停止并发送日志。"}
 {"key":"backup.info.compared","en":"Backup complete\nWith this result the glasses checked the contents of every file when they wrote the backup. Now they check only that each file is there with the right size. This page compares no contents.","zh":"备份完整\n出现这一结果，表示眼镜在写入备份时校验过每个文件的内容；现在只检查每个文件是否还在、大小是否正确。本页不比对文件内容。"}
 {"key":"backup.verdict.complete","en":"Backup looks complete","zh":"备份看起来完整"}
 {"key":"backup.verdict.incomplete","en":"Backup looks incomplete","zh":"备份看起来不完整"}
@@ -3378,7 +3378,7 @@
 {"key":"runtime.wear.pending","en":"Not checked yet. The glasses check once after each start: refresh when they have been on for 20 seconds.","zh":"尚未检测。眼镜每次启动后检测一次：请在开机 20 秒后刷新。"}
 {"key":"runtime.wear.time","en":"Doesn't count: the glasses ran out of time.","zh":"结果无效：眼镜检测超时。"}
 {"key":"ota.stop.host","en":"This RayNeo AI version isn't one the transfer guard knows; firmware install stays off.","zh":"传输保护不认识此 RayNeo AI 版本；固件安装保持关闭。"}
-{"key":"ota.stop.request","en":"The local update server got %lu update request(s) it doesn't recognise; firmware install stays off until RayNeo restarts. Export the log.","zh":"本机升级服务收到 %lu 个无法识别的升级请求；重启 RayNeo 前固件安装保持关闭。请导出日志。"}
+{"key":"ota.stop.request","en":"The local update server got %lu update request(s) it doesn't recognize; firmware install stays off until RayNeo restarts. Export the log.","zh":"本机升级服务收到 %lu 个无法识别的升级请求；重启 RayNeo 前固件安装保持关闭。请导出日志。"}
 {"key":"ota.stop.package","en":"RayNeo's download folder holds firmware that isn't this build's: %@. Nothing was deleted; firmware install stays off.","zh":"RayNeo 下载文件夹中有不属于此安装包的固件：%@。未删除任何文件；固件安装保持关闭。"}
 {"key":"ota.stop.folderUnreadable","en":"RayNeo's download folder can't be read; firmware install stays off.","zh":"无法读取 RayNeo 下载文件夹；固件安装保持关闭。"}
 {"key":"ota.stop.tooMany","en":"more than 64 entries","zh":"超过 64 项"}
