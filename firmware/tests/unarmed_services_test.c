@@ -148,7 +148,11 @@ void fm_sync(void *app){(void)app;n.fm_syncs++;}
 /* Do Not Disturb's overlay: stock's manager, its view and the view's root. Without a manager there is none. */
 static uint8_t dnd_manager[16],dnd_view[16],dnd_root[4];static bool dnd_hidden;
 void *volatile tio_focus_manager;
-bool native_has_flag(void *o,uint32_t flag){assert(o==dnd_root&&flag==TIO_STOCK_OBJ_FLAG_HIDDEN);return dnd_hidden;}
+/* The notification card: stock's page object, its shown byte and its root. Without a page object there is none. */
+static uint8_t card_page[TIO_STOCK_NOTIF_CARD_REPLY+1],card_root[4];static bool card_hidden;
+void *volatile tio_notif_page;
+static void card(bool up){const void *r=card_root;memcpy(card_page+TIO_STOCK_NOTIF_CARD_ROOT,&r,sizeof r);card_page[TIO_STOCK_NOTIF_CARD_SHOWN]=up;card_hidden=!up;tio_notif_page=card_page;}
+bool native_has_flag(void *o,uint32_t flag){assert((o==dnd_root||o==card_root)&&flag==TIO_STOCK_OBJ_FLAG_HIDDEN);return o==card_root?card_hidden:dnd_hidden;}
 bool tn_slot_visible(TNNavSlot *s){(void)s;return false;}bool tu_service_visible(void *p){assert(p==menu);return false;}
 
 /* ---- widgets: any call but the idle query counts ----------------------------------------------------------------- */
@@ -720,6 +724,34 @@ static void lock_case(void){
   assert(closed_copies(TM_BUSY,2));clock_ms+=60000;run_timers();assert(n.force_off==c.force_off&&n.holds==c.holds+1);pin_locked=false;
 }
 
+/* ---- the music page and a notification card ------------------------------------------------------------------------------------------- */
+/* The page's time runs out under a card: it gives its own hold back at once, so a card that never goes is left to stock's hold and timeout, but
+ * the panel goes dark only on the first tick after the card. The three ways the time runs out: no news from the phone, the 30 s of the setting,
+ * the waiting card's 30 s. */
+static TIONativeMessage music_mode(unsigned op,uint32_t seq,unsigned mode){
+  static uint8_t p[32+TM_STATE_BYTES];uint8_t state[TM_STATE_BYTES]={0};state[8]=1;state[9]=(uint8_t)mode;
+  const size_t len=tm_encode(p,sizeof p,op,0,9,1,seq,0,state,sizeof state);assert(len);return via_file("turbo-music.tmu",p,len,tm_file_receive);}
+static void card_case(void){
+  for(unsigned way=0;way<3;way++){
+    armed();tio_notif_page=NULL;uint32_t seq=1;
+    if(way==2)assert(tm_slot_open(&stale_music));else dispatch_ok(music_mode(TM_OPEN,seq++,way));
+    clock_ms+=22000;run_timers();if(way==1)dispatch_ok(music_mode(TM_CLOCK,seq++,1));
+    card(true);const Counts c=n;clock_ms+=7900;run_timers();assert(n.releases==c.releases&&n.force_off==c.force_off);
+    for(unsigned i=0;i<100;i++){clock_ms+=100;run_timers();if(way==1&&i%50==0)dispatch_ok(music_mode(TM_CLOCK,seq++,1));}
+    assert(n.force_off==c.force_off&&n.releases==c.releases+1&&n.holds==c.holds&&tm_slot_visible(&stale_music));
+    if(way==1){card_page[TIO_STOCK_NOTIF_CARD_SHOWN]=1;card_hidden=true;}else card(false);   /* also with the shown byte left set over a hidden root */
+    clock_ms+=33;run_timers();assert(n.force_off==c.force_off+1&&n.releases==c.releases+1);
+    clock_ms+=5000;run_timers();assert(n.force_off==c.force_off+1&&n.holds==c.holds);}
+  /* The phone's news comes back while the card is up: the page has not gone dark, so it takes its hold again and stays lit after the card. */
+  armed();dispatch_ok(music_mode(TM_OPEN,1,0));card(true);clock_ms+=30100;run_timers();const Counts c=n;assert(c.releases==1&&!c.force_off);
+  dispatch_ok(music_mode(TM_CLOCK,2,0));clock_ms+=33;run_timers();assert(n.holds==c.holds+1);card(false);
+  clock_ms+=20000;run_timers();assert(!n.force_off&&n.holds==c.holds+1&&n.releases==c.releases&&tm_slot_visible(&stale_music));
+  clock_ms+=10100;run_timers();assert(n.force_off==1&&n.releases==c.releases+1);
+  /* The glasses lock under a card: the page goes as without one. */
+  armed();dispatch_ok(music_mode(TM_OPEN,1,1));card(true);pin_locked=true;clock_ms+=1000;run_timers();
+  assert(!tm_slot_visible(&stale_music)&&n.releases==1&&!n.force_off);pin_locked=false;tio_notif_page=NULL;
+}
+
 /* ---- the camera page and Do Not Disturb ---------------------------------------------------------------------------------------------- */
 /* The phone's OPEN gets BUSY under the overlay, which takes the shutter and Back. A session that runs stays when the overlay comes up: holding the crown
  * ends Do Not Disturb, and the viewfinder is there again. */
@@ -861,6 +893,7 @@ int main(void){
   closed_case();
   dnd_case();
   lock_case();
+  card_case();
   camera_dnd_case();
   camera_shot_case();
   focus_done_case();
@@ -880,6 +913,7 @@ int main(void){
          "the press's own CLOCK is not shown again, also after a skip in between, nothing when asleep, on the wake press (nor what showed at the sleep), on back or on the waiting card, never a wake; "
          "the armed music page sends the phone event 4 for a forward wheel step, 5 for a backward one, 3 or 2 for a press, 1 for opening and for the wake press; "
          "a page that goes without the back key sends event 6 with result 3, the back key with 0, at most three times, and none follows an OPEN; an OPEN under Do Not Disturb's overlay is BUSY and lights nothing, and an open page goes when the overlay comes up; "
+         "under a notification card its time runs out without darkening the card, and the panel goes off right after it; "
          "behind the PIN lock an OPEN is BUSY too and an open page goes; the camera's OPEN is BUSY under the overlay, and a running session stays; "
          "a shutter press without an answer leaves \"Taking\" after 5 s, one that the phone confirms stays, and one that the link refuses changes nothing; "
          "under the overlay the focus timer brings no page, and its reminder waits, up to five minutes; a focus round nobody answers is told to the phone for five minutes, and after a stop or a turn on a finished round the length shown is the one that starts; "

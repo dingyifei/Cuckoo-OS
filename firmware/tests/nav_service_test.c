@@ -21,6 +21,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdbool.h>
+#include "host_card_layout.h"
 static void *host_ptr(void *,unsigned),*host_timer_user(void *);
 #include "nav_service_host.inc"
 #include "menu8-renderer.h"
@@ -124,7 +125,11 @@ bool lock_native_locked(void){return pin;}
 /* Do Not Disturb's overlay: stock's manager, its view and the view's root. Without a manager there is none. */
 static uint8_t dnd_manager[16],dnd_view[16],dnd_root[4];static bool dnd_hidden;
 void *volatile tio_focus_manager;
-bool native_has_flag(void *o,uint32_t flag){assert(o==dnd_root&&flag==TIO_STOCK_OBJ_FLAG_HIDDEN);return dnd_hidden;}
+/* The notification card: stock's page object, its shown byte and its root. Without a page object there is none. */
+static uint8_t card_page[TIO_STOCK_NOTIF_CARD_REPLY+1],card_root[4];static bool card_hidden;
+void *volatile tio_notif_page;
+static void card(bool up){put_ptr(card_page+TIO_STOCK_NOTIF_CARD_ROOT,card_root);card_page[TIO_STOCK_NOTIF_CARD_SHOWN]=up;card_hidden=!up;tio_notif_page=card_page;}
+bool native_has_flag(void *o,uint32_t flag){assert((o==dnd_root||o==card_root)&&flag==TIO_STOCK_OBJ_FLAG_HIDDEN);return o==card_root?card_hidden:dnd_hidden;}
 static void dnd(bool up){dnd_hidden=!up;tio_focus_manager=dnd_manager;put_ptr(dnd_manager+TIO_STOCK_FOCUS_MGR_OVERLAY,dnd_view);put_ptr(dnd_view+TIO_STOCK_FOCUS_OVERLAY_ROOT,dnd_root);}
 int nav_connection(unsigned which){(void)which;return linked?1:0;}
 unsigned native_event_code(void *e){(void)e;return event_code;}
@@ -383,11 +388,28 @@ static void resume_closed(void){
  printf("PASS nav_service resume (nav(13)): a resume START keeps a page the wearer closed closed (Back, home, Do Not Disturb, Reconnect, no trip), tile and map kept, the tile opens it; no flag or another app: it opens\n");
 }
 
+/* A page whose time runs out under a notification card gives its hold back at once and turns the panel dark on the first tick after the card. */
+static void under_a_card(void){
+ /* a route without news: old after a minute */
+ {reset();start_visible(611);Control *c=ctl();card(true);for(unsigned i=0;i<59;i++)run_check();assert(held_token&&!sleeps);
+  for(unsigned i=0;i<30;i++)run_check();assert(!held_token&&releases==1&&!sleeps&&c->runtime.active&&c->runtime.awake&&c->view&&c->view->open);
+  /* news while the card is up: lit and held as before, also after the card, for its own minute */
+  linked=true;assert(send(TN_UPDATE,611,3).result==TN_OK&&held_token);card(false);for(unsigned i=0;i<50;i++)run_check();assert(held_token&&!sleeps);
+  card(true);for(unsigned i=0;i<30;i++)run_check();assert(!held_token&&!sleeps);
+  card_hidden=true;run_tick();assert(sleeps==1&&!c->runtime.awake);   /* the root hidden is enough, the shown byte may stay set */
+  for(unsigned i=0;i<9;i++)run_check();assert(sleeps==1&&!held_token);finish();}
+ /* the waiting page's minute; a press under way begins a new one */
+ {reset();assert(tn_slot_open(slot));Control *c=ctl();card(true);for(unsigned i=0;i<70;i++)run_check();assert(c->waiting&&!held_token&&releases==1&&!sleeps);
+  card(false);run_tick();assert(sleeps==1&&c->waiting);for(unsigned i=0;i<50;i++)run_check();assert(sleeps==1);
+  event_key=TIO_STOCK_KEY_CONFIRM;back_key();assert(held_token);event_key=TIO_STOCK_KEY_BACK;for(unsigned i=0;i<61;i++)run_check();assert(sleeps==2&&!held_token);finish();}
+ tio_notif_page=NULL;
+}
 int main(void){
  const char *other1=apps[1],*other2=apps[5];
  assert(strcmp(other1,NAVIGATION)&&strcmp(other2,NAVIGATION)&&strcmp(other1,LAUNCHER)&&strcmp(other2,LAUNCHER)&&strcmp(other1,other2));
  page_comes_back();
  resume_closed();
+ under_a_card();
 
  /* 1. A kept route, then stock Navigation on top: ended at the one-second check, event 42 result 1 once; later route
   * messages get NO_SESSION, a START is BUSY while stock Navigation is on top and accepted (newer sid) after. */
@@ -523,6 +545,6 @@ int main(void){
 #endif
 
  printf("PASS nav_service host (O6: kept and visible routes end under stock Navigation, event 42 results 1 and 2; other apps, "
-        "near-miss names, waiting page, no session and unarmed menu unchanged; 1000 ms gate; a newer START takes over an open page; no leak)\n");
+        "near-miss names, waiting page, no session and unarmed menu unchanged; 1000 ms gate; no page darkens a notification card; a newer START takes over an open page; no leak)\n");
  return 0;
 }
