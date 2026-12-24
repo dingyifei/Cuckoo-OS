@@ -15,8 +15,7 @@ typedef struct {void *row,*label,*icon,*dot,*app,*control;
  void *quad;
  void *unused_ride;
  void *apps;
- void *unused_english;
- void *unused_dots;
+ void *line_label,*line_timer;   /* the line under the app in stock's list (focus_menu_native.c) */
  void *camera;
 } TNNavSlot;
 static inline bool tf_back_blocked(TNNavSlot *s,uint32_t now){return s&&s->back_until&&(int32_t)(s->back_until-now)>0;}

@@ -856,7 +856,7 @@ static void Carousel(NSString *dir,NSString *board,bool zh){
   assert(tio_band_of(TIO_SURFACE_MENU,status->y,status->h)==TIO_BAND_T&&tio_band_of(TIO_SURFACE_MENU,battery->y,battery->h)==TIO_BAND_T);
   assert(nm->font==TIO_FONT_TITLE&&nm->color==0&&strlen(nm->text)>0&&!W(v->page)->shown);                                  // the name once, in B, full; no page dots
   assert(line->shown==(lineText!=NULL)&&(!lineText||(!strcmp(line->text,lineText)&&line->font==TIO_FONT_MIN&&line->color==TIO_LENS_HIGH&&tio_band_of(TIO_SURFACE_MENU,line->y,line->h)==TIO_BAND_M)));
-  if(lineText)assert(utf8_ok(lineText)&&tm_width(lineText,strlen(lineText),TIO_FONT_MIN)<=TIO_CORE_W);                      // one line inside the 460 px core
+  if(lineText)assert(utf8_ok(lineText)&&tio_cells(lineText,strlen(lineText),TIO_CELL)<=TIO_CORE_W);                      // one line inside the 460 px core, in pixel letters
   for(unsigned k=0;k<FM_CELLS;k++){assert(!W(v->labels[k])->shown&&!W(v->dots[k])->shown);}                                // ambient names and state dots are grid features
   // Icons: five, never above 80 px, in the glyph zone (side insets to the bottom of band M), none touching the clock, battery, status line or caret; focused full, the rest dimmer.
   unsigned shown=0;uint8_t peaks[FM_CELLS];Widget *centre=NULL;
