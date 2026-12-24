@@ -14,12 +14,13 @@
 #include "../firmware/src/battery-v1/battery_limit.h"
 #include "diagnostics.h"
 #include <assert.h>
+#import "LaterClock.h"
 #include <limits.h>
 #include <math.h>
 #include <signal.h>
 #include <unistd.h>
-/* Runs the main queue for a while (the recorder waits for the link with dispatch_after). */
-static void Spin(double seconds){[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];}
+/* No answer: the readout is given up when the reply time is over, not before and not later. */
+static void WaitIdle(TIOBatteryLink *link){Pass(TIOBatteryReplySeconds-.01);assert(link.busy);Pass(.01);}
 
 /* Settings of this process alone: a name with its process id, in a temporary folder of its own. NSUserDefaults names are shared by
  * every process of the user, so with fixed names two runs at the same time changed each other's charge limit. The folder, not
@@ -186,7 +187,7 @@ static void Refusals(void){@autoreleasepool{
  /* Replies for another request, chip or device are not ours: the readout waits and then ends as no reply. */
  for(int k=0;k<3;k++){Fixture *f=[Fixture new];if(k==0)f->g.wrongRequest=YES;else if(k==1)f->g.wrongChip=YES;else f->g.otherDevice=YES;
   [f.link readAll:f.cb];assert(f.link.busy&&f.wires.count==1&&f.done==0);
-  NSDate *until=[NSDate dateWithTimeIntervalSinceNow:TIOBatteryReplySeconds+60];while(f.link.busy&&[until timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
+  WaitIdle(f.link);
   assert(!f.link.busy&&f.done==1&&f.wires.count==1&&f.link.lastResult==TIOBatteryResultNoReply&&[f.link.note isEqual:TIOText(@"battery.note.noReply")]);}
  /* A missing reply part way (after page 0 of both sides): what was read stays, the rest is not asked for. */
  {Fixture *f=[Fixture new];__block unsigned n=0;__weak Fixture *w=f;
@@ -194,7 +195,7 @@ static void Refusals(void){@autoreleasepool{
    Fixture *x=w;[x.wires addObject:d];if(++n>2)return YES;uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(d.bytes,74,raw,false)&&tbq_decode(raw,32,&q));
    TBAReply r;tba_service(&q,YES,ChipRead,&x->g,&r);NSDictionary *e=Event(r,x.peer);dispatch_async(dispatch_get_main_queue(),^{[x.link consume:e];});return YES;}];
   f.link=link;[link readAll:f.cb];
-  NSDate *until=[NSDate dateWithTimeIntervalSinceNow:TIOBatteryReplySeconds+60];while(link.busy&&[until timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];
+  WaitIdle(link);
   TIOBatterySide s=[link side:0],t=[link side:1];assert(!link.busy&&f.done==1&&f.wires.count==3&&s.have==0x01&&t.have==0x01&&link.lastResult==TIOBatteryResultNoReply);
   uint16_t v;assert(TIOBatteryWord(&s,TIOBatRepSOC,&v)&&TIOBatteryWord(&t,TIOBatRepSOC,&v)&&!TIOBatteryWord(&s,TIOBatMaxMinCurr,&v));}
  /* Cancel ends a readout at once; a late reply is dropped. */
@@ -204,7 +205,6 @@ static void Refusals(void){@autoreleasepool{
  {Fixture *f=[Fixture new];NSDictionary *junk=@{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":@"x",@"payload":[NSData dataWithBytes:"junk" length:4]}};assert(![f.link consume:junk]);
   assert(!TIOBatteryIsReply(@{})&&!TIOBatteryIsReply(@{@"eventType":@"other"}));}
 }}
-static void WaitIdle(TIOBatteryLink *link){NSDate *until=[NSDate dateWithTimeIntervalSinceNow:TIOBatteryReplySeconds+60];while(link.busy&&[until timeIntervalSinceNow]>0)[NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.05]];}
 static uint16_t HoldOp(NSData *d){uint8_t raw[32];TBQCommand q;assert(tba_uncarrier(d.bytes,74,raw,false)&&tbq_decode(raw,32,&q));return (uint16_t)(q.op<<12|q.periods);}
 static void Hold(void){@autoreleasepool{
  /* HOLD 20 through the firmware's hold service: one command, OK, the status words shown. */
@@ -298,7 +298,7 @@ static void Limit(void){@autoreleasepool{
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:80 flags:0 done:f.cb];f->g.blocked=YES;
   [f.link limit:85 flags:0 done:f.cb];assert(f.done==2&&!f->g.hold.limit.target&&[f.link.note isEqual:TIOText(@"battery.limit.blocked")]&&f.link.limitReplies==1);}
  /* A LIMIT with no reply: the limit's own text, not the hold's. */
- {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.mute=YES;[f.link limit:80 flags:0 done:f.cb];assert(f.link.busy);Spin(TIOBatteryReplySeconds+0.3);
+ {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.mute=YES;[f.link limit:80 flags:0 done:f.cb];assert(f.link.busy);WaitIdle(f.link);
   assert(!f.link.busy&&f.done==1&&f.link.lastResult==TIOBatteryResultNoReply&&[f.link.note isEqual:TIOText(@"battery.limit.failed")]);f->g.mute=NO;
   [f.link limit:80 flags:0 done:f.cb];assert(f.link.lastResult==TBA_R_OK);}
  {Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;f->g.unsafe=YES;[f.link limit:80 flags:0 done:f.cb];
@@ -415,7 +415,7 @@ static void Log(void){@autoreleasepool{
  /* A hold asked while a sample waits for its reply runs when the sample ends. */
  g->g.mute=YES;[rec sampleNow];assert(g.link.busy);ran=NO;[rec whenIdle:^{ran=YES;}];assert(!ran);[g.link cancel];assert(ran&&rec.samples==2);g->g.mute=NO;
  /* A refresh under way is waited for too: the block runs once it has ended. */
- g->g.mute=YES;[g.link readAll:nil];ran=NO;[rec whenIdle:^{ran=YES;}];assert(!ran);[g.link cancel];Spin(0.6);assert(ran);g->g.mute=NO;
+ g->g.mute=YES;[g.link readAll:nil];ran=NO;[rec whenIdle:^{ran=YES;}];assert(!ran);[g.link cancel];Pass(0.6);assert(ran);g->g.mute=NO;
  /* Queued requests run in order and none is dropped: asked during a sample, the first
     runs when the sample ends, the second once the first one's request has ended. A separate recorder, so the counts
     below stay as they are. */
@@ -423,8 +423,8 @@ static void Log(void){@autoreleasepool{
   assert([r2 startWithCaps:TD_CAPS_TMG19]);NSMutableArray *order=[NSMutableArray new];h->g.mute=YES;[r2 sampleNow];assert(h.link.busy);
   [r2 whenIdle:^{[order addObject:@"a"];[h.link hold:20 done:nil];}];[r2 whenIdle:^{[order addObject:@"b"];}];assert(!order.count);
   [h.link cancel];assert([order isEqual:@[@"a"]]&&h.link.busy);   /* a ran when the sample ended; its hold holds the link */
-  Spin(0.6);assert([order isEqual:@[@"a"]]);   /* b waits for the hold */
-  [h.link cancel];Spin(0.6);assert([order isEqual:(@[@"a",@"b"])]);h->g.mute=NO;[r2 stop:@"switch"];[NSFileManager.defaultManager removeItemAtURL:dir2 error:nil];}
+  Pass(0.6);assert([order isEqual:@[@"a"]]);   /* b waits for the hold */
+  [h.link cancel];Pass(0.6);assert([order isEqual:(@[@"a",@"b"])]);h->g.mute=NO;[r2 stop:@"switch"];[NSFileManager.defaultManager removeItemAtURL:dir2 error:nil];}
  /* Nothing sent: the sample says so and carries no side. */
  g.allowed=NO;[rec sampleNow];g.allowed=YES;
  [rec sampleNow];[rec stop:@"switch"];assert(!rec.recording&&rec.samples==4&&changes>=6);
@@ -777,7 +777,7 @@ static void Bounce(void){@autoreleasepool{
   assert(f.done==2&&f.link.known&&f.wires.count==n+12&&l.have==0x3f&&r.have==0x3f&&f.link.lastResult==TBA_R_OK);}
  /* A levels read and a log sample (both staged): ended, nothing promoted, so the timeout cannot set known again. */
  for(int k=0;k<2;k++){Fixture *f=[Fixture new];f->g.muteAfter=2;if(k)[f.link sample:f.cb];else{f->g.muteAfter=1;[f.link readLevels:f.cb];}
-  assert(f.link.busy);[f.link forgetReadout];assert(!f.link.busy&&!f.link.known&&f.done==1);Spin(TIOBatteryReplySeconds+0.3);assert(!f.link.known);}
+  assert(f.link.busy);[f.link forgetReadout];assert(!f.link.busy&&!f.link.known&&f.done==1);Pass(TIOBatteryReplySeconds+0.3);assert(!f.link.known);}
 }}
 /* The glasses end a hold and turn the limit off on any request that fails their gate, a READ_PAGE included
    (battery_native.c:35). Any BLOCKED reply therefore leaves the last LIMIT reply unconfirmed (limitKnown NO, so no

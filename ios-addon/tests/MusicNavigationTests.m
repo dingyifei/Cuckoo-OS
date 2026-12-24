@@ -216,10 +216,16 @@ static void Spin(NSTimeInterval seconds){
  NSDate *end=[NSDate dateWithTimeIntervalSinceNow:seconds];
  while(end.timeIntervalSinceNow>0){[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.005]];if(TB)[TB pump];Deliver();}
 }
-// The limits are those of an idle machine; twenty times as long only ends a test that would never.
+// Time in turns of a timer like the phone's own pump (0.05 s, on the main run loop, as TNVPump's). All the work here is on the main thread, so a
+// machine that stops the test or gives it little time leaves out turns of both alike: a limit in turns holds on any machine.
+static NSTimeInterval Turned(void){
+ static NSTimer *timer;static unsigned turns;
+ if(!timer){timer=[NSTimer timerWithTimeInterval:0.05 repeats:YES block:^(NSTimer *t){turns++;}];[NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];}
+ return turns*0.05;
+}
 static BOOL SpinUntil(NSTimeInterval limit,BOOL(^done)(void)){
- NSDate *end=[NSDate dateWithTimeIntervalSinceNow:limit*20];
- while(end.timeIntervalSinceNow>0){if(done())return YES;Spin(0.02);}
+ NSTimeInterval end=Turned()+limit;
+ while(Turned()<end){if(done())return YES;Spin(0.02);}
  return done();
 }
 static void ResetGlasses(void){
@@ -326,10 +332,10 @@ static void EndToEnd(void){
  [player setValue:Cover() forKey:@"_gray"];[player setValue:Rows(24) forKey:@"_lyrics"];[player setValue:@([[player valueForKey:@"_ticket"] unsignedIntegerValue]+1) forKey:@"_ticket"];
  [player showOnGlasses];
  unsigned navBefore=0;for(NSString *l in Log)if([l hasPrefix:@"N"])navBefore++;
- NSTimeInterval startedAt=Uptime();unsigned meters=800;
- while(meters>200&&!(GM->cover_ready&&GM->lyrics_ready)){TNVOffer(Frame(meters-=10,3));Spin(0.25);}
+ NSTimeInterval startedAt=Turned();unsigned meters=800;
+ while(Turned()-startedAt<6&&!(GM->cover_ready&&GM->lyrics_ready)){TNVOffer(Frame(meters-=10,3));Spin(0.25);}
  assert(GM->cover_ready&&GM->lyrics_ready);
- NSTimeInterval musicDone=Uptime()-startedAt;
+ NSTimeInterval musicDone=Turned()-startedAt;
  // Keep going so navigation provably continues after the burst, then count.
  for(unsigned i=0;i<12;i++){TNVOffer(Frame(meters-=10,3));Spin(0.25);}
  unsigned navAfter=0;for(NSString *l in Log)if([l hasPrefix:@"N"])navAfter++;
@@ -338,10 +344,10 @@ static void EndToEnd(void){
  assert([TNVStatus()[@"failed"] boolValue]==NO);
  printf("  end to end: music assets complete in %.1f s while navigation sent %u UPDATE/other files, max %u in flight\n",musicDone,navAfter-navBefore,MaxInFlight);
  // (e) STOP is prompt with music active.
- NSUInteger logged=Log.count;NSTimeInterval stopAt=Uptime();NSString *stop=[NSString stringWithFormat:@"N%u",TN_STOP];
+ NSUInteger logged=Log.count;NSTimeInterval stopAt=Turned();NSString *stop=[NSString stringWithFormat:@"N%u",TN_STOP];
  NSUInteger(^before)(void)=^NSUInteger{return [Log indexOfObject:stop inRange:NSMakeRange(logged,Log.count-logged)];};
  TNVStop();assert(SpinUntil(2,^BOOL{return before()!=NSNotFound;}));
- printf("  STOP on the link %.2f s after the request, behind %lu other files\n",Uptime()-stopAt,(unsigned long)(before()-logged));assert(before()-logged<=1);   // at most the one that was on its way
+ printf("  STOP on the link %.2f s after the request, behind %lu other files\n",Turned()-stopAt,(unsigned long)(before()-logged));assert(Turned()-stopAt<1.5&&before()-logged<=1);   // at most the one that was on its way
  assert(SpinUntil(2,^BOOL{return ![TNVStatus()[@"active"] boolValue]&&![TNVStatus()[@"busy"] boolValue];}));
  player.glasses=NO;Spin(0.6);
 }

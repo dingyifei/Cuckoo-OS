@@ -4,6 +4,7 @@
 #include "tile_models.h"
 #include "diagnostics.h"
 #include <assert.h>
+#import "tests/LaterClock.h"
 static NSDictionary *Event(TMLCommand q,unsigned rows,unsigned result,uint32_t token,NSString *peer){
  TMLState state={.token=token,.stored={.rows=rows,.generation=1}};uint8_t raw[32],wire[74];tml_reply(raw,&state,&q,result);tml_carrier(wire,raw,true);
  return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":peer,@"payload":[NSData dataWithBytes:wire length:74]}};
@@ -143,7 +144,7 @@ static void TextSize(void){@autoreleasepool{
  [link cancel];assert(row.state==TIOTextSizeFailed&&row.size==TML_TEXT_MEDIUM&&link.textSizeUnread);
  [row read];last();assert(q.op==TML_QUERY);[link consume:TextEvent(q,3,0,119,1+TML_TEXT_MEDIUM,peer)];assert(link.textSize==TML_TEXT_MEDIUM);
  /* No answer (older firmware again, with the sample stale): the size is forgotten, so the next question has the old form. */
- caps=0;[link query:nil];last();assert(q.caps==TML_PEER_TEXT);NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+60;while(link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
+ caps=0;[link query:nil];last();assert(q.caps==TML_PEER_TEXT);Pass(2.99);assert(link.busy);Pass(.01);
  assert(!link.busy&&link.textSize==-1);[link query:nil];last();assert(!q.caps);[link cancel];caps=TD_CAPS_TMG9|TD_CAP_TEXT_SIZE;
  /* Other glasses: neither the size nor the failed save of the ones before is theirs. */
  [link query:nil];last();[link consume:TextEvent(q,3,0,120,1+TML_TEXT_SMALL,peer)];[row choose:TML_TEXT_MEDIUM];[link cancel];assert(row.state==TIOTextSizeFailed);
@@ -256,7 +257,7 @@ static void Knob(void){@autoreleasepool{
  __block uint32_t sampleD=0;
  TMLStored boot=tml_load(&io);sampleD=tml_detent(&boot);assert(sampleD==400); /* nothing stored: the default */
  TIOKnobStep *step=[[TIOKnobStep alloc]initWithLink:link reported:^uint32_t{return fresh?sampleD:0;} refresh:^BOOL{queries++;if(statusMute)return NO;TMLStored s=tml_load(&io);sampleD=tml_detent(&s);return YES;} clock:^{return now;}];
- void(^spin)(BOOL(^)(void),double)=^(BOOL(^until)(void),double seconds){NSTimeInterval end=NSProcessInfo.processInfo.systemUptime+seconds;while(!until()&&NSProcessInfo.processInfo.systemUptime<end)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.01]];};
+ void(^spin)(BOOL(^)(void),double)=^(BOOL(^until)(void),double seconds){double end=LaterNow+seconds;while(!until()&&LaterNow<end)Pass(.01);};
  assert(step.enabled&&step.state==TIOKnobStepIdle);
 
  /* Refused before anything is sent: not 300..600 in steps of 50, already the reported value. */
@@ -382,7 +383,7 @@ int main(void){@autoreleasepool{
  [link query:callback];tml_uncarrier(sent.bytes,sent.length,raw,false);tml_decode(raw,32,&q);[link consume:Event(q,3,TML_STORAGE,0,peer)];assert(!link.ready&&!link.rows);
  submitted=NO;[link choose:2 done:callback];assert(!link.busy&&!link.ready);
  assert(!TIOMenuLayoutIsReply(@{}));
- submitted=YES;[link query:callback];count=sends;NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+60;while(link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
+ submitted=YES;[link query:callback];count=sends;Pass(2.99);assert(link.busy);Pass(.01);
  assert(!link.busy&&!link.ready&&!link.rows&&sends==count);
  Carousel();
  Detent();

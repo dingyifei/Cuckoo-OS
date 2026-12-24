@@ -1,5 +1,6 @@
 #import "DisplayNavigation.h"
 #import "display_carrier.h"
+#import "tests/MainQueue.h"
 #include <assert.h>
 static bool Idle(void *c){return true;}
 static bool Draw(void *c,const uint8_t *p,unsigned w,unsigned h){return true;}
@@ -9,7 +10,6 @@ static NSData *Render(NSDictionary *d){NSMutableData *p=[NSMutableData dataWithL
 }
 static NSDictionary *Msg(TDPReply r){uint8_t wire[192];size_t n=tdp_carrier_reply(&r,wire,sizeof wire);assert(n);return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"test",@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:n]}};}
 static NSDictionary *File(NSString *task,BOOL ok){return @{@"eventType":ok?@"fileShareSuccess":@"fileShareFailed",@"device":@{@"id":@"test"},@"role":@"sender",@"taskId":task,@"fileName":@"turbo-display.tdp"};}
-static void Pump(void){[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];}
 int main(void){@autoreleasepool{
  for(unsigned mode=0;mode<6;mode++){
   __block double now=1;__block NSData *packet;__block NSString *task;__block unsigned sends=0,renders=0;
