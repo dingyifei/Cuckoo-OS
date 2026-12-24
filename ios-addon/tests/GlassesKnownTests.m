@@ -36,6 +36,8 @@ static void Answers(void){
  [k answered:A build:Hex(@"b") tapped:NO linkSeen:YES];Check([k known:A]&&[Stored(A)[@"build"]isEqual:Hex(@"b")]&&Changes.count==1,"an automatic answer refreshes the entry without a change notice");
  [k answered:A build:Hex(@"0") tapped:NO linkSeen:YES];Check(![k known:A]&&[Changes.lastObject isEqual:@"pair-a gone"]&&Changes.count==2,"an automatic answer with a zero build deletes the entry");
  Tap(k,A);[k answered:A build:Hex(@"0") tapped:YES linkSeen:YES];Check(![k known:A],"a tapped answer with a zero build deletes the entry");
+ NSString *longest=[@"" stringByPaddingToLength:200 withString:@"p" startingAtIndex:0],*over=[longest stringByAppendingString:@"p"];Tap(k,longest);Tap(k,over);
+ Check([k known:longest]&&![k known:over]&&[Store dictionaryForKey:@"known.v1"].count==1,"a pair's name has at most 200 characters");
 }
 static void Versions(void){
  TIOGlassesKnown *k=Fresh();

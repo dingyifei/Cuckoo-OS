@@ -183,8 +183,12 @@ static void Looks(void){
  CHECK([TIOOTALookFirmware() isEqual:@"Not known"]);CHECK(Says(@"ota.look.none")&&!Can()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);GoOnNow();CHECK(!Can());
  CHECK(Calls.count==0&&!TIOOTALookCheck());FileDone();Spin(4.2);CHECK(Says(@"ota.look.silent"));GoOnNow();CHECK(!Can());   // a check before the version is read shows its result
  [memory versionRead:@"1.0.6.11" pair:Peer];CHECK(Says(@"ota.look.silent")&&[GoOn() isEqual:@"ota.look.goOn"]&&!Can()&&[Refused(YES) isEqual:changed]&&Calls.count==1);
- // 2. Original firmware: silent, then the user goes on.
- CHECK(!TIOOTALookCheck()&&Calls.count==2);FileDone();Spin(4.2);CHECK(Says(@"ota.look.silent")&&!Can());GoOnNow();CHECK(Can());
+ // 2. Original firmware on glasses that answered in an earlier run: silent, which costs them their entry, and the page still says that they
+ //    answered before. Then the user goes on.
+ Known(YES);CHECK(!TIOOTALookCheck()&&Calls.count==2);FileDone();Spin(4.2);CHECK(Says(@"ota.look.silentKnown")&&!InMemory()&&!Can());GoOnNow();CHECK(Can());
+ // Without a connection nothing is authorized, whatever was chosen. When RayNeo goes on to other glasses the choice is over, also once it is back.
+ TIOProtocolObserveCall(Plugin,@"rayneonet_disconnect",@{@"deviceId":Peer});CHECK(!TIOProtocolConnectedDevice()&&[Refused(YES) isEqual:TIOText(@"ota.installer.otherGlasses")]);StockConnects();CHECK(Can());
+ TIOProtocolObserveCall(Plugin,@"rayneonet_sendMessage",@{@"deviceId":@"glasses-2",@"businessId":@20});CHECK(Says(@"ota.installer.otherGlasses")&&!Can());StockConnects();CHECK(!Can()&&[Refused(YES) isEqual:changed]);GoOnNow();CHECK(Can());
  // 3. The file fails: its own text, and the choice stands. A tap that can't ask says why.
  CHECK(!TIOOTALookCheck());CHECK(!Can());FileEnds(NO);CHECK(Says(@"runtime.ask.notDelivered")&&Can());
  Stage=1;CHECK([TIOOTALookCheck() isEqual:TIOText(@"runtime.ask.installConfirmed")]);Stage=0;
@@ -192,6 +196,9 @@ static void Looks(void){
  CheckAnswers(TD_RF_VERIFIED);CHECK(Says(@"ota.look.verified")&&Can()&&InMemory());[TDGlassesSession(NULL) invalidate];CHECK(Says(@"ota.look.stale")&&!Can()&&[Refused(YES) isEqual:changed]);
  CheckAnswers(TD_RF_VERIFIED);CHECK(Can());TIOProtocolObserveLink(LinkEvent(NO));TIOProtocolObserveLink(LinkEvent(YES));CHECK([Refused(YES) isEqual:changed]&&Says(@"ota.look.stale"));
  CheckAnswers(TD_RF_OLDER);CHECK(Says(@"ota.look.previous")&&[GoOn() isEqual:@"ota.look.goOnAnyway"]&&!Can());GoOnNow();CHECK(Can()&&Says(@"ota.look.previous"));   // the row stays
+ CheckAnswers(TD_RF_OLDER);CHECK(Can());   // the same answer again keeps the choice, also with the page looking on while the question is open
+ // "Go on" that arrives while a question is open is about the row before it: nothing is chosen, not even when the same answer comes.
+ CheckAnswers(TD_RF_VERIFIED);CheckAnswers(TD_RF_OLDER);CHECK(!Can());NSDictionary *early=Seen();CHECK(!TIOOTALookCheck());TIOOTALookGoOn(early);FileDone();Answer(0);CHECK(Says(@"ota.look.previous")&&!Can());
  // "Go on" was tapped on another row than the one that stands when its question is answered: nothing is chosen. Nor for another pair.
  NSDictionary *seen=Seen();CheckAnswers(-1);CHECK(Says(@"ota.look.unknown")&&!Can());   // glasses that report no backup
  TIOOTALookGoOn(seen);CHECK(!Can());TIOOTALookGoOn(nil);CHECK(!Can());seen=Seen();[memory versionRead:@"1.0.6.11" pair:@"glasses-2"];TIOOTALookGoOn(seen);[memory versionRead:@"1.0.6.11" pair:Peer];CHECK(!Can());TIOOTALookGoOn(seen);CHECK(Can());
