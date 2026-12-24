@@ -9,7 +9,6 @@
 #include "../src/diagnostics-v1/diagnostics_service.h"
 #include "../src/diagnostics-v1/knob_calibration.h"
 #include "../src/diagnostics-v1/backup_word.h"
-#include "../src/diagnostics-v1/wear_word.h"
 static void *host_ptr(void *,unsigned),*host_timer_user(void *);
 #define TMG4_INPUT_SHA_BYTES {0x44}
 #include "diagnostics_service_host.inc"
@@ -75,10 +74,6 @@ bool btcfb_in_use(void){return own_btc;}
 static enum {GUARD_NONE,GUARD_ON,GUARD_OFF} guard=GUARD_ON;
 bool tb_guard_on(void){return guard==GUARD_ON;}
 bool tb_guard_off(void){return guard==GUARD_OFF;}
-/* The wear-chip probe (wear_probe.c, tested on fake buses in wear_probe_test.c): here only whether the dispatcher asks for
- * its word and where the word goes. */
-static unsigned wear_calls;static bool wear_have;static TDWearWord wear_word;
-bool tw_status(TDWearWord *out){wear_calls++;if(wear_have)*out=wear_word;return wear_have;}
 /* The backup refresh (recovery-v1/hooks.c, tested in recovery-emu/hooks_test.c): its state goes into flag bits 10 to 12. */
 static unsigned refresh_state=TD_RF_NOT_KNOWN,refresh_calls;unsigned br_refresh_status(void){refresh_calls++;return refresh_state;}
 /* The light check's half there (NULL: no block, so every query is on its own). */
@@ -92,7 +87,7 @@ int tdp_rnlink_send(unsigned business,const uint8_t *p,unsigned n,void *ctx){ass
 static int enqueue(unsigned channel,const TIONativeMessage *m){assert(channel==1&&m->id==TD_MESSAGE&&m->bytes==24);enqueues++;return 0;}
 static void release_refused(void *p){(void)p;abort();} /* a dispatcher must refuse a message carrying it, never call it */
 static void send(TDCommand q){uint8_t raw[24];assert(td_command_encode(q,raw,24));TIONativeMessage m={.id=TD_MESSAGE,.data=raw,.bytes=24};td_message_dispatch(&m);}
-static void reset(void){if(slot.diagnostics)td_slot_destroy(&slot);timer=(HostTimer){0};slot=(TNNavSlot){0};memset(vm,0,sizeof vm);tio_view_manager_global=vm;knob=(TKState){0};bk_allocs=bk_frees=ota_statfs=stat_calls=open_calls=open_writes=0;nfiles=0;snapshot_caps=TD_CAPS_TMG9;wear_calls=0;wear_have=false;allocations=frees=probes=statfs_calls=ensures=emits=enqueues=0;connected=home=idle=runtime_allowed=true;fail_heap=fail_timer=bad_nand=false;other_app=NULL;memset(app,0,sizeof app);m8_tail_arm(app);m8_tail(app)->navigation=&slot;tid=7;now_ms=100;probe_delay=0;}
+static void reset(void){if(slot.diagnostics)td_slot_destroy(&slot);timer=(HostTimer){0};slot=(TNNavSlot){0};memset(vm,0,sizeof vm);tio_view_manager_global=vm;knob=(TKState){0};bk_allocs=bk_frees=ota_statfs=stat_calls=open_calls=open_writes=0;nfiles=0;snapshot_caps=TD_CAPS_TMG9;allocations=frees=probes=statfs_calls=ensures=emits=enqueues=0;connected=home=idle=runtime_allowed=true;fail_heap=fail_timer=bad_nand=false;other_app=NULL;memset(app,0,sizeof app);m8_tail_arm(app);m8_tail(app)->navigation=&slot;tid=7;now_ms=100;probe_delay=0;}
 int main(void){
  reset();home=false;send((TDCommand){TDQ_STATUS,91,1,0});assert(last.calibration_result==TK_OK&&probes==1&&statfs_calls==1&&ensures==0);
 
@@ -172,13 +167,10 @@ int main(void){
  assert(emits==1&&last.caps==(TD_CAPS_SENT|OWN_BTC_SENT)&&(last.extension_valid&TD_EXT_BACKUP)&&td_backup_verdict(&last,NULL)==TD_BACKUP_MISSING);
  runtime_allowed=false;send((TDCommand){TDQ_STATUS,51,1,0});assert(emits==2&&last.caps==(TD_CAPS_SENT|OWN_BTC_SENT)&&!(last.extension_valid&TD_EXT_BACKUP));runtime_allowed=true;
  send((TDCommand){TDQ_START,52,1,600000});assert(emits==3&&last.kind==TD_SAMPLE&&last.caps==(TD_CAPS_SENT|OWN_BTC_SENT)&&!(last.extension_valid&TD_EXT_BACKUP));own_btc=false;
- // The wear word: only in an explicit status reply whose gate passed, only with caps bit 21; a status before the probe ran has none.
- reset();snapshot_caps=TD_CAPS_SENT;wear_have=true;wear_word=(TDWearWord){1u|1u<<5|4u<<7|TW_W_WHO_OK|0x20u<<16,TW_S_AFTER|TW_S_CONTROLS|TW_S_BUSES};
- send((TDCommand){TDQ_STATUS,60,1,0});assert(emits==1&&wear_calls==1&&(last.extension_valid&TD_EXT_WEAR)&&(last.extension_valid&TD_EXT_BACKUP)&&last.wear.word==wear_word.word&&last.wear.status==wear_word.status&&td_wear_verdict(&last,NULL)==TD_WEAR_FOUND);
- runtime_allowed=false;send((TDCommand){TDQ_STATUS,61,1,0});assert(emits==2&&wear_calls==1&&!(last.extension_valid&TD_EXT_WEAR));runtime_allowed=true;   /* gate shut (OTA running): no pass, no word */
- wear_have=false;send((TDCommand){TDQ_STATUS,62,1,0});{enum TDWearReason r;assert(emits==3&&wear_calls==2&&!(last.extension_valid&TD_EXT_WEAR)&&td_wear_verdict(&last,&r)==TD_WEAR_NOT_REPORTED&&r==TD_WR_PENDING);}
- snapshot_caps=TD_CAPS_TMG9;wear_have=true;send((TDCommand){TDQ_STATUS,63,1,0});assert(emits==4&&!(last.extension_valid&TD_EXT_WEAR)&&!last.wear.word&&!last.wear.status);   /* no bit 21: no word */
- snapshot_caps=TD_CAPS_SENT;unsigned calls=wear_calls;send((TDCommand){TDQ_START,64,1,600000});assert(last.kind==TD_SAMPLE&&!(last.extension_valid&TD_EXT_WEAR)&&wear_calls==calls);   /* periodic samples never carry it */
+ // The retired wear-chip check: no reply says that the glasses have it, and its two places on the wire stay zero, 20 s after a start too.
+ reset();now_ms=60000;snapshot_caps=TD_CAPS_SENT;send((TDCommand){TDQ_STATUS,60,1,0});assert(emits==1&&last.kind==TD_STATUS&&(last.extension_valid&TD_EXT_BACKUP));
+ assert(!(last.caps&TD_CAP_WEAR_PROBE)&&!(last.extension_valid&TD_EXT_WEAR)&&!last.wear.word&&!last.wear.status);
+ send((TDCommand){TDQ_START,61,1,600000});assert(emits==2&&last.kind==TD_SAMPLE&&!(last.caps&TD_CAP_WEAR_PROBE)&&!(last.extension_valid&TD_EXT_WEAR));
  // The two bits of the board, in a status reply, in one whose gate is shut and in a sample: "takes a layout" always, "the board
  // is there" unless this start's guard decision is off. No decision yet is not off. No other bit changes with the guard.
  {const uint32_t both=TD_CAP_BOARD|TD_CAP_BOARD_STORE;assert(both==(3u<<23)&&(TD_CAPS_SENT&both)==both);

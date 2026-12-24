@@ -306,7 +306,7 @@ if selected('tmg4-host'):
         ctest('backup-refresh-codec',[FW/'tests/backup_refresh_codec_test.c',FW/'src/diagnostics-v1/backup_word.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')   # the refresh state (flag bits 10 to 12): the wire, contradictions, the firmware's setter, verdicts
         ctest('backup-refresh-state',[FW/'tests/backup_refresh_state_test.c',P/'backup_word.c',P/'diagnostics.c'],P)   # the refresh state (flag bits 10 to 12): the wire, contradictions, the setter, verdicts and the out-of-time reason (TD_BKR_TIME); the phone's copies, which add it (backup-refresh-codec above tests the firmware's)
         run('backup-readonly',['python3','-I',FW/'tests/backup_readonly_test.py'])   # the backup word reaches files only read-only (source rule, with mutations)
-        ctest('wear-probe',[FW/'tests/wear_probe_test.c',FW/'src/diagnostics-v1/wear_probe.c',FW/'src/diagnostics-v1/wear_word.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')   # the wear-chip probe on fake I2C buses: allowed register reads only, controls, budget, once per boot, its wire word and verdict
+        ctest('wear-word',[FW/'tests/wear_word_test.c',P/'wear_word.c',P/'diagnostics.c'],P)   # the word of the retired wear-chip check, from TMG27 up to 1.0.7.22.1: its verdicts, what the wire refuses, and no word from other firmware (the phone's copies)
         ctest('tmg8-caps',[FW/'tests/tmg8_caps_test.c',FW/'src/menu-grid-v2/menu_config.c',FW/'src/diagnostics-v1/diagnostics.c'],FW/'src')
         setting=[FW/'tests/text_size_setting_test.c',FW/'src/menu-grid-v2/menu_config.c']
         ctest('text-size-setting',setting,FW/'src')   # the text size: wire, two-bank record, older phones' commands and replies

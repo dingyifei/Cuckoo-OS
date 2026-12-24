@@ -2217,7 +2217,7 @@ static const TIOStringRow Rows[]={
     {"runtime.wear.noByte","not read","未读到"},
     {"runtime.wear.none","No chip answered. It may be missing, or switched off.","没有芯片响应。可能没有安装，也可能未通电。"},
     {"runtime.wear.pending","Not checked yet. The glasses check once after each start: refresh when they have been on for 20 seconds.","尚未检测。眼镜每次启动后检测一次：请在开机 20 秒后刷新。"},
-    {"runtime.wear.time","Doesn't count: the glasses ran out of time.","结果无效：眼镜检测超时。"},
+    {"runtime.wear.time","Doesn't count: the glasses ran out of time. Newer firmware no longer does this check.","结果无效：眼镜检测超时。新固件不再做这项检测。"},
     {"shell.cmd.brstate","Recovery backup refresh: counter, records and state","恢复备份刷新：计数、记录和状态"},
     {"shell.cmd.cat","Contents of one file, up to 64 KB","单个文件的内容，最多 64 KB"},
     {"shell.cmd.df","Free space of the three storage areas","三个存储区的剩余空间"},

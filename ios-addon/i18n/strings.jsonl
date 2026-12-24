@@ -3378,7 +3378,7 @@
 {"key":"runtime.wear.noByte","en":"not read","zh":"未读到"}
 {"key":"runtime.wear.none","en":"No chip answered. It may be missing, or switched off.","zh":"没有芯片响应。可能没有安装，也可能未通电。"}
 {"key":"runtime.wear.pending","en":"Not checked yet. The glasses check once after each start: refresh when they have been on for 20 seconds.","zh":"尚未检测。眼镜每次启动后检测一次：请在开机 20 秒后刷新。"}
-{"key":"runtime.wear.time","en":"Doesn't count: the glasses ran out of time.","zh":"结果无效：眼镜检测超时。"}
+{"key":"runtime.wear.time","en":"Doesn't count: the glasses ran out of time. Newer firmware no longer does this check.","zh":"结果无效：眼镜检测超时。新固件不再做这项检测。"}
 {"key":"ota.stop.host","en":"This RayNeo AI version isn't one the transfer guard knows; firmware install stays off.","zh":"传输保护不认识此 RayNeo AI 版本；固件安装保持关闭。"}
 {"key":"ota.stop.request","en":"The local update server got %lu update request(s) it doesn't recognize; firmware install stays off until RayNeo restarts. Export the log.","zh":"本机升级服务收到 %lu 个无法识别的升级请求；重启 RayNeo 前固件安装保持关闭。请导出日志。"}
 {"key":"ota.stop.package","en":"RayNeo's download folder holds firmware that isn't this build's: %@. Nothing was deleted; firmware install stays off.","zh":"RayNeo 下载文件夹中有不属于此安装包的固件：%@。未删除任何文件；固件安装保持关闭。"}

@@ -38,8 +38,9 @@ BOOL TDBackupShowsCopy(NSDictionary *backup,TIOGlassesSystem system);
 /* The line "runs on the spare Bluetooth file" (caps bit 18) for a session's status, nil for none. It is a warning, so it stays when
  * its answer is no longer current and then says when that answer was read. */
 NSString *TDSpareBluetoothText(NSDictionary *status);
-/* The line of the wear-chip check for status[@"sample"], nil for glasses without it (caps bit 21). The glasses check once per start, at
- * the first status question 20 s or more after it, and repeat that answer; the phone can't ask for another check. */
+/* The line of the wear-chip check for status[@"sample"], nil for glasses without it (caps bit 21). TMG27 up to 1.0.7.22.1
+ * check once per start, at the first status question 20 s or more after it, and repeat that answer; the phone can't ask for another
+ * check. Newer firmware doesn't check. */
 NSString *TDWearText(NSDictionary *sample);
 NSString *TDReadTime(NSDate *at);
 /* How the last status question ended. A question waits up to TDStatusFileSeconds for the end of its file, because the glasses can
