@@ -364,6 +364,10 @@
       "status": "run",
       "group": "notif-report"
     },
+    "tests/RecordingTranscribeTests.m": {
+      "status": "run",
+      "group": "recording-transcribe"
+    },
     "tests/ScreenHoldTests.m": {
       "status": "run",
       "group": "screen-hold"
