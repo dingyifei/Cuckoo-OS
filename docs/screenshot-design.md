@@ -27,7 +27,7 @@ The display thread can start the next frame in the middle of the copy. So each t
 
 If anything changed, the copy is thrown away. There is one try each 250 ms and at most 8. A page that draws without a pause can fail all of them; the answer is then "screen busy". The number of tries is in the file.
 
-After a lock screen has gone, no copy is made until a frame that was handed over later is the one in the display. One such frame is not enough for good: LVGL draws in two memories by turns, and when the panel wakes while a frame still waits, stock drops that frame and composes the whole picture from the first memory, which can still hold the lock screen. So until a frame without the lock screen was drawn into the first memory, a dark panel or a dropped frame makes the lock's clock ask for the whole page again, and only a frame after that counts. The rule is `cover_settle` in `lock_native.c`.
+After a lock screen has gone, no copy is made until a frame that was handed over later is the one in the display. One such frame is not enough for good: LVGL draws in two memories by turns, and when the panel wakes while a frame still waits, stock drops that frame and composes the whole picture from the first memory, which can still hold the lock screen. So until a frame without the lock screen was drawn into the first memory, a dark panel or a dropped frame makes the lock's clock ask for the whole page again, and only a frame after that counts. That clock may stand still while the display is dark. So the lock's gate at stock's screen state update marks every "on" too, and the mark is used once the panel is on. The rule is `cover_settle` in `lock_native.c`.
 
 ## Messages
 
