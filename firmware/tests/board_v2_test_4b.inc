@@ -945,7 +945,7 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     P4 more = p4_tiles(TB_GRID_2X4, TB_TITLE_MORE, TB_STATUS_TIME, 1, apps8);
     R4 d = {F, TB_BEYOND_DOWN, TB_BEYOND_UP, TB_BEYOND_LIST, 0, NULL, &more, 1, tp, 3, NULL, 0};
     static const char *const en[4] = {"More", "Media", "Work", "Home"};
-    static const char *const zh[4] = {"\xe6\x9b\xb4\xe5\xa4\x9a", "\xe5\xaa\x92\xe4\xbd\x93", "\xe5\xb7\xa5\xe4\xbd\x9c", "\xe9\xa6\x96\xe9\xa1\xb5"};
+    static const char *const zh[4] = {"\xe6\x9b\xb4\xe5\xa4\x9a", "\xe5\xaa\x92\xe4\xbd\x93", "\xe5\xb7\xa5\xe4\xbd\x9c", "\xe5\xae\xb6\xe5\xba\xad"};
     for (unsigned lang = 0; lang < 2; lang++) {
       lang_code = lang ? "zh-CN" : "en-US";
       r4_use(&d);
