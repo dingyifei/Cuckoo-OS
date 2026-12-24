@@ -13,6 +13,7 @@
 #include <string.h>
 #include "../focus-v1/focus_service.h"
 #include "../dnd-v1/dnd_up.h"
+#include "../notif-v1/notif_card_up.h"
 #define TM_MESSAGE 0x544d5531u
 /* The page's labels, by index. Never a bare TM_ name: the index TM_NEXT (1) hid music.h's event TM_NEXT (4) from the code below, and a
  * forward wheel step went out as TM_RESUME. */
@@ -180,10 +181,15 @@ static bool enter(Control *c){if(!owns(c)||!paired()||c->closing)return false;
 }
 /* The page also goes when Do Not Disturb's overlay comes up over it: stock shows the overlay at a key and leaves the menu as it is. The page's hold
  * would refuse stock's screen-off after the overlay, and the overlay takes the keys that could close the page. And it goes when the glasses lock, which
- * leaves the launcher on top as well: behind the lock it would draw on unseen, and its own timeout would turn the PIN screen dark. */
+ * leaves the launcher on top as well: behind the lock it would draw on unseen, and its own timeout would turn the PIN screen dark.
+ * nav_force_off stops at no hold, so when the page's time runs out under a notification card the page only gives its own hold back: stock's card has
+ * one of its own, and a card that stays up is stock's to darken. The panel goes dark on the first tick after the card. The phone's news in between
+ * ends the wait, and the page, still lit, takes its hold again. */
 static void tick(void *timer){Control *c=*(Control **)((uint8_t *)timer+TIO_STOCK_TIMER_USER);if(!c)return;uint32_t now=stream_tick();
  if(c->root&&!c->closing&&(uint32_t)(now-c->last_check)>=1000){c->last_check=now;if(!owns(c)||!paired()||dnd_overlay_up()||lock_native_locked())close_view(c,by_itself(c));}
- if(c->root&&!c->closing){if(c->music.awake&&((c->waiting&&(uint32_t)(now-c->music.wake_tick)>30000)||(!c->waiting&&tm_expired(&c->music,now)))){release(c);if(owns(c))(void)nav_force_off();c->music.awake=false;tm_fb_hide(&c->fb);}   /* asleep: no feedback left for the wake press */
+ if(c->root&&!c->closing){if(c->music.awake&&((c->waiting&&(uint32_t)(now-c->music.wake_tick)>30000)||(!c->waiting&&tm_expired(&c->music,now)))){release(c);
+   if(!tio_card_on_screen()){if(owns(c))(void)nav_force_off();c->music.awake=false;tm_fb_hide(&c->fb);}}   /* asleep: no feedback left for the wake press */
+  else if(c->music.awake&&!c->token)c->token=nav_always_on("turbo_music_v1");
   if(c->music.awake&&(uint32_t)(now-c->last_frame)>=33)(void)render(c,now);
  }
  if(c->closing&&c->api.idle(NULL)){if(c->root)c->api.destroy(NULL,c->root);c->root=NULL;c->closing=false;}

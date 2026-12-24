@@ -10,6 +10,7 @@
 #include <string.h>
 #include "../focus-v1/focus_service.h"
 #include "../dnd-v1/dnd_up.h"
+#include "../notif-v1/notif_card_up.h"
 #if TIO_MUSIC_RUNTIME
 #include "../music-runtime-v1/music_service.h"
 #endif
@@ -97,7 +98,9 @@ static bool open_page(void *ctx,const TNScene *s){
 }
 static bool enter(void *ctx,const TNScene *s){if(!open_page(ctx,s))return false;((Control *)ctx)->kept_closed=false;return true;}
 static bool render(void *ctx,const TNScene *s,bool stale){Control *c=ctx;return owns(c)&&c->view&&tn_view_update(c->view,s,stale);}
-static bool power(void *ctx,enum TNPower a){Control *c=ctx;return tn_native_power(&c->power,a,owns(c));}
+/* Not dark under a notification card: nav_force_off stops at no hold, the card's own included. The page's hold is given back before this, so a card that
+ * stays up is stock's to darken; tn_tick asks again at every tick, and the first one after the card turns the panel off. */
+static bool power(void *ctx,enum TNPower a){Control *c=ctx;if(a==TN_POWER_SLEEP&&tio_card_on_screen())return false;return tn_native_power(&c->power,a,owns(c));}
 static void leave(void *ctx){Control *c=ctx;c->waiting=false;if(c->view)(void)tn_view_close(c->view);}
 static void drop_stash(Control *c){if(c&&c->stash){stream_free(c->stash);c->stash=NULL;}}
 /* The runtime asks only with no route page open, and any page that opened (enter) cleared the choice. Not under stock Navigation:
@@ -236,7 +239,7 @@ static void tick(void *timer){
  if(c->runtime.active&&c->view&&owns(c)&&focus_screen_on())(void)tn_view_map_tick(c->view,now);
  stream_timer_period(timer,c->runtime.active&&c->view&&owns(c)&&focus_screen_on()?33:250);
  nearby_tick(c,now);
- if(c->waiting&&(uint32_t)(now-c->waiting_since)>=60000){(void)power(c,TN_POWER_RELEASE);(void)power(c,TN_POWER_SLEEP);c->waiting_since=now;}
+ if(c->waiting&&(uint32_t)(now-c->waiting_since)>=60000){(void)power(c,TN_POWER_RELEASE);if(!tio_card_on_screen()){(void)power(c,TN_POWER_SLEEP);c->waiting_since=now;}}   /* under a card: the next tick */
  flush(c);
  reap(c);
  if(c->retired&&!c->view&&!c->pending){stream_timer_delete(timer);drop_stash(c);stream_free(c);}

@@ -68,7 +68,7 @@ The dashboard on the glasses is a board of six pages. The stock dashboard keeps 
 ### Notifications
 
 - **A wider card** with a 16 px pixel font, square corners and five lines of text. The app name and the bell are dimmer than the message.
-- **Long cards page with the knob,** one page per detent. Each later page starts with its number, as in "2» ". On a reply card the knob moves the reply choice.
+- **Long cards page with the knob,** one page per detent. Each later page starts with its number, as in "2» ". On a reply card the knob moves the reply choice. From firmware 1.0.7.22.2 on, a page such as Music that is open behind a card doesn't get the turn.
 - **Cards that are gone are skipped.** A card still waiting its turn doesn't show once you have opened or cleared its notification on the phone.
 
 <a id="music-controls"></a><a id="music-any-app"></a>
@@ -77,7 +77,7 @@ The dashboard on the glasses is a board of six pages. The stock dashboard keeps 
 
 - **From any app.** The glasses read the playing song from the iPhone themselves, over the Bluetooth link they use for notifications. No sign-in is needed, and there is no off switch. After a restart of the glasses the song appears once RayNeo AI has connected; sometimes, and after a first pairing, only with the next notification.
 - **When it opens.** The Music page comes up by itself when a song starts to play, unless you closed it or turned off "Show on glasses". A paused song doesn't open it. Opening Music on the glasses always shows the page.
-- **When it goes dark.** "Screen timeout" is 30 s, 1 min or Never. From C43 on, with Never the page also goes dark after 1 min with nothing playing, and lights up again when a song plays.
+- **When it goes dark.** "Screen timeout" is 30 s, 1 min or Never. From C43 on, with Never the page also goes dark after 1 min with nothing playing, and lights up again when a song plays. From firmware 1.0.7.22.2 on, a page whose time runs out under a notification card goes dark only once the card is gone.
 - **Controls.** On the glasses' Music page, press the knob to pause or play, and turn it for the next or the previous song. The phone's Music page has the same buttons. The app that is playing decides which commands it accepts. The knob's commands go through the RayNeo app, so it must be running and connected; they may not work while the phone is locked and that app is in the background.
 - **Synced lyrics** come from lrclib.net. "Lyrics lead" shows them up to 3 s earlier (0.5 s unless you change it).
 - **Album covers** come from Apple's iTunes Search. A song with no sure match gets none, and neither does a podcast.

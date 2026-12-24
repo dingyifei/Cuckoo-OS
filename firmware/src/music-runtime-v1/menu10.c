@@ -16,6 +16,7 @@
 #include "music_service.h"
 #include "../focus-v1/focus_service.h"
 #include "../focus-v1/focus_menu.h"
+#include "../notif-v1/notif_card_up.h"
 #include "../diagnostics-v1/diagnostics_service.h"
 #if TIO_BOARD
 #include "../board-emu-v2/tb_select.h"   /* tb_note_app (the name map and the setter's guard) */
@@ -528,6 +529,10 @@ void m8_hook_wheel(void *app,int delta){
   /* Stock's shortcut chooser can come up over an open page (a double press). It has the key focus, so its own knob steps
    * and its press reach it as keys; the raw counts come here without a look at the focus. The page below must not move. */
   if(m8_page_up(app)&&ptr(stock_chooser(),TIO_STOCK_CHOOSER_COVER))return;
+  /* The same under a notification card, for the real knob and the phone remote's step: the knob moves the card's choice. The
+   * wheel hold keeps these counts back only for a plain card. Counts from before the card are no part of a step after it:
+   * the pages drop a turn that rested for 250 ms. */
+  if(m8_page_up(app)&&tio_card_on_screen())return;
 #endif
   if(tc_native_visible(app)){tc_native_wheel(app,delta);return;}
   if(tap_service_visible(app)){tap_service_wheel(app,delta);return;}

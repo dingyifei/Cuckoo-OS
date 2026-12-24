@@ -15,7 +15,7 @@ the turn is slow or the setting is off), that past an end it makes one jump and 
 wheel hook neither steps nor calls stock's wheel, then runs tests/tmg9_wheel_hook_test.c's 1.0.7.22 form on the real bodies. Nine mutants
 must fail the same checks: fm_sync before stock's step, a doubled count, a doubled extra, the page check dropped, no wrap at all, a fast
 turn not held at the end, the wrap without a crossing in this event, no step back, and the row left where the jump put it; and so must the
-wheel hook without its look at stock's shortcut chooser."""
+wheel hook without its look at stock's shortcut chooser, and without its look at a notification card."""
 from pathlib import Path
 import argparse,importlib.util,subprocess,tempfile
 FW=Path(__file__).resolve().parents[1]
@@ -51,6 +51,7 @@ def code(text):
 KNOB_STEP='stock_knob(delta+more,motion);'
 KNOB_BACK='stock_knob(delta<0?TKF_TILE_COUNTS:-TKF_TILE_COUNTS,motion);'
 KNOB_ROW='*(float *)((uint8_t *)motion+TIO_STOCK_MOTION_POSITION)=past>0?-.5f:(float)count-.5f;'
+CARD='  if(m8_page_up(app)&&tio_card_on_screen())return;\n'
 CHOOSER='  if(m8_page_up(app)&&ptr(stock_chooser(),TIO_STOCK_CHOOSER_COVER))return;\n'
 def main_10722(out,menu,base):
     """1.0.7.22: m8_hook_knob passes stock the raw count, goes on over an end, then syncs the grid; m8_hook_wheel only observes and routes pages."""
@@ -94,6 +95,10 @@ def main_10722(out,menu,base):
     r=build(out,'wheel_hook_no_chooser_check_test',page+'\n'+knob+'\n'+wheel.replace(CHOOSER,'')+'\n',base,objects)
     assert r.returncode!=0 and 'FAIL' in r.stderr,'the mutant without the chooser check must fail the stock-model checks'
     counts.append('no chooser check %d'%r.stderr.count('FAIL line'))
+    assert wheel.count(CARD)==1,'m8_hook_wheel must drop the counts of an open page under a notification card'
+    r=build(out,'wheel_hook_no_card_check_test',page+'\n'+knob+'\n'+wheel.replace(CARD,'')+'\n',base,objects)
+    assert r.returncode!=0 and 'FAIL' in r.stderr,'the mutant without the card check must fail the stock-model checks'
+    counts.append('no card check %d'%r.stderr.count('FAIL line'))
     print('PASS tmg9 wheel host 1.0.7.22: the real knob and wheel bodies pass; mutants fail it (%s lines of failures)'%', '.join(counts))
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--out',type=Path);args=parser.parse_args()

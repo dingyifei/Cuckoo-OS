@@ -45,7 +45,7 @@ def main():
     parser=argparse.ArgumentParser();parser.add_argument('--out',type=Path);args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='tmg12-unarmed-services-') as tmp:
         out=args.out or Path(tmp);out.mkdir(parents=True,exist_ok=True)
-        flags=[*CC,*RUNTIME,*host_layout().flags(),'-I',str(FW/'src')]
+        flags=[*CC,*RUNTIME,*host_layout().flags(),'-include',str(FW/'tests/host_card_layout.h'),'-I',str(FW/'src')]
         sources=[]
         for rel,shims in SERVICES.items():
             text=(FW/'src'/rel).read_text()

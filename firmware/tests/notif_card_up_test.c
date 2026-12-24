@@ -117,6 +117,27 @@ int main(void)
   tio_notif_page = NULL;
   CHECK(!tio_card_content_shown());
 
+  /* A card on the display (the pages behind it): any kind, with or without the reply bar, the guard and the focus not asked;
+     also while it slides out (the item gone, still shown). Not once the root is hidden or gone, whatever the shown byte says. */
+  for (unsigned kind = 0; kind < 5; kind++)
+    for (unsigned reply = 0; reply < 2; reply++) {
+      W_card(&W_other);
+      W_guard = W_editing = 0;
+      W_focused = NULL;
+      W_page[TIO_STOCK_NOTIF_CARD_KIND] = (uint8_t)kind;
+      W_page[TIO_STOCK_NOTIF_CARD_REPLY] = (uint8_t)reply;
+      CHECK(tio_card_on_screen() && n_flag == 1 && W_calls() == 1);
+    }
+  W_card(&W_other);
+  i2();
+  CHECK(tio_card_on_screen());
+  void (*gone[])(void) = {i1, i4, i9a, i9b};
+  for (unsigned k = 0; k < sizeof gone / sizeof *gone; k++) {
+    W_card(&W_other);
+    gone[k]();
+    CHECK(!tio_card_on_screen() && W_calls() == n_flag);
+  }
+
   /* The encoder walk: the first type-4 device; none of that type gives NULL. */
   W_reset_counts();
   CHECK(tio_indev_of_type(4u) == W_indev[2]);

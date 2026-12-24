@@ -267,6 +267,15 @@ void m8_hook_wheel(void *,int);
 /* stock's shortcut chooser: up while its cover word is set */
 static uint8_t CHOOSER[TIO_STOCK_CHOOSER_COVER+sizeof(void *)];static void *stock_chooser(void){return CHOOSER;}
 static void cover(bool up){put(CHOOSER,TIO_STOCK_CHOOSER_COVER,up?CHOOSER:NULL);}
+#include "host_card_layout.h"
+#include "notif-v1/notif_card_up.h"   /* the real tio_card_on_screen */
+/* stock's notification page: its shown byte and its root, an object of ours that is hidden or not; the item and the reply bar make no difference */
+static uint8_t CARD_PAGE[TIO_STOCK_NOTIF_CARD_REPLY+1];static int CARD_ROOT;static bool CARD_HIDDEN;void *volatile tio_notif_page;
+bool native_has_flag(void *o,uint32_t flag){assert(o==&CARD_ROOT&&flag==TIO_STOCK_OBJ_FLAG_HIDDEN);return CARD_HIDDEN;}
+static void card(int kind,bool reply){
+ memset(CARD_PAGE,0,sizeof CARD_PAGE);put(CARD_PAGE,TIO_STOCK_NOTIF_CARD_ROOT,&CARD_ROOT);CARD_HIDDEN=!kind;tio_notif_page=CARD_PAGE;
+ CARD_PAGE[TIO_STOCK_NOTIF_CARD_SHOWN]=CARD_PAGE[TIO_STOCK_NOTIF_CARD_VALID]=kind!=0;CARD_PAGE[TIO_STOCK_NOTIF_CARD_KIND]=(uint8_t)kind;CARD_PAGE[TIO_STOCK_NOTIF_CARD_REPLY]=reply;
+}
 /* remote_native.c tio_knob_counts and tio_knob_wrap, with the real rules, a level the test sets and REMOTE for a step of the phone remote */
 static unsigned LEVEL;static TKFast FAST;static TKFEnd END;static bool REMOTE;static int ASKS;static int32_t MORE;
 int32_t tio_knob_counts(int32_t delta,int index,int count,uint32_t now){
@@ -277,7 +286,7 @@ int32_t tio_knob_counts(int32_t delta,int index,int count,uint32_t now){
 bool tio_knob_wrap(void){if(tkf_end_held(&END))return false;tkf_stop(&FAST);tkf_end_stop(&END);return true;}
 #include "wheel_hook.inc"
 static void reset(int count,int start){
- cover(false);
+ cover(false);tio_notif_page=NULL;
  memset(A,0,sizeof A);memset(B,0,sizeof B);put(A+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,A);put(B+TIO_STOCK_MENU_MOTION,TIO_STOCK_MOTION_USER,B);
  COUNT=count;*word(MOTION,TIO_STOCK_MOTION_COUNT)=(uint32_t)count;*word(MOTION,INDEX)=*word(A,TIO_STOCK_MENU_SELECTED)=(uint32_t)start;
  *real(TIO_STOCK_MOTION_POSITION)=*real(TIO_STOCK_MOTION_ACCUMULATOR)=(float)start;
@@ -372,6 +381,17 @@ int main(void){
    for(unsigned j=0;j<6;j++)CHECK(PAGE_CALLS[j]==0);
    cover(false);turn(A,5,900);{int calls=0;for(unsigned j=0;j<6;j++)calls+=PAGE_CALLS[j];CHECK(calls==(k==4?0:1)&&STOCK_CALLS==0&&JUMPS==0);}}
   snprintf(CASE,sizeof CASE,"chooser over the list");reset(17,5);cover(true);turn(A,5,900);CHECK(STOCK_CALLS==1&&STOCK_LAST==900&&SYNCS==1&&JUMPS==0);}
+ /* 3c. A notification card of any kind over an open page, up to the end of its slide-out: the same. It is gone with its root hidden, also if the
+  * shown byte stays set, and then the page has the knob again. Over the plain list the knob stays stock's. */
+ {static const struct {int kind;bool reply;} cards[]={{1,true},{2,false},{4,false},{1,false}};
+  bool *up[]={&CAMERA_UP,&APPS_UP,&FOCUS_UP,&MUSIC_UP,&NAV_UP,NULL,&TUNER_UP};
+  for(unsigned c=0;c<4;c++)for(unsigned k=0;k<7;k++){snprintf(CASE,sizeof CASE,"card kind %d reply %d over page %u",cards[c].kind,cards[c].reply,k);
+   reset(17,5);if(k!=5)*up[k]=true;else T.page=(M8Page *)(void *)B;
+   card(cards[c].kind,cards[c].reply);turn(A,5,900);turn(A,5,-900);CARD_PAGE[TIO_STOCK_NOTIF_CARD_VALID]=0;turn(A,5,900);
+   CHECK(STOCK_CALLS==0&&JUMPS==0&&SYNCS==0&&OBSERVES==3&&selected()==5);for(unsigned j=0;j<6;j++)CHECK(PAGE_CALLS[j]==0);
+   CARD_HIDDEN=true;turn(A,5,900);CARD_PAGE[TIO_STOCK_NOTIF_CARD_SHOWN]=0;turn(A,5,900);
+   {int calls=0;for(unsigned j=0;j<6;j++)calls+=PAGE_CALLS[j];CHECK(calls==(k==4?0:2)&&STOCK_CALLS==0&&JUMPS==0);}}
+  snprintf(CASE,sizeof CASE,"card over the list");reset(17,5);card(2,false);turn(A,5,900);CHECK(STOCK_CALLS==1&&STOCK_LAST==900&&SYNCS==1&&JUMPS==0);}
  /* 4. An unarmed menu: stock's knob alone, unscaled; no observer, no page routing, no fm_sync, and stock's stop at the end. */
  for(int sign=-1;sign<=1;sign+=2){snprintf(CASE,sizeof CASE,"unarmed sign=%d",sign);reset(17,sign>0?16:0);UNARMED=true;CAMERA_UP=true;T.page=(M8Page *)(void *)B;
   turn(A,5,sign*900);CHECK(STOCK_CALLS==1&&JUMPS==0&&ASKS==0&&STOCK_LAST==sign*900&&SYNCS==0&&OBSERVES==0&&PAGE_CALLS[0]==0&&PAGE_CALLS[4]==0&&selected()==(sign>0?16:0));}

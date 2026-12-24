@@ -38,6 +38,23 @@ static inline bool tio_card_shown(void)
   return p[TIO_STOCK_NOTIF_CARD_SHOWN] && !p[TIO_STOCK_NOTIF_CARD_REPLY];                         /* shown, no reply bar */
 }
 
+/* A card of any kind stands on the display: a message with or without the reply bar, a suggestion, a Muse card, with the
+   board guard on or off. For the pages of ours behind it (menu10.c, music_service.c, nav_service.c), which must leave the
+   knob and the panel to it. Loads only, native_has_flag's included (one load of the object's flags); on the LVGL thread,
+   as the root is an LVGL object.
+   The item is not looked at: stock empties the page's copy (CARD_VALID) as the slide-out begins and clears CARD_SHOWN only
+   at its end, right after it hides the root. The root is looked at as well, so a CARD_SHOWN left set over a hidden root is
+   no card. Not a test for who owns the knob: that is tio_card_up. */
+extern bool native_has_flag(void *obj, uint32_t flag);
+static inline bool tio_card_on_screen(void)
+{
+  const uint8_t *p = tio_notif_page;
+  void *root;
+  if (!p || !p[TIO_STOCK_NOTIF_CARD_SHOWN]) return false;
+  __builtin_memcpy(&root, p + TIO_STOCK_NOTIF_CARD_ROOT, sizeof root);
+  return root && !native_has_flag(root, TIO_STOCK_OBJ_FLAG_HIDDEN);
+}
+
 /* Stage 1, then the off switch G (tb_guard_on: the board guard's per-boot decision), then every other input (the screen,
    the display timer, focus and editing, the page root shown, no wake overlay, no OTA). False means stock runs unchanged.
    tio_card_up: the caller has the encoder indev (the wheel hold, the remote). tio_card_up_any: the same test, finding the
