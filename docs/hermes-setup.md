@@ -42,7 +42,7 @@ Do this only after reading works, and one tool server at a time.
 
 A question that Hermes could not take can arrive up to 23 hours later. The phone says when it was asked and, if no earlier try can have arrived, when it was sent. Hermes tells its model the date a conversation began, not the time, so do not rely on it to notice that a question is old: keep tools that act behind a question.
 
-If you ask the same question again after a try that hung, Hermes may work on both. With tools that act, the thing may then be done twice.
+If you ask the same question again after a try that hung, the app looks for the earlier run and stops it once Hermes has the later one. Until then Hermes may work on both. With tools that act, the thing may then be done twice.
 
 The phone answers with "once" or "deny", never with "always". If nobody answers, Hermes refuses by itself, after five minutes by default.
 

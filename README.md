@@ -17,9 +17,9 @@ This repository is <https://github.com/dingyifei/Cuckoo-OS>. Cuckoo OS was forme
 
 ## Current pair
 
-**C42 + TMG28**: phone build C42 on RayNeo AI 1.0.37 (557), firmware TMG28 on Strix OS 1.0.7.22 ([release record](ios-addon/RELEASE.md#c42--tmg28-cuckoo-os-on-strix-os-10722)).
+**C43 + 1.0.7.22.1**: phone build C43 on RayNeo AI 1.0.37 (557), firmware 1.0.7.22.1 on Strix OS 1.0.7.22 ([release record](ios-addon/RELEASE.md#c43--107221-a-dashboard-you-arrange-on-the-phone)).
 
-The release record has the hashes, the known issues and limits, and the way back. The steps from TMG27 to TMG28 are in [OTA.md](ios-addon/OTA.md). Always use the phone build and the firmware as a pair.
+The release record has the hashes, the known issues and limits, and the way back. The steps from TMG28 to 1.0.7.22.1 are in [OTA.md](ios-addon/OTA.md). Always use the phone build and the firmware as a pair.
 
 Each release is an annotated git tag, `app/cN` for the phone and `fw/<label>` for the firmware, such as `fw/tmg27` or `fw/1.0.7.22.1`. For an older one, read the docs at its tag; the [list of releases](ios-addon/RELEASE.md#earlier-releases) says which phone build, firmware, RayNeo AI and Strix OS go together.
 
@@ -44,7 +44,7 @@ The glasses pictures are drawn on a Mac by the firmware's own layout code, with 
 In the RayNeo app, the floating Cuckoo button opens Cuckoo OS. It has three places:
 
 - **Home** shows the glasses' status, a strip for anything running (a trip, the focus timer) and six tiles: Navigation, Camera remote, Focus timer, Music, Live captions and Recordings.
-- **Glasses**, opened by tapping the status card, holds the battery and charge limit, the firmware, the menu and wheel, your mini-apps, Reminders, the text size on the glasses, and the lock.
+- **Glasses**, opened by tapping the status card, holds the battery and charge limit, the firmware, the menu and wheel, the dashboard (from C43 on), your mini-apps, Reminders, the text size on the glasses, and the lock.
 - **Settings**, behind the gear, holds the assistant, voice, privacy and data, and the app's own language. Its last row opens **Developer**: logs, status pages, tests and labs.
 
 A path such as Cuckoo › Glasses › Glasses lock starts on Home.
@@ -55,7 +55,7 @@ A path such as Cuckoo › Glasses › Glasses lock starts on Home.
 
 ### Dashboard board
 
-The dashboard on the glasses is a board of six pages. The stock dashboard keeps running underneath it.
+The dashboard on the glasses is a board of pages. The built-in layout, described here, has six. The stock dashboard keeps running underneath it. How to arrange a layout of your own is in the [Dashboard guide](docs/dashboard.md).
 
 - **Main**, the middle page, lays itself out from what applies now: a large pixel clock, the date and the glasses battery, then the next event, the top to-do, the next turn, a running timer or an event countdown, and small marks when the phone link is lost or a recording runs. An entry for tomorrow has "tmrw" before its title. The data comes from the phone's normal dashboard sync.
 - **The song on Main.** From C44 and firmware 1.0.7.22.2 on, Main can also show the title of the song that plays on your iPhone, in any app, for as long as it plays and there is room. It is off until you turn on "Now playing" for Main under Cuckoo › Glasses › Dashboard and then tap "Send to glasses" there. The title comes over the iPhone's Bluetooth link. After a restart of the glasses it appears once RayNeo AI has connected; sometimes, and after a first pairing, only with the next notification.
@@ -84,7 +84,7 @@ The dashboard on the glasses is a board of six pages. The stock dashboard keeps 
 
 ### Navigation
 
-- **Turn by turn from Apple Maps:** the next turn, the distance and a small route sketch. The page says "No GPS" when the position is missing and "Off route" when you leave the route. At a motorway exit the arrow points straight ahead when neither Apple's words nor the route line settle the side; the exit's number still shows. With RayNeo AI in a language other than English or Chinese, exit numbers, roundabouts and road names don't show, and the page says "Follow the route" where the route line alone doesn't show a clear turn.
+- **Turn by turn from Apple Maps:** the next turn, the distance and a small route sketch. The page says "No GPS" when the position is missing and "Off route" when you leave the route. From C44 on, at a motorway exit the arrow points straight ahead when neither Apple's words nor the route line settle the side; the exit's number still shows. With RayNeo AI in a language other than English or Chinese, exit numbers, roundabouts and road names don't show, and the page says "Follow the route" where the route line alone doesn't show a clear turn.
 - **It comes back by itself** after a call, an assistant answer, another app or a fold, unless you closed it.
 - **The map without a route** is meant to show the streets around you when you open Navigation on the glasses. It is off until you switch on Navigation › Options › Map without a route, and it needs RayNeo AI in front on the phone. Whether it appears on the glasses is untested. Map requests from glasses, in the page's ⋯ menu, says how far each request got.
 
@@ -117,7 +117,7 @@ The rules and the limits are in the [battery design](docs/battery-design.md).
 - **Your own model.** Settings › Answer with lets your own model or a [Hermes agent](docs/hermes-setup.md) answer ordinary questions. A question that Hermes can't take now is kept on the phone and sent later. Commands such as adding a to-do stay with the RayNeo app. Each time the RayNeo app starts, the choice goes back to the RayNeo assistant.
 - **Pause music** (Settings › Voice, on by default). A glasses wake pauses your music and resumes it after the answer, so the car doesn't switch to its call-quality voice path. After live captions or a recording the next answer can still make it switch.
 - **Live captions** with translation run on the iPhone. They need iOS 26 and a module you build yourself ([how](ios-addon/local-translation/README.md)). Locking the phone stops them.
-- **Recordings** shares the audio files that the RayNeo app prepares, and turns a transcript into Markdown. From C43 on, the copies of Lifelog audio made for sharing stay out of the phone's backups, so a new or restored phone won't have them.
+- **Recordings** shares the audio files that the RayNeo app prepares, and turns a transcript into Markdown. From C43 on, the copies of Lifelog audio made for sharing, exported Lifelog texts and transcripts saved as Markdown stay out of the phone's backups, so a new or restored phone won't have them.
 
 ### Mini-apps
 
@@ -125,9 +125,9 @@ Cuckoo › Glasses › My apps puts small pages built with the [app SDK](docs/DE
 
 ### Menu, text and look
 
-- **Menu.** Cuckoo › Glasses › Menu and wheel sets the layout: one app at a time, or a grid of two or three rows. With one app at a time, a line under Music, Pomodoro and Cuckoo Nav says what runs: the song, the time left or the way left, or that the phone is not connected. "Fast turns" makes a fast turn go further in long lists. The wheel goes on from the last app to the first; a fast turn stops at the end, and the next turn goes on. RayNeo's nine apps have our icons; Muse and plug-ins keep their own pictures.
+- **Menu.** Cuckoo › Glasses › Menu and wheel sets the layout: one app at a time, or a grid of two or three rows. From firmware 1.0.7.22.2 on, with one app at a time, a line under Music, Pomodoro and Cuckoo Nav says what runs: the song, the time left or the way left, or that the phone is not connected. "Fast turns" makes a fast turn go further in long lists. The wheel goes on from the last app to the first; a fast turn stops at the end, and the next turn goes on. RayNeo's nine apps have our icons; Muse and plug-ins keep their own pictures.
 - **Language.** Our pages on the glasses, trip words, street names and Cuckoo's music lines follow the language that RayNeo AI sets for the glasses.
-- **Pixel text.** Labels, menus, lists and titles use pixel fonts for Latin, Greek, Cyrillic, common simplified Chinese and common signs, such as € ≈ ≤ ✓ ①. Other characters, such as kana, Hangul and rarer hanzi, draw in RayNeo's fonts. Characters that no font has, such as most emoji, draw as boxes, as on RayNeo's own firmware. The teleprompter's text stays in RayNeo's fonts.
+- **Pixel text.** Labels, menus, lists and titles use pixel fonts for Latin, Greek, Cyrillic, common simplified Chinese and, from firmware 1.0.7.22.2 on, common signs such as € ≈ ≤ ✓ ①. Other characters, such as kana, Hangul and rarer hanzi, draw in RayNeo's fonts. Characters that no font has, such as most emoji, draw as boxes, as on RayNeo's own firmware. The teleprompter's text stays in RayNeo's fonts.
 - **Text size.** Cuckoo › Glasses › Text size sets RayNeo's pages to Small or Medium (the default).
 
 <a id="do-not-disturb"></a>
@@ -145,13 +145,13 @@ Cuckoo › Glasses › My apps puts small pages built with the [app SDK](docs/DE
 - **Wire log** records what the RayNeo app and the glasses send each other. It can hold message contents and device IDs, so share it only privately.
 - **Glasses shell** runs a fixed set of read-only commands on the glasses.
 - **Heading test** shows which way the glasses think you look, next to the phone's own compass.
-- **Glasses screenshot** takes a picture of what the glasses draw for one eye, right away or after 5 seconds. It needs firmware 1.0.7.22.2 and a display that is on. A picture can show private text; the last one is deleted from your phone after 24 hours, or when the app next runs after that, and nothing is uploaded ([details](docs/screenshot-design.md)).
+- **Glasses screenshot** takes a picture of what the glasses draw for one eye, right away or after 5 seconds. It needs C44, firmware 1.0.7.22.2 and a display that is on. A picture can show private text; the last one is deleted from your phone after 24 hours, or when the app next runs after that, and nothing is uploaded ([details](docs/screenshot-design.md)).
 
 All of these are under Cuckoo › Settings › Developer.
 
 ### If something goes wrong
 
-A boot guard watches the board, the notification card's look and paging, music from any app and our Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns these off and RayNeo's own pages take their place; they get a try back later. You can also bring this about by hand: follow the [exact steps](ios-addon/RELEASE.md#turning-our-pages-off-by-hand), and never press the knob several times before you hold it. Five presses and a hold is RayNeo's gesture for the factory reset. By its code the firmware ignores the gesture, but that is untested, so don't count on it. The guard doesn't cover the first 30 seconds or so after a start. What the glasses do when an update fails is in [recovery.md](docs/recovery.md).
+A boot guard watches the board, the notification card's look and paging, music from any app and our Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns these off and RayNeo's own pages take their place; they get a try back later. From 1.0.7.22.1 on, a dashboard layout that you sent goes first: after three such starts the glasses set it aside and use the built-in one, and only if the next start ends as early too do they turn the rest off ([details](docs/dashboard.md#after-repeated-restarts)). You can also bring this about by hand: follow the [exact steps](ios-addon/RELEASE.md#turning-our-pages-off-by-hand), and never press the knob several times before you hold it. Five presses and a hold is RayNeo's gesture for the factory reset. By its code the firmware ignores the gesture, but that is untested, so don't count on it. The guard doesn't cover the first 30 seconds or so after a start. What the glasses do when an update fails is in [recovery.md](docs/recovery.md).
 
 ## Before you flash
 

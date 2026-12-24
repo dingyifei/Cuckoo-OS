@@ -70,7 +70,7 @@ The phone reads region 0 and then region 6 before anything else. On the computer
 
     python3 -I tools/flash-dump/check_backup.py <copied folder> --zip <firmware ZIP>
 
-Which ZIP: once Glasses runtime says "Backup complete" for TMG27 or TMG28, that firmware's. Stock 1.0.7.22 doesn't renew the backup, so before that, and on glasses that run stock, the backup is normally still the package that was there before: for glasses that moved from 1.0.6.11, the last 1.0.6.11 firmware that ran on them. Give that ZIP first. The tool's README says why, and what the result is otherwise.
+Which ZIP: once Glasses runtime says "Backup complete" for TMG27, TMG28 or 1.0.7.22.1, that firmware's. Stock 1.0.7.22 doesn't renew the backup, so before that, and on glasses that run stock, the backup is normally still the package that was there before: for glasses that moved from 1.0.6.11, the last 1.0.6.11 firmware that ran on them. Give that ZIP first. The tool's README says why, and what the result is otherwise.
 
 The result is COMPLETE, INCOMPLETE, ABSENT or READ ERROR. See [the tool's README](../tools/flash-dump/README.md).
 

@@ -1,6 +1,6 @@
 # Cuckoo OS firmware
 
-The current firmware is TMG28, on Strix OS 1.0.7.22, paired with the phone build C42. **C42 goes on the phone first:** C40 and older refuse the status bits TMG28 sends ([status-bits.json](status-bits.json)). What it does and its hashes are in the [release record](../ios-addon/RELEASE.md#c42--tmg28-cuckoo-os-on-strix-os-10722). This page covers the tree: its build, the pins and the gate. The tree can be ahead of that release: [`RELEASE`](RELEASE) names the firmware it builds.
+The current firmware is 1.0.7.22.1, on Strix OS 1.0.7.22, paired with the phone build C43. **C43 goes on the phone first:** C42 and older refuse the status bits 1.0.7.22.1 sends ([status-bits.json](status-bits.json)). What it does and its hashes are in the [release record](../ios-addon/RELEASE.md#c43--107221-a-dashboard-you-arrange-on-the-phone). This page covers the tree: its build, the pins and the gate. The tree can be ahead of that release: [`RELEASE`](RELEASE) names the firmware it builds.
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module and links it into stock `nuttx_ap.bin`, the main firmware, at the patch sites pinned in `build-inputs.json` (`editCount`). It does the same with a small head-motion module and stock `nuttx_bth.bin`, the Bluetooth core's image (the `bth` block). It packs both with the other stock payloads, unchanged, into an OTA ZIP.
 
