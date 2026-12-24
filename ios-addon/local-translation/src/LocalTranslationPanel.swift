@@ -45,7 +45,7 @@ import UIKit
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         if section == 0 { return "LOCAL-TRANSLATION-SOURCE-01\n右上角麦克风或页面底部进入英语离线字幕；本页保留文字翻译测试。" }
-        if section == 1 { return "Hy-MT2 需按开源文档下载并随自己的构建打包，加载前校验完整 SHA；无需 Key。Apple 语言包需你明确下载。翻译失败不会自动上传到云端。" }
+        if section == 1 { return "Hy-MT2 需按开源文档下载并随自己的构建打包，加载前校验完整 SHA；无需密钥。Apple 语言包需你明确下载。翻译失败不会自动上传到云端。" }
         if section == 4 { return status + "\n只在页面显示输入与译文，不保存你的测试正文。退出页面释放模型；连续字幕的延迟与耗电仍待实测。" }
         return nil
     }
@@ -68,7 +68,7 @@ import UIKit
             cell.accessoryType = .disclosureIndicator
         case 1:
             cell.textLabel?.text = path.row == 0 ? "Hy-MT2 模型" : "准备 Apple 语言包"
-            cell.detailTextLabel?.text = path.row == 0 ? (router.localModelReady ? "已加载 · 点击释放内存" : "内置约 440 MiB · 首次翻译时校验加载") : "仅在你确认后下载系统语言资源"
+            cell.detailTextLabel?.text = path.row == 0 ? (router.localModelReady ? "已加载 · 轻点释放内存" : "内置约 440 MiB · 首次翻译时校验加载") : "仅在你确认后下载系统语言资源"
             cell.imageView?.image = UIImage(systemName: path.row == 0 ? "internaldrive" : "character.book.closed")
         case 2:
             cell.selectionStyle = .none

@@ -99,6 +99,6 @@ int main(void){@autoreleasepool{
  UITableViewCell *(^option)(NSInteger)=^(NSInteger row){return [choice tableView:choice.tableView cellForRowAtIndexPath:at(row,0)];};
  CHECK([option(0).textLabel.text isEqual:@"Never"]&&[option(0).detailTextLabel.text isEqual:@"Dark after 1 min with nothing playing"]&&[option(0).accessibilityValue isEqual:option(0).detailTextLabel.text]);
  CHECK(!option(1).detailTextLabel.text.length&&!option(2).detailTextLabel.text.length);
- CHECK([TIOTextForLanguage(@"music.timeout.always.detail",TIOLangChinese) isEqual:@"没有播放时，1 分钟后熄屏"]);
+ CHECK([TIOTextForLanguage(@"music.timeout.always.detail",TIOLangChinese) isEqual:@"没有播放时，1 分钟后息屏"]);
  printf("music-panel: PASS (%u checks)\n",Checks);
 }return 0;}

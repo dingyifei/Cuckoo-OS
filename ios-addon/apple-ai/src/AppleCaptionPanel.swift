@@ -52,9 +52,9 @@ import Translation
         footer.button.addTarget(self, action: #selector(toggleSession), for: .touchUpInside)
         refresh(); refreshResources()
         mic.onBuffer = { [weak self] buffer in self?.speech.offer(buffer) }
-        mic.onFailure = { [weak self] _ in guard let self else { return }; self.stop(self.t("Microphone route changed; capture stopped.", "麦克风路由改变，已停止收音。")) }
+        mic.onFailure = { [weak self] _ in guard let self else { return }; self.stop(self.t("Microphone route changed; capture stopped.", "麦克风输入已改变，已停止收音。")) }
         speech.onText = { [weak self] text, final in self?.receive(text, final: final) }
-        speech.onFailure = { [weak self] _ in guard let self else { return }; self.stop(self.t("Speech capture stopped. Check resources and the microphone route.", "语音收集已停止，请检查资源和麦克风路由。")) }
+        speech.onFailure = { [weak self] _ in guard let self else { return }; self.stop(self.t("Speech capture stopped. Check resources and the microphone route.", "收音已停止，请检查语音资源和麦克风输入。")) }
         // Control Center, a banner or a call only make the app inactive: captions keep going. They stop when the app really
         // enters the background (nothing listens or reaches the glasses from there), and one tap resumes them.
         NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
@@ -106,7 +106,7 @@ import Translation
     public override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); stop(t("Stopped", "已停止")) }
     @objc private func enteredBackground() {
         guard active || starting else { return }
-        stop(t("Captions stopped when the app went to the background. Tap Resume captions to continue.", "应用进入后台时字幕已停止。点“继续字幕”继续。"))
+        stop(t("Captions stopped when the app went to the background. Tap Resume captions to continue.", "App 进入后台时字幕已停止。轻点“继续字幕”即可继续。"))
         resumable = true; if isViewLoaded { refresh() }
     }
     public override func numberOfSections(in tableView: UITableView) -> Int { 2 }
@@ -127,7 +127,7 @@ import Translation
             case 0: cell.detailTextLabel?.text = directionNames[["en-zh","zh-en","en","zh"].firstIndex(of: direction) ?? 0]; cell.accessoryType = .disclosureIndicator
             case 1: cell.detailTextLabel?.text = portName.isEmpty ? t("Choose input", "选择输入") : portName; cell.accessoryType = .disclosureIndicator
             default:
-                if unavailable { cell.detailTextLabel?.text = t("Glasses host unavailable; phone only", "眼镜宿主不可用，仅手机显示") }
+                if unavailable { cell.detailTextLabel?.text = t("Glasses host unavailable; phone only", "眼镜端不可用，仅在手机上显示") }
                 let toggle = UISwitch(); toggle.isOn = glasses; toggle.onTintColor = TIODesign.color(.accentFill)
                 toggle.isEnabled = hostAvailable && !active && !starting && !preparing
                 toggle.accessibilityLabel = t("Glasses sync", "同步眼镜")
@@ -193,11 +193,11 @@ import Translation
                     guard let self, self.generation == epoch, self.ports.indices.contains(index) else { return }
                     self.portUID = self.ports[index].uid; self.portName = self.ports[index].name; self.refresh()
                 }
-            } catch { if self.generation == epoch { self.state = self.t("Microphone permission or route unavailable.", "麦克风权限或路由不可用。"); self.refresh() } }
+            } catch { if self.generation == epoch { self.state = self.t("Microphone permission or route unavailable.", "没有麦克风权限，或麦克风输入不可用。"); self.refresh() } }
         }
     }
     private func confirm() {
-        let alert = UIAlertController(title: t("Start microphone?", "开始收音？"), message: t("Confirm no recording, voice chat or navigation is active and the glasses are at Home. Recognition and translation run on this phone.", "请确认录音、语音对话和导航均未运行，眼镜已回到首页。识别和翻译在此手机执行。"), preferredStyle: .alert)
+        let alert = UIAlertController(title: t("Start microphone?", "开始收音？"), message: t("Confirm no recording, voice chat or navigation is active and the glasses are at Home. Recognition and translation run on this phone.", "请确认录音、语音对话和导航均未运行，眼镜已回到首页。识别和翻译都在这台手机上进行。"), preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: t("Cancel", "取消"), style: .cancel)); alert.addAction(UIAlertAction(title: t("Confirm idle and start", "确认空闲并开始"), style: .default) { [weak self] _ in self?.start() }); present(alert, animated: true)
     }
     private func start() {
@@ -221,7 +221,7 @@ import Translation
                 self.starting = false; self.active = true; self.began = Date(); self.original = ""; self.translated = ""; self.sent = ""; self.lines = []; self.pending = []; self.lastSend = .distantPast
                 self.state = ""; self.refresh()
                 self.timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in Task { @MainActor [weak self] in self?.pump() } }
-            } catch { if self.generation == epoch { self.stop(self.t("Cannot start. Prepare speech assets and check microphone permission, input route and glasses connection.", "无法启动，请准备语音资源并检查麦克风权限、输入路由和眼镜连接。")) } }
+            } catch { if self.generation == epoch { self.stop(self.t("Cannot start. Prepare speech assets and check microphone permission, input route and glasses connection.", "无法启动，请准备语音资源并检查麦克风权限、麦克风输入和眼镜连接。")) } }
         }
     }
     private func receive(_ text: String, final: Bool) {

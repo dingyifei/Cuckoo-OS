@@ -189,7 +189,7 @@ static void navigation(void){
  static TNView *v;if(!v)assert(!posix_memalign((void **)&v,64,sizeof *v));memset(v,0,sizeof *v);
  begin("navigation");const TNWidgets w=tn_lvgl_widgets();
  static const char *const turns[2][15]={{"Turn right","Take the exit","Take exit 432B","Follow the route","Keep left","Off route","Take the ramp","Rerouting…","Enter roundabout","Sharp left","Slight right","Continue straight","Make a U-turn","Arrive","No GPS"},
-  {"右转","从出口驶出","从 432B 出口驶出","沿路线行驶","靠左行驶","已偏离路线","进入匝道","正在重新规划…","进入环岛","向左急转","向右前方","直行","掉头","到达","No GPS"}};
+  {"右转","从出口驶出","从 432B 出口驶出","沿路线前进","靠左行驶","已偏离路线","进入匝道","正在重新规划…","进入环岛","向左急转","向右前方","直行","掉头","到达","No GPS"}};
  const char *road=lang?"延安西路":"Market St";TNScene s=scene(turns[lang][0],road);
  assert(tn_view_open(v,&w,&screen,&s)&&tn_view_clock(v,946684800+14*3600,946684800+14*3600+720,false));drawn("navigation-0");
  v->map_state.valid=true;v->map_state.scenes[v->map_state.bank].range=300;

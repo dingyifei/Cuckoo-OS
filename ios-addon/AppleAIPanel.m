@@ -20,7 +20,7 @@
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table{return 4;}
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section{return section==0?_keys.count:section==1?6:section==2?2:3;}
 - (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section{if(section==2)return TAIText(@"When the phone has no network",/*i18n:keep*/@"手机没有网络时");if(section==3)return TAIText(@"Developer",/*i18n:keep*/@"开发者");return TIOText(section==0?@"apple.section.status":@"apple.section.actions");}
-- (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section{if(section==2)return TAIText(@"Needs the RayNeo app open on the phone. Locked-phone speech recognition may not run.",/*i18n:keep*/@"需要在手机上打开 RayNeo 应用。锁屏时语音识别可能无法运行。");if(section==3)return TAIText(@"Experimental switches are off by default.",/*i18n:keep*/@"实验开关默认关闭。");return section==1?[NSString stringWithFormat:@"%@\n%@",TIOText(@"apple.requirements"),TIOText(@"apple.fallback.detail")]:nil;}
+- (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section{if(section==2)return TAIText(@"Needs the RayNeo app open on the phone. Locked-phone speech recognition may not run.",/*i18n:keep*/@"需要在手机上打开 RayNeo App。锁屏时语音识别可能无法运行。");if(section==3)return TAIText(@"Experimental switches are off by default.",/*i18n:keep*/@"实验开关默认关闭。");return section==1?[NSString stringWithFormat:@"%@\n%@",TIOText(@"apple.requirements"),TIOText(@"apple.fallback.detail")]:nil;}
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path{if(path.section>=2)return [self noNetworkCell:path];UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];cell.textLabel.numberOfLines=0;cell.detailTextLabel.numberOfLines=0;if(path.section==0){NSString *key=_keys[path.row];cell.textLabel.text=key;id value=_report[key];if([key isEqual:@"fm.reason"])cell.detailTextLabel.text=[value isEqual:@"available"]?TIOText(@"apple.status.ready"):TIOAppleErrorMessage(value);
 else if([key hasPrefix:@"translate."]&&[value isKindOfClass:NSString.class])cell.detailTextLabel.text=TIOText([@"apple.assets." stringByAppendingString:value]);
 else if(CFGetTypeID((__bridge CFTypeRef)value)==CFBooleanGetTypeID())cell.detailTextLabel.text=TIOText([value boolValue]?@"apple.status.yes":@"apple.status.no");
@@ -35,9 +35,9 @@ else cell.detailTextLabel.text=[value description];}else {cell.textLabel.text=TI
     if(path.section==2&&path.row==0){
         cell.textLabel.text=TAIText(@"No-network answers",/*i18n:keep*/@"无网络回答");
         if(TIONoNetworkFailedOpen())cell.detailTextLabel.text=TAIText(@"Off: callback queue overflow; relaunch RayNeo",/*i18n:keep*/@"已关闭：回调队列溢出，请重新启动 RayNeo");
-        else cell.detailTextLabel.text=TIONoNetworkModeEligible([prefs integerForKey:@"mode"],[prefs boolForKey:@"appleFallback"])?TAIText(@"On",/*i18n:keep*/@"已开启"):TAIText(@"Off: choose Apple on-device or endpoint with fallback",/*i18n:keep*/@"已关闭：请选择 Apple 本机模型或开启回退的接口");
+        else cell.detailTextLabel.text=TIONoNetworkModeEligible([prefs integerForKey:@"mode"],[prefs boolForKey:@"appleFallback"])?TAIText(@"On",/*i18n:keep*/@"已开启"):TAIText(@"Off: choose Apple on-device or endpoint with fallback",/*i18n:keep*/@"已关闭：请选择“Apple 本机”，或选择“自有模型”或“Hermes”并打开上面的开关");
     }else if(path.section==2){
-        cell.textLabel.text=TAIText(@"Wait for the official reply",/*i18n:keep*/@"等待官方回复");
+        cell.textLabel.text=TAIText(@"Wait for the official reply",/*i18n:keep*/@"等待 RayNeo 的回复");
         id value=[prefs objectForKey:@"noNetworkTimeout"];
         double seconds=TIONoNetworkDelay(YES,YES,[value isKindOfClass:NSNumber.class]?value:nil);
         cell.detailTextLabel.text=[NSString stringWithFormat:TAIText(@"%.0f s",/*i18n:keep*/@"%.0f 秒"),seconds];
@@ -48,7 +48,7 @@ else cell.detailTextLabel.text=[value description];}else {cell.textLabel.text=TI
         cell.detailTextLabel.text=TAIText(@"64 metadata events; no question or answer text",/*i18n:keep*/@"最多 64 条元数据事件，不含问题或回答文本");cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
     }else{
         BOOL foreground=path.row==1;
-        cell.textLabel.text=foreground?TAIText(@"Keep listening in background (experimental, next launch)",/*i18n:keep*/@"在后台继续监听（实验性，下次启动生效）"):TAIText(@"Stop the official workflow after the answer (experimental)",/*i18n:keep*/@"回答后停止官方工作流（实验性）");
+        cell.textLabel.text=foreground?TAIText(@"Keep listening in background (experimental, next launch)",/*i18n:keep*/@"在后台继续监听（实验性，下次启动生效）"):TAIText(@"Stop the official workflow after the answer (experimental)",/*i18n:keep*/@"回答后停止 RayNeo 自己的流程（实验性）");
         UISwitch *toggle=[UISwitch new];toggle.tag=path.row;toggle.on=[prefs boolForKey:foreground?@"noNetworkForceForeground":@"noNetworkStopHost"];
         toggle.accessibilityLabel=cell.textLabel.text;[toggle addTarget:self action:@selector(noNetworkExperimentalChanged:) forControlEvents:UIControlEventValueChanged];cell.accessoryView=toggle;
     }
