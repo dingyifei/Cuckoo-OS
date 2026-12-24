@@ -140,9 +140,9 @@ extern const double TIOLockEarlyDropSeconds;
 
 /* Switches head motion on again by itself. Each trigger (the app became active, the
  * link came up, other glasses) reads the state (QUERY) and sends MOTION_ON only if the reply says the lock is on and motion is
- * supported but off while "Stay unlocked while worn" is on: the page's own rule, made automatic. A refused or busy attempt (the link
- * busy, nothing sent, or the glasses answering blocked, unavailable or session) is tried again after TIOLockArmRetrySeconds, at most
- * TIOLockArmRetries times per trigger. open: the glasses are known and connected and have shown the lock; while it says
+ * supported but off while "Stay unlocked while worn" is on: the page's own rule, made automatic. A refused, busy or
+ * unanswered attempt (the link busy, nothing sent, no answer, or the glasses answering blocked, unavailable or session) is tried again
+ * after TIOLockArmRetrySeconds, at most TIOLockArmRetries times per trigger; each try reads the state first. open: the glasses are known and connected and have shown the lock; while it says
  * no nothing is sent. later: dispatch_after on the main queue (a test passes its own). */
 extern const double TIOLockArmRetrySeconds;
 extern const NSUInteger TIOLockArmRetries;

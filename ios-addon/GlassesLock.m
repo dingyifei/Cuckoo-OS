@@ -253,7 +253,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
 }
 @end
 
-static BOOL Retryable(unsigned result){return result==TIOLockResultNotSent||result==TLK_R_BLOCKED||result==TLK_R_UNAVAILABLE||result==TLK_R_SESSION;}
+static BOOL Retryable(unsigned result){return result==TIOLockResultNotSent||result==TIOLockResultNoReply||result==TLK_R_BLOCKED||result==TLK_R_UNAVAILABLE||result==TLK_R_SESSION;}
 @implementation TIOLockArming {TIOGlassesLockLink *_link;TIOLockMotion *_motion;NSString *(^_peer)(void);BOOL(^_open)(void);void(^_later)(double,dispatch_block_t);NSUInteger _epoch,_retries;}
 - (instancetype)initWithLink:(TIOGlassesLockLink *)link motion:(TIOLockMotion *)motion peer:(NSString *(^)(void))peer open:(BOOL(^)(void))open later:(void(^)(double,dispatch_block_t))later{
  if((self=[super init])){_link=link;_motion=motion;_peer=[peer copy];_open=[open copy];_later=[later copy];}return self;

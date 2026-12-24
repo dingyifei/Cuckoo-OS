@@ -48,6 +48,7 @@ static uint8_t OpOf(NSData *wire){uint8_t raw[32];TLKCommand q;assert(tlk_uncarr
 @property(nonatomic) double now;
 @property(nonatomic) uint32_t caps;
 @property(nonatomic) BOOL allowed;
+@property(nonatomic) BOOL muteMotion;   /* MOTION_ON gets no answer and does nothing */
 @property(nonatomic,strong) NSMutableArray<NSData *> *wires;
 @property(nonatomic) unsigned done;
 @end
@@ -57,7 +58,7 @@ static uint8_t OpOf(NSData *wire){uint8_t raw[32];TLKCommand q;assert(tlk_uncarr
   _peer=@"glasses-13";_now=1000;_caps=TD_CAPS_TMG13;_allowed=YES;_wires=[NSMutableArray new];
   g.fold=5;g.idle=5;__weak Fixture *w=self;
   _link=[[TIOGlassesLockLink alloc]initWithPeer:^{return w.peer;} allowed:^BOOL{return w.allowed;} clock:^{return w.now;} caps:^uint32_t{return w.caps;} send:^BOOL(NSData *d){
-   Fixture *f=w;[f.wires addObject:d];if(f->g.mute||(f->g.older&&OpOf(d)==TLK_OP_DIAG))return YES;TLKReply r=f->g.sent=Answer(&f->g,d,f.now);[f.link consume:Event(r,f.peer)];return YES;}];
+   Fixture *f=w;[f.wires addObject:d];if(f->g.mute||(f.muteMotion&&OpOf(d)==TLK_OP_MOTION_ON)||(f->g.older&&OpOf(d)==TLK_OP_DIAG))return YES;TLKReply r=f->g.sent=Answer(&f->g,d,f.now);[f.link consume:Event(r,f.peer)];return YES;}];
  }
  return self;
 }
@@ -454,6 +455,18 @@ static void Arming(void){@autoreleasepool{
  /* Busy (a read under way): tried again later, nothing sent now. */
  {ArmFixture *a=[ArmFixture new];a->g.mute=YES;[a.link query:nil];assert(a.link.busy);[a.arming arm];assert(a.wires.count==1&&a.later.count==1);
   [a.link cancel];a->g.mute=NO;[a runLater];assert(a->g.motionOn);}
+ /* No answer to the QUERY in TIOLockReplySeconds: asked again, at most TIOLockArmRetries times, 1 + 3 questions for one trigger. */
+ {ArmFixture *a=[ArmFixture new];a->g.mute=YES;[a.arming arm];Pass(TIOLockReplySeconds);
+  assert(a.wires.count==1&&a.link.lastResult==TIOLockResultNoReply&&a.later.count==1&&[a.later[0][0] doubleValue]==TIOLockArmRetrySeconds);
+  for(NSUInteger i=1;i<=TIOLockArmRetries;i++){[a runLater];Pass(TIOLockReplySeconds);assert(a.wires.count==1+i&&Ops(a,TLK_OP_QUERY)==1+i);}
+  assert(!a.later.count&&!a.link.busy);}
+ {ArmFixture *a=[ArmFixture new];a->g.mute=YES;[a.arming arm];Pass(TIOLockReplySeconds);a->g.mute=NO;[a runLater];assert(a.wires.count==3&&a->g.motionOn);}
+ /* No answer to MOTION_ON alone: the glasses are read again, and it goes out again only if head motion is still off. */
+ for(int on=0;on<2;on++){ArmFixture *a=[ArmFixture new];a.muteMotion=YES;[a.arming arm];Pass(TIOLockReplySeconds);
+  assert(Ops(a,TLK_OP_QUERY)==1&&Ops(a,TLK_OP_MOTION_ON)==1&&a.link.lastResult==TIOLockResultNoReply&&a.later.count==1);
+  a.muteMotion=NO;a->g.motionOn=on;[a runLater];assert(Ops(a,TLK_OP_QUERY)==2&&Ops(a,TLK_OP_MOTION_ON)==2u-(unsigned)on&&a->g.motionOn);}
+ {ArmFixture *a=[ArmFixture new];a.muteMotion=YES;[a.arming arm];for(int i=0;i<9;i++){Pass(TIOLockReplySeconds);[a runLater];}
+  assert(Ops(a,TLK_OP_QUERY)==1+TIOLockArmRetries&&Ops(a,TLK_OP_MOTION_ON)==1+TIOLockArmRetries&&!a.later.count);}
  /* A trigger that comes while a retry waits replaces it: one chain, not two. */
  {ArmFixture *a=[ArmFixture new];a->g.blocked=YES;[a.arming arm];[a.arming arm];assert(a.later.count==2);a->g.blocked=NO;[a runLater];assert(Ops(a,TLK_OP_MOTION_ON)==1);}
 }}
