@@ -33,7 +33,7 @@
  * Chinese; {0,0}: the label does not ask for them and stays smooth. */
 static const struct {const char *page;int size;int width[2];} large[]={
  /* the distance */
- {"navigation",32,{112,112}},
+ {"navigation",32,{96,96}},
  /* the messages of the PIN page */
  {"lock",32,{288,224}},
  /* the percentages of the Mac card */
@@ -253,7 +253,7 @@ static void navigation(void){
  s=scene("Turn right onto Little Lilli Hill St",road);assert(tn_view_update(v,&s,false));drawn("navigation-wide-turn-cut");text_shown("Turn right onto\nLittle Lilli Hill…");
  s=scene("進入匝道右轉上忠孝東路",road);assert(tn_view_update(v,&s,false));drawn_with("navigation-wide-turn-traditional",1);
  s=scene(turns[lang][0],road);assert(tn_view_update(v,&s,false));drawn("navigation-again");
- /* Every length of the distance, up to the most that the format holds: "1000 km" fills its box. */
+ /* Every length of the distance, up to the most that a scene may carry: at most six letters, so the turn beside it stands clear. */
  static const uint32_t metres[]={0,7,80,999,1000,9949,9999,10000,45400,99949,99999,999400,999999,1000000};
  for(unsigned i=0;i<sizeof metres/sizeof *metres;i++){s.distance_m=metres[i];assert(tn_view_update(v,&s,false));char name[32];snprintf(name,sizeof name,"navigation-%um",(unsigned)metres[i]);drawn(name);}
  assert(tn_view_close(v));

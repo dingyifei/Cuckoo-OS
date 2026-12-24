@@ -220,13 +220,14 @@ static void trip_update(TNView *v,const TNVisual *vis){
 /* The distance slot is fixed. A reading too wide for it ("10.0 km" and up, estimated at 118 px against 112) drops its
  * tenths and rounds to the nearest kilometre: "10.9 km" -> "11 km", "45.4 km" -> "45 km", "99.9 km" -> "100 km". The
  * tenths digit is already the floor of the true tenths, so >=5 rounds up exactly as the true value would. The reading
- * is capped at three digits ("999.9 km" -> "999 km"), which is the widest the slot holds. */
+ * is capped at three digits ("999.9 km" and 1000 km -> "999 km"), which is the widest the slot holds. */
 static void fit_distance(char *d){
  if(est_px(d,TIO_FONT_PRIMARY)<=NV_DIST_W)return;
  char *dot=d;while(*dot&&*dot!='.')dot++;
  if(!*dot||dot[1]<'0'||dot[1]>'9')return;
  bool up=dot[1]>='5';size_t digits=(size_t)(dot-d);bool nines=true;
  for(const char *c=d;c<dot;c++)nines&=*c=='9';
+ if(digits>3){memcpy(d,"999 km",7);return;}   /* 1000 km, the most a scene may carry */
  const char *rest=dot+2;char *w=dot;while((*w++=*rest++)){}
  if(!up||(nines&&digits>=3))return;
  if(nines){size_t n=strlen(d);for(size_t k=n+1;k>0;k--)d[k]=d[k-1];d[0]='1';for(size_t k=1;k<=digits;k++)d[k]='0';return;}

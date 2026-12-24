@@ -75,7 +75,7 @@ int main(void){
   /* The tenths are rounded to the nearest kilometre, not deleted (10.9 km is 11 km, not 10 km); 9.9 km keeps its tenths. */
   {static const struct {unsigned m;const char *text;} reading[]={{9900,"9.9 km"},{9999,"9.9 km"},{10000,"10 km"},{10400,"10 km"},{10499,"10 km"},{10500,"11 km"},{10900,"11 km"},
     {19900,"20 km"},{45400,"45 km"},{45600,"46 km"},{99400,"99 km"},{99500,"100 km"},{99900,"100 km"},{100000,"100 km"},{100400,"100 km"},{100500,"101 km"},
-    {123456,"123 km"},{129900,"130 km"},{998900,"999 km"},{999500,"999 km"},{999999,"999 km"}};
+    {123456,"123 km"},{129900,"130 km"},{998900,"999 km"},{999500,"999 km"},{999999,"999 km"},{1000000,"999 km"}};
    for(unsigned i=0;i<sizeof reading/sizeof *reading;i++){fs.distance_m=reading[i].m;assert(tn_view_update(&fv,&fs,false));
     if(strcmp(fm.strings[Dist],reading[i].text)){printf("FAIL %u m -> \"%s\" (want \"%s\")\n",reading[i].m,fm.strings[Dist],reading[i].text);return 1;}}}
   /* Turn glyphs: every icon (and its mirror) stays inside the canvas with a margin and a 7 px stroke, not clipped. */
