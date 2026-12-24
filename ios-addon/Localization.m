@@ -399,7 +399,7 @@ static const TIOStringRow Rows[]={
     {"bench.notes.tile.detail","The Music tile on the glasses menu shows the song line only after the music page closes, and keeps it for 30 seconds.","眼镜菜单里的音乐入口只在音乐页关闭后才显示歌曲行，并保留 30 秒。"},
     {"bench.notes.tile.detail.any","Up to Strix OS 1.0.6.11, the Music tile on the glasses menu shows the song line only after the music page closes, and keeps it for 30 seconds. On Strix OS 1.0.7.22 the tile has no song line.","在 Strix OS 1.0.6.11 及更早版本上，眼镜菜单里的音乐入口只在音乐页关闭后才显示歌曲行，并保留 30 秒。在 Strix OS 1.0.7.22 上，音乐入口没有歌曲行。"},
     {"bench.notes.tile.title","Music tile line","音乐入口的歌曲行"},
-    {"bench.timer.footer","This is a real timer on the glasses. The first tap reads the glasses timer, so tap again to send. It ends after one minute or when you stop it.","这是眼镜上的真实计时。第一次轻点会先读取眼镜计时，再点一次才会发送。一分钟后自动结束，也可随时停止。"},
+    {"bench.timer.footer","This is a real timer on the glasses. One tap on Start asks the glasses, and the timer starts if none is running or paused there. Pause and Resume may need a second tap. The timer ends after one minute or when you stop it.","这是眼镜上的真实计时。点一次“开始”会先询问眼镜，眼镜上没有进行中或已暂停的计时就会开始。暂停和继续可能需要再点一次。一分钟后自动结束，也可随时停止。"},
     {"bench.timer.header","Focus timer","专注计时"},
     {"bench.timer.pause","Pause timer","暂停计时"},
     {"bench.timer.resume","Resume timer","继续计时"},

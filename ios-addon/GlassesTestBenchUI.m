@@ -180,7 +180,8 @@ static NSDictionary *Row(NSString *ident,NSString *kind,NSString *title,NSString
  __weak typeof(self) w=self;
  TIOConfirm(self,TIOText(@"common.editor.dashboardRemoveTitle"),TIOText(@"common.editor.dashboardRemoveDetail"),TIOText(@"common.editor.remove"),YES,^{TDCBenchRemove();[w refresh];});
 }
-/* The first tap reads the glasses timer (TFP1 only sends after a fresh reply, so a stale phone cannot overwrite a running timer); tap again to send. */
+/* TFP1 only sends after a fresh reply, so a stale phone cannot overwrite a running timer. Without one, Start and Stop ask first and then go out by
+ * themselves (Start only when no round is there); Pause and Resume only ask, and need a second tap. */
 - (void)timer:(unsigned)op{
  if([self refused])return;
  [TFFocusBridge.shared perform:op seconds:op==TF_START?TGB_TIMER_SECONDS:0 phase:0];[self refresh];
@@ -208,8 +209,9 @@ static NSDictionary *Row(NSString *ident,NSString *kind,NSString *title,NSString
  if(section)[self.tableView scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:0 inSection:section.integerValue] atScrollPosition:UITableViewScrollPositionTop animated:NO];
 }
 - (void)viewWillDisappear:(BOOL)animated{[super viewWillDisappear:animated];[self.poll invalidate];self.poll=nil;}
-/* The demo song is the bench's own: leaving the bench ends it, or the Music screen would keep showing it and the glasses' song would stay off app-wide. */
-- (void)viewDidDisappear:(BOOL)animated{[super viewDidDisappear:animated];if(self.isMovingFromParentViewController||self.isBeingDismissed||!self.navigationController)[TMPlayer.shared benchStop];}
+/* A start that still waits for the glasses' answer is dropped when the page goes, as on the Focus page.
+ * The demo song is the bench's own: leaving the bench ends it, or the Music screen would keep showing it and the glasses' song would stay off app-wide. */
+- (void)viewDidDisappear:(BOOL)animated{[super viewDidDisappear:animated];if(TIOFeatureOn(TIOFeature_focus))[TFFocusBridge.shared cancelStart];if(self.isMovingFromParentViewController||self.isBeingDismissed||!self.navigationController)[TMPlayer.shared benchStop];}
 /* Only the status lines and the stage banner change by themselves, so rows are refreshed in place and an open stepper is not interrupted. */
 - (void)tick{
  NSArray<NSDictionary *> *old=self.sections;[self rebuild];

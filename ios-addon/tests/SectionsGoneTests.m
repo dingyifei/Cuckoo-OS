@@ -35,7 +35,8 @@ extern NSArray<NSString *> *TIOGlassesLockPreviewSent(void);
 static BOOL Refuse;   // the glasses' version is known, and that one takes no cards
 TIOGlassesSystem TIOGlassesSystemNow(void){return Refuse?TIOGlassesSystem10722:TIOGlassesSystemUnknown;}
 NSString *TIOGlassesTextKey(NSString *key,TIOGlassesSystem system){(void)system;return key;}
-BOOL TIOFeatureOn(TIOFeature feature){(void)feature;return YES;}
+static BOOL FocusOff;
+BOOL TIOFeatureOn(TIOFeature feature){return !(FocusOff&&feature==TIOFeature_focus);}
 NSDictionary *TIOOTAFlashStatus(void){return @{@"stage":@0};}
 uint32_t TDGlassesCaps(void){return 0;}
 BOOL TDGlassesCapsRefresh(void){return NO;}
@@ -67,8 +68,11 @@ NSString *TDCBenchNote(void){return @"";}
 @implementation TIOGlassesKnown
 + (instancetype)shared{return nil;}
 @end
+static unsigned Bridges,Cancels;   // how often the bench asked for the focus timer's bridge, and dropped a start that waits
 @implementation TFFocusBridge
-+ (instancetype)shared{return nil;}
++ (instancetype)shared{Bridges++;static TFFocusBridge *b;return b?:(b=[self new]);}
+- (NSDictionary *)snapshot{return nil;} - (NSString *)note{return @"";} - (BOOL)ready{return NO;} - (double)remaining{return 0;}
+- (void)cancelStart{Cancels++;}
 @end
 @implementation TMPlayer
 + (instancetype)shared{return nil;}
@@ -132,5 +136,7 @@ int main(void){@autoreleasepool{
 
  Refuse=NO;UITableViewController *bench=(UITableViewController *)TIOGlassesTestBenchController();[bench loadViewIfNeeded];bench.view.frame=CGRectMake(0,0,390,800);had=bench.tableView.numberOfSections;Refuse=YES;
  ((void(*)(id,SEL))[bench methodForSelector:NSSelectorFromString(@"tick")])(bench,NSSelectorFromString(@"tick"));CHECK(had>bench.tableView.numberOfSections&&bench.tableView.numberOfSections>0);
+ /* A start on the bench that still waits for the glasses is dropped when the bench goes; with the timer's feature off its bridge isn't made. */
+ Cancels=0;[bench viewDidDisappear:NO];CHECK(Cancels==1);FocusOff=YES;Bridges=0;[bench viewDidDisappear:NO];CHECK(!Bridges&&Cancels==1);
  printf("sections-gone: PASS, %u checks\n",Checks);
 }return 0;}
