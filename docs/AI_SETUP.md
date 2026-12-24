@@ -33,7 +33,7 @@ When stock input is needed, iOS uses a lawful, compatible, unencrypted copy that
 ### 2. Verify first without touching the phone
 
 - You can build the preview app first (`ios-addon/preview/build.sh`). It runs in the iOS simulator and needs no account and no key.
-- If a build is missing an SDK or tool, install it following the [addon guide](../ios-addon/README.md#build) or list what is missing. You do not need to reset the glasses first.
+- If a build is missing an SDK or tool, see what the build needs in the [addon guide](../ios-addon/README.md#inputs), and install it or list what is missing. You do not need to reset the glasses first.
 - You do not need to embed any key in the source to run this project. Merged outputs go in an ignored local folder and must not be uploaded to GitHub.
 
 ### 3. Signing, install and connection
@@ -60,7 +60,7 @@ First ask me which workspace and which data sources you may read. Default to rea
 Use a query with no sensitive content to verify task creation, completion, retrieval on the phone and display on the lens. Do not turn on auto-approve.
 ```
 
-"Have Claude Code/Codex set it up for me" and "the glasses call a computer agent through Tools" are two different things. The second needs a server of your own: an HTTPS address that ends in `/api/turbo-knowledge`, and a token of 32 to 128 letters, digits, `-` and `_`. This repository has no such server. The page can use Codex only; the other agents in its list, Claude Code among them, read "Not connected".
+"Have Claude Code/Codex set it up for me" and "the glasses call a computer agent through Tools" are two different things. The second needs a server of your own: the address `https://<server>/api/turbo-knowledge`, with exactly that path, and a token of 32 to 128 letters, digits, `-` and `_`. This repository has no such server. The page can use Codex only; the other agents in its list, Claude Code among them, read "Not connected".
 
 ## What you should end up with
 

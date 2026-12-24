@@ -14,10 +14,17 @@ Cuckoo OS can send your spoken questions to your own Hermes agent (Settings › 
 3. **Put it on your private network only**, with HTTPS and a certificate the iPhone accepts. The phone reaches it through your VPN app. The app takes no plain HTTP, but it cannot tell whether an address is private: that is up to you.
 4. **Take Hermes' own tools away** except web search and web reading. Leave memory on only if you want this profile to keep notes about you.
 5. **Connect your calendar, mail and notes for reading.** For each tool server, list the reading tools under `tools.include` and nothing else.
-6. **On the phone**, open Settings › Hermes › Connection, enter `https://<server>/p/glasses` and the key, tap Test connection, then Save. To avoid typing the key, put a file `CuckooHermes.json` into the RayNeo app's Documents folder and open the Hermes page or start the app. The file is read and deleted, also when the address or the key in it is not accepted:
+6. **On the phone**, open Settings › Hermes › Connection, enter `https://<server>/p/glasses` and the key, tap Test connection, then Save. To avoid typing the key, put a file `CuckooHermes.json` into the RayNeo app's Documents folder and open the Hermes page or start the app. The app reads the file and deletes it, also when it doesn't accept the address or the key in it:
 
    ```json
    {"address": "https://<server>/p/glasses", "key": "<the key>"}
+   ```
+
+   The Files app doesn't show that folder. Copy the file from the Mac that you signed the app on, then delete it there:
+
+   ```bash
+   xcrun devicectl device copy to --device "<your iPhone>" --domain-type appDataContainer \
+     --domain-identifier com.rayneo.venus.pub --source CuckooHermes.json --destination Documents/CuckooHermes.json
    ```
 
 7. **Turn on Answer with Hermes** and ask something short. The choice goes back to RayNeo assistant each time the app starts.
@@ -45,6 +52,7 @@ The phone answers with "once" or "deny", never with "always". If nobody answers,
 | The question, when it was asked, a short note on how to answer, a random conversation name | Your Hermes. It keeps the conversation and may write memories from it |
 | A question that Hermes can't take now, up to 10 | A file on the phone, readable only after the first unlock and left out of backups, until Hermes takes the question or you delete it. One older than 23 hours is deleted the next time the app runs |
 | The last 25 questions and answers | The phone's memory, until the app quits |
-| The number of a task that still runs, when it was asked and its conversation name | The app's settings on the phone, which are part of its backups, until the task has ended |
+| Hermes' ID of a task that still runs, when it was asked and its conversation name | The app's settings on the phone, which are part of its backups, until the task has ended |
+| The address, and the name of the conversation that the next question goes on with | The same settings: the address until you tap Remove Hermes, the name until then, or until you tap New conversation or clear the conversation memory |
 | The first 100 characters of an answer that comes after the glasses' turn is over: a long task's, or a waiting question's | A notification, readable on the lock screen if your iPhone shows previews there |
 | The key | The phone's Keychain, until you tap Remove Hermes |
