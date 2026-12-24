@@ -57,6 +57,14 @@ static void Rules(void) {
     assert(!TIOAAPutsBack(false, false, 600, Ours) && !TIOAAPutsBack(true, true, 600, Ours) && !TIOAAPutsBack(true, false, 0.1, Ours));
     assert(!TIOAAPutsBack(true, false, 600, driver) && !TIOAAPutsBack(true, false, 600, StockPlayer));
 
+    // iOS refused our shape and cleared the options of the PlayAndRecord it kept: put back. Not when it took nothing, when
+    // there was nothing to take, or when what is there now is someone else's.
+    const TIOAASession cleared = S(TIOAACategoryPlayAndRecord, true, 0);
+    assert(TIOAASessionInUse(cleared) && TIOAARefusalPutsBack(StockPlayer, cleared));
+    assert(!TIOAARefusalPutsBack(StockPlayer, StockPlayer) && !TIOAARefusalPutsBack(cleared, cleared));
+    assert(!TIOAARefusalPutsBack(StockPlayer, S(TIOAACategoryPlayAndRecord, true, 0x4)) && !TIOAARefusalPutsBack(StockPlayer, S(TIOAACategoryPlayAndRecord, false, 0)));
+    assert(!TIOAARefusalPutsBack(StockPlayer, S(TIOAACategoryRecord, true, 0)) && !TIOAARefusalPutsBack(driver, S(TIOAACategoryPlayback, true, 0)));
+
     // The wake window: 180 s from the last activity; never before any, never for a clock that went back.
     assert(!TIOAAWakeRecent(100, 0));
     assert(TIOAAWakeRecent(1000, 1000));

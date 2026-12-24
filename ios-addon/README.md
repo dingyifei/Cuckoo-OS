@@ -65,7 +65,7 @@ What the features look like is in the [project README](../README.md#what-it-look
 
 ### Voice and audio
 
-With Settings › Voice › Pause music on (the default), a glasses wake's answer plays under the Playback audio category, so music pauses instead of the car switching to its call-quality voice path. When the turn ends, the phone releases the audio session and tells other apps that they may resume. Read answers aloud does the same. Off keeps the RayNeo app's own handling. The rules are in `AssistantAudioCore.h`.
+With Settings › Voice › Pause music on (the default), a glasses wake's answer plays under the Playback audio category, so music pauses instead of the car switching to its call-quality voice path. When the turn ends, the phone releases the audio session and tells other apps that they may resume. Read answers aloud does the same. If iOS refuses that category, as it can with the app in the background, the session gets back the setup it had, and the answer plays under that. Off keeps the RayNeo app's own handling. The rules are in `AssistantAudioCore.h`.
 
 Answer with shows what really answers. A Custom model that cannot send (no valid address, no model name or no saved key) answers through Apple on-device when the build has it, it is available and its fallback is on. When nothing can answer, the row reads "No answer" and questions get an error reply.
 

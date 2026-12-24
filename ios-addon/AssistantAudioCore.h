@@ -131,6 +131,10 @@ bool TIOAARests(TIOAAFire f, double playerQuiet, TIOAASession s);
 // took: this attempt set our shape. An owned turn has its own release; playerQuiet and s as above.
 bool TIOAAPutsBack(bool took, bool owned, double playerQuiet, TIOAASession s);
 
+// Whether a session that refused our shape gets its own setup back: it kept PlayAndRecord but now has our options (none)
+// in place of its own. Any other options are someone else's setup, made since.
+bool TIOAARefusalPutsBack(TIOAASession before, TIOAASession refused);
+
 const char *TIOAAReasonName(TIOAAReason r);
 const char *TIOAAEventName(TIOAAEvent e);
 const char *TIOAAFireName(TIOAAFire f);
