@@ -1,4 +1,4 @@
-/* Which font every label of our own pages is drawn in: the real pages (menu, navigation, Pomodoro, tuner, camera, PIN screen, My Apps, a mini-app,
+/* Which font every label of our own pages is drawn in: the real pages (menu, the line in RayNeo's own app list, navigation, Pomodoro, tuner, camera, PIN screen, My Apps, a mini-app,
  * the dashboard card, a card of the phone's editor), the real widgets (nav_lvgl.c, app_lvgl.c, dashboard-v1/native.c,
  * dashboard-editor-v1/editor_native.c) and the real fonts (font_test.c) on stubbed stock.
  * Each page is drawn in its states, in English and Chinese, at both text sizes, with short and long texts. Of every label that shows:
@@ -9,6 +9,8 @@
  * PAGE_SHOT(name) is called for every state that is drawn; a program that includes this file can draw a picture there. */
 #include "focus-v1/focus_menu.h"
 #include "focus-v1/focus_view.h"
+#include "focus-v1/menu_line.h"
+#include "focus-v1/tile_state.h"
 #include "tuner-v1/tuner_view.h"
 #include "lock-v1/lock_view.h"
 #include "camera-v1/camera_native.h"
@@ -221,6 +223,23 @@ static void menu(void){
  odd_name=NULL;fm_view_suspend(&v);now+=5000;assert(fm_view_update(&v,2,946684800,82,now));drawn("menu-again");
  assert(fm_view_close(&v));end();
 }
+/* The line under the app in stock's own list (menu_line.h), with the name as stock draws it: 20 px, in the font at stock's node, which follows the text
+ * size. The ink of the name, of the line and stock's position bar don't touch. A text of characters that our tables lack is in stock's font. */
+static void list_line(void){
+ begin("list");const TNWidgets w=tn_lvgl_widgets();Obj *name=native_label_create(&screen);name->font=node_font(20);name->x=215;name->y=ML_NAME_Y;name->w=110;name->h=26;
+ Obj *line=ml_label(&w,&screen);assert(line&&line->hidden&&line->rgb==TIO_LENS_HIGH&&line->x==TIO_CORE_X0&&line->w==TIO_CORE_W);line->hidden=false;
+ static const char *const titles[2][3]={{"Blinding Lights","Somewhere Over the Rainbow / What a Wonderful World (Live)","Älgen på gården"},{"晴天","上海市浦东新区世纪大道辅路延长线高架桥下的一首很长很长的歌","稻香"}};
+ TSLive live={.phone=true,.pomodoro=true,.pomodoro_ms=1122000,.music_playing=true,.nav_active=true,.nav_remaining_m=1200};
+ static const struct {unsigned tile,text;} tiles[]={{TIO_TILE_MUSIC,TT_TILE_MUSIC},{TIO_TILE_FOCUS,TT_TILE_FOCUS},{TIO_TILE_NAVIGATION,TT_TILE_NAVIGATION},{TIO_TILE_CAMERA,TT_TILE_CAMERA}};
+ for(unsigned k=0;k<4;k++)for(unsigned t=0;t<(k?3:6);t++){
+  live.phone=t<3;live.nav_remaining_m=t==1?640:1200;live.camera=k==3;live.music_title=titles[lang][t%3];
+  TSState st;ts_state(tiles[k].tile,&live,lang,&st);assert(st.line[0]);tn_lvgl_font(line,st.line,TIO_CORE_W);native_label_text(line,st.line);
+  name->text=tio_text(tiles[k].text,lang);char state[24];snprintf(state,sizeof state,"list-%u-%u",k,t);drawn(state);
+  int name_top,name_end,top,end;pixel_ink(name->font,name->text,&name_top,&name_end);pixel_ink(line->font,line->text,&top,&end);
+  if(ML_NAME_Y+name_end+2>line->y+top)fail(line,"less than 2 px under the name");
+  if(line->y+end+2>=ML_BAR_Y)fail(line,"less than 2 px over the position bar");}
+ live.phone=true;live.music_title="สวัสดี";TSState st;ts_state(TIO_TILE_MUSIC,&live,lang,&st);tn_lvgl_font(line,st.line,TIO_CORE_W);native_label_text(line,st.line);drawn_with("list-odd",1);end();
+}
 static TNScene scene(const char *turn,const char *road){
  TNScene s={.icon=TN_RIGHT,.distance_m=650,.remaining_m=3400,.remaining_s=720,.point_count=3,.position={512,512},.heading=90};
  strcpy(s.turn,turn);strcpy(s.road,road);s.points[0]=(TNPoint){512,1023};s.points[1]=(TNPoint){512,512};s.points[2]=(TNPoint){1023,512};return s;
@@ -399,15 +418,16 @@ int main(void){
  late();
  for(unsigned size=0;size<2;size++)for(lang=0;lang<2;lang++){
   assert(tft_text_size(size?TFT_TEXT_SMALL:TFT_TEXT_MEDIUM));
-  menu();navigation();pomodoro();tuner();camera();lock();apps();card();editor_card();
+  menu();list_line();navigation();pomodoro();tuner();camera();lock();apps();card();editor_card();
  }
  all_seen("menu",4);         /* the names of the third row, which has icons only, and the carousel's status line, which this base has not */
+ all_seen("list",0);
  all_seen("navigation",6);   /* with a route the two lines for the whole width; without one the passing street, and the smallest step and the two rows of the turn, whose text goes under the number */
  all_seen("pomodoro",0);all_seen("tuner",0);all_seen("camera",0);all_seen("lock",0);all_seen("my-apps",0);all_seen("mini-app",0);all_seen("card",0);all_seen("editor-card",0);
  for(unsigned k=0;k<sizeof large/sizeof *large;k++)for(unsigned l=0;l<2;l++)if(widest[k][l]!=large[k].width[l]){
   failures++;printf("FAIL %s: the longest %s text of %d px is %d px wide, expected %d\n",large[k].page,l?"Chinese":"English",large[k].size,widest[k][l],large[k].width[l]);}
  if(failures){printf("page fonts: %u failures\n",failures);return 1;}
  unsigned still=0;for(unsigned k=0;k<sizeof large/sizeof *large;k++)still+=!large[k].width[0];
- printf("PASS page fonts: %u rows on 10 pages in English and Chinese, at both text sizes: pixel letters but for %u large labels, no row mixes two fonts, none is cut off\n",rows,still);
+ printf("PASS page fonts: %u rows on 11 pages in English and Chinese, at both text sizes: pixel letters but for %u large labels, no row mixes two fonts, none is cut off\n",rows,still);
  return 0;
 }

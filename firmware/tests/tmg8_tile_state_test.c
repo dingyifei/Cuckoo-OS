@@ -11,7 +11,7 @@ static bool utf8(const char *s){const unsigned char *p=(const unsigned char *)s;
 static TSState st(unsigned tile,const TSLive *in,unsigned lang){TSState s;memset(&s,0x5a,sizeof s);ts_state(tile,in,lang,&s);assert(memchr(s.line,0,sizeof s.line));return s;}
 static void expect(unsigned tile,const TSLive *in,unsigned lang,const char *line,bool active,bool off){
  TSState s=st(tile,in,lang);if(strcmp(s.line,line)||s.active!=active||s.phone_off!=off){printf("tile %u lang %u: got '%s' active=%d off=%d, want '%s' active=%d off=%d\n",tile,lang,s.line,s.active,s.phone_off,line,active,off);assert(0);}
- assert(utf8(s.line)&&strlen(s.line)<TS_LINE_MAX);assert(tm_width(s.line,strlen(s.line),TIO_FONT_MIN)<=TIO_CORE_W);   /* fits the 460 px core at 16 px */
+ assert(utf8(s.line)&&strlen(s.line)<TS_LINE_MAX);assert(tio_cells(s.line,strlen(s.line),TIO_CELL)<=TIO_CORE_W);   /* fits the 460 px core at 16 px */
 }
 int main(void){
  /* The three board scenarios. */
@@ -61,15 +61,17 @@ int main(void){
   TSLive l={.phone=true,.music_playing=true,.music_title=g.title};expect(TIO_TILE_MUSIC,&l,0,"Playing \xc2\xb7 Episode 12 The long way home",true,false);}
  /* Long titles: one line inside 460 px at 16 px, cut at a character with an ellipsis; a 96 byte field with no terminator is never read past. */
  {char buf[96];memset(buf,'a',sizeof buf);TSLive l={.phone=true,.music_playing=true,.music_title=buf};
-  TSState s=st(TIO_TILE_MUSIC,&l,0);assert(s.active&&utf8(s.line)&&!strchr(s.line,'\n')&&tm_width(s.line,strlen(s.line),TIO_FONT_MIN)<=TIO_CORE_W);
+  TSState s=st(TIO_TILE_MUSIC,&l,0);assert(s.active&&utf8(s.line)&&!strchr(s.line,'\n')&&tio_cells(s.line,strlen(s.line),TIO_CELL)<=TIO_CORE_W);
   assert(!memcmp(s.line+strlen(s.line)-3,"\xe2\x80\xa6",3)&&!memcmp(s.line,"Playing \xc2\xb7 aaaa",15));
   char cjk[96]="";for(unsigned i=0;i<31;i++)strcat(cjk,"\xe7\x95\x8c");l.music_title=cjk;   /* 93 bytes */
-  for(unsigned lang=0;lang<2;lang++){s=st(TIO_TILE_MUSIC,&l,lang);assert(s.active&&utf8(s.line)&&tm_width(s.line,strlen(s.line),TIO_FONT_MIN)<=TIO_CORE_W&&!memcmp(s.line+strlen(s.line)-3,"\xe2\x80\xa6",3));}
+  for(unsigned lang=0;lang<2;lang++){s=st(TIO_TILE_MUSIC,&l,lang);assert(s.active&&utf8(s.line)&&tio_cells(s.line,strlen(s.line),TIO_CELL)<=TIO_CORE_W&&!memcmp(s.line+strlen(s.line)-3,"\xe2\x80\xa6",3));}
   /* The 95 byte limit falls inside a 3 byte character (a 4 byte field of it starts at byte 93): the character must not be split. */
   char over[100];memset(over,'c',93);over[93]=(char)0xe7;over[94]=(char)0x95;over[95]=(char)0x8c;over[96]=0;l.music_title=over;s=st(TIO_TILE_MUSIC,&l,0);assert(utf8(s.line));
-  char tiny[96];memset(tiny,'i',95);tiny[95]=0;l.music_title=tiny;s=st(TIO_TILE_MUSIC,&l,0);assert(utf8(s.line)&&tm_width(s.line,strlen(s.line),TIO_FONT_MIN)<=TIO_CORE_W);
+  char tiny[96];memset(tiny,'i',95);tiny[95]=0;l.music_title=tiny;s=st(TIO_TILE_MUSIC,&l,0);assert(utf8(s.line)&&tio_cells(s.line,strlen(s.line),TIO_CELL)<=TIO_CORE_W);
   /* Wide capitals and mixed text. */
-  l.music_title="WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";s=st(TIO_TILE_MUSIC,&l,0);assert(tm_width(s.line,strlen(s.line),TIO_FONT_MIN)<=TIO_CORE_W);
+  l.music_title="WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";s=st(TIO_TILE_MUSIC,&l,0);assert(tio_cells(s.line,strlen(s.line),TIO_CELL)<=TIO_CORE_W);
+  assert(tio_cells(s.line,strlen(s.line),TIO_CELL)==57*8&&!strstr(s.line,"\xe2\x80\xa6"));   /* 47 capitals after "Playing · ": the row is full in pixel letters of 8 px, and nothing is cut */
+  l.music_title="WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";s=st(TIO_TILE_MUSIC,&l,0);assert(tio_cells(s.line,strlen(s.line),TIO_CELL)==57*8&&!memcmp(s.line+strlen(s.line)-3,"\xe2\x80\xa6",3));   /* one more is cut */
   l.music_title="Short";s=st(TIO_TILE_MUSIC,&l,0);assert(!strcmp(s.line,"Playing \xc2\xb7 Short"));}
  /* Pattern helper: first {} only, bounded, and a capacity of 1 yields an empty string. */
  {char o[8];ts_pattern(o,sizeof o,"{} left","12:34");assert(!strcmp(o,"12:34 l"));ts_pattern(o,sizeof o,"a{}b{}","1");assert(!strcmp(o,"a1b{}"));ts_pattern(o,1,"x","y");assert(!o[0]);}

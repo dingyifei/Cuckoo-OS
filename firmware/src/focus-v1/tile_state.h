@@ -16,6 +16,7 @@
 #include "tile_live.h"
 #include "../common-v1/tio_text.h"
 #include "../common-v1/tio_ui.h"
+#include "../common-v1/tio_cut.h"
 #include "../music-runtime-v1/menu_tiles.h"
 #include "../music-runtime-v1/music_layout.h"
 enum { TS_LINE_MAX=96, TS_TITLE_MAX=95 };
@@ -28,13 +29,15 @@ static inline void ts_pattern(char *out,size_t cap,const char *pattern,const cha
  for(const char *p=pattern;*p&&at+1<cap;){if(!done&&p[0]=='{'&&p[1]=='}'){for(const char *v=value;*v&&at+1<cap;v++)out[at++]=*v;p+=2;done=true;}else out[at++]=*p++;}
  out[at]=0;
 }
-/* One line that fits the lens core at 16 px (the width estimate errs wide, and the label also clips). Text that does not fit is cut at a
- * character, not at a word (a title may be one long word), and ends with an ellipsis; bytes that are not valid UTF-8 are never shown. */
+/* One line that fits the lens core in our 16 px pixel letters (tio_cut.h; the label also clips). Text that does not fit is cut at a
+ * character, not at a word (a title may be one long word), and ends with an ellipsis; bytes that are not valid UTF-8 are never shown.
+ * A line with a character that our tables lack is drawn in stock's 16 px font (tft_row_font), whose capitals can be wider than 8 px: a long line of
+ * capitals can then end at the label's edge without an ellipsis. */
 static inline void ts_fit(const char *raw,char *out,size_t cap){
  const size_t n=strlen(raw);if(!cap)return;
- if(n<cap&&tm_width(raw,n,TIO_FONT_MIN)<=TIO_CORE_W){memcpy(out,raw,n+1);return;}
+ if(n<cap&&tm_width(raw,n,TIO_FONT_MIN)!=UINT32_MAX&&tio_cells(raw,n,TIO_CELL)<=TIO_CORE_W){memcpy(out,raw,n+1);return;}
  size_t at=0;unsigned w=0;
- while(at<n){uint32_t c;unsigned k=tn_text_unit(raw+at,n-at,&c);if(!k)break;w+=tm_advance(c,TIO_FONT_MIN);if(w+TIO_FONT_MIN>TIO_CORE_W||at+k+4>cap)break;at+=k;}
+ while(at<n){uint32_t c;unsigned k=tn_text_unit(raw+at,n-at,&c);if(!k)break;w+=tio_cells(raw+at,k,TIO_CELL);if(w+TIO_CELL>TIO_CORE_W||at+k+4>cap)break;at+=k;}
  while(at&&raw[at-1]==' ')at--;
  if(at+4>cap)at=cap>4?cap-4:0;
  memcpy(out,raw,at);memcpy(out+at,"\xe2\x80\xa6",4);

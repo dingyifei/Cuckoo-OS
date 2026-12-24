@@ -19,7 +19,8 @@ NSArray<NSNumber *> *TIOMenuPictureTiles(TIOMenuList list,NSUInteger model,NSArr
 NSUInteger TIOMenuPictureFocus(NSArray<NSNumber *> *tiles);
 /* layout: 1 carousel, 2 or 3 rows. YES for a carousel with one tile at rest, as RayNeo's own on 1.0.7.22; also while the list is unknown. */
 BOOL TIOMenuPictureSingle(TIOMenuList list,NSUInteger layout);
-/* The line under the icon ("Playing · …") exists only in the old carousel, and only Music has one in the picture. */
+/* The line under the icon ("Playing · …") is in the picture only for the old carousel, and only for Music. On 1.0.7.22 it depends on our
+ * firmware whether the glasses have one, so the picture leaves it out. */
 BOOL TIOMenuPictureHasStatus(TIOMenuList list,NSUInteger layout,NSUInteger tile);
 /* The string key of a tile's name: on 1.0.7.22 the name the glasses show, else the phone's older one. An empty square reads "Not read yet". */
 NSString *TIOMenuTileKey(NSUInteger tile,TIOMenuList list);

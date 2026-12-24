@@ -18,7 +18,7 @@ FW = pathlib.Path(__file__).resolve().parents[1]
 T = FW / 'tests'
 SITE = re.compile(r'\b(?:tft_\w*font\w*|menu_font|app_font_get|(?:\w+(?:\.|->))+label)\s*\(')
 DRAWN = {   # drawn in page_fonts_test.c
-    'focus-v1/focus_menu.c': 7, 'focus-v1/focus_view.c': 1, 'tuner-v1/tuner_view.c': 1, 'navigation-runtime-v1/nav_view.c': 1,
+    'focus-v1/focus_menu.c': 7, 'focus-v1/menu_line.h': 1, 'focus-v1/focus_view.c': 1, 'tuner-v1/tuner_view.c': 1, 'navigation-runtime-v1/nav_view.c': 1,
     'navigation-runtime-v1/nav_lvgl.c': 3, 'lock-v1/lock_view.c': 1, 'camera-v1/camera_native.c': 3, 'app-runtime-v1/app_lvgl.c': 2,
     'dashboard-v1/native.c': 4, 'dashboard-editor-v1/editor_native.c': 2,
 }

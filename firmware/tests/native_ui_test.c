@@ -200,7 +200,7 @@ int main(void){
 #include "menu-grid-v2/menu_config.h"
 #include "stock_words_host.h"
 #include "menu8-renderer.h"
-typedef struct {void *quad,*music,*focus,*camera;} TNNavSlot;
+typedef struct {void *quad,*music,*focus,*camera,*line_label,*line_timer;} TNNavSlot;
 static TNNavSlot nav;static int music_slot,focus_slot,camera_slot;
 enum {MAX_TILES=72,IDS=4096};
 _Alignas(16) static uint8_t app[TIO_HOST_MENU_BYTES],other_menu[TIO_HOST_MENU_BYTES];   /* the stock menu object (host words); a second menu */
@@ -250,7 +250,9 @@ static TNWidgets tn_lvgl_widgets(void){return widgets;}
 /* ---- stock LVGL rows the 1.0.7.22 block calls (link.ld names) ---- */
 static unsigned label_reads,src_reads,set_srcs,src_clears,image_creates,refusals;static const void *cell_src[IDS];static unsigned cell_scale[IDS],cell_pivots[IDS],cell_opa[IDS],scales;
 static int32_t parent_w=540,parent_h=220;
-const char *tio_lv_label_get_text(void *o){Label *l=o;assert(l>=stock_labels&&l<stock_labels+MAX_TILES);label_reads++;return l->text;}
+static char line_copy[IDS][TS_LINE_MAX+8];static unsigned line_sets,line_shows,line_hides,line_fonts;   /* our label in stock's list keeps a copy of its text; a new one says "Text" */
+const char *tio_lv_label_get_text(void *o){if((uintptr_t)o<IDS){assert(o==nav.line_label);return line_copy[(uintptr_t)o][0]?line_copy[(uintptr_t)o]:"Text";}
+ Label *l=o;assert(l>=stock_labels&&l<stock_labels+MAX_TILES);label_reads++;return l->text;}
 const void *tio_lv_image_get_src(void *o){StockImage *im=o;assert(im>=stock_images&&im<stock_images+MAX_TILES);src_reads++;return im->src;}
 void *tio_lv_image_create_ex(void *parent,unsigned flags){assert(flags==0&&parent);image_creates++;return create(NULL,parent);}
 void tio_lv_image_set_src(void *o,const void *src){assert((uintptr_t)o<IDS);cell_src[(uintptr_t)o]=src;set_srcs++;if(!src){src_clears++;note('S');}}
@@ -272,7 +274,8 @@ bool tu_service_visible(void *p){assert(p==app);return tuner_up;}
 static bool tn_slot_visible(TNNavSlot *s){assert(s==&nav);return nav_up;}
 static bool tm_slot_visible(void *s){assert(s==&music_slot);return music_up;}
 static bool tf_slot_visible(void *s){assert(s==&focus_slot);return focus_up;}
-static bool native_has_flag(void *p,uint32_t flags){assert(flags==TIO_STOCK_OBJ_FLAG_HIDDEN&&(p==&menu_root||p==&vm_parent));return p==&menu_root&&parent_hidden;}
+static bool native_has_flag(void *p,uint32_t flags){if((uintptr_t)p<IDS){assert(p==nav.line_label&&flags==TIO_STOCK_OBJ_FLAG_HIDDEN);return !shown[(uintptr_t)p];}
+ assert(flags==TIO_STOCK_OBJ_FLAG_HIDDEN&&(p==&menu_root||p==&vm_parent));return p==&menu_root&&parent_hidden;}
 static bool focus_screen_on(void){return screen_on;}
 static bool fm_tiles_busy(void){return false;}
 static TTVisible adopted;static unsigned applies;
@@ -305,17 +308,109 @@ static void *stream_timer_create(void (*f)(void *),uint32_t ms,void *u){
 static Timer *timer_of(void *t){Timer *x=t;assert(x>=timers&&x<timers+8);return x;}
 static void stream_timer_delete(void *t){Timer *x=timer_of(t);assert(x->live);x->live=false;timer_deletes++;note('T');}
 static void *stream_timer_next(void *t){unsigned i=t?(unsigned)(timer_of(t)-timers)+1:0;for(;i<8;i++)if(timers[i].live)return &timers[i];return NULL;}
-static void stream_timer_period(void *t,uint32_t ms){assert(ms==16||ms==100||ms==1000);timer_of(t)->period=ms;}
+static void stream_timer_period(void *t,uint32_t ms){assert(ms==16||ms==100||ms==200||ms==1000);timer_of(t)->period=ms;}
 static void run_timer(Timer *t){void (*f)(void *);memcpy(&f,t->bytes+TIO_STOCK_TIMER_CB,sizeof f);f(t);}
 static void foreign_cb(void *t){(void)t;}
 static void *stream_memalign(size_t a,size_t n){assert(a==64);if(fail_alloc)return NULL;void *p=NULL;assert(!posix_memalign(&p,64,n));allocs++;return p;}
 static void stream_free(void *p){frees++;note('F');free(p);}
 static void (*delete_cb)(void *);static void *delete_obj,*delete_owner;static unsigned delete_regs;
-static void *stream_add_event(void *obj,void (*cb)(void *),uint32_t code,void *owner){assert(code==TIO_STOCK_EVENT_DELETE);delete_cb=cb;delete_obj=obj;delete_owner=owner;delete_regs++;return &delete_cb;}
+static bool fail_event;static void (*cb_of[IDS])(void *);static void *owner_of[IDS];
+static void *stream_add_event(void *obj,void (*cb)(void *),uint32_t code,void *owner){assert(code==TIO_STOCK_EVENT_DELETE&&(uintptr_t)obj<IDS);if(fail_event)return NULL;cb_of[(uintptr_t)obj]=cb;owner_of[(uintptr_t)obj]=owner;delete_cb=cb;delete_obj=obj;delete_owner=owner;delete_regs++;return &delete_cb;}
 static void *stream_event_user(void *e){assert(e==&delete_cb);return delete_owner;}
+/* LVGL deletes an object: its DELETE event, then it is gone. Stock's clean of the menu root does that to our label. */
+static bool dead[IDS];
+static void lv_gone(void *o){const uintptr_t k=(uintptr_t)o;assert(k&&k<IDS&&!dead[k]);if(cb_of[k]){void *was=delete_owner;delete_owner=owner_of[k];cb_of[k](&delete_cb);delete_owner=was;}dead[k]=true;shown[k]=false;}
+static void line_hidden(void *o,bool h){assert(o&&!dead[(uintptr_t)o]);shown[(uintptr_t)o]=!h;if(h)line_hides++;else line_shows++;}
+static const M8RenderAPI m8_native_api={.delete_root=lv_gone,.hidden=line_hidden};
+static void tn_lvgl_font(void *o,const char *s,unsigned width){assert(o==nav.line_label&&s[0]&&width==TIO_CORE_W);line_fonts++;}
+static void native_label_text(void *o,const char *s){assert(o==nav.line_label&&!dead[(uintptr_t)o]&&!busy&&strlen(s)<sizeof line_copy[0]);strcpy(line_copy[(uintptr_t)o],s);line_sets++;}
 #include "focus_native_sync.inc"
 /* ---- checks ---- */
 static FMControl *ctl(void){return nav.quad;}
+/* ---- the line under the app in stock's own list: one large app at a time ---- */
+static void place_at(float drawn,float sum){memcpy(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_POSITION,&drawn,4);memcpy(app+TIO_STOCK_MENU_MOTION+TIO_STOCK_MOTION_ACCUMULATOR,&sum,4);}
+static void rest_at(int i){select_item(i);place_at((float)i,(float)i);}
+static int item_of(unsigned tile){const M8Records *v=records();for(int i=0;i<m8_records_count(v);i++)if(m8_record_tile(v->begin+i*M8_RECORD_BYTES)==(int)tile)return i;assert(!"tile in the list");return -1;}
+static unsigned live_timers(void){unsigned n=0;for(unsigned i=0;i<8;i++)n+=timers[i].live;return n;}
+static const char *line_now(void){return nav.line_label&&shown[(uintptr_t)nav.line_label]?line_copy[(uintptr_t)nav.line_label]:"";}
+static void line_is(const char *want_text){if(strcmp(line_now(),want_text)){fprintf(stderr,"line '%s', want '%s'\n",line_now(),want_text);abort();}}
+static void line_at(unsigned tile,const char *en,const char *zh){for(lang_now=0;lang_now<2;lang_now++){rest_at(item_of(tile));run_timer(timer_of(nav.line_timer));line_is(lang_now?zh:en);}lang_now=0;}
+static void line_checks(void){
+ static const uint8_t ids[]={5,3,0,2,4,1};const int music_i=9+3,pomodoro_i=9+1;
+ build(9,ids,6,2);stored_rows=TML_CAROUSEL;link_up=true;fixture=(TSLive){0};nav.line_label=nav.line_timer=NULL;
+ for(unsigned i=0;i<8;i++)if(timers[i].live)timers[i].live=false;
+ assert(item_of(TIO_TILE_MUSIC)==music_i&&item_of(TIO_TILE_FOCUS)==pomodoro_i);
+ /* Nothing to say: a timer, and no object on RayNeo's list. */
+ rest_at(music_i);unsigned objects_made=made,creates=timer_creates;fm_show(app);assert(!ctl()&&nav.line_timer&&live_timers()==1&&timer_creates==creates+1&&timer_of(nav.line_timer)->period==200&&made==objects_made);
+ fm_show(app);assert(live_timers()==1&&timer_creates==creates+1);   /* shown again: the same timer */
+ for(int i=0;i<17;i++){rest_at(i);run_timer(timer_of(nav.line_timer));}assert(made==objects_made&&!nav.line_label);
+ /* Every tile's line, in both languages; RayNeo's own entries, plug-ins and our other tiles have none. */
+ fixture=(TSLive){.pomodoro=true,.pomodoro_ms=18*60000+42000,.music_title="Blinding Lights",.nav_active=true,.nav_remaining_m=1200};
+ line_at(TIO_TILE_MUSIC,"Playing \xc2\xb7 Blinding Lights","正在播放 \xc2\xb7 Blinding Lights");
+ void *label_was=nav.line_label;const uintptr_t k=(uintptr_t)label_was;assert(made==objects_made+1&&parent_of[k]==&menu_root&&px[k]==40&&py[k]==149&&pw[k]==460&&ph[k]==20&&cb_of[k]&&owner_of[k]==&nav);
+ line_at(TIO_TILE_FOCUS,"18:42 left","剩余 18:42");line_at(TIO_TILE_NAVIGATION,"1.2 km to go","剩余 1.2 公里");
+ fixture.nav_remaining_m=640;line_at(TIO_TILE_NAVIGATION,"640 m to go","剩余 640 米");
+ for(int i=0;i<17;i++)if(i<9||i>=15){rest_at(i);run_timer(timer_of(nav.line_timer));line_is("");}
+ line_at(TIO_TILE_APPS,"","");line_at(TIO_TILE_DISPLAY,"","");line_at(TIO_TILE_TUNER,"","");
+ link_up=false;line_at(TIO_TILE_MUSIC,"Phone not connected","手机未连接");line_at(TIO_TILE_NAVIGATION,"Phone not connected","手机未连接");line_at(TIO_TILE_FOCUS,"18:42 left","剩余 18:42");link_up=true;
+ /* A title that is too long: 57 letters of 8 px, the last an ellipsis; a title that fills the row to the last letter stays whole. */
+ fixture.music_title="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";rest_at(music_i);run_timer(timer_of(nav.line_timer));
+ {const char *l=line_now();size_t n=strlen(l);assert(tio_cells(l,n,TIO_CELL)==57*8&&!strcmp(l+n-3,"\xe2\x80\xa6"));}
+ fixture.music_title="WMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMWMW";run_timer(timer_of(nav.line_timer));{const char *l=line_now();assert(tio_cells(l,strlen(l),TIO_CELL)==57*8&&!strstr(l,"\xe2\x80\xa6"));}
+ fixture.music_title="Blinding Lights";run_timer(timer_of(nav.line_timer));line_is("Playing \xc2\xb7 Blinding Lights");
+ /* The same line again draws nothing: no text set, no font chosen, no flag changed. */
+ {unsigned a=line_sets,b=line_shows,c=line_hides,f=line_fonts;for(unsigned i=0;i<5;i++)run_timer(timer_of(nav.line_timer));assert(line_sets==a&&line_shows==b&&line_hides==c&&line_fonts==f);}
+ /* The turn. The first counts of the knob move only its sum: the line goes with that very count (m8_hook_knob ends in fm_sync), stays away while
+  * the row slides, also when the next app is chosen already, and comes back with the text of the app the list rests on. */
+ place_at((float)music_i,(float)music_i-.3f);fm_sync(app);line_is("");
+ place_at((float)music_i-.2f,(float)music_i-.4f);run_timer(timer_of(nav.line_timer));line_is("");
+ select_item(pomodoro_i);place_at((float)music_i-.6f,(float)pomodoro_i);run_timer(timer_of(nav.line_timer));line_is("");
+ {unsigned h=line_hides;place_at((float)pomodoro_i+.3f,(float)pomodoro_i);run_timer(timer_of(nav.line_timer));assert(line_hides==h);}   /* hidden once */
+ place_at((float)pomodoro_i,(float)pomodoro_i);run_timer(timer_of(nav.line_timer));line_is("18:42 left");
+ /* Past the last entry stock's list goes on at the first, from half a tile outside it. */
+ select_item(0);place_at(-.5f,0);fm_sync(app);line_is("");rest_at(music_i);run_timer(timer_of(nav.line_timer));line_is("Playing \xc2\xb7 Blinding Lights");
+ /* An index outside the list, and a list that is not whole. */
+ select_item(15);place_at(15,15);run_timer(timer_of(nav.line_timer));line_is("");select_item(-1);place_at(-1,-1);run_timer(timer_of(nav.line_timer));line_is("");
+ {M8Records *v=records();uint8_t *end=v->end;rest_at(music_i);v->end-=3;run_timer(timer_of(nav.line_timer));line_is("");v->end=end;run_timer(timer_of(nav.line_timer));assert(line_now()[0]);}
+ {M8Records *v=records();M8Records keep=*v;v->end=v->begin+music_i*M8_RECORD_BYTES;run_timer(timer_of(nav.line_timer));line_is("");*v=keep;run_timer(timer_of(nav.line_timer));assert(line_now()[0]);}   /* fewer records than the index */
+ /* A page of ours over the list, a hidden list; a sleeping panel is not touched and asked for once a second. */
+ {bool *over[]={&camera_up,&apps_up,&nav_up,&music_up,&focus_up,&tuner_up,&parent_hidden};for(unsigned i=0;i<7;i++){*over[i]=true;fm_sync(app);line_is("");*over[i]=false;run_timer(timer_of(nav.line_timer));assert(line_now()[0]);}}
+ {unsigned a=line_sets,b=line_hides;screen_on=false;fixture.music_title="Next";run_timer(timer_of(nav.line_timer));assert(line_sets==a&&line_hides==b&&timer_of(nav.line_timer)->period==1000);
+  screen_on=true;run_timer(timer_of(nav.line_timer));line_is("Playing \xc2\xb7 Next");assert(timer_of(nav.line_timer)->period==200);}
+ /* The renderer draws: the text waits, but a line that must go goes. */
+ busy=true;fixture.music_title="Later";run_timer(timer_of(nav.line_timer));line_is("Playing \xc2\xb7 Next");music_up=true;run_timer(timer_of(nav.line_timer));line_is("");music_up=false;busy=false;
+ run_timer(timer_of(nav.line_timer));line_is("Playing \xc2\xb7 Later");
+ /* The song ends: no line. */
+ fixture.music_title=NULL;run_timer(timer_of(nav.line_timer));line_is("");fixture.music_title="Later";run_timer(timer_of(nav.line_timer));assert(nav.line_label==label_was&&line_now()[0]);
+ /* Stock rebuilds its list: it deletes every child of the root, our label too. Our pointer goes with it and the next turn of the timer makes another. */
+ lv_gone(nav.line_label);assert(!nav.line_label&&nav.line_timer);build(9,ids,6,2);rest_at(music_i);run_timer(timer_of(nav.line_timer));assert(nav.line_label&&nav.line_label!=label_was);line_is("Playing \xc2\xb7 Later");
+ /* No event for its end: no label is kept, so none can outlive its object. */
+ lv_gone(nav.line_label);fail_event=true;run_timer(timer_of(nav.line_timer));assert(!nav.line_label&&dead[made]);fail_event=false;run_timer(timer_of(nav.line_timer));assert(line_now()[0]);
+ /* The list hides: label and timer go; it shows: they come. */
+ {void *o=nav.line_label;fm_hide(app);assert(!nav.line_label&&!nav.line_timer&&dead[(uintptr_t)o]&&live_timers()==0);fm_sync(app);assert(!nav.line_label);fm_show(app);assert(nav.line_timer&&line_now()[0]);}
+ /* The grid takes the place of the list, and back, by the phone's setting and by a show. */
+ {void *o=nav.line_label;stored_rows=3;fm_relayout(3);assert(ctl()&&!nav.line_label&&!nav.line_timer&&dead[(uintptr_t)o]&&live_timers()==1);
+  stored_rows=TML_CAROUSEL;fm_relayout(TML_CAROUSEL);assert(!ctl()&&nav.line_timer&&line_now()[0]&&live_timers()==1);
+  stored_rows=3;fm_show(app);assert(ctl()&&!nav.line_timer);stored_rows=TML_CAROUSEL;fm_show(app);assert(!ctl()&&nav.line_timer&&line_now()[0]&&live_timers()==1);}
+ /* The same choice of one large app at a time while a page of ours is over the list (0), while the panel is dark (1), and when the grid had no controller
+  * (2, 3): the line is made as soon as the page closes or the panel wakes, without another show. A list that is hidden gets no timer (4). */
+ for(unsigned way=0;way<5;way++){const bool page=way==0||way==2,dark=way==1||way==3;
+  stored_rows=3;fm_show(app);assert(ctl()&&!nav.line_timer);if(way==2||way==3)fm_destroy(app);
+  music_up=page;screen_on=!dark;parent_hidden=way==4;stored_rows=TML_CAROUSEL;const unsigned objects=made,sets=line_sets;fm_relayout(TML_CAROUSEL);
+  assert(!ctl()&&!nav.line_label&&made==objects&&line_sets==sets);
+  music_up=parent_hidden=false;screen_on=true;
+  if(way==4){assert(!nav.line_timer&&live_timers()==0);fm_show(app);assert(line_now()[0]);continue;}
+  if(!nav.line_timer){fprintf(stderr,"no line after the change from the grid, way %u\n",way);abort();}
+  assert(live_timers()==1);run_timer(timer_of(nav.line_timer));line_is("Playing \xc2\xb7 Later");}
+ /* The menu goes (m8_hook_destroy calls fm_destroy before it frees the slot). */
+ {void *o=nav.line_label;fm_destroy(app);assert(!nav.line_label&&!nav.line_timer&&dead[(uintptr_t)o]&&live_timers()==0);}
+ /* Not for a menu that is not the view manager's, nor for an unarmed one. */
+ put(vm,TIO_STOCK_MANAGER_MENU,other_menu);fm_show(app);assert(!nav.line_timer);put(vm,TIO_STOCK_MANAGER_MENU,app);unarmed=true;fm_show(app);unarmed=false;assert(!nav.line_timer);
+ /* A menu that goes without fm_destroy (its tail was overwritten): stock deletes the root's children, and the timer ends itself without a look at the
+  * old menu, whose memory may be another's by then. */
+ fm_show(app);assert(line_now()[0]);lv_gone(nav.line_label);{Timer *t=timer_of(nav.line_timer);put(vm,TIO_STOCK_MANAGER_MENU,NULL);run_timer(t);assert(!t->live&&!nav.line_timer);put(vm,TIO_STOCK_MANAGER_MENU,app);}
+ puts("PASS the line under the app in stock's own list: Music, Pomodoro and Cuckoo Nav in English and Chinese, none for the others, none while the list turns, cut with an ellipsis, gone with the list, the root's children, a page and the grid");
+}
 static unsigned size_of(unsigned rows){return rows==3?28:32;}
 static int cell_cx(unsigned cell){return 92+178*(int)(cell%3);}
 static int cell_top(unsigned rows,unsigned cell){return TIO_MENU_T1+2+(int)(cell/3)*(rows==3?36:58);}
@@ -375,7 +470,7 @@ int main(void){
  /* A good show: one controller, its root on the view manager's parent (not the menu root), deleted-event registered on it, nine image
   * cells on the root, the 100 ms timer, layout 3, and the first sync draws stock's list as the grid. */
  fm_show(app);FMControl *c=ctl();assert(c&&allocs==1&&c->app==app&&c->enabled&&c->desired_rows==3&&c->view.rows==3);
- assert(parent_of[(uintptr_t)c->view.root]==&vm_parent&&delete_obj==c->view.root&&delete_owner==c&&image_creates==FM_CELLS&&timer_creates==1&&timer_of(c->timer)->period==100&&aligns==FM_CELLS+3);
+ assert(parent_of[(uintptr_t)c->view.root]==&vm_parent&&delete_obj==c->view.root&&delete_owner==c&&image_creates==FM_CELLS&&live_timers()==1&&timer_of(c->timer)->period==100&&aligns==FM_CELLS+3);
  expect_list();assert(want.count==17&&want.records==15);for(unsigned i=0;i<17;i++)assert(want.id[i]==(i>=9&&i<15?ids[i-9]:FM_LIST_STOCK));
  drawn(0);
  /* RD3 and the item callbacks: every item in both grid layouts, read from stock's tiles at each draw. */
@@ -445,13 +540,13 @@ int main(void){
  stored_rows=2;fm_relayout(2);assert(ctl()==c&&c->desired_rows==2);good(3);assert(c->view.rows==2);   /* the layout is stored first, then applied */
  fm_relayout(0);fm_relayout(4);assert(ctl()==c&&c->desired_rows==2);
  log_n=0;memset(order_log,0,sizeof order_log);stored_rows=TML_CAROUSEL;fm_relayout(TML_CAROUSEL);
- assert(!ctl()&&frees==1&&timer_deletes==1&&!strncmp(order_log,"SSSSSSSSS",FM_CELLS)&&strchr(order_log,'D')&&strchr(order_log,'F')&&strchr(order_log,'D')>order_log+FM_CELLS-1);
- for(unsigned i=0;i<8;i++)assert(!timers[i].live);
- fm_relayout(TML_CAROUSEL);assert(!ctl()&&allocs==1);
+ assert(!ctl()&&frees==1&&!strncmp(order_log,"SSSSSSSSS",FM_CELLS)&&strchr(order_log,'D')&&strchr(order_log,'F')&&strchr(order_log,'D')>order_log+FM_CELLS-1);
+ assert(live_timers()==1&&nav.line_timer);   /* the grid's timer is gone; the line's runs over stock's list */
+ fm_relayout(TML_CAROUSEL);assert(!ctl()&&allocs==1&&live_timers()==1);
  stored_rows=3;nav_up=true;fm_relayout(3);assert(!ctl());nav_up=false;            /* not plain: no overlay */
  put(vm,TIO_STOCK_MANAGER_MENU,NULL);fm_relayout(3);assert(!ctl());put(vm,TIO_STOCK_MANAGER_MENU,app);
  unarmed=true;fm_relayout(3);assert(!ctl());unarmed=false;
- fm_relayout(3);c=ctl();assert(c&&allocs==2&&c->desired_rows==3);good(8);
+ fm_relayout(3);c=ctl();assert(!nav.line_timer&&c&&allocs==2&&c->desired_rows==3);good(8);
  /* fm_show while the stored layout is the carousel: the controller goes. */
  stored_rows=TML_CAROUSEL;fm_show(app);assert(!ctl()&&frees==2);stored_rows=3;fm_show(app);c=ctl();assert(c&&allocs==3);good(0);
  /* To layout 1 while a module page is open (the menu is not plain): the controller still goes at once. */
@@ -466,7 +561,7 @@ int main(void){
  {Timer *f=stream_timer_create(foreign_cb,500,NULL);stored_rows=2;fm_relayout(2);assert(ctl()==c&&c->desired_rows==2);stream_timer_delete(f);}
  /* stock deletes the root (the menu goes): the deleted event unlinks the controller, the next tick frees it. */
  {Timer *t=timer_of(c->timer);delete_cb(&delete_cb);assert(!ctl()&&c->closing&&!c->app&&!c->view.root);run_timer(t);assert(!t->live&&frees==5);}
- assert(allocs==frees);free(records()->begin);
+ assert(allocs==frees);line_checks();assert(allocs==frees);free(records()->begin);
  puts("PASS native fm_sync 1.0.7.22: the grid over stock's own list through the stock offsets: P2 parent (manager menu, 540x220, trace 160), no controller in the carousel layout, stock names copied, stock pictures shrunk into the canvas and plug-in icons bound, fitted and dimmed per item, the strict list rule and the index check stand down and recover, fm_list_changing and fm_destroy detach first, layout switches at once, one controller, deferred retirement; the dashboard has the song with and without a menu object");
 }
 #endif
