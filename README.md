@@ -17,9 +17,9 @@ This repository is <https://github.com/dingyifei/Cuckoo-OS>. Cuckoo OS was forme
 
 ## Current pair
 
-**C42 + TMG28**: phone build C42 on RayNeo AI 1.0.37 (557), firmware TMG28 on Strix OS 1.0.7.22 ([release record](ios-addon/RELEASE.md#c42--tmg28-cuckoo-os-on-strix-os-10722)).
+**C43 + 1.0.7.22.1**: phone build C43 on RayNeo AI 1.0.37 (557), firmware 1.0.7.22.1 on Strix OS 1.0.7.22 ([release record](ios-addon/RELEASE.md#c43--107221-a-dashboard-you-arrange-on-the-phone)).
 
-The release record has the hashes, the known issues and limits, and the way back. The steps from TMG27 to TMG28 are in [OTA.md](ios-addon/OTA.md). Always use the phone build and the firmware as a pair.
+The release record has the hashes, the known issues and limits, and the way back. The steps from TMG28 to 1.0.7.22.1 are in [OTA.md](ios-addon/OTA.md). Always use the phone build and the firmware as a pair.
 
 Each release is an annotated git tag, `app/cN` for the phone and `fw/<label>` for the firmware, such as `fw/tmg27` or `fw/1.0.7.22.1`. For an older one, read the docs at its tag; the [list of releases](ios-addon/RELEASE.md#earlier-releases) says which phone build, firmware, RayNeo AI and Strix OS go together.
 

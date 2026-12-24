@@ -4,13 +4,13 @@ The Cuckoo OS addon runs inside the RayNeo AI app on the iPhone. This folder hol
 
 You build, sign and install the app yourself. No signed IPA is published.
 
-## The current build: C42
+## The current build: C43
 
-C42 + TMG28 is the current pair ([release record](RELEASE.md#c42--tmg28-cuckoo-os-on-strix-os-10722)). C42 runs in RayNeo AI 1.0.37 (557), full host (`--host 1037-full`, Info.plist `TIOHostProfile` `ios1037`).
+C43 + 1.0.7.22.1 is the current pair ([release record](RELEASE.md#c43--107221-a-dashboard-you-arrange-on-the-phone)). C43 runs in RayNeo AI 1.0.37 (557), full host (`--host 1037-full`, Info.plist `TIOHostProfile` `ios1037`).
 
 The files, hashes and packages of every release are in the [release record](RELEASE.md). A release's entry is in `releases.json`, and its generated pins are in `firmware-pins-cN.json`. An entry whose TMG package has no `zip` is a [candidate](#package-a-candidate): it has no pins in the repository.
 
-C42 carries the features below on RayNeo AI 1.0.37. What changed with this pair is under [New in this pair](RELEASE.md#new-in-this-pair). `FeatureList.h` says which features are on. Off: the dashboard editor and its cards (`cards`), `todoCreate` and `imageUpload`.
+C43 carries the features below on RayNeo AI 1.0.37. What changed with this pair is under [New in this pair](RELEASE.md#new-in-this-pair). `FeatureList.h` says which features are on. Off: the editor for the old dashboard cards (`cards`), `todoCreate` and `imageUpload`.
 
 ## What the addon does, and where
 
@@ -33,7 +33,7 @@ What the features look like is in the [project README](../README.md#what-it-look
 ### The glasses' settings
 
 - **Text size** (caps bit 20): Small or Medium for RayNeo's pages. The glasses store it and name it back in their reply; only then does the row say Saved on the glasses. On older glasses the row is greyed with "Needs newer firmware". The size rides on the menu layout messages, so the row and the Menu and wheel page share one link (`MenuLayout.m`, group `menu-layout`).
-- **Dashboard** (feature `board`; needs firmware that takes a layout, `TD_CAP_BOARD_STORE`; not in C41). Glasses › Dashboard arranges the home page of the glasses: Main, up to three pages on each side, what each block shows or opens, the two ends of the wheel and the long press ([user guide](../docs/dashboard.md)).
+- **Dashboard** (feature `board`; needs firmware that takes a layout, `TD_CAP_BOARD_STORE`; from C43 on). Glasses › Dashboard arranges the home page of the glasses: Main, up to three pages on each side, what each block shows or opens, the two ends of the wheel and the long press ([user guide](../docs/dashboard.md)).
   - **The draft** stays on the phone, one for each pair of glasses, as the same record that the glasses store (`BoardDraft.m`, `BoardRecord.c`; rules of what fits where in `BoardEdit.m`). The files are excluded from backup, and no file or file name holds the pair's id. Parts of a layout that the app can't change are kept as they are.
   - **Sending** (`BoardLink.m`, `BoardSend.m`): only a tap on Send to glasses or Reset layout changes the glasses. The page says Saved on the glasses only after they confirmed it or a read-back is equal. When the glasses hold another layout than the phone knows, the page asks which one to keep. Without the capability the page can be used, and the button is Update firmware.
   - **The picture** (`BoardLens.c`, `BoardLensView.m`) is drawn by the firmware's own code and font tables over example data, so a tile or a line is where the glasses put it. The three clock styles in RayNeo's font are drawn in the phone's font and called approximate; Main is laid out around the size that the glasses measured for them (`BoardClockBox.h`). The font licenses are under Settings › Font licenses.
@@ -77,7 +77,7 @@ Answer with shows what really answers. A Custom model that cannot send (no valid
 
 ## Which RayNeo apps it runs in
 
-C42 runs in RayNeo AI 1.0.37 (557) (`--host 1037-full --release c42`, profile `ios1037`) and flashes TMG28 or RayNeo's own 1.0.7.22. The wizard picks the package. One confirmation, Authorize, allows one transfer. Without the packager's marker 1.0.37 is download-only and cannot flash.
+C43 runs in RayNeo AI 1.0.37 (557) (`--host 1037-full --release c43`, profile `ios1037`) and flashes 1.0.7.22.1 or RayNeo's own 1.0.7.22. The wizard picks the package. One confirmation, Authorize, allows one transfer. Without the packager's marker 1.0.37 is download-only and cannot flash.
 
 Any other RayNeo version gets no profile, no features and no flashing, and the packager refuses to build for it.
 
@@ -104,7 +104,7 @@ The stock app, the signing setup and the release ZIPs stay outside the repo. The
 
 No other variable is read. `TURBO_APP107`, `TURBO_PATCHED_APP`, `TURBO_APP1011`, `TURBO_APP1021`, `TURBO_PRODUCT` and `TURBO_FIRMWARE` are ignored.
 
-The packager finds both ZIPs under `$TURBO_INPUTS` at the paths `releases.json` names (`tmg27/…` and `stock-fw-1.0.7.22/…` for C41), and refuses each unless its size and SHA-256 match. The TMG ZIP must also be the one that its `fw/<label>` tag records. The firmware stages compile in the pinned toolchain container (`firmware/toolchain/run.sh`; see the [firmware README](../firmware/README.md#toolchain)).
+The packager finds both ZIPs under `$TURBO_INPUTS` at the paths `releases.json` names (`1.0.7.22.1/…` and `stock-fw-1.0.7.22/…` for C43), and refuses each unless its size and SHA-256 match. The TMG ZIP must also be the one that its `fw/<label>` tag records. The firmware stages compile in the pinned toolchain container (`firmware/toolchain/run.sh`; see the [firmware README](../firmware/README.md#toolchain)).
 
 You need macOS with Xcode (the iPhoneOS SDK), Node, Python 3, and Docker with Compose (OrbStack) for the firmware stages.
 
@@ -122,10 +122,10 @@ To build only the addon, run this in this folder:
 
 ```bash
 TIO_MAPKIT_ENABLED=1 TIO_IMAGE_RX_LAB=1 TIO_IMAGE_RX_WIDE=1 TIO_DISPLAY_PHONE=1 TIO_DISPLAY_FLASH=1 \
-  TIO_OTA_FLASH_ENABLED=1 TIO_CLASSIC_BINDINGS=1 bash build.sh embedded com.rayneo.venus.pub
+  TIO_OTA_FLASH_ENABLED=1 TIO_CLASSIC_BINDINGS=1 TIO_RELEASE=c43 bash build.sh embedded com.rayneo.venus.pub
 ```
 
-The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's flag set. `FirmwarePins.h` here has one release, C41, so `TIO_RELEASE` can stay unset; the pins of a [candidate](#package-a-candidate) are not in this folder.
+The dylib lands in `build/mapkit/TurboIOPrivateAddon.dylib`. This is the gate's flag set. `FirmwarePins.h` here has several releases, so `TIO_RELEASE` names one; the pins of a [candidate](#package-a-candidate) are not in this folder.
 
 | Flag | Effect |
 | --- | --- |
@@ -223,7 +223,7 @@ python3 test.py --release c43 --firmware build/gate/fw-build/<1.0.7.22.1 ZIP> --
 
 - `--firmware` must be the release's first ZIP, the TMG build. `--release` can be left out: only the newest release in `releases.json` is tested, and any other is refused.
 - `--pins-dir` is the folder with a candidate's pins. It is required when the release's TMG package lists no `zip`, and `--firmware` must be the ZIP they were made from; after a gate run they are in `build/gate/pins/` and `build/gate/fw-build/`.
-- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c41 --package STOCK-1.0.7.22` prints its path.
+- `--stock-package` is the stock ZIP; `python3 -I ../firmware/tools/phone_pins.py --inputs "$TURBO_INPUTS" --resolve c43 --package STOCK-1.0.7.22` prints its path.
 - `--tree-firmware` is the ZIP built from the current `firmware/` tree, for the tree audit. Give it in the folder that its build wrote, such as `build/gate/fw-build/` after a gate run: a copy elsewhere lacks the build's record, and a build made before the last change to the sources is refused. It may be left out only when `--firmware` is itself a build of this tree; a released ZIP is not, once the tree has a newer label.
 - `--only` takes a comma-separated list of groups. Leave it out to run every group. [tests/manifest.json](tests/manifest.json) lists every test file and its group.
 - The run stops when `--app1037` is missing and one of its groups reads that app. The message names the groups.

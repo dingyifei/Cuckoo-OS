@@ -1,8 +1,8 @@
 # When a firmware update goes wrong
 
-This page covers what the RayNeo iO glasses do when a firmware update fails, and what your way back is. It describes TMG28 and stock Strix OS 1.0.7.22, the two firmware packages in the phone build C42, and an update from TMG27. The steps of a flash and of the way back are in [OTA.md](../ios-addon/OTA.md).
+This page covers what the RayNeo iO glasses do when a firmware update fails, and what your way back is. It describes the Cuckoo OS firmware 1.0.7.22.1 and stock Strix OS 1.0.7.22, the two firmware packages in the phone build C43, and an update from TMG28. The steps of a flash and of the way back are in [OTA.md](../ios-addon/OTA.md).
 
-TMG28 ships RayNeo's installer unchanged, as TMG27 did. Its ZIP differs from stock 1.0.7.22 only in the main firmware, the Bluetooth firmware and the package list, and from TMG27 only in the main firmware and the list.
+1.0.7.22.1 ships RayNeo's installer unchanged, as TMG28 did. Its ZIP differs from stock 1.0.7.22 only in the main firmware, the Bluetooth firmware and the package list, and from TMG28 only in the main firmware and the list.
 
 What the glasses do when an update fails comes from running the firmware in an emulator and from reading its code, not from failures on real glasses. The emulator is a model of the hardware, so a result there is evidence, not proof. The results for corrupt packages and for interrupted installs come from the installer of Strix OS 1.0.6.11. By its code, the installer of 1.0.7.22 works in the same way. Nothing here makes flashing safe. A bad flash can leave the glasses unusable, and this page does not promise a way back from every case.
 
@@ -13,21 +13,21 @@ What the glasses do when an update fails comes from running the firmware in an e
 3. The installer writes the new images, reads the main ones back, and marks them bootable last. Then it writes a pending-update record and restarts.
 4. On every start, a boot check decides whether to run the installer or the main firmware. With a pending update, it lets the new firmware start once.
 5. The new firmware must confirm within about 10 s of its update service starting. It confirms when Bluetooth advertising starts successfully. Confirming clears the pending record. The 10 s limit is armed only once that service has started: a firmware that hangs earlier is not restarted by it.
-6. After confirming, TMG28 renews the recovery backup from the update's own files, in the background. Until Glasses runtime says "Backup complete", the backup can be the old one, an unfinished one or none. Stock 1.0.7.22 does not renew the backup.
+6. After confirming, 1.0.7.22.1 renews the recovery backup from the update's own files, in the background. Until Glasses runtime says "Backup complete", the backup can be the old one, an unfinished one or none. Stock 1.0.7.22 does not renew the backup.
 
 A failed update restores the recovery backup, whatever it holds:
 
 | The glasses | What the backup holds |
 |---|---|
-| Run TMG27, and Glasses runtime says "Backup complete" | TMG27. A failed update to TMG28 brings TMG27 back |
-| Run TMG28, and it has not finished renewing the backup | TMG27, an unfinished set or none |
-| Run TMG28, and Glasses runtime says "Backup complete" | TMG28 |
-| Went back from TMG28 to stock 1.0.7.22 | Still TMG28 |
+| Run TMG28, and Glasses runtime says "Backup complete" | TMG28. A failed update to 1.0.7.22.1 brings TMG28 back |
+| Run 1.0.7.22.1, and it has not finished renewing the backup | TMG28, an unfinished set or none |
+| Run 1.0.7.22.1, and Glasses runtime says "Backup complete" | 1.0.7.22.1 |
+| Went back from 1.0.7.22.1 to stock 1.0.7.22 | Still 1.0.7.22.1 |
 | Moved from 1.0.6.11 to stock 1.0.7.22, and no Cuckoo OS firmware has renewed it since | The last 1.0.6.11 firmware that confirmed, for example TMG26 |
 
-**What you see after a fallback.** The glasses show "Update Failed" at their next start. The version on the phone stays 1.0.7.22, so it doesn't tell; Glasses runtime does: it names "Cuckoo OS TMG27" with the build code that starts with `d05c7eca`, or "Cuckoo OS TMG28" with `1124e5a1`. The installer only reads the backup, so by the code it should still say "Backup complete" for the firmware that came back. What to do is in [OTA.md](../ios-addon/OTA.md#if-the-glasses-fell-back-to-tmg27).
+**What you see after a fallback.** The glasses show "Update Failed" at their next start. The version on the phone stays 1.0.7.22, so it doesn't tell; Glasses runtime does: it names "Cuckoo OS TMG28" with the build code that starts with `1124e5a1`, or "Cuckoo OS 1.0.7.22.1" with `4d20ada7`. The installer only reads the backup, so by the code it should still say "Backup complete" for the firmware that came back. What to do is in [OTA.md](../ios-addon/OTA.md#if-the-glasses-fell-back-to-tmg28).
 
-**The resource files.** Pictures, the Bluetooth controller file and others lie in two folders, of which one is in use. TMG27, TMG28 and stock 1.0.7.22 have the same ones, so an update between them doesn't switch the folder and sends none of them again. Before the glasses restart into the installer, they fill the other folder too and check it. In the emulator a power cut in the middle of the update's record left the glasses on the other folder, and TMG28 started from it.
+**The resource files.** Pictures, the Bluetooth controller file and others lie in two folders, of which one is in use. TMG28, 1.0.7.22.1 and stock 1.0.7.22 have the same ones, so an update between them doesn't switch the folder and sends none of them again. Before the glasses restart into the installer, they fill the other folder too and check it. In the emulator a power cut in the middle of the update's record left the glasses on the other folder, and TMG28 started from it.
 
 ## What happens if…
 
@@ -40,7 +40,7 @@ A failed update restores the recovery backup, whatever it holds:
 | A restart interrupts the install | The installer starts the interrupted step again and finishes. The glasses end on the new firmware. |
 | Power loss interrupts the install | This depends on whether a boot-mode flag survives a power loss, which is not known. If the flag is lost: a cut early in the install starts the old firmware, and the update is not applied. A cut during the main write lets the installer resume and finish. A cut in a very short window at the end, after the images are marked bootable and before the pending record is written, starts the new firmware with no check at all. Nothing can then roll it back on its own, even if the backup is good. In the emulator, TMG28 over TMG27 started and stayed up after such a cut. |
 | There is no recovery backup | If the new firmware then fails to confirm, or crashes, the installer finds nothing to restore. It keeps the failure state and restarts to try again, every few seconds, with no end. Neither firmware starts again. |
-| Something interrupts the glasses after the new firmware confirmed | They run the new firmware normally. If TMG28 had not finished renewing the backup, it tries again at the next start, three times at most. Restarts in the last part of that work can leave no backup until the next confirmed update ([known limits](../ios-addon/RELEASE.md#known-limits)). |
+| Something interrupts the glasses after the new firmware confirmed | They run the new firmware normally. If 1.0.7.22.1 had not finished renewing the backup, it tries again at the next start, three times at most. Restarts in the last part of that work can leave no backup until the next confirmed update ([known limits](../ios-addon/RELEASE.md#known-limits)). |
 
 ## What is not known
 
@@ -65,7 +65,7 @@ The hold takes about 10 seconds. While an update is being sent or installed, the
 
 > 1. **Leave RayNeo open and don't touch the glasses until the phone has reconnected.** No restart, no power-off, no case, no clip.
 > 2. **Then close RayNeo completely (swipe it away) and open it again.** Not earlier.
-> 3. Look at the version. After a flash of TMG28, keep the glasses connected until Glasses runtime says "Backup complete" ([OTA.md](../ios-addon/OTA.md#let-the-backup-refresh)).
+> 3. Look at the version. After a flash of 1.0.7.22.1, keep the glasses connected until Glasses runtime says "Backup complete" ([OTA.md](../ios-addon/OTA.md#let-the-backup-refresh)).
 > 4. **Not reconnected 30 minutes after they restarted? Look into the glasses first,** as below. The 30 minutes are a rule of thumb, not a measured time.
 
 A dark display is normal. To look, press the knob once, briefly, and wait 5 seconds. Still dark: wait a minute and press once more. No further presses.
@@ -95,7 +95,7 @@ Before you flash:
 - Flash only the pinned packages in [OTA.md](../ios-addon/OTA.md). The installer checks no hash, so the phone's check is the one to rely on against a corrupt package.
 - Do not interrupt the update. Wait until the glasses have restarted and reconnected to the phone.
 - After the flash, follow rule 2. A restart before the new firmware confirms rolls the update back, and with no backup it leaves them in the installer.
-- To see whether the glasses hold a backup, open Cuckoo › Settings › Developer › Glasses runtime, tap **Refresh status** and look at **Recovery backup**. TMG27 and TMG28 answer; stock doesn't. "Backup complete" means that the glasses checked the contents of every file when they wrote the backup, and that each file is still there with the right size. What the other answers mean and what to do is in [OTA.md](../ios-addon/OTA.md#let-the-backup-refresh). The answer counts only for the current connection and the firmware that runs now: after a link drop, a restart or an update, refresh again. The glasses only read files for this.
+- To see whether the glasses hold a backup, open Cuckoo › Settings › Developer › Glasses runtime, tap **Refresh status** and look at **Recovery backup**. TMG27, TMG28 and 1.0.7.22.1 answer; stock doesn't. For 1.0.7.22.1 the phone needs C43. "Backup complete" means that the glasses checked the contents of every file when they wrote the backup, and that each file is still there with the right size. What the other answers mean and what to do is in [OTA.md](../ios-addon/OTA.md#let-the-backup-refresh). The answer counts only for the current connection and the firmware that runs now: after a link drop, a restart or an update, refresh again. The glasses only read files for this.
 - To compare the backup's contents with a ZIP, make a flash copy and check it with the [computer tool](flash-dump-design.md#checking-the-recovery-backup).
 
 If something seems wrong:
@@ -104,7 +104,7 @@ If something seems wrong:
 - The glasses **lost power** during a transfer, an install or the first start. This is the one time to charge them before they have reconnected: charge them until they start by themselves, then leave them alone. When they have reconnected, look at the version.
 - **The glasses stop answering the phone** at any other time. Restart them by rule 1, then reconnect.
 - **They restart once or twice more by themselves after an update.** Wait. A rollback runs in the installer and needs one or two restarts.
-- **The flashed firmware misbehaves, but the glasses still talk to the phone.** Flash stock 1.0.7.22 from C42, while Glasses runtime says "Backup complete", as in [Going back](../ios-addon/OTA.md#going-back). You can flash while the glasses are locked. Going back from TMG28 to stock is untested.
+- **The flashed firmware misbehaves, but the glasses still talk to the phone.** Flash stock 1.0.7.22 from C43, or TMG28 from C42, while Glasses runtime says "Backup complete", as in [Going back](../ios-addon/OTA.md#going-back). You can flash while the glasses are locked. Both ways back from 1.0.7.22.1 are untested.
 - **They restart again and again** (more than three times after the first restart) **and never come back to either firmware.** There is no known way out of this. Stop, and ask for help.
 
 ## What survives a flash and a factory reset
@@ -113,6 +113,6 @@ This comes from reading the firmware code and is untested.
 
 **A flash** rewrites the firmware images (the main one, Bluetooth, the co-processor and audio), the installer and a few support files. It does not touch the settings, or the factory and calibration areas. Files in the glasses' data storage stay, with one exception: when room is short, 1.0.7.22 deletes the recordings on the glasses before the transfer. A backup renewal that did not finish keeps about 16 MB taken, which makes that more likely. Copy recordings you want to keep to the phone first. The lock record survives a flash, stock included.
 
-**The backup area** is written, as far as the code shows, only by the renewal after an update, in TMG27 and TMG28. It is also reformatted, and the backup lost, if it fails to mount at start. If a file in it can no longer be read, every renewal can stop at that file: Glasses runtime then keeps saying "Backup not complete", and a fallback from it would not work.
+**The backup area** is written, as far as the code shows, only by the renewal after an update, in TMG27, TMG28 and 1.0.7.22.1. It is also reformatted, and the backup lost, if it fails to mount at start. If a file in it can no longer be read, every renewal can stop at that file: Glasses runtime then keeps saying "Backup not complete", and a fallback from it would not work.
 
 **A factory reset**: the stock firmware has three wipe routines. All three erase the user-data, report and log areas in flash. One then deletes everything in the data storage except the update folder. The other two reformat the whole data storage, update folder included. As far as the code shows, none of them touches the firmware images or the backup area. The five-press gesture does nothing on 1.0.7.22, and the resets that the phone can start don't use the routines that delete or reformat the data storage. The lock record stays, as far as the code shows.
