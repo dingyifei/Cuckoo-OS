@@ -175,7 +175,7 @@ If one of these misbehaves, you can bring the guard to that point yourself:
 2. Hold the knob down once until the glasses restart, about 10 seconds. If nothing has happened after 20 seconds, let go and ask the developer.
 3. Do this four times, each within 15 minutes of a start that reached the home screen. With a dark PIN-locked start, wait about a minute; you don't need to unlock.
 
-**Never press several times before holding: five presses and a hold is the factory reset. Never do it folded.**
+**Never press the knob several times and then hold it, folded or not.** Five presses and a hold is RayNeo's gesture for the factory reset. By its code the firmware ignores the gesture, but that is untested, so don't count on it.
 
 It is not permanent. After three starts with the board off, each up for 15 minutes with at least 3 minutes of phone link, everything comes back for one try, at most twice per firmware build. If that start stays up for 15 minutes, it stays on. A restart before that turns it off again.
 

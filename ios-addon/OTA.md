@@ -30,7 +30,7 @@ Stock stays on the glasses. Nothing here sends firmware.
 ## Before you start
 
 1. The glasses at **40 % or more**. Take them off the clip or out of the case, unfold them, keep them near the phone. No charging until they have reconnected after the install.
-2. **REC is on:** the red mark **录制** at the top left. If not, open Cuckoo › **Wire log**, switch on **Record channel traffic** and **Start recording at launch**, and close and reopen RayNeo. The log shows how the flash went.
+2. **REC is on:** the red mark **REC** at the top left (with the app in Chinese **录制**, from C44 on **记录中**). If not, open Cuckoo › **Wire log**, switch on **Record channel traffic** and **Start recording at launch**, and close and reopen RayNeo. The log shows how the flash went.
 3. Make no recordings (Life Log, Recorder) until TMG27 runs, and don't transfer or delete recordings. 1.0.7.22 may delete existing recordings for room during the update.
 4. Never delete the RayNeo app, and never tap Unpair, Unbind, Remove or Forget This Device: that wipes the pairing.
 
@@ -40,7 +40,7 @@ Stock stays on the glasses. Nothing here sends firmware.
 
 Unfold the glasses. Don't touch the knob for a minute, then hold it down **once** until they restart: about 10 seconds. If nothing has happened after 20 seconds, let go and ask the developer. They may restart once or twice more by themselves.
 
-**Never press five times and then hold: that is the factory reset.** Never hold the knob while the glasses are folded.
+**Never press the knob several times and then hold it, folded or not.** Five presses and a hold is RayNeo's gesture for the factory reset. By its code the firmware ignores the gesture, but that is untested, so don't count on it. Never hold the knob while the glasses are folded, either.
 
 ### Rule 2: after every flash
 
@@ -160,6 +160,8 @@ The known case is RayNeo's own old downloads, `thirdapk_<md5>.zip`. The folder i
 ## Going back
 
 Stock 1.0.7.22 in C41 is the way back from TMG27. This flash is untested outside the emulator. Take it while TMG27's backup is "Backup complete": then a failed stock start returns to TMG27. With any other backup state, a failure could fall back to TMG26.
+
+Before you send stock, switch Reminders off (Cuckoo › Glasses › Reminders) and wait until "Removing reminders" is gone.
 
 Right before you send stock, on the same connection:
 

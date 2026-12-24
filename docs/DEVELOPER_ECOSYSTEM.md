@@ -260,6 +260,7 @@ the packager generates normalized JSON, the manifest SHA256 and fixed ZIP metada
 - Text ≤96 UTF-8 bytes; fonts 14/16/18/20/24/28; text height ≥font+4. The glasses draw size 14 at 16, so use 16 or larger.
 - At most 8 image resources, native 8–128px, width a multiple of 8, `mono1-msb` row-aligned: in each
   byte, bit7 is the leftmost pixel, 1 is lit and 0 is dark, Base64-encoded; an image component's size must equal its resource's size.
+- Image names: write numbers with the same number of digits (`battery025` and `battery100`, not `battery25` and `battery100`), and don't use `_` in one name where another has a digit (`icon_1` and `icon2`). The phone sorts such names in another order than the packager and refuses the ZIP, although `turbo-app check` accepts it.
 - Image decode budget ≤32KiB per page; no arbitrary drawing beyond boxes, progress bars, text and images.
 - To avoid glare, image and progress-bar fills that do not lie entirely within the bottom main band (y 112–172) are always drawn at lens-mid (green 0x77); fills fully inside the bottom main band stay at full brightness. Text, the cursor and tracks are not affected.
 - Buttons allow only page/exit/emit; no network, microphone, file paths or executable code. Buttons are focusable text items: the selected item is brightest and has a 24×3 underline cursor, the others are dimmer, and no border is drawn. A long press goes back to the entry page, and exits when that page is already shown.
