@@ -118,10 +118,11 @@ int main(void){
    {"Donaudampfschifffahrtsweg","Donaudampfschifffah\nrtsweg"},{"Turn onto Donaudampfschifffahrtsweg","Turn onto\nDonaudampfschifffa\xe2\x80\xa6"}};
   for(unsigned i=0;i<sizeof rows/sizeof *rows;i++){strcpy(s.turn,rows[i][0]);assert(strlen(rows[i][0])<=TN_TURN_MAX&&tn_view_update(&v,&s,false));
    if(!m.shown[Two]||shown_of(&m,Turn0,4)!=1||strcmp(m.strings[Two],rows[i][1])){printf("FAIL two rows of \"%s\": \"%s\", want \"%s\"\n",rows[i][0],m.strings[Two],rows[i][1]);return 1;}}}
- /* The longest texts the phone can send, in one-, two- and three-byte characters, stay inside their buffers (the sanitizer) and end in an ellipsis. */
+ /* The longest texts the phone can send, in one-, two- and three-byte characters, stay inside their buffers and end in an ellipsis. */
  {static const char *const unit[]={"W","ж","路","🚲"};char road[TN_ROAD_MAX+1];strcpy(road,s.road);
   for(unsigned i=0;i<4;i++){s.turn[0]=s.road[0]=0;while(strlen(s.turn)+strlen(unit[i])<=TN_TURN_MAX)strcat(s.turn,unit[i]);while(strlen(s.road)+strlen(unit[i])<=TN_ROAD_MAX)strcat(s.road,unit[i]);
    assert(tn_view_update(&v,&s,false)&&m.shown[Two]&&strchr(m.strings[Two],'\n'));
+   assert(strlen(m.strings[Two])<sizeof v.frames[0].turn_two&&strlen(m.strings[Road])<sizeof v.frames[0].road);
    const char *end=m.strings[Road]+strlen(m.strings[Road])-3;assert(strcmp(m.strings[Road],s.road)==0||!strcmp(end,"\xe2\x80\xa6"));}
   strcpy(s.road,road);}
  /* The road to take has 264 px, 33 letters: a longer name ends in an ellipsis. */
