@@ -263,15 +263,22 @@ static void icon_value(TBCur *c,const TBRect *r,const char *icon,uint32_t icolor
   (void)tb_icon_label(c,x0,y+TB_CHIP_ICON_DY,TB_ICON_PX,TB_TEXT_H,icolor,icon);
   (void)tb_label(c,x0+TB_ICON_PX+TB_CHIP_ICON_GAP,y,w,vcolor,fit);
 }
+/* A one-line block's text for "nothing there": the full wording, or the shorter one where that does not fit in w px. */
+static const char *none_text(unsigned full,unsigned less,int w,const TBCtx *x){
+  const char *s=tb_str(full,x->lang);
+  return tb_text_px(s)<=w?s:tb_str(less,x->lang);
+}
 /* Next event: M and wider, the label "Next" at y+4 and the line (time, title) at y+40; a row cell, the line alone; below
- * that, the one-line form "13:47 Title" cut by columns to the rectangle. No event: "No events". The objects are the same
- * for every event of one rectangle (3, 2 or 1 labels), so the walk never depends on the data. */
+ * that, the one-line form "13:47 Title" cut by columns to the rectangle. No event: "No events", or
+ * "No event" where that does not fit. The objects are the same for every event of one rectangle (3, 2 or 1 labels), so the
+ * walk never depends on the data. */
 static void event_block(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st){
   TBLevels k=ink_of(st);
   int e=tb_event_pick(d,x->now,NULL);
   char hhmm[6]="",line[TB_TXT+TB_DAY_MARK_MAX+8],t[TB_TXT+TB_DAY_MARK_MAX];
   bool tm=e>=0&&event_time(&d->times[e],x,hhmm);
-  const char *title=e>=0?day_title(t,sizeof t,tb_event_title(d,(uint32_t)e),tm,x):tb_str(TT_BOARD_NO_EVENTS,x->lang);
+  const char *title=e>=0?day_title(t,sizeof t,tb_event_title(d,(uint32_t)e),tm,x)
+                         :none_text(TT_BOARD_NO_EVENTS,TT_BOARD_NO_EVENT,r->w>=TB_TWO_LINE_W?r->w-TB_LIST_EVENT_DX:r->w,x);
   uint32_t tcolor=e<0?TIO_LENS_MID:tm?k.minor:k.value;
   if(r->w>=TB_TWO_LINE_W){
     int y=two_line(r)?r->y+TB_BLOCK_LINE_DY:mid_y(r);
@@ -286,11 +293,12 @@ static void event_block(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,
   (void)fit_cap(c,r->x,mid_y(r),r->w,tcolor,line);
 }
 /* Top to-do: M and wider, the label "To-do n" at y+4 and the first title at y+40 after the to-do square; below that,
- * the first title cut to the rectangle. None: "No to-dos". Fixed objects per rectangle (label, square, title; or one). */
+ * the first title cut to the rectangle. None: "No to-dos", or "No to-do" where that does not fit.
+ * Fixed objects per rectangle (label, square, title; or one). */
 static void todo1_block(TBCur *c,const TBRect *r,const TBData *d,const TBCtx *x,unsigned st){
   TBLevels k=ink_of(st);
   bool any=d->todoN>0;
-  const char *title=any?d->todo[0]:tb_str(TT_BOARD_NO_TODOS,x->lang);
+  const char *title=any?d->todo[0]:none_text(TT_BOARD_NO_TODOS,TT_BOARD_NO_TODO,r->w,x);
   uint32_t color=any?k.value:TIO_LENS_MID;
   if(two_line(r)){
     int y=r->y+TB_BLOCK_LINE_DY;
