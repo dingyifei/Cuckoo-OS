@@ -30,7 +30,9 @@ static inline void ts_pattern(char *out,size_t cap,const char *pattern,const cha
  out[at]=0;
 }
 /* One line that fits the lens core in our 16 px pixel letters (tio_cut.h; the label also clips). Text that does not fit is cut at a
- * character, not at a word (a title may be one long word), and ends with an ellipsis; bytes that are not valid UTF-8 are never shown. */
+ * character, not at a word (a title may be one long word), and ends with an ellipsis; bytes that are not valid UTF-8 are never shown.
+ * A line with a character that our tables lack is drawn in stock's 16 px font (tft_row_font), whose capitals can be wider than 8 px: a long line of
+ * capitals can then end at the label's edge without an ellipsis. */
 static inline void ts_fit(const char *raw,char *out,size_t cap){
  const size_t n=strlen(raw);if(!cap)return;
  if(n<cap&&tm_width(raw,n,TIO_FONT_MIN)!=UINT32_MAX&&tio_cells(raw,n,TIO_CELL)<=TIO_CORE_W){memcpy(out,raw,n+1);return;}

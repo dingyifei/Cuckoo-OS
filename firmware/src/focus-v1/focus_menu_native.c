@@ -168,14 +168,20 @@ static void line_open(void *app){
  if(!s->line_timer)s->line_timer=stream_timer_create(line_tick,ML_MS,s);else stream_timer_period(s->line_timer,ML_MS);
  line_sync(app);
 }
+/* The phone chose a layout. RayNeo's own list gets its line at once unless it is hidden: line_sync draws nothing under a page of ours or on a dark
+ * panel, and the timer goes on when the page closes or the panel wakes. The grid is built only over a plain menu. */
+static void relayout_show(void *app,unsigned rows){
+ void *root=ptr(app,TIO_STOCK_MENU_ROOT);if(!root)return;
+ if(rows==TML_CAROUSEL?!native_has_flag(root,TIO_STOCK_OBJ_FLAG_HIDDEN):fm_menu_plain(app))fm_show(app);
+}
 #endif
 void fm_relayout(unsigned rows){
  if(rows<1||rows>3)return;   /* 1 carousel, 2 or 3 grid rows */void *t=NULL;
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
  for(unsigned i=0;i<512;i++){t=stream_timer_next(t);if(!t)break;if(*(void (**)(void *))((uint8_t *)t+TIO_STOCK_TIMER_CB)==tick){
   FMControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(c&&!c->closing&&c->timer==t){
-   c->desired_rows=rows;void *app=c->app;if(rows==TML_CAROUSEL)fm_destroy(app);if(fm_menu_plain(app))fm_show(app);return;}}}
- void *app=ptr(tio_view_manager(),TIO_STOCK_MANAGER_MENU);if(tail(app)&&fm_menu_plain(app))fm_show(app);
+   c->desired_rows=rows;void *app=c->app;if(rows==TML_CAROUSEL)fm_destroy(app);relayout_show(app,rows);return;}}}
+ void *app=ptr(tio_view_manager(),TIO_STOCK_MANAGER_MENU);if(tail(app))relayout_show(app,rows);
 #else
  for(unsigned i=0;i<512;i++){t=stream_timer_next(t);if(!t)return;if(*(void (**)(void *))((uint8_t *)t+TIO_STOCK_TIMER_CB)==tick){FMControl *c=ptr(t,TIO_STOCK_TIMER_USER);if(c&&c->timer==t&&!c->closing)c->desired_rows=rows;return;}}
 #endif

@@ -107,7 +107,10 @@ def main():
                      ('the line left when the grid comes',0,'line_open(app);return;}\n line_close(s);','line_open(app);return;}'),
                      ('the line left when the menu goes',0,'TNNavSlot *s=slot(app);if(s)line_close(s);FMControl','TNNavSlot *s=slot(app);FMControl'),
                      ('the line left when the list hides',0,' if(s)line_close(s);\n',''),
-                     ('no line after the change from the grid',0,'if(rows==TML_CAROUSEL)fm_destroy(app);if(fm_menu_plain(app))fm_show(app);return;','if(rows==TML_CAROUSEL)fm_destroy(app);else if(fm_menu_plain(app))fm_show(app);return;'),
+                     ('no line after the change from the grid',0,'if(rows==TML_CAROUSEL)fm_destroy(app);relayout_show(app,rows);return;','if(rows==TML_CAROUSEL)fm_destroy(app);else relayout_show(app,rows);return;'),
+                     ('no line after a change under a page or on a dark panel',0,'if(rows==TML_CAROUSEL?!native_has_flag(root,TIO_STOCK_OBJ_FLAG_HIDDEN):fm_menu_plain(app))fm_show(app);','(void)rows;if(fm_menu_plain(app))fm_show(app);'),
+                     ('no line after a change under a page when the grid had no controller',0,'if(tail(app))relayout_show(app,rows);','if(tail(app)&&fm_menu_plain(app))relayout_show(app,rows);'),
+                     ('a timer for a hidden list',0,'if(rows==TML_CAROUSEL?!native_has_flag(root,TIO_STOCK_OBJ_FLAG_HIDDEN):','if(rows==TML_CAROUSEL?true:'),
                      ('the knob does not ask for the line',0,' line_sync(app);\n if(!c||',' if(!c||'))
             for n,(label,header,old,new) in enumerate(mutants):
                 text=head if header else inc;assert text.count(old)==1,'the line under the app: want one %r'%old

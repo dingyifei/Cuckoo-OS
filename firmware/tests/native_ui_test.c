@@ -392,6 +392,16 @@ static void line_checks(void){
  {void *o=nav.line_label;stored_rows=3;fm_relayout(3);assert(ctl()&&!nav.line_label&&!nav.line_timer&&dead[(uintptr_t)o]&&live_timers()==1);
   stored_rows=TML_CAROUSEL;fm_relayout(TML_CAROUSEL);assert(!ctl()&&nav.line_timer&&line_now()[0]&&live_timers()==1);
   stored_rows=3;fm_show(app);assert(ctl()&&!nav.line_timer);stored_rows=TML_CAROUSEL;fm_show(app);assert(!ctl()&&nav.line_timer&&line_now()[0]&&live_timers()==1);}
+ /* The same choice of one large app at a time while a page of ours is over the list (0), while the panel is dark (1), and when the grid had no controller
+  * (2, 3): the line is made as soon as the page closes or the panel wakes, without another show. A list that is hidden gets no timer (4). */
+ for(unsigned way=0;way<5;way++){const bool page=way==0||way==2,dark=way==1||way==3;
+  stored_rows=3;fm_show(app);assert(ctl()&&!nav.line_timer);if(way==2||way==3)fm_destroy(app);
+  music_up=page;screen_on=!dark;parent_hidden=way==4;stored_rows=TML_CAROUSEL;const unsigned objects=made,sets=line_sets;fm_relayout(TML_CAROUSEL);
+  assert(!ctl()&&!nav.line_label&&made==objects&&line_sets==sets);
+  music_up=parent_hidden=false;screen_on=true;
+  if(way==4){assert(!nav.line_timer&&live_timers()==0);fm_show(app);assert(line_now()[0]);continue;}
+  if(!nav.line_timer){fprintf(stderr,"no line after the change from the grid, way %u\n",way);abort();}
+  assert(live_timers()==1);run_timer(timer_of(nav.line_timer));line_is("Playing \xc2\xb7 Later");}
  /* The menu goes (m8_hook_destroy calls fm_destroy before it frees the slot). */
  {void *o=nav.line_label;fm_destroy(app);assert(!nav.line_label&&!nav.line_timer&&dead[(uintptr_t)o]&&live_timers()==0);}
  /* Not for a menu that is not the view manager's, nor for an unarmed one. */
