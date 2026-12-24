@@ -51,6 +51,7 @@ static UIView *Box(UIView *content,CGFloat top,CGFloat below){
 
 @implementation TIORecordingsPanel
 - (void)viewDidLoad{[super viewDidLoad];self.title=TIOText(@"hub.row.recordings");TIOStyleResearchTable(self);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{TIOClearOldShareCopies(Home());});
     self.loaded=[NSMutableIndexSet new];self.empties=[NSMutableDictionary new];
     if(!self.audioFiles)self.audioFiles=^NSArray *{return TIOPreparedAudioFiles(Home());};
     if(!self.savedFiles)self.savedFiles=^NSArray *{return TIOAOAudioFiles(Home());};
@@ -167,7 +168,11 @@ static UIView *Box(UIView *content,CGFloat top,CGFloat below){
 
 #pragma mark Audio
 - (void)showError:(NSString *)message{TIONotice(self,TIOText(@"common.ui.recordingExports.notice.title"),message);}
-- (void)share:(NSURL *)file{UIActivityViewController *sheet=[[UIActivityViewController alloc]initWithActivityItems:@[file] applicationActivities:nil];sheet.popoverPresentationController.sourceView=self.view;sheet.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,100,1,1);[self presentViewController:sheet animated:YES completion:nil];}
+- (void)share:(NSURL *)file{UIActivityViewController *sheet=[[UIActivityViewController alloc]initWithActivityItems:@[file] applicationActivities:nil];
+    // The copy goes once it was shared or the sheet was closed. Not when one way of sharing was cancelled, for the sheet may still be open, nor
+    // after Copy, for it is pasted later: those go after a day (viewDidLoad).
+    sheet.completionWithItemsHandler=^(UIActivityType type,BOOL completed,NSArray *items,NSError *error){if(!type||(completed&&![type isEqual:UIActivityTypeCopyToPasteboard]))TIORemoveShareCopy(Home(),file);};
+    sheet.popoverPresentationController.sourceView=self.view;sheet.popoverPresentationController.sourceRect=CGRectMake(self.view.bounds.size.width/2,100,1,1);[self presentViewController:sheet animated:YES completion:nil];}
 - (void)shareAudioAt:(NSURL *)source{self.busy=YES;dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{NSError *error=nil;NSURL *file=TIOAudioShareCopy(Home(),source,&error);dispatch_async(dispatch_get_main_queue(),^{[self idle];if(file)[self share:file];else [self showError:error.localizedDescription];});});}
 #if TIO_APPLE_AI
 - (void)audioActions:(NSURL *)source{

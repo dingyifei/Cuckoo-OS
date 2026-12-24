@@ -563,6 +563,7 @@ test('tmg5-navigation',['NativeNavigation.m','nav_runtime.c','NavigationGuidance
 test('tmg5-roads',['RoadMap.m','nav_runtime.c','tests/TMG5RoadFilterTests.m'])
 test('session',['NativeNavigationTests.m','NativeNavigation.m','TNVTransport.m','nav_runtime.c','tests/diagnostic_stub.m'])
 test('glasses-file',['tests/GlassesFileTransportTests.m','TIOGlassesFileTransport.m','tests/diagnostic_stub.m','tests/fixtures/wp8/LegacyFocusTransport.m','tests/fixtures/wp8/LegacyMusicTransport.m','tests/fixtures/wp8/LegacyTDTransport.m','focus.c','music.c','command.c','diagnostics.c'])
+test('app-sends',['tests/AppSendTests.m','AppBridge.m','AppTransport.m','AppPackage.m','app.c','app_command.c','app_runner.c','app_store.c','app_view.c'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-Ddispatch_after=TIOTestAfter','-lz','-framework','CoreGraphics'])   # what a refused, failed or unanswered command to the app slots leaves behind, and whether an update waits for it
 test('menu-layout',['MenuLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c','AppPresence.m'],extra=['-DTIO_TILE_GLASSES=1',*LATER_CLOCK])
 # The dashboard layout's model against records that the firmware's own tool makes from tests/fixtures/board: lossless both ways, every edit
 # leaves a record that the glasses take, and where a refused byte belongs.
@@ -657,6 +658,7 @@ if selected('focus-reply'):
     if len(_lines)!=2:raise SystemExit('focus-reply: the firmware has no single emit() line and business number')
     (out/'focus_emit.inc').write_text('\n'.join(_lines)+'\n')
 test('focus-reply',['tests/FocusBridgeTests.m','FocusBridge.m','TIOGlassesFileTransport.m','focus.c','tests/diagnostic_stub.m'],extra=['-I',out,'-DNSHomeDirectory=TIOTestHome'])
+catalyst_test('focus-timer-page',['tests/FocusTimerPageTests.m','TIODesign.m','TIOKit.m','TIOKitModel.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage'])   # a length chosen for the glasses' timer is the phone timer's too
 test('media-feed-log',['tests/MediaFeedLogTests.m','MediaRuntime.m','MediaSwitch.m','MediaRemote.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics','-DTIO_WIRE_LOG=1'])   # wire-log builds: the feed counters, the latch reason and the TMS: note, numbers only
 seen.add('flash-dump-tool')
 if selected('flash-dump-tool'):run('flash-dump-tool',['python3','-I',P.parent/'tools/flash-dump/tests.py'])   # the recovery backup check on images made there: complete, incomplete, absent, read error
@@ -1090,6 +1092,7 @@ if selected('protocol-restart'):
 test('glasses-version',['tests/GlassesVersionTests.m','GlassesVersion.m','ProtocolContext.m','GlassesKnown.m','ExperimentalOTA.m','ExperimentalOTAFlash.m','ExperimentalOTAGuard.m','ExperimentalOTAFeed.m'],[P],['-lz'])
 test('protocol-restart',['ProtocolRestartTests.m', 'ProtocolContext.m','GlassesKnown.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules', '-DNSHomeDirectory=TIOTestHome'],runs=[['write',restart_dir],['read',restart_dir]])
 test('recording-exports',['RecordingExportsTests.m', 'RecordingExports.m'],argv=[],extra=['-fmodules'])
+catalyst_test('recordings-share',['tests/RecordingsShareTests.m','RecordingExportsUI.m','RecordingExports.m','TIODesign.m','TIOKit.m','TIOKitModel.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage'])   # a shared copy goes, one of a cancelled share goes after a day
 test('firmware-export',['tests/FirmwareExportTests.m','FirmwareExport.m'],argv=[args.firmware],extra=['-fmodules','-lz'])
 test('download-only-safety',['tests/DownloadOnlySafetyTests.m','DownloadOnlySafety.m'],argv=[],extra=['-fmodules'])
 test('recording-text',['RecordingTextTests.m', 'RecordingText.m'],argv=[],extra=['-fmodules'])

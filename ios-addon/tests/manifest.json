@@ -766,6 +766,18 @@
     "tests/SectionsGoneTests.m": {
       "status": "run",
       "group": "sections-gone"
+    },
+    "tests/AppSendTests.m": {
+      "status": "run",
+      "group": "app-sends"
+    },
+    "tests/FocusTimerPageTests.m": {
+      "status": "run",
+      "group": "focus-timer-page"
+    },
+    "tests/RecordingsShareTests.m": {
+      "status": "run",
+      "group": "recordings-share"
     }
   }
 }

@@ -2178,6 +2178,7 @@
 {"key":"提交失败，未继续发送。请重连后重试。","en":"Submission failed; nothing else was sent. Reconnect and try again."}
 {"key":"提交最大耗时","en":"Maximum submission time"}
 {"key":"提交未确认，结果未知；不自动重试，请先重新查询。缓存文件保留。","en":"Submission not confirmed; result unknown; no automatic retry. Query again first. Cached file retained."}
+{"key":"apps.send.unsent","en":"The request was not sent. Query the four slots again.","zh":"请求未发送。请重新查询四槽状态。"}
 {"key":"提交次数不等于面板 FPS","en":"Submission count is not panel FPS"}
 {"key":"提交状态","en":"Submission status"}
 {"key":"提示词与记忆","en":"Prompts and memory"}
