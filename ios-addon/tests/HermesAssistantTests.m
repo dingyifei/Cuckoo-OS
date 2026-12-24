@@ -153,6 +153,26 @@ static void AsBefore(void) {
     }
 }
 
+// The Custom model stops at the length limit it was given: more of it while the model may think first, a normal answer with
+// a line of ours when there is text, and an error that says why when there is none.
+static void TooLong(void) {
+    NSString *q=@"What is new?",*heard=@"asr What is new? 1";
+    NSString *(^limit)(NSString *)=^(NSString *text){return [Piece(text,YES) stringByReplacingOccurrencesOfString:@"stop" withString:@"length"];};
+    for(int off=0;off<2;off++){
+        Fresh(2);[Prefs setBool:off forKey:@"deepseekDisableThinking"];Say(q);Wait(^BOOL{return Asked.count==1;});
+        NSDictionary *body=[NSJSONSerialization JSONObjectWithData:Asked[0]->body options:0 error:nil];assert([body[@"max_tokens"] integerValue]==(off?1024:4096)&&[body[@"thinking"][@"type"] isEqual:@"disabled"]==off);
+        [Asked[0] head:200 type:@"text/event-stream"];[Asked[0] say:Piece(@"One, two",NO)];Wait(^BOOL{return Out.count==2;});[Asked[0] say:limit(@", thr")];Over();
+        SAME(Out,@[heard,@"nlp [One, two] 0",@"nlp [, thr] 0",@"nlp [\n[Cut off at the length limit.]] 0",@"nlp [] 1",@"done"]);
+        SAME([Controller.history snapshot],(@[@{@"role":@"user",@"content":q},@{@"role":@"assistant",@"content":@"One, two, thr"}]));
+    }
+    // The line belongs to that answer alone.
+    Say(@"And now?");Wait(^BOOL{return Asked.count==2;});[Asked[1] head:200 type:@"text/event-stream"];[Asked[1] say:Piece(@"Yes.",YES)];Over();assert([[Controller.history snapshot].lastObject[@"content"] isEqual:@"Yes."]);
+    for(NSString *text in @[@"",@" "]){
+        Fresh(2);Say(q);Wait(^BOOL{return Asked.count==1;});[Asked[0] head:200 type:@"text/event-stream"];[Asked[0] say:limit(text)];Over();
+        SAME(Out.lastObject,@"done");assert([Out[Out.count-2] containsString:TIOWebStatusText(@"lengthEmpty",@"en")]&&![Controller.history snapshot].count);
+    }
+}
+
 // The same words twice under one session id, which RayNeo keeps over several rounds.
 static void Twice(void) {
     NSString *q=@"And the next one?";
@@ -404,7 +424,7 @@ int main(void) {@autoreleasepool {
     OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
     Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
     Posted=[NSMutableArray new];HermesPost=^(NSString *task,NSDictionary *notice){[Posted addObject:@[task,notice]];};
-    AsBefore();Twice();BreaksOff();OwnAnswer();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
+    AsBefore();TooLong();Twice();BreaksOff();OwnAnswer();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
     puts("hermes-assistant: the four older choices as before, Hermes' answers, lines and stops, and nothing of them to the Custom model");
 }return 0;}

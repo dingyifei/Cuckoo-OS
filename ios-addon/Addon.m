@@ -178,7 +178,6 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
 @property(nonatomic) BOOL voiceTurn;   // a question from the glasses; the tests on the pages are none
 @property(nonatomic) TIOHermesTask *hermesTask;   // while its turn is open; a run that goes on after that is the client's alone
 @property(nonatomic) BOOL hermesTurn;             // asked while Hermes was chosen, also when Apple answers it
-@property(nonatomic,copy) NSString *historyText;  // what history keeps in place of the text on the glasses; nil: that text
 #if TIO_APPLE_AI
 @property(nonatomic) BOOL configMissing;
 @property(nonatomic) BOOL appleCancelled;
@@ -261,6 +260,7 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
         if(self.update)self.update(@"",YES,TIOWebStatusText(@"config.missing",TIOScriptLanguage(question,AddonUILanguage())));return;}
     // Optional provider extension, sent only when explicitly selected by user.
     NSMutableDictionary *body=[payload mutableCopy];if([Prefs boolForKey:@"deepseekDisableThinking"])body[@"thinking"]=@{@"type":@"disabled"};
+    else body[@"max_tokens"]=@4096;   // thinking counts too; as much as the transcript clean-up asks of the same model
     NSString *searchKey=TIOFeatureOn(TIOFeature_webSearch)&&[Prefs boolForKey:@"tinyfishEnabled"]?ReadKey(@"https://api.search.tinyfish.ai"):@"";
     TIOImportKnowledgeConnection();if(TIOFeatureOn(TIOFeature_knowledge)&&TIOKnowledgeEnabled()){TIOKnowledgeClient *client=[TIOKnowledgeClient new];self.cancelKnowledge=^{[client cancel];};self.knowledgeQuery=^(NSDictionary *input,BOOL statusOnly,void(^done)(NSDictionary *)){void(^completion)(NSDictionary *,NSString *)=^(NSDictionary *j,NSString *e){done(j?:@{@"status":@"failed"});};if(statusOnly)[client refreshLast:completion];else [client query:input completion:completion];};}
     [self startEndpoint:url key:key payload:body searchKey:searchKey];
