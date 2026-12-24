@@ -3468,6 +3468,8 @@
 {"key":"reminders.count.size.many","en":"%@ in %@ messages","zh":"%@，共 %@ 条消息"}
 {"key":"reminders.count.size.one","en":"%@ in %@ message","zh":"%@，共 %@ 条消息"}
 {"key":"reminders.count.untitled","en":"Without a title","zh":"没有标题"}
+{"key":"reminders.giveBack","en":"Give the list back to RayNeo now","zh":"立即将列表交还给 RayNeo"}
+{"key":"reminders.giveBack.detail","en":"For glasses that are back on RayNeo's original firmware. The last reminders may stay on them until the RayNeo to-dos replace them.","zh":"适用于已换回原厂固件的眼镜。最后发送的提醒事项可能会留在眼镜上，直到 RayNeo 待办将其替换。"}
 {"key":"reminders.group.access","en":"Access","zh":"访问权限"}
 {"key":"reminders.group.count","en":"For the glasses","zh":"发送到眼镜的内容"}
 {"key":"reminders.group.lists","en":"Lists","zh":"列表"}

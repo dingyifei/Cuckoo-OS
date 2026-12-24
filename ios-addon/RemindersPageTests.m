@@ -51,10 +51,15 @@ int main(void){@autoreleasepool{
         NSSet *values=[NSSet setWithArray:@[RowNamed(on,@"state")[@"value"],RowNamed(busy,@"state")[@"value"],RowNamed(away,@"state")[@"value"],RowNamed(lost,@"state")[@"value"]]];
         assert(values.count==4);   // sent at, sending, not connected, no access
         assert([RowNamed(clearing,@"show")[@"on"] isEqual:@NO]&&[RowNamed(clearing,@"state")[@"detail"] length]&&!SectionNamed(clearing,@"order")&&!SectionNamed(clearing,@"count"));
+        // Back on RayNeo's own firmware: one more row, only while switched off, also without access; the glasses are there then.
+        NSDictionary *silent=With(clearing,@{@"silent":@YES}),*refused=@{@"access":@(TIORemindersAccessDenied),@"mode":@(TIORemindersModeClearing),@"silent":@YES};
+        assert([Ids(SectionNamed(clearing,@"show")) isEqual:(@[@"show",@"state"])]&&!RowNamed(With(on,@{@"silent":@YES}),@"giveBack")&&!RowNamed(With(off,@{@"silent":@YES}),@"giveBack"));
+        for(NSDictionary *f in @[silent,refused])assert([Ids(SectionNamed(f,@"show")) isEqual:(@[@"show",@"state",@"giveBack"])]&&[RowNamed(f,@"giveBack")[@"kind"] isEqual:@"action"]&&[RowNamed(f,@"giveBack")[@"detail"] length]);
+        assert(![RowNamed(silent,@"state")[@"value"] isEqual:RowNamed(clearing,@"state")[@"value"]]);
         assert([[TIORemindersPageSections(lost) valueForKey:@"id"] isEqual:(@[@"access",@"show"])]);
         assert([[TIORemindersPageSections(With(lost,@{@"mode":@(TIORemindersModeOff)})) valueForKey:@"id"] isEqual:@[@"access"]]);
         // Every text on every state is a real text, not a key.
-        for(NSDictionary *f in @[off,on,busy,away,clearing,lost,ask,@{@"access":@(TIORemindersAccessDenied)},@{@"access":@(TIORemindersAccessRestricted)},full,With(full,@{@"failed":@YES}),gone,left,With(full,@{@"lists":@[]})])
+        for(NSDictionary *f in @[off,on,busy,away,clearing,silent,lost,ask,@{@"access":@(TIORemindersAccessDenied)},@{@"access":@(TIORemindersAccessRestricted)},full,With(full,@{@"failed":@YES}),gone,left,With(full,@{@"lists":@[]})])
             for(NSDictionary *s in TIORemindersPageSections(f)){
                 assert(([s[@"title"] length]||[@[@"show",@"order"] containsObject:s[@"id"]])&&![s[@"title"] hasPrefix:@"reminders."]&&![s[@"footer"] hasPrefix:@"reminders."]);
                 for(NSDictionary *r in s[@"rows"])for(NSString *k in @[@"title",@"value",@"detail"])assert(![r[k] hasPrefix:@"reminders."]&&(![k isEqual:@"title"]||[r[k] length]));

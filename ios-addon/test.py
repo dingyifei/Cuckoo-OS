@@ -1082,7 +1082,7 @@ test('todo-codec',['TodoCodecTests.m', 'TodoCodec.m', 'TodoProtocol.m'],argv=[],
 test('reminders-model',['RemindersModelTests.m', 'RemindersModel.m', 'TodoCodec.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules'])
 test('reminders-page',['RemindersPageTests.m', 'RemindersPage.m', 'RemindersModel.m', 'TodoCodec.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules'])
 test('reminders-sync',['RemindersSyncTests.m', 'RemindersSync.m', 'RemindersPage.m', 'RemindersModel.m', 'TodoCodec.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules'])
-catalyst_test('reminders-runtime',['tests/RemindersRuntimeTests.m','RemindersRuntime.m','RemindersSync.m','RemindersPage.m','RemindersModel.m','TodoCodec.m','TodoProtocol.m','ProtocolContext.m','GlassesKnown.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage'])   # the switch and the gate around the rules of reminders-sync, about 8 s
+catalyst_test('reminders-runtime',['tests/RemindersRuntimeTests.m','RemindersRuntime.m','RemindersSync.m','RemindersPage.m','RemindersModel.m','TodoCodec.m','TodoProtocol.m','ProtocolContext.m','GlassesKnown.m','TDPhoneBridge.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','TIOGlassesFileTransport.m','command.c','diagnostics.c','backup_word.c','wear_word.c','knob_calibration.c','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage'])   # the switch and the gate around the rules of reminders-sync, about 45 s
 restart_dir=out/'protocol-restart-dir'
 if selected('protocol-restart'):
     import shutil

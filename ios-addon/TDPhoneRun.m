@@ -184,6 +184,7 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
  /* The open or last status question: how it ended, whether its file arrived, whether the user tapped for it. */
  TDStatusEnding _ending;BOOL _delivered,_tapped;NSDictionary *_identity;   /* firmware label and build of the last answer, "blocked" too */
  NSString *_currentBuild;   /* the build of that answer while it counts; nil for zeros */
+ BOOL _silent;
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(NSTimeInterval(^)(void))clock send:(BOOL(^)(TDCommand))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_clock=[clock copy];_send=[send copy];_peer=[peer()copy]?:@"";_state=@"idle";_sample=_calibration=@{};}return self;
@@ -196,10 +197,12 @@ BOOL TDStatusQuestion(NSData *packet){TDCommand q;return [packet isKindOfClass:N
 - (BOOL)fileOverdue{[self poll];return _fileBusy&&_clock()-_fileAt>=TDStatusFileSeconds;}
 - (NSString *)currentBuild{[self poll];return _currentBuild;}
 /* The last status answer no longer counts. */
-- (void)notCurrent{_answerCurrent=NO;_currentBuild=nil;}
+- (void)notCurrent{_answerCurrent=NO;_currentBuild=nil;[self setSilent:NO];}
+- (void)setSilent:(BOOL)silent{if(_silent==silent)return;_silent=silent;if(_silentChanged)_silentChanged();}
+- (BOOL)silent{[self poll];return _silent;}
 /* Last, when the session's own state is settled: the one told may close the gate, and features react to that. */
 /* No answer: what runs now may be other firmware, so the name and code of the last answer go. */
-- (void)end:(TDStatusEnding)ending build:(NSString *)build{_ending=ending;if(ending==TDStatusSilent)_identity=@{};if(_ended)_ended(ending,build,_tapped);}
+- (void)end:(TDStatusEnding)ending build:(NSString *)build{_ending=ending;if(ending==TDStatusSilent)_identity=@{};[self setSilent:ending==TDStatusSilent];if(_ended)_ended(ending,build,_tapped);}
 - (void)invalidate{
  /* Every link change and every time the app leaves the screen: only a measurement under way was canceled by it. Else the last
   * answer, if there is one, is just no longer current. */

@@ -77,6 +77,7 @@
     if([ident isEqual:@"allow"])TIORemindersRequestAccess(^(TIORemindersAccess access){[weak read];});
     else if([ident isEqual:@"settings"])[UIApplication.sharedApplication openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
     else if([ident isEqual:@"again"])[self read];
+    else if([ident isEqual:@"giveBack"]){TIORemindersGiveBack();TIOHubReload();[self read];}
 }
 @end
 UIViewController *TIORemindersController(void){return [[TIORemindersPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];}

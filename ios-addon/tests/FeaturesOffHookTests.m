@@ -101,7 +101,8 @@ static BOOL Reading;   // the installer reading (InstallerCheckTests.m) runs: on
 BOOL TIOInstallerCheckConsume(NSDictionary *e){if(!Reading||![Tag(e) isEqual:@"flash copy"])return NO;See(@"installer reading");return YES;}
 BOOL TIOInstallerCheckConsumeFile(NSDictionary *e){if(!TIOFlashDumpOwnsFile(e))return NO;See(@"installer file");return YES;}
 void TIOBrightnessObserveEvent(NSDictionary *e){(void)e;See(@"brightness");}
-static NSUInteger Versions;
+static NSUInteger Versions,Heard;
+void TDGlassesHeard(NSDictionary *e){CHECK(NSThread.isMainThread&&[e[@"message"][@"payload"] isKindOfClass:NSData.class]);Heard++;}   // on every host too: whether the glasses sent anything of ours (RemindersRuntimeTests.m)
 void TIOGlassesVersionObserveEvent(NSDictionary *e){CHECK(NSThread.isMainThread);Versions++;}   // reads the version on every host, for texts and the memory of known glasses (GlassesVersionTests.m), and sends nothing
 void TIOA2UIObserveEvent(NSDictionary *e){(void)e;See(@"a2ui");}
 void TDCObserveEvent(NSDictionary *e){(void)e;See(@"dashboard card");}
@@ -267,7 +268,7 @@ int main(int argc,char **argv){@autoreleasepool{
 
  // 2. Every format of ours ends at the hook. With features its reader runs; without, only Glasses runtime's does.
  for(NSString *tag in formats){
-  Receive(Message(15,tag));CHECK(ToDart.count==0);
+  NSUInteger heard=Heard;Receive(Message(15,tag));CHECK(ToDart.count==0&&Heard==heard+1);
   if(Features){if(![tag isEqual:@"camera"])CHECK([Seen containsObject:tag]);}
   else CHECK([Seen isEqual:([tag isEqual:@"diagnostics"]?@[@"diagnostics"]:@[])]);
  }
@@ -279,13 +280,13 @@ int main(int argc,char **argv){@autoreleasepool{
  Receive(Message(15,@"display"));CHECK(ToDart.count==(Features?1:0));if(!Features)CHECK(Seen.count==0);
 
  // 3. The stock app's own messages, on our business number too, arrive once and unchanged; nobody of ours reads them when off.
- NSUInteger reads=VersionReads,versions=Versions;
+ NSUInteger reads=VersionReads,versions=Versions,heard=Heard;
  for(NSNumber *business in @[@7,@9,@15,@19,@20,@22]){
   Receive(Message(business.intValue,@"stock"));CHECK(ToDart.count==1);
   if(Features)CHECK([Seen containsObject:@"a2ui"]&&[Seen containsObject:@"captions"]&&[Seen containsObject:@"to-do status"]&&[Seen containsObject:@"sensor log"]&&[Seen containsObject:@"clench event"]&&[Seen containsObject:@"display diagnostics"]);
   else CHECK(Seen.count==0);
  }
- CHECK(VersionReads-reads==6&&Versions-versions==5);   // the flash gate's version read sees them all, features or not, ours all but business 20
+ CHECK(VersionReads-reads==6&&Versions-versions==5&&Heard-heard==6);   // the flash gate's version read sees them all, features or not, ours all but business 20
 
  // 4. Files. The stock app's own go on to it; a part of a flash copy ends here.
  Receive(File(@"lifelog.bin"));CHECK(ToDart.count==1);if(!Features)CHECK(Seen.count==0);else CHECK([Seen containsObject:@"apps"]&&[Seen containsObject:@"image file"]);

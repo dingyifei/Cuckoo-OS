@@ -781,6 +781,8 @@ test('Reminders takeover: one hold in MethodHook, one consumer in Send, started 
  // Only the page's switch turns it on.
  assert.match(src('RemindersRuntime.m'),/initWithMode:\[Prefs\(\) integerForKey:ModeKey\]/);
  assert.equal([...src('RemindersRuntime.m').matchAll(/\[Sync turnOn\]/g)].length,1);
+ // A question without an answer is no proof of RayNeo's own firmware: it offers the list back, and nothing else reads it, no flash check either.
+ assert.deepEqual([...senderSources()].filter(([,t])=>/\bTDGlassesSilent\(/.test(t)).map(([f])=>f).sort(),['RemindersRuntime.m','TDPhoneBridge.h','TDPhoneBridge.m']);
 });
 // Wire log port: the hook order is fixed. The stock-traffic evidence must read the original result block
 // (its origin check looks at where the block's code lives; the recorder's wrapper lives in the addon), the

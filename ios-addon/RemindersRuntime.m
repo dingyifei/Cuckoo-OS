@@ -6,6 +6,7 @@
 #import "RemindersPage.h"
 #import "RemindersSource.h"
 #import "RemindersSync.h"
+#import "TDPhoneBridge.h"
 #import "TIOLanguage.h"
 #import "TodoProtocol.h"
 #if TIO_WIRE_LOG
@@ -41,6 +42,8 @@ static void Save(TIORemindersMode mode,NSDictionary *state){
 static BOOL Ready(void){
     return TIOProtocolDevice().length&&TIOProtocolLinkState()!=TIOProtocolLinkDown&&[TIOOTAFlashStatus()[@"stage"] unsignedIntegerValue]==0;
 }
+// Switched off, but on glasses with RayNeo's own firmware nothing of ours goes out any more, so the clearing would wait for ever.
+static BOOL Silent(void){return Sync.mode==TIORemindersModeClearing&&TDGlassesSilent();}
 static BOOL SendOne(NSData *payload){
     if(!payload)return NO;
     Sending=YES;BOOL ok=TIOProtocolSendBusiness(TIOFeature_reminders,22,payload);Sending=NO;   // runs through the hook before it returns
@@ -92,6 +95,7 @@ void TIORemindersStart(void){
         Sync=s;
         Observe(TIOProtocolDeviceDidChangeNotification,^{if(TIOProtocolDevice().length&&TIOProtocolLinkState()!=TIOProtocolLinkDown)[Sync linkCameUp];});
         Observe(TIOProtocolLinkDidChangeNotification,^{if(TIOProtocolLinkState()==TIOProtocolLinkDown)[Sync linkWentDown];else [Sync linkCameUp];});
+        Observe(TDGlassesSilentDidChangeNotification,^{if(Sync.mode==TIORemindersModeClearing)Changed();});
         Observe(UIApplicationDidBecomeActiveNotification,^{CheckSoon();});
         Observe(NSCalendarDayChangedNotification,^{CheckSoon();});
         if(s.mode==TIORemindersModeOn)ObserveReminders();
@@ -102,7 +106,7 @@ void TIORemindersStart(void){
 static NSDictionary *Facts(void){
     NSMutableDictionary *facts=[@{@"access":@(TIORemindersAuthorization()),@"due":@(Order()==TIORemindersOrderDue)} mutableCopy];
     if(Sync){   // without the channel hook nothing can be taken over: no switch
-        facts[@"mode"]=@(Sync.mode);facts[@"busy"]=@(Sync.busy);facts[@"link"]=@(Ready());
+        facts[@"mode"]=@(Sync.mode);facts[@"busy"]=@(Sync.busy);facts[@"link"]=@(Ready());facts[@"silent"]=@(Silent());
         if(Sync.lastSent)facts[@"lastSent"]=Sync.lastSent;
     }
     NSArray *chosen=Chosen();NSMutableArray *lists=[NSMutableArray array];
@@ -126,6 +130,7 @@ void TIORemindersSetList(NSString *list,BOOL on){
     CheckSoon();
 }
 void TIORemindersSetShown(BOOL on){if(on){ObserveReminders();[Sync turnOn];}else [Sync turnOff];}
+void TIORemindersGiveBack(void){if(Silent())[Sync giveBack];}
 void TIORemindersSetDueOrder(BOOL due){
     [Prefs() setObject:TIORemindersOrderSettingValue(due?TIORemindersOrderDue:TIORemindersOrderStable) forKey:TIORemindersOrderSettingKey];
     CheckSoon();

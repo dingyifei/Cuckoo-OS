@@ -66,6 +66,7 @@ typedef NS_ENUM(NSInteger,TIORemindersMode){
 
 - (void)turnOn;
 - (void)turnOff;
+- (void)giveBack;                               // Clearing for glasses that no longer take our messages: off at once, the rest as it is
 - (void)linkCameUp;
 - (void)linkWentDown;
 - (void)check;                                  // the reminders, the lists, the order or the day may have changed

@@ -43,7 +43,7 @@
 // ---- Readers that this test does not look at (FeaturesOffHookTests.m does) ---------------------------------------------------------
 void TCCameraObserveConnection(NSDictionary *e){(void)e;} void TIOBrightnessObserveEvent(NSDictionary *e){(void)e;} void TIOA2UIObserveEvent(NSDictionary *e){(void)e;}
 void TDCObserveEvent(NSDictionary *e){(void)e;} void TIOBoardObserveEvent(NSDictionary *e){(void)e;} void TCEObserveEvent(NSDictionary *e){(void)e;} void TAPObserveEvent(NSDictionary *e){(void)e;} void TIOSubtitleObserveEvent(NSDictionary *e){(void)e;} void TIONotifLedgerObserveEvent(NSDictionary *e){(void)e;} NSDate *TIONotifLedgerCountingSince(void){return nil;}
-BOOL TIORemindersIsSending(void){return NO;} BOOL TIORemindersHoldCall(id call,id reply){(void)call;(void)reply;return NO;} BOOL TIORemindersConsume(NSDictionary *e){(void)e;return NO;}
+void TDGlassesHeard(NSDictionary *e){(void)e;} BOOL TIORemindersIsSending(void){return NO;} BOOL TIORemindersHoldCall(id call,id reply){(void)call;(void)reply;return NO;} BOOL TIORemindersConsume(NSDictionary *e){(void)e;return NO;}
 NSDictionary *TIOTodoPhysicalStatus(NSDictionary *e){(void)e;return nil;} void TIOTodoObservePhysical(NSDictionary *p){(void)p;} void TIOTodoObserveSnapshotMessage(NSDictionary *a){(void)a;}
 void TIOA2UIObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;} void TIOGlassesLogObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;}
 void TIOSyslogObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;} void TIOSubtitleObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;} void TIOLanguageFlagObserveCall(id p,NSString *m,NSDictionary *a){(void)p;(void)m;(void)a;}

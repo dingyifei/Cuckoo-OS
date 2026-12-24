@@ -2171,6 +2171,8 @@ static const TIOStringRow Rows[]={
     {"reminders.count.size.many","%@ in %@ messages","%@，共 %@ 条消息"},
     {"reminders.count.size.one","%@ in %@ message","%@，共 %@ 条消息"},
     {"reminders.count.untitled","Without a title","没有标题"},
+    {"reminders.giveBack","Give the list back to RayNeo now","立即将列表交还给 RayNeo"},
+    {"reminders.giveBack.detail","For glasses that are back on RayNeo's original firmware. The last reminders may stay on them until the RayNeo to-dos replace them.","适用于已换回原厂固件的眼镜。最后发送的提醒事项可能会留在眼镜上，直到 RayNeo 待办将其替换。"},
     {"reminders.group.access","Access","访问权限"},
     {"reminders.group.count","For the glasses","发送到眼镜的内容"},
     {"reminders.group.lists","Lists","列表"},

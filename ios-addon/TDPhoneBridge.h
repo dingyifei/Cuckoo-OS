@@ -32,6 +32,13 @@ BOOL TDGlassesAsking(void);   /* a question is out */
 TDInstall TDGlassesInstall(void);
 BOOL TDGlassesInstallStarted(void);   /* since the app was opened, a stopped one too: the last answer is of the firmware before it */
 BOOL TDGlassesRefused(void);          /* the connected glasses answered the last status question with a refusal (TDPhoneRun.h) */
+/* The connected glasses aren't known, no install is under way, and they took the user's last question without an answer, as RayNeo's own
+ * firmware does (TDRuntimeSession silent). NO while a question is out and after a lost link. An answer of ours can also get lost, come late or
+ * be one that this build can't read, so it is NO too for glasses that sent anything of ours since they connected, and those that were
+ * known until that question have to be asked once more. For the Reminders page, never for a flash. */
+BOOL TDGlassesSilent(void);
+void TDGlassesHeard(NSDictionary *event);   /* every messageReceived event, payload as NSData; for TDGlassesSilent alone. Main thread. */
+extern NSString *const TDGlassesSilentDidChangeNotification;   /* what it says may have changed; posted on the main queue afterwards */
 NSString *TDAskedText(TDAsked asked);   /* why no question went out, nil when one did */
 /* Once the question is over: what to tell the user when the glasses still aren't known. nil while it is out and when they are. */
 NSString *TDGlassesAskProblem(void);

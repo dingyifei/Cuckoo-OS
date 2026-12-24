@@ -58,6 +58,7 @@ void TIORemindersRequestAccess(void(^done)(TIORemindersAccess)){(void)done;}
 void TIORemindersSetList(NSString *list,BOOL on){(void)list;(void)on;}
 void TIORemindersSetShown(BOOL on){(void)on;}
 void TIORemindersSetDueOrder(BOOL due){(void)due;}
+void TIORemindersGiveBack(void){}
 BOOL TDCBenchInstall(NSString *text){(void)text;return NO;}
 BOOL TDCBenchRemove(void){return NO;}
 NSString *TDCBenchNote(void){return @"";}
