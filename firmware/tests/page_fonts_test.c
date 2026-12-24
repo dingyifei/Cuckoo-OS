@@ -282,7 +282,8 @@ static void pomodoro(void){
   assert(tf_view_draw(v,&s,false,hint?100100:200000));char name[32];snprintf(name,sizeof name,"pomodoro-%u%u%s",phase,status,hint?"-hint":"");drawn(name);
   if(!hint)pomodoro_says(v,TF_L_TITLE,titles[phase]);
   if(status==TF_DONE)pomodoro_says(v,TF_L_STATUS,phase?TT_FOCUS_READY:TT_FOCUS_DONE);
-  assert(tf_view_draw(v,&s,true,200000));drawn("pomodoro-small");pomodoro_says(v,TF_L_TITLE,phase?titles[phase]:TT_FOCUS_RUNNING);}
+  assert(tf_view_draw(v,&s,true,200000));pomodoro_says(v,TF_L_TITLE,phase?titles[phase]:TT_FOCUS_RUNNING);
+  assert(tf_view_draw(v,&s,true,200000));drawn("pomodoro-small");}
  /* The longest session, and the last second of one. */
  for(unsigned i=0;i<2;i++){const TFocus s={.status=TF_RUNNING,.duration_s=TF_MAX_SECONDS,.remaining_ms=i?1000:TF_MAX_SECONDS*1000u};assert(tf_view_draw(v,&s,false,200000));drawn(i?"pomodoro-last":"pomodoro-longest");}
  assert(tf_view_close(v));end();
