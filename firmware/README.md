@@ -49,7 +49,7 @@ A send is also refused when:
 
 - A layout that is set aside stays in its file, and the phone can still read it. A send, of the same layout or another one, ends the state. So does a reset, after which the built-in layout stays.
 - On a start with the board off, a reset gives the board one try at the next start, with the built-in layout.
-- Without a reset, the board gets such a try by itself after three starts with the board off that each last 15 minutes and have the phone connected for 3 minutes in all, at most twice for each build.
+- Without a reset, the board gets such a try by itself after three starts with the board off that each last 15 minutes and have the phone connected for 3 minutes in all, at most twice for each build. The limit of two doesn't apply when a storage error, not short starts, switched the board off.
 - The guard's record belongs to one build. Another build starts with a new one, so it uses a stored layout again if its own rules accept it, also one that was set aside.
 - The guard doesn't know why a start ended. Three short starts for another reason set a good layout aside too.
 
