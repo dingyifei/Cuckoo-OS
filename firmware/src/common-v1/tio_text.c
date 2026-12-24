@@ -1,6 +1,6 @@
 #include "tio_text.h"
 static const char *const en[TT_COUNT]={
- [TT_TILE_DISPLAY]="Cuckoo Display",
+ [TT_TILE_DISPLAY]="Display Test",
  [TT_TILE_NAVIGATION]="Cuckoo Nav",
  [TT_TILE_MUSIC]="Music",
  [TT_TILE_FOCUS]="Pomodoro",
@@ -150,7 +150,7 @@ static const char *const en[TT_COUNT]={
  [TT_BOARD_NO_EVENT]="No event",
 };
 static const char *const zh[TT_COUNT]={
- [TT_TILE_DISPLAY]="咕咕显示",
+ [TT_TILE_DISPLAY]="显示测试",
  [TT_TILE_NAVIGATION]="咕咕导航",
  [TT_TILE_MUSIC]="音乐",
  [TT_TILE_FOCUS]="番茄时钟",

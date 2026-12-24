@@ -45,8 +45,8 @@ static TIOMenuLayoutUI *Menu(TIOTileLayoutLink *link){
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");
  const TIOTileGlasses *const glasses[]={&TIOTileGlassesV1,&TIOTileGlassesV2,&TIOTileGlassesV3,&TIOTileGlassesV4};
- NSArray *old=@[@"Camera",@"My Apps",@"Pomodoro",@"Music",@"Navigation",@"Display Test"],*now=@[@"Camera",@"My Apps",@"Pomodoro",@"Music",@"Cuckoo Nav",@"Cuckoo Display"];
- NSArray *tuner=@[@"Camera",@"My Apps",@"Tuner",@"Pomodoro",@"Music",@"Cuckoo Nav",@"Cuckoo Display"];
+ NSArray *old=@[@"Camera",@"My Apps",@"Pomodoro",@"Music",@"Navigation",@"Display Test"],*now=@[@"Camera",@"My Apps",@"Pomodoro",@"Music",@"Cuckoo Nav",@"Display Test"];
+ NSArray *tuner=@[@"Camera",@"My Apps",@"Tuner",@"Pomodoro",@"Music",@"Cuckoo Nav",@"Display Test"];
  for(unsigned version=1;version<=4;version++){
   System=version<3?TIOGlassesSystemOld:TIOGlassesSystem10722;
   NSArray *want=version<3?old:version==3?now:tuner;

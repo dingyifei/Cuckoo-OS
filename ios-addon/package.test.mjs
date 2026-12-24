@@ -955,11 +955,20 @@ test('battery: the Home card reads its levels without a lineTaken switch',()=>{
  assert.match(ui,/\*line=TIOBatteryLevelsLine\(l\.limitStateCurrent\?LimitStatusNow\(l\):nil,v\);/);
  for(const f of ['BatteryInfo.h','BatteryInfo.m','BatteryInfoUI.h','BatteryInfoUI.m','Addon.m'])assert.doesNotMatch(fs.readFileSync(new URL('./'+f,import.meta.url),'utf8'),/lineTaken|CardLevelsForLine/,f);
 });
-// The glasses write 咕咕显示 and 咕咕导航 without a space since TMG27; the phone's own texts match. The release
+// The display test app has one name, in both menu layouts of the glasses and on the phone.
+test('the display test app is Display Test / 显示测试 everywhere',()=>{
+ const strings=fs.readFileSync(new URL('./i18n/strings.jsonl',import.meta.url),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l));
+ for(const key of ['menu.tile.cuckooDisplay','tmg4.tile.7']){const e=strings.find(e=>e.key===key);assert.deepEqual([e.en,e.zh],['Display Test','显示测试'],key);}
+ for(const e of strings)assert.doesNotMatch(e.en+(e.zh??e.key),/Cuckoo Display|咕咕 ?显示/,e.key);
+ const glasses=fs.readFileSync(new URL('../firmware/src/common-v1/tio_text.c',import.meta.url),'utf8');
+ for(const id of ['TT_TILE_DISPLAY','TT_GRID_DISPLAY'])assert.deepEqual([...glasses.matchAll(new RegExp(`\\[${id}\\]="([^"]*)"`,'g'))].map(m=>m[1]),['Display Test','显示测试'],id);
+ assert.doesNotMatch(fs.readFileSync(new URL('../firmware/src/display-runtime-v1/native_display_page.c',import.meta.url),'utf8'),/Cuckoo Display/);
+});
+// The glasses write 咕咕导航 without a space since TMG27; the phone's own texts match. The release
 // history (RELEASE.md, README-zh.md) keeps what those releases showed.
 test('the Chinese tile names have no space after 咕咕',()=>{
  const strings=fs.readFileSync(new URL('./i18n/strings.jsonl',import.meta.url),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l));
- const zh=k=>strings.find(e=>e.key===k).zh;assert.equal(zh('menu.tile.cuckooDisplay'),'咕咕显示');assert.equal(zh('menu.tile.cuckooNav'),'咕咕导航');
+ const zh=k=>strings.find(e=>e.key===k).zh;assert.equal(zh('menu.tile.cuckooNav'),'咕咕导航');
  const root=new URL('.',import.meta.url);
  for(const f of fs.readdirSync(root,{recursive:true}))if(/\.(m|h|c|py|jsonl)$/.test(f)&&!/^build\//.test(f))assert.doesNotMatch(fs.readFileSync(new URL(f,root),'utf8'),/咕咕 (显示|导航)/,f);
 });
