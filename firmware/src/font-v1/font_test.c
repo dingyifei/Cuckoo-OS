@@ -41,7 +41,8 @@
 
    Text size: the wearer chooses Small or Medium for RayNeo's pages (tft_text_size). The shim puts Medium in
    at the 18, 20 and 24 px nodes: at 18 and 20 px turbo-px16 stands ahead of
-   the stock font, at 24 px the pair. What is said above about the 20 px pair holds at Small. The module's own pages ask
+   the stock font, at 24 px the pair. About 30 s after the start tft_text_size puts turbo-px16 at the 16 px node too
+   (TIO_STOCK16_PIXEL). What is said above about the 20 px pair holds at Small. The module's own pages ask
    tft_page_font, whose fonts are the same at both text sizes: turbo-px16 for 16, 18 and 20 px text, the pair for 24 px text.
    A row of theirs with a character those lack is drawn wholly in stock's font of the size (tft_row_font).
 
@@ -52,6 +53,7 @@
 #include <string.h>
 #include "font_abi.h"
 #include "font_test.h"
+#include "firmware_profile.h"   /* TIO_STOCK16_PIXEL */
 #include "font_tables.inc"
 #include "font16_tables.inc"
 
@@ -161,7 +163,7 @@ const TFTFont *tft_board_font(int size, int pixel, int kind, int style)
    Stock picks a font by its size, for every page. The text size decides which font stands at the head of each node:
 
      asked    Small                  Medium
-     16 px    12 px tables           stock
+     16 px    12 px tables           turbo-px16 (stock with TIO_STOCK16_PIXEL 0)
      18 px    12 px tables           turbo-px16
      20 px    12 px tables           turbo-px16
      24 px    turbo-px16             the 12 px tables doubled
@@ -229,7 +231,9 @@ static void install(int size, const TFTFont *latin, const TFTFont *cjk, const TF
   *slot = &f[twice ? TFT_F_LATIN : TFT_F_PX16];
 }
 
-/* The 16 px node. Only Small changes it, and stock makes it, with its Chinese one, when a page first asks. Stock's
+/* The 16 px node. The start leaves it alone: stock makes it, with its Chinese one, when a page first asks. Small puts the 12 px
+   tables there and Medium our own pages' 16 px font, which has the line height and the base line of stock's, so a row of a stock page
+   keeps its height; its Latin letters are wider (8 px each). With TIO_STOCK16_PIXEL 0 Medium leaves stock's font there. Stock's
    request does not fail softly: when the LVGL heap has no room for a node (0x90 bytes each) it logs and loops for ever.
    A page of stock's own risks that too; the setting must not, so the heap is first asked for more than the nodes need.
    Without that room 16 px text stays stock's. The punctuation wrapper comes first here too, as in install: the
@@ -240,7 +244,7 @@ static void tft_min_size(int small)
   const TFTFont **text = tft_slot(TIO_STOCK_FONT_SIZE_TEXT), **slot = tft_slot(TFT_SIZE_MIN);
   TFTFont *block = text ? tft_block(*text) : NULL, *pair = block ? &block[TFT_F_MIN_LATIN] : NULL;
   if (!block) return;
-  if (!small) {
+  if (!small && !TIO_STOCK16_PIXEL) {
     if (slot && *slot == pair) *slot = pair[TFT_F_EXT].fallback;
     return;
   }
@@ -256,7 +260,9 @@ static void tft_min_size(int small)
     tft_make(&pair[TFT_F_CJK], &tft_cjk12_font, &pair[TFT_F_EXT], 0);
     tft_make(&pair[TFT_F_LATIN], &tft_lat12_font, &pair[TFT_F_CJK], 0);
   }
-  *slot = pair;
+  TFTFont *page = &block[TFT_F_PAGE];
+  if (!page->fallback) tft_make_page(page, pair[TFT_F_EXT].fallback);
+  *slot = small ? pair : page;
 }
 
 int tft_text_size(unsigned size)
@@ -285,8 +291,9 @@ const TFTFont *tft_zh_font(int size, const char *language)
 
 const TFTFont *tft_stock_font(int size)
 {
-  const TFTFont *f = app_font_get(size, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR), *block = tft_block(f);
-  return block ? block[TFT_F_EXT].fallback : f;
+  const TFTFont *f = app_font_get(size, 0, 0, TIO_STOCK_FONT_STYLE_REGULAR);
+  for (unsigned i = 0; i < TFT_CHAIN_MAX && tft_is_ours(f); i++) f = f->fallback;   /* every chain of ours ends in the font it stands for */
+  return f;
 }
 
 /* The font of a size in the size's block, NULL where the block has none. The 16 px one is in the 20 px block. */

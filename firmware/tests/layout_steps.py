@@ -86,6 +86,7 @@ STEPS = [
     ('lock_native', 'tmg13-lock-native', ctest([T / 'lock_native_test.c', *(FW / 'src/lock-v1' / f for f in ('lock_view.c', 'lock_core.c', 'lock_service.c', 'lock_store.c', 'lock_codec.c')), FW / 'src/common-v1/tio_text.c'], FW / 'src', [BASE])),
     ('battery_native', 'tmg18-battery-native', ctest([T / 'battery_native_test.c', *(FW / 'src/battery-v1' / f for f in ('battery_codec.c', 'battery_service.c', 'battery_hold.c', 'battery_limit.c'))], FW / 'src', [BASE])),
     ('font_install', 'tmg21-font-install', ctest([T / 'font_install_test.c', FW / 'src/font-v1/font_test.c'], FW / 'src', [BASE])),
+    ('font_install_stock16', None, ctest([T / 'font_install_test.c', FW / 'src/font-v1/font_test.c'], FW / 'src', [BASE, '-DTIO_STOCK16_PIXEL=0'])),   # 16 px stays RayNeo's at Medium
     ('page_fonts', None, py(T / 'page_fonts_test.py', '--out', OUT)),   # every label of our pages in a pixel font, but for the sizes we have none for
     ('lock_pin_font', 'tmg27-lock-pin-font', ctest([T / 'lock_pin_font_test.c', *(FW / 'src/lock-v1' / f for f in ('lock_view.c', 'lock_core.c', 'lock_service.c', 'lock_store.c', 'lock_codec.c')), FW / 'src/navigation-runtime-v1/nav_lvgl.c', FW / 'src/common-v1/tio_text.c', FW / 'src/font-v1/font_test.c'], FW / 'src', [BASE])),
     ('notif_card', 'tmg23-notif-card', ctest([T / 'notif_card_test.c', FW / 'src/notif-v1/notif_card.c', FW / 'src/font-v1/font_test.c'], FW / 'src', [BASE])),

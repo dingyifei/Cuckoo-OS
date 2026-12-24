@@ -7,7 +7,7 @@
 void tft_preload_shim(void);
 /* The text size of RayNeo's pages (font_test.c has the table). Swaps the fonts at the nodes, so a page takes the new size
    when it is next opened. 0 when the shim has not put the fonts in (yet); nothing is changed then. LVGL thread only, and
-   never in the start: Small makes a stock font (16 px) when no page has asked for it before. */
+   never in the start: either size makes stock's 16 px font when no page has asked for it before (Medium not with TIO_STOCK16_PIXEL 0). */
 enum { TFT_TEXT_SMALL, TFT_TEXT_MEDIUM };   /* menu_config.h TML_TEXT_* */
 int tft_text_size(unsigned size);
 /* The target of 'Call site font_board_bold', in place of the board label's app_font_get: the same request, and a

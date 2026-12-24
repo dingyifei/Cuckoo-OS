@@ -10,6 +10,11 @@
 #ifndef TIO_BOARD
 #define TIO_BOARD 1
 #endif
+/* The 16 px font of RayNeo's own pages at text size Medium (src/font-v1/font_test.c tft_text_size). 1: our 16 px font, as at 18 and
+ * 20 px. 0: RayNeo's own. Small has the 12 px font there in both. */
+#ifndef TIO_STOCK16_PIXEL
+#define TIO_STOCK16_PIXEL 1
+#endif
 /* The tuner page (src/tuner-v1) and its menu tile. It needs the microphone session of stock 1.0.7.22, so only that base has
  * it; menu-grid-v2/tile_config.h takes its tile model from this. */
 #if defined(TD_STOCK_10722) && TD_STOCK_10722
