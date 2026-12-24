@@ -146,7 +146,7 @@ static unsigned CommandOf(NSString *row){for(unsigned i=0;i<TSH_CMD_LAST;i++)if(
   c.selectionStyle=UITableViewCellSelectionStyleNone;
   UITextView *t=[UITextView new];t.translatesAutoresizingMaskIntoConstraints=NO;t.editable=NO;t.selectable=YES;t.scrollEnabled=NO;t.backgroundColor=UIColor.clearColor;
   t.font=TIODesignMonospacedDigitFont(TIODesignTextStyleFootnote);t.adjustsFontForContentSizeCategory=YES;t.textColor=TIODesignColor(TIODesignColorLabel);t.textContainerInset=UIEdgeInsetsZero;t.textContainer.lineFragmentPadding=0;
-  NSString *shown=TIOGlassesShellShown(s.output);t.text=shown.length?shown:TIOText(@"shell.output.empty");t.accessibilityIdentifier=@"glasses-shell-output-text";
+  NSString *shown=TIOGlassesShellShown(s.command,s.output);t.text=shown.length?shown:TIOText(@"shell.output.empty");t.accessibilityIdentifier=@"glasses-shell-output-text";
   [c.contentView addSubview:t];UILayoutGuide *m=c.contentView.layoutMarginsGuide;
   [NSLayoutConstraint activateConstraints:@[[t.leadingAnchor constraintEqualToAnchor:m.leadingAnchor],[t.trailingAnchor constraintEqualToAnchor:m.trailingAnchor],[t.topAnchor constraintEqualToAnchor:m.topAnchor],[t.bottomAnchor constraintEqualToAnchor:m.bottomAnchor]]];
   return c;
