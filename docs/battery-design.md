@@ -1,6 +1,6 @@
 # Battery readout — design
 
-The Battery page, the charge limit and the battery measurement tools in the current pair, C41 + TMG27, on stock Strix OS 1.0.7.22. The charge hold of Battery lab (§7) is untested on TMG27.
+The Battery page, the charge limit and the battery measurement tools in the current pair, C42 + TMG28, on stock Strix OS 1.0.7.22. The charge hold of Battery lab (§7) is untested on TMG28.
 
 ## 1. What it does
 

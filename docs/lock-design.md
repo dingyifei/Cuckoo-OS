@@ -1,6 +1,6 @@
 # Glasses PIN lock — design
 
-The glasses and phone sides of the PIN lock in the current pair, C41 + TMG27, on stock Strix OS 1.0.7.22. Stock addresses on this page are those of 1.0.7.22.
+The glasses and phone sides of the PIN lock in the current pair, C42 + TMG28, on stock Strix OS 1.0.7.22. Stock addresses on this page are those of 1.0.7.22.
 
 ## 1. What it does
 
@@ -229,7 +229,7 @@ A tree without the module (no `bth` block in `build-inputs.json`) does not offer
 
 *Thresholds.* The hook uses the detector's own "moving" flag and spread value.
 
-Limits: unfolded glasses in a bag or a moving car do not idle-lock. A wearer who stays perfectly still for the whole idle time is locked and enters the PIN. Worn glasses that move may still lock in some cases ([known limits](../ios-addon/RELEASE.md#known-limits-c41--tmg27)).
+Limits: unfolded glasses in a bag or a moving car do not idle-lock. A wearer who stays perfectly still for the whole idle time is locked and enters the PIN. Worn glasses that move may still lock in some cases ([known limits](../ios-addon/RELEASE.md#known-limits)).
 
 Not used: forwarding the raw sensor stream to the main processor, although that would change no stock bytes.
 
@@ -296,6 +296,6 @@ For the reader who wants what the lock does, not why.
 - **Wrong PINs.** Three free tries, then a wait of 30 s, 1 min, 5 min, and 15 min for every later try. The count survives a restart. Nothing is ever wiped. After the next unlock the glasses show how many wrong tries there were, and so does the phone. The notice on the glasses goes dark after 30 s untouched; the next press or turn shows it again, and a press then dismisses it. A notice nobody has dismissed comes back at the next unlock.
 - **Nothing can be started on the glasses.** While locked, the keys, the double press and the wake word are refused, so the voice assistant can't be started there. The microphone itself isn't off: Life Log goes on recording, and the paired phone can start a recording in the Recorder app. The rebond hold and the factory-reset confirm pass through to stock.
 - **From the phone.** The phone that is paired and runs the addon can unlock, lock now, set or change the PIN, change the two times, and turn the lock off. There is no shared secret. After a phone unlock the glasses show "Unlocked" for 4 s once the panel is lit.
-- **Head motion.** With "Stay unlocked while worn" on, head motion counts as use, which is meant to keep worn glasses from idle-locking. They may still lock while worn in some cases ([known limits](../ios-addon/RELEASE.md#known-limits-c41--tmg27)). The signal comes from a hook in the Bluetooth core's head-up detector. The hook is off after every boot; the phone switches it on after it connects.
+- **Head motion.** With "Stay unlocked while worn" on, head motion counts as use, which is meant to keep worn glasses from idle-locking. They may still lock while worn in some cases ([known limits](../ios-addon/RELEASE.md#known-limits)). The signal comes from a hook in the Bluetooth core's head-up detector. The hook is off after every boot; the phone switches it on after it connects.
 - **Do Not Disturb.** While a lock screen with a time limit is lit, the lock refuses stock's screen-off requests, and when only Do Not Disturb's overlay lies on top of it, the lock brings its own screen back to the top. Anything else on top closes the lock screen to dark.
 - **Factory reset.** No reset removes the lock. The five-press reset ends with "not implemented" in stock and never reaches our code that clears the lock record, and the phone's resets leave the record alone. After a reset the old PIN still counts. To remove the lock, turn it off from the phone. This comes from reading the code and is untested.

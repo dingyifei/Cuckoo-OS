@@ -4,13 +4,13 @@ The Cuckoo OS addon runs inside the RayNeo AI app on the iPhone. This folder hol
 
 You build, sign and install the app yourself. No signed IPA is published.
 
-## The current build: C41
+## The current build: C42
 
-C41 + TMG27 is the current pair ([release record](RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722)). C41 runs in RayNeo AI 1.0.37 (557), full host (`--host 1037-full`, Info.plist `TIOHostProfile` `ios1037`).
+C42 + TMG28 is the current pair ([release record](RELEASE.md#c42--tmg28-cuckoo-os-on-strix-os-10722)). C42 runs in RayNeo AI 1.0.37 (557), full host (`--host 1037-full`, Info.plist `TIOHostProfile` `ios1037`).
 
 The files, hashes and packages of every release are in the [release record](RELEASE.md). A release's entry is in `releases.json`, and its generated pins are in `firmware-pins-cN.json`. An entry whose TMG package has no `zip` is a [candidate](#package-a-candidate): it has no pins in the repository.
 
-C41 carries the features below on RayNeo AI 1.0.37, plus the ones listed as [new in C41 + TMG27](RELEASE.md#new-features-c41--tmg27). `FeatureList.h` says which features are on. Off: the dashboard editor and its cards (`cards`), `todoCreate` and `imageUpload`.
+C42 carries the features below on RayNeo AI 1.0.37. What changed with this pair is under [New in this pair](RELEASE.md#new-in-this-pair). `FeatureList.h` says which features are on. Off: the dashboard editor and its cards (`cards`), `todoCreate` and `imageUpload`.
 
 ## What the addon does, and where
 
@@ -77,7 +77,7 @@ Answer with shows what really answers. A Custom model that cannot send (no valid
 
 ## Which RayNeo apps it runs in
 
-C41 runs in RayNeo AI 1.0.37 (557) (`--host 1037-full --release c41`, profile `ios1037`) and flashes TMG27 or RayNeo's own 1.0.7.22. The wizard picks the package. One confirmation, Authorize, allows one transfer. Without the packager's marker 1.0.37 is download-only and cannot flash.
+C42 runs in RayNeo AI 1.0.37 (557) (`--host 1037-full --release c42`, profile `ios1037`) and flashes TMG28 or RayNeo's own 1.0.7.22. The wizard picks the package. One confirmation, Authorize, allows one transfer. Without the packager's marker 1.0.37 is download-only and cannot flash.
 
 Any other RayNeo version gets no profile, no features and no flashing, and the packager refuses to build for it.
 

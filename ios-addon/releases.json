@@ -2,7 +2,8 @@
   "schema": 1,
   "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN. The stock base it is built on fixes its host: 1.0.7.22 is for the 1.0.37 full host (1037-full). With exactly one release, a build that names none (no --release, no TIO_RELEASE) is that release. With several, a package names one, the newest. A candidate has no pins in the folder, so a build.sh run without TIO_RELEASE compiles as the one release that has them. A release lists two packages: a TMG build first, for glasses on 1.0.7.22 only, which is selected at every launch, and RayNeo's own unchanged 1.0.7.22 (STOCK-1.0.7.22) second, which can be picked in the flash wizard instead. A TMG package without a zip is the firmware of this tree while its label (firmware/RELEASE) has no release tag fw/<label>: each run builds it and makes its pins, and neither is committed. A release that is no longer listed here is in the releases.json of its tag app/cN. buildCodes: the build code each released firmware sends in its status reply; release_pins.py record adds it, and an entry never changes after the release.",
   "buildCodes": {
-    "TMG27": "d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638"
+    "TMG27": "d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638",
+    "TMG28": "1124e5a12475c6513c73d62e24c8f930cf6f486245fa066fc00c111226d96d00"
   },
   "releases": {
     "c41": {
@@ -18,6 +19,38 @@
             "input": "tmg27/StrixOS-1.0.7.22-CuckooOS-TMG27-CANDIDATE-NOT-APPROVED.zip",
             "bytes": 11104081,
             "sha256": "2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602"
+          },
+          "acceptCurrent": [
+            "1.0.7.22"
+          ]
+        },
+        {
+          "label": "STOCK-1.0.7.22",
+          "zip": {
+            "input": "stock-fw-1.0.7.22/Strix-OS-1.0.7.22-original.zip",
+            "bytes": 10720077,
+            "sha256": "2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b"
+          },
+          "acceptCurrent": [
+            "1.0.6.11",
+            "1.0.7.22"
+          ]
+        }
+      ]
+    },
+    "c42": {
+      "builds": "C42 (released on 2026-12-23, tags app/c42 and fw/tmg28): C41's Cuckoo OS features on RayNeo AI 1.0.37 (557), with these changes. The map without a route has its own switch, and Navigation keeps a list of the glasses' map requests. Trip words, street names and music lines go to the glasses in the glasses' own language, so \"Language on glasses\" is gone. A question that Hermes can't take now is kept on the phone and sent later. A question or notice that belongs to no page comes up over Cuckoo's full-screen page; in C41 it was lost while that page was open. The firmware page and Glasses runtime name the firmware that runs. The wizard flashes TMG28, selected at every launch, onto glasses that run 1.0.7.22, and RayNeo's own unchanged Strix OS 1.0.7.22 onto glasses on 1.0.6.11 (the step to 1.0.7.22) or on 1.0.7.22 (the way back from TMG28). TMG28 is never offered for glasses on 1.0.6.11. TMG28 is TMG27 with these changes: the app menu goes on from the last app to the first and has our icons on RayNeo's nine apps, our pages and the PIN screen follow the glasses' own language, the lock screens sit 16 px further left and up, our pages draw their 20 px text in the 16 px pixel font, Navigation no longer cuts a street name of narrow letters, and the glasses report a correction of a running song's position over 0.4 s, not only one over 2 s, so the lyrics stay with the song. The way back to TMG27 is C41 + TMG27 (tags app/c41 and fw/tmg27): C42 can't flash TMG27, so going back starts with installing C41. Known limit: on 1.0.37 the floating Cuckoo button lies over RayNeo's photo picker and share sheet and takes a tap there; don't tap it there.",
+      "hosts": [
+        "1037-full"
+      ],
+      "stockBase": "1.0.7.22",
+      "packages": [
+        {
+          "label": "TMG28",
+          "zip": {
+            "input": "tmg28/StrixOS-1.0.7.22-CuckooOS-TMG28-CANDIDATE-NOT-APPROVED.zip",
+            "bytes": 11110735,
+            "sha256": "eec2a2a7b127514b9b178fac6b30f1756c9e0e6cb52ba312df315382e46dd8f0"
           },
           "acceptCurrent": [
             "1.0.7.22"
