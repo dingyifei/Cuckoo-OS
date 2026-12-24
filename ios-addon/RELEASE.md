@@ -106,6 +106,8 @@ The other known limits of the current pair stand here. Those that change a flash
 
 **The phone app**
 
+- When a status question to the glasses fails on its way, the phone takes it as still being sent until RayNeo AI is closed completely and opened again. Until then Glasses screenshot says only "Checking the glasses' firmware…", Glasses runtime says "The question is still on its way. …", and no firmware install can start. The glasses are not affected.
+- The row "Firmware now" in the wizard says "Not known" after RayNeo AI was in the background, until the glasses answer a status question again.
 - **Battery levels on the cards.** The status card on Home and on the Glasses page doesn't read the levels again while the app stays in front, so they can be old. After a connection to locked glasses they are missing, also once you have unlocked the glasses. In both cases go to another app and come back, or open Battery details.
 - My apps sends nothing more after 32 commands without an answer, until you close RayNeo completely and open it again.
 - **Screenshots.** The glasses refuse one while they are locked or their display is dark, and a page that never stops moving can make it fail. What a screenshot does to the sound of a call or a voice recording is untested. The rest is in [screenshot-design.md](../docs/screenshot-design.md).
@@ -142,6 +144,7 @@ The limits of the Dashboard page and of the layouts are in the [guide](../docs/d
 
 **Music from any app**
 
+- The glasses' Music page shows a pause for one second only, and an empty frame when no album cover was found.
 - If the iPhone or the connection refuses a step while music from any app starts, it stays off until the next connection. In a rare case, an answer from the iPhone that no step of ours waits for, it stays off until the glasses restart.
 - There is no off switch in any build. The boot guard can turn it off too. Music from any app starts about 30 s after each start.
 - A Bluetooth "services changed" message from the iPhone during the first search on a connection keeps music from any app off until the next connection. Later on a connection it pauses and resumes by itself, but not after three failed tries on that connection, or 32 since the glasses started.
@@ -158,6 +161,8 @@ The limits of the Dashboard page and of the layouts are in the [guide](../docs/d
 
 **Navigation**
 
+- After each start of the glasses, the first map without a route that is started from the phone closes at once, and the display goes dark about 15 seconds later, also with "Keep glasses display on". Open Navigation on the glasses to bring the map back, or end it on the phone and start it again.
+- After the glasses were locked, or their page was closed, a map without a route stays closed until Navigation is opened on the glasses. The phone still says "Connected" and counts updates.
 - **Navigation is experimental and not for driving.** At a motorway exit whose side is clear neither from Apple's words nor from the route line, the arrow points straight ahead; the exit's number still shows.
 - With RayNeo AI in a language other than English or Chinese, exit numbers, roundabouts and road names don't show, and the page says "Follow the route" where the route line alone doesn't show a clear turn.
 - The map without a route needs its switch on and RayNeo AI in front on the phone when the glasses ask. It ends 30 minutes after its page closed.
