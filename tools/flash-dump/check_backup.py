@@ -1,9 +1,11 @@
 """Is the recovery backup in a flash dump the package we think it is? Offline; reads only.
 
-  python3 -I tools/flash-dump/check_backup.py <folder from the phone's Flash copy page> --zip <firmware ZIP>
+  python3 -I tools/flash-dump/check_backup.py <folder from the phone's Flash copy page> --zip <firmware ZIP> [--zip <another>]
 
-The ZIP is the package the backup should hold: on 1.0.6.11 firmware the one flashed last; on 1.0.7.22, where stock doesn't renew
-the backup, that of the last 1.0.6.11 firmware that ran on the glasses (see README.md).
+The ZIP is the package the backup should hold. On 1.0.6.11 firmware, and on Cuckoo OS for 1.0.7.22 once the app's Glasses runtime
+page says "Backup complete", that is the ZIP of the firmware that runs on the glasses. RayNeo's own 1.0.7.22 does not renew the backup:
+then it is the ZIP of the firmware that ran before it (see README.md). --zip can be given more than once: the output then says which of
+the ZIPs the backup holds, and the result is for the first one.
 
 Prints the glasses' firmware and when the oldest and the newest part were read. Reads region 6 of the dump (the nand_ota partition, littlefs), finds OtaFileInfo.json and compares every member the glasses
 keep there (BurnMode 1 and 2) with the ZIP by SHA-256. One of four results, also as the exit code:
@@ -249,7 +251,7 @@ def check(image, lost, package):
 def run(argv):
     p = argparse.ArgumentParser(description='Compare the recovery backup in a flash dump with a firmware ZIP.', epilog=NO_ANSWER)
     p.add_argument('dump', type=Path)
-    p.add_argument('--zip', type=Path, required=True, action='append', help='the firmware ZIP the backup should hold: on 1.0.6.11 the one flashed last, on 1.0.7.22 that of the last 1.0.6.11 firmware that ran on the glasses; give more to learn which one the backup holds')
+    p.add_argument('--zip', type=Path, required=True, action='append', help='the firmware ZIP the backup should hold: that of the firmware that runs on the glasses, on Cuckoo OS for 1.0.7.22 once Glasses runtime in the app says "Backup complete". RayNeo\'s own 1.0.7.22 does not renew the backup: then that of the firmware that ran before it. Can be given more than once, to learn which one the backup holds; the result is for the first')
     try:
         a = p.parse_args(argv)
     except SystemExit:

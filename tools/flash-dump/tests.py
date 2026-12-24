@@ -233,6 +233,14 @@ def main():
                         got = C.main([str(t / copy)] + [x for z in zips for x in ('--zip', str(t / z))])
                     said = out.getvalue()
                     assert got == 5 and 'the ZIP %s ' % name in said and text in said and 'RESULT: none' in said and not any('RESULT: ' + r in said for r in C.NAMES), (zips, got, said)
+        # Which ZIP to give: the docstring and --help say what the app's Flash copy page and README.md say.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            assert C.main(['--help']) == 4
+        for text in (C.__doc__, out.getvalue()):
+            text = ' '.join(text.split())
+            for words in ('"Backup complete"', 'the firmware that runs on the glasses', "RayNeo's own 1.0.7.22 does not renew the backup", 'more than once'):
+                assert words in text, (words, text)
         for arguments in (['--help'], [], [str(t / '1')], [str(t / '1'), '--zap']):
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 assert C.main(arguments) == 4, arguments
