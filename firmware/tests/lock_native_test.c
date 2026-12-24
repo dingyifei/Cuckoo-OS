@@ -635,10 +635,20 @@ int main(void){
   * composes from there: not clean, and the page is drawn once more. */
  frame_shown=frame_last=13;assert(lock_cover_gone());do_tick();assert(lock_cover_gone()&&!whole_draws);
  frame_shown=frame_last=0;assert(!lock_cover_gone()&&whole_draws==1);frame_shown=frame_last=14;assert(lock_cover_gone());
+ /* Dark and awake again with no tick between, as in deep sleep: the first look finds the panel on and a newer frame in the first memory.
+  * That frame may have only its own change around the rest of the notice: not clean, one more whole page. */
+ screen=false;assert(!lock_refuse_screen(0,2)&&!lock_refuse_screen(1,2));screen=frame_first=true;frame_shown=frame_last=15;do_tick();assert(whole_draws==2&&c->cover_drawn&&!lock_cover_gone());
+ frame_first=false;frame_shown=frame_last=16;do_tick();assert(lock_cover_gone()&&whole_draws==2);
+ /* A tick between stock's "on" and the panel's light keeps the mark until the panel is on. */
+ screen=false;assert(!lock_refuse_screen(1,2));do_tick();assert(!lock_cover_gone()&&whole_draws==2);screen=frame_first=true;frame_shown=frame_last=17;do_tick();assert(whole_draws==3&&!lock_cover_gone());
+ frame_first=false;frame_shown=frame_last=18;assert(lock_cover_gone()&&whole_draws==3);
+ /* The same dark time while the gate can't find the lock (its anchor is displaced): the tick that puts the anchor back counts it as dark. */
+ tio_key_interceptors=NULL;assert(!lock_refuse_screen(0,2)&&!lock_refuse_screen(1,2));frame_first=true;frame_shown=frame_last=19;do_tick();assert(lock_anchor_any()==c&&whole_draws==4&&!lock_cover_gone());
+ frame_first=false;frame_shown=frame_last=20;assert(lock_cover_gone()&&whole_draws==4);
  /* The display goes dark and wakes with a frame that brings only its own change: the same, whatever memory that frame is in. */
- screen=false;do_tick();assert(!lock_cover_gone()&&whole_draws==1);screen=frame_first=true;frame_shown=frame_last=15;do_tick();assert(whole_draws==2&&!lock_cover_gone());
+ screen=false;do_tick();assert(!lock_cover_gone()&&whole_draws==4);screen=frame_first=true;frame_shown=frame_last=21;do_tick();assert(whole_draws==5&&!lock_cover_gone());
  /* A whole one in the first memory: clean for good, also when stock clears its slots or the display was dark. */
- frame_shown=frame_last=16;assert(lock_cover_gone());frame_shown=frame_last=0;do_tick();screen=false;do_tick();screen=true;assert(lock_cover_gone()&&whole_draws==2);
+ frame_shown=frame_last=22;assert(lock_cover_gone());frame_shown=frame_last=0;do_tick();screen=false;do_tick();assert(!lock_refuse_screen(1,2));screen=true;do_tick();assert(lock_cover_gone()&&whole_draws==5);
  assert(key(0x45)==0x45);next_diff=1;assert(wheel(500,1)==1);   /* unlocked: stock again */
  /* 6. Idle lock through the screen gate: screen off, 5 min without use, a wake is refused and the tick locks. */
  screen=false;pmu+=299;assert(!lock_refuse_screen(1,2));pmu+=1;
@@ -654,6 +664,9 @@ int main(void){
  assert(c->svc.lock.state==TLK_UNLOCKED&&!c->dark);
  /* The tick alone sees the clean frame, also over the end of the count; without a question in between. */
  assert(!lock_cover_up()&&c->cover_drawn);c->cover_frame=0xffffffffu;c->cover_dark=false;frame_shown=0xffffffffu;do_tick();assert(c->cover_drawn);frame_shown=1;do_tick();assert(!c->cover_drawn&&lock_cover_gone());
+ /* A cover that goes between stock's "on" and the panel's light: that wake still counts as a dark time. */
+ frame_shown=frame_last=4;assert(cover_make(c)==1);screen=false;assert(!lock_refuse_screen(1,2));cover_drop(c);screen=true;frame_shown=frame_last=5;assert(!lock_cover_gone()&&c->cover_drawn);
+ frame_shown=frame_last=6;assert(lock_cover_gone()&&!c->cover_drawn);
  screen=false;pmu+=200;assert(key(TIO_STOCK_KEY_CONFIRM)==TIO_STOCK_KEY_CONFIRM);pmu+=200;assert(!lock_refuse_screen(1,2));
  /* An input after the idle time with the screen off locks first and is then handled as locked input. */
  screen=false;pmu+=300;assert(key(TIO_STOCK_KEY_CONFIRM)==0&&c->svc.lock.state==TLK_ENTRY&&screen);

@@ -91,6 +91,7 @@ typedef struct {
  volatile uint8_t dark;          /* the screen gate refuses "on" */
  volatile uint8_t locked;        /* the assistant and microphone gates refuse */
  volatile uint8_t lock_request;  /* set by the screen and wake gates when the idle or fold time has passed; applied by the tick */
+ volatile uint8_t cover_wake;    /* set by the screen gate at every "on" that stock asks for, taken by cover_settle: the display was dark */
  volatile uint32_t gate_fold_s;  /* PMU seconds the screen gate first saw the panel go off while folded */
  /* UI thread only. */
  void *cover;TLKView view;bool view_open;uint32_t view_ms;uint8_t lang;   /* view: 64-byte aligned canvas buffers (lock_view.h) */
@@ -197,7 +198,7 @@ static void hold_release(LockCtl *c){if(c->hold){nav_release_always_on(HOLD_NAME
 static void cover_drop(LockCtl *c){
  hold_release(c);
  if(c->view_open){tlv_close(&c->view);c->view_open=false;}
- if(c->cover){TDNFrames f;tio_lv_obj_delete(c->cover);c->cover=NULL;layers_hidden(false);dump_native_frames(&f);c->cover_frame=f.last;c->cover_drawn=true;c->cover_dark=false;}
+ if(c->cover){TDNFrames f;tio_lv_obj_delete(c->cover);c->cover=NULL;layers_hidden(false);__atomic_store_n(&c->cover_wake,0,__ATOMIC_RELEASE);dump_native_frames(&f);c->cover_frame=f.last;c->cover_drawn=true;c->cover_dark=!f.panel;}   /* a wake before this one was the cover's own */
  c->status_read=false;
 }
 /* The PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px), drawn
@@ -264,12 +265,16 @@ static bool cover_last(const LockCtl *c){uint16_t n;void **ch=sys_children(&n);r
  * It is yes for good only once such a frame was drawn into the first of LVGL's two memories. When the panel wakes while a frame still
  * waits, stock clears its slots and composes the whole picture from that memory, which until then can hold the cover; and later
  * frames bring only their own changes, so the rest of the cover would stay. So after a dark panel or a cleared slot (0) the
- * whole display is drawn once more, and only a frame after that counts. */
+ * whole display is drawn once more, and only a frame after that counts.
+ * The 250 ms tick may stand still while the display is dark, so a dark time is not only looked for: the screen gate marks every
+ * "on" (cover_wake). Stock runs the gate before the panel gets power, and its worker clears the slots before the panel's byte says on.
+ * So a mark that is taken with the panel on is taken after the clearing, and the frame asked for then is not dropped. */
 static bool cover_settle(LockCtl *c){
  if(c->cover)return false;
  if(!c->cover_drawn)return true;
+ const bool wake=__atomic_exchange_n(&c->cover_wake,0,__ATOMIC_ACQ_REL);   /* before the look at the display */
  TDNFrames f;dump_native_frames(&f);
- if(!f.shown||!f.panel)c->cover_dark=true;
+ if(wake||!f.shown||!f.panel)c->cover_dark=true;
  if(c->cover_dark){
   if(!f.panel)return false;
   void *d=stream_display_next(NULL),*sys=d?slot(d,TIO_STOCK_DISPLAY_SYS):NULL;if(!sys)return false;
@@ -485,7 +490,7 @@ static void tick(void *timer){
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
  re_observe_tick(c->recovery,anchored);
 #endif
- if(!anchored){TR("[TurboLock] anchor displaced locked=%u",c->locked);if(c->locked)go_dark(c);(void)lock_anchor_install(c);}
+ if(!anchored){TR("[TurboLock] anchor displaced locked=%u",c->locked);if(c->locked)go_dark(c);c->cover_dark=true;(void)lock_anchor_install(c);}   /* cover_dark: the screen gate had no c to mark */
  br_hook_tick(__atomic_load_n(&c->refresh,__ATOMIC_ACQUIRE));   /* the backup refresh's poll: returns at once without its block */
  TLK *t=&c->svc.lock;uint32_t ms=stream_tick(),s=now_s();
  bool folded=fold_edge(c,s);
@@ -740,8 +745,8 @@ int lock_hook_muse_start(void *recorder,unsigned type,void *callback){
 /* The assistant's second recorder, at its one call (lock_stock.h): the same answer as the gate on the first, openRecorder. */
 void lock_hook_normal_recorder(void){if(!lock_refuse_open_recorder())stock_normal_recorder();}
 /* screen_state_update(new_state, source), with the screen controller mutex held. It reads the lock's bytes, the PMU
- * clock and stock's fold state (MonitorManager getter, the input monitor's hall read, which logs), writes gate_fold_s and
- * lock_request, and calls no screen, nav or LVGL function. */
+ * clock and stock's fold state (MonitorManager getter, the input monitor's hall read, which logs), writes gate_fold_s,
+ * lock_request and cover_wake, and calls no screen, nav or LVGL function. */
 bool lock_refuse_screen(uint32_t state,uint32_t source){
  (void)source;LockCtl *c=any();if(!c)return false;
  const TLK *t=&c->svc.lock;
@@ -749,6 +754,7 @@ bool lock_refuse_screen(uint32_t state,uint32_t source){
   if(!c->gate_fold_s&&folded_now())c->gate_fold_s=now_s();
   return false;
  }
+ __atomic_store_n(&c->cover_wake,1,__ATOMIC_RELEASE);   /* for the screenshot only (cover_settle) */
  if(c->dark){TR("[TurboLock] screen on refused (dark) src=%u",source);return true;}
  if(t->state!=TLK_UNLOCKED&&t->state!=TLK_NOTICE)return false;
  uint32_t s=now_s();
