@@ -45,8 +45,9 @@ void *fm_battery_monitor(void *m){(void)m;return &battery_mon;}
 int64_t fm_local_time(void *s){assert(s==&monitors);time_reads++;return local_time;}
 int fm_battery_level(void *b){assert(b==&battery_mon);return battery_level;}
 void menu_text_align(void *o,int a,uint32_t f){(void)o;(void)f;if(a==3)aligned_right++;if(a==2)centred[n_centred++%16]=o;}
+static int whole_draws;   /* of the sys layer, for the screenshot's cover question */
 #ifndef LOCK_NATIVE_TEST_WIDGETS   /* lock_pin_font_test.c draws with the real widgets (nav_lvgl.c) and has these calls itself */
-static int whole_draws;void stream_invalidate(void *o){if(o==(void *)sys_obj){whole_draws++;return;}assert(o==cover_obj);invalidates++;}
+void stream_invalidate(void *o){if(o==(void *)sys_obj){whole_draws++;return;}assert(o==cover_obj);invalidates++;}
 #endif
 unsigned tgr_ota_status(void *s){(void)s;return ota?1:0;}
 bool nav_bonded(void *l){(void)l;return bonded;}bool nav_folded(void *i){(void)i;return folded;}bool focus_screen_on(void){return screen;}
