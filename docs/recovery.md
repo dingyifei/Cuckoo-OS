@@ -53,7 +53,9 @@ They go with the ones in [OTA.md](../ios-addon/OTA.md#three-rules) and hold for 
 
 > Unfold the glasses. **No press shortly before the hold:** if you pressed the knob, for example to wake the display, don't touch it for at least one full minute. Then hold it down **once**, without a press first, until they restart.
 >
-> **Five presses and a hold is the factory reset.** Never do it folded. Afterwards they may restart once or twice more by themselves; leave them alone. If holding does nothing, stop and ask for help.
+> **Never press the knob several times and then hold it, folded or not.** Five presses and a hold is RayNeo's gesture for the factory reset. By its code the firmware ignores the gesture, but that is untested, so don't count on it. Never hold the knob while the glasses are folded, either.
+>
+> After the restart they may restart once or twice more by themselves; leave them alone. If holding does nothing, stop and ask for help.
 
 The hold takes about 10 seconds. While an update is being sent or installed, the firmware sets it to 40 seconds, but don't restart the glasses then. If nothing has happened after 20 seconds, let go: that counts as "does nothing".
 
@@ -111,4 +113,4 @@ This comes from reading the firmware code and is untested.
 
 **The backup area** is written, as far as the code shows, only by TMG27's renewal after an update. It is also reformatted, and the backup lost, if it fails to mount at start.
 
-**A factory reset**: the stock firmware has three wipe routines. All three erase the user-data, report and log areas in flash. One then deletes everything in the data storage except the update folder. The other two reformat the whole data storage, update folder included. As far as the code shows, none of them touches the firmware images or the backup area. The five-press gesture does nothing on 1.0.7.22, and the resets that the phone can start don't use the routines that delete or reformat the data storage. The lock record stays, as far as the code shows.
+**A factory reset**: the stock firmware has three wipe routines. All three erase the user-data, report and log areas in flash. One then deletes everything in the data storage except the update folder. The other two reformat the whole data storage, update folder included. As far as the code shows, none of them touches the firmware images or the backup area. Five presses and a hold of the knob is RayNeo's gesture for the reset. By the code 1.0.7.22 ignores it, so it starts none of these routines. Never try it: no test has confirmed that. The resets that the phone can start don't use the routines that delete or reformat the data storage. The lock record stays, as far as the code shows.
