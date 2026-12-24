@@ -208,6 +208,19 @@ static void InTheGlassesLanguage(void){
     TIOSetUILanguageOverride(@"auto");at(0,.32,10);assert(says(@"从 432B 出口驶出",@"nav.turn.exitNumber",@"432B",@"从 432B 出口驶出"));[s endTripWithReason:@"test"];[s pageClosed];
 }
 
+// Another destination is chosen while the last position is too old to start from: the route to the first one goes, its search under way answers for
+// nothing, and the page is told of the next fix, once.
+static void ANewDestinationWaits(void){
+    World *w=[World new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];Page *page=[Page new];[s attachPage:page];[s pageWillAppear:page];
+    void(^fix)(void)=^{[s locationManager:w.locator didUpdateLocations:@[Fix(Trip[0][0],Trip[0][1],5,0,0)]];};
+    fix();assert(page.firstFixes==1);Plan(s,w,ModeWalk);fix();assert(page.firstFixes==1&&s.guide);
+    [s setDestination:Destination() name:@"Twin Peaks"];[s planWaitsForPosition];assert(!s.guide&&!s.route&&!s.planning);[s startSimulated:NO mode:ModeWalk];assert(!s.navigating);
+    fix();assert(page.firstFixes==2);fix();assert(page.firstFixes==2);
+    [s planFrom:Start() mode:ModeWalk];[s setDestination:Destination() name:@"Pier 39"];[s planWaitsForPosition];[w answer:TripRoute()];assert(!s.guide&&!s.planning); // the search for Twin Peaks answers late
+    [s planFrom:Start() mode:ModeWalk];[w answer:TripRoute()];fix();assert(s.guide&&page.firstFixes==2); // a start on the map: nothing waits any more
+    [s startSimulated:NO mode:ModeWalk];[s planWaitsForPosition];assert(s.navigating&&s.guide);[s endTripWithReason:@"test"];[s pageClosed];
+}
+
 // A search on the page can answer after Start. The trip keeps its destination, its route and its place on it, and no other route is searched for.
 static void TheTripKeepsItsPlan(void){
     World *w=[World new];w.locator.status=kCLAuthorizationStatusAuthorizedAlways;TIONavigationService *s=[[TIONavigationService alloc]initWithSeams:[w seams]];Page *page=[Page new];[s attachPage:page];[s pageWillAppear:page];
@@ -531,7 +544,7 @@ int main(void){@autoreleasepool{
     assert([TIOTextForLanguage(@"nav.busy.captions",@"en") hasPrefix:@"Live captions"]&&[TIOTextForLanguage(@"nav.busy.captions",@"zh") hasPrefix:@"实时字幕"]);
     assert([TIOTextForLanguage(@"nav.busy.subtitleHUD",@"en") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"en")]&&[TIOTextForLanguage(@"nav.busy.subtitleHUD",@"zh") hasPrefix:TIOTextForLanguage(@"hub.row.subtitleHUD",@"zh")]);
 
-    InTheGlassesLanguage();TheTripKeepsItsPlan();PastTheDestinationToTheUTurn();NeedsPreciseLocation();
+    InTheGlassesLanguage();ANewDestinationWaits();TheTripKeepsItsPlan();PastTheDestinationToTheUTurn();NeedsPreciseLocation();
     assert([NSFileManager.defaultManager removeItemAtPath:Home error:nil]);
     puts("PASS navigation service: trips outlive the page and Turbo, end only by End, another caller, arrival or lost location, each with its reason in the service and the trace; frames unchanged; with no position the glasses say No GPS once and guidance returns with the next fix; standing near the end, or no position there, is the arrival; nothing runs when idle, also after a page vanished without closing; End with no trip does nothing; Home's End sends one STOP; the return to the front clears the background flag; the busy note names Live captions or the subtitle navigation test");
 }return 0;}

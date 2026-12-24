@@ -427,7 +427,7 @@ static NSString *LensSymbol(NSInteger icon){
 }
 - (void)navigationServiceFirstFix:(TIONavigationService *)service{
     if(!service.destination)[self.map setRegion:MKCoordinateRegionMakeWithDistance(service.fix.coordinate,1200,1200) animated:YES];
-    if(service.destination&&!service.guide&&!service.planning&&!service.navigating)[self plan]; // destination chosen before the first fix
+    if(service.destination&&!service.guide&&!service.planning&&!service.navigating)[self plan]; // destination chosen while there was no position
 }
 - (void)navigationService:(TIONavigationService *)service showsUserLocation:(BOOL)shows{self.map.showsUserLocation=shows;}
 // The map views that belong to a running trip: the simulation marker, or following the user on a live trip. The
@@ -506,7 +506,7 @@ static NSString *LensSymbol(NSInteger icon){
 // Planning before a start: the page picks the origin and mode; the service finds the route (and later reroutes).
 - (void)plan{
     BOOL sim=[self simulating],valid=NO;CLLocationCoordinate2D from=[self originForSimulation:sim valid:&valid];
-    if(!valid){self.service.note=sim?TIOText(@"nav.note.waitSim"):TIOText(@"nav.note.waitLive");[self refresh];return;}
+    if(!valid){if(self.line&&!self.service.navigating)[self.map removeOverlay:self.line];self.line=nil;[self.service planWaitsForPosition];self.service.note=sim?TIOText(@"nav.note.waitSim"):TIOText(@"nav.note.waitLive");[self refresh];return;}
     [self.service planFrom:from mode:self.modeControl.selectedSegmentIndex];
 }
 - (MKOverlayRenderer *)mapView:(MKMapView *)map rendererForOverlay:(id<MKOverlay>)overlay{

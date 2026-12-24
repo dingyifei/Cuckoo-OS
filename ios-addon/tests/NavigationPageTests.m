@@ -1,7 +1,8 @@
 // The Navigation page's destination search (MapKitNavigationUI.m) with the real UIKit (Mac Catalyst) over the real navigation service. The
 // searches, the routes, the position, the glasses and the question before a drive are stand-ins. What it pins: an ordinary search sets the
 // destination and plans; the answer of an older search changes nothing after a newer search, a pin, Start or Apple Maps, also while the
-// question before a drive is open and whether MapKit lets a cancelled search answer or not; and the field names the destination that the trip goes to.
+// question before a drive is open and whether MapKit lets a cancelled search answer or not; with no position to start from a new choice shows no
+// route until there is one; and the field names the destination that the trip goes to.
 #import <UIKit/UIKit.h>
 #import <MapKit/MapKit.h>
 #import <CoreLocation/CoreLocation.h>
@@ -126,6 +127,15 @@ static void Run(void){
     Planned(ModeWalk);b=Search();c=Search();Answer(c,C);Answer(b,nil);CHECK(Shows(C)&&Routes==2&&!Alerts);
     // Nothing found is still said for the search that counts, and the next one works.
     Planned(ModeWalk);Answer(Search(),nil);CHECK(Alerts==1&&Shows(A));Answer(Search(),B);CHECK(Shows(B)&&Routes==2);
+    // Away for over two minutes, then another destination, or Drive: no route of the old choice under the new one, not on the map either. The next position plans it.
+    CLLocation *(^seen)(double)=^(double ago){return [[CLLocation alloc]initWithCoordinate:CLLocationCoordinate2DMake(37.7955,-122.3937) altitude:0 horizontalAccuracy:5 verticalAccuracy:-1 course:-1 speed:0 timestamp:[NSDate dateWithTimeIntervalSinceNow:-ago]];};
+    for(int drive=0;drive<2;drive++){
+        Planned(ModeWalk);CHECK(Page.line&&[Page.map.overlays containsObject:Page.line]);[Service setValue:seen(130) forKey:@"fix"];
+        if(drive){Page.modeControl.selectedSegmentIndex=ModeDrive;[Page optionsChanged];}else [Page longPress:[Finger new]];
+        NSString *name=Service.destinationName;CHECK([name isEqual:A]==(drive==1)&&Shows(name)&&!Service.guide&&!Service.route&&!Page.line&&!Page.map.overlays.count&&!Page.startButton.enabled&&Routes==1&&[Service.note isEqual:TIOText(@"nav.note.waitLive")]);
+        [Page start];if(Yes)Yes();Yes=nil;CHECK(!Service.navigating);
+        [Service locationManager:Service.seams.locator didUpdateLocations:@[seen(0)]];CHECK(Shows(name)&&Service.guide&&Page.line&&Page.startButton.enabled&&Routes==2);
+    }
     // Start before a drive asks first. The answer comes while the question is open: the trip goes where the page said.
     Planned(ModeDrive);Page.search.text=B;b=Search();[Page start];CHECK(Yes&&!Service.navigating&&Shows(A));Answer(b,B);CHECK(Shows(A)&&Routes==1&&!Service.planning);
     Yes();CHECK(Service.navigating&&Shows(A)&&Routes==1&&!Alerts);[Service endTrip];
