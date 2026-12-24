@@ -160,10 +160,10 @@ FLASH_COPY={'flashcopy-new':(('No copy yet','尚无副本'),[['status','backup',
     'flashcopy-temperature':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,('wait 5 minutes and try again','等待 5 分钟后再试')),
     'flashcopy-noanswer':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,
         ('No answer from the glasses. Turn Bluetooth off in Settings, wait 10 seconds and turn it on again. Never tap Unpair, Unbind, Remove or Forget This Device. Then try again.',
-         '眼镜没有回应。请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿点按“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
+         '眼镜没有回应。请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿轻点“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
     'flashcopy-transfer':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,
         ('A part did not arrive whole after three tries. If notifications or other glasses functions have stopped too, turn Bluetooth off in Settings, wait 10 seconds and turn it on again. Never tap Unpair, Unbind, Remove or Forget This Device. Then try again.',
-         '某一段尝试三次后仍未完整收到。如果通知或其他眼镜功能也停止响应，请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿点按“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
+         '某一段尝试三次后仍未完整收到。如果通知或其他眼镜功能也停止响应，请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿轻点“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
     'flashcopy-installer-a':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None),
     'flashcopy-installer-b':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None)}
 # The amount (flashDump.detail.amount): what is there, of the 58.1 MB, with a whole percent that reads 100
@@ -1111,7 +1111,7 @@ def check_focus(screen,report,lang,stem):
 # edits and taps Back; tiles-restore taps Restore: these two show their question. tiles-kept edits, then the page reads by itself.
 TILE_SCREENS=('tiles-unread','tiles-kept','tiles-leave','tiles-restore')
 TILE_WORDS={'en':{'kept':'The glasses were read. Your unsaved order is still shown: Save to glasses sends it, Read from glasses replaces it.','uncertain':'No verified acknowledgment. Open the glasses menu and read again; no automatic retry.','tiles-leave':'Discard tile changes?','tiles-restore':'Restore the built-in order?'},
-            'zh-Hans':{'kept':'已读取眼镜上的设置。此处仍显示您未保存的顺序：“保存到眼镜”会发送它，“读取眼镜设置”会替换它。','uncertain':'未收到有效确认。请打开眼镜菜单并重新读取，不会自动重试。','tiles-leave':'放弃入口的更改？','tiles-restore':'恢复内置顺序？'}}
+            'zh-Hans':{'kept':'已读取眼镜上的设置。此处仍显示你未保存的顺序：“保存到眼镜”会发送它，“读取眼镜设置”会替换它。','uncertain':'未收到有效确认。请打开眼镜菜单并重新读取，不会自动重试。','tiles-leave':'放弃入口的更改？','tiles-restore':'恢复内置顺序？'}}
 def check_tiles(screen,report,lang,stem):
     """Save is not offered before the order was read, so a failed read is never followed by a write of the built-in order; leaving
     with an edit and Restore each ask first."""
