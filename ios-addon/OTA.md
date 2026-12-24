@@ -30,7 +30,7 @@ Stock stays on the glasses. Nothing here sends firmware.
 ## Before you start
 
 1. The glasses at **40 % or more**. Take them off the clip or out of the case, unfold them, keep them near the phone. No charging until they have reconnected after the install.
-2. **REC is on:** the red mark **录制** at the top left. If not, open Cuckoo › **Wire log**, switch on **Record channel traffic** and **Start recording at launch**, and close and reopen RayNeo. The log shows how the flash went.
+2. **REC is on:** the red mark **REC** at the top left (with the app in Chinese **录制**, from C44 on **记录中**). If not, open Cuckoo › **Wire log**, switch on **Record channel traffic** and **Start recording at launch**, and close and reopen RayNeo. The log shows how the flash went.
 3. Make no recordings (Life Log, Recorder) until TMG27 runs, and don't transfer or delete recordings. 1.0.7.22 may delete existing recordings for room during the update.
 4. Never delete the RayNeo app, and never tap Unpair, Unbind, Remove or Forget This Device: that wipes the pairing.
 
