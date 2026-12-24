@@ -4,7 +4,8 @@
   "buildCodes": {
     "TMG27": "d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638",
     "TMG28": "1124e5a12475c6513c73d62e24c8f930cf6f486245fa066fc00c111226d96d00",
-    "1.0.7.22.1": "4d20ada7ab2caed143a81ae1ae928247d7820ccf91aa062be013c9193a7b3f5f"
+    "1.0.7.22.1": "4d20ada7ab2caed143a81ae1ae928247d7820ccf91aa062be013c9193a7b3f5f",
+    "1.0.7.22.2": "5cf84cd6dd4e9186383e3a06b2f78e2dcc0ed0234f1c892239b61e311b8c28c5"
   },
   "releases": {
     "c41": {
@@ -112,6 +113,11 @@
       "packages": [
         {
           "label": "1.0.7.22.2",
+          "zip": {
+            "input": "1.0.7.22.2/StrixOS-1.0.7.22-CuckooOS-1.0.7.22.2-CANDIDATE-NOT-APPROVED.zip",
+            "bytes": 11132367,
+            "sha256": "a226e85fb9df24361a3a0e1c85d0863b3435a7506ed2c1ca0da7778004f97257"
+          },
           "acceptCurrent": [
             "1.0.7.22"
           ]
