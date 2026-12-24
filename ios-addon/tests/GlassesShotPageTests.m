@@ -81,7 +81,7 @@ static void Deliver(void){   // the answer, a piece on the way with its bytes, a
  NSURL *u=[Home(@"tmp/ShareFileRecevier") URLByAppendingPathComponent:md5];CHECK([NSFileManager.defaultManager createDirectoryAtURL:u.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil]&&[f writeToURL:u atomically:NO]);
  NSMutableDictionary *done=Event(@"fileShareSuccess");done[@"filePath"]=u.path;CHECK(TIOGlassesShotConsumeFile(done));Spin(0.05);CHECK(![NSFileManager.defaultManager fileExistsAtPath:u.path]);
 }
-static BOOL Awake;
+static BOOL Awake;static NSTimeInterval Later;
 static BOOL Held(BOOL on){return Awake==on&&TIOScreenHeld(@"glasses-screenshot")==on;}
 static UIImageView *Picture(UIView *v){if([v isKindOfClass:UIImageView.class]&&((UIImageView *)v).image.size.width>=500)return (UIImageView *)v;for(UIView *w in v.subviews){UIImageView *p=Picture(w);if(p)return p;}return nil;}
 
@@ -145,6 +145,18 @@ int main(void){@autoreleasepool{
  Tap(@"take");TDDCommand q=Last();CHECK(TIOGlassesShotConsume(Message((TDDReply){.op=TDD_OP_SHOT,.region=q.region,.sequence=q.sequence,.session=9,.a=TDD_SHOT_FILE_BYTES,.b=1})));sent=Sent.count;
  Class page=object_getClass(Page),moving=objc_allocateClassPair(page,"GlassesShotPageLeaving",0);class_addMethod(moving,@selector(isMovingFromParentViewController),imp_implementationWithBlock(^BOOL(id me){(void)me;return YES;}),"B@:");objc_registerClassPair(moving);
  object_setClass(Page,moving);[Page beginAppearanceTransition:NO animated:NO];[Page endAppearanceTransition];object_setClass(Page,page);CHECK(Held(NO)&&Sent.count==sent+1&&Last().op==TDD_OP_CANCEL&&Last().session==9);
+
+ // 24 hours: the picture goes while the app lives on, whether it comes back to the front, only hears from the glasses, or shows the page all the time.
+ NSURL *last=Home(@"Library/Application Support/TurboIOPrivateAddon/Screenshot/last.png");BOOL (^kept)(void)=^{return [NSFileManager.defaultManager fileExistsAtPath:last.path];};
+ method_setImplementation(class_getClassMethod(NSDate.class,@selector(date)),imp_implementationWithBlock(^NSDate *(id c){(void)c;return [NSDate dateWithTimeIntervalSinceReferenceDate:CFAbsoluteTimeGetCurrent()+Later];}));
+ for(unsigned way=0;way<4;way++){
+  Open();Tap(@"take");Deliver();CHECK(Find(@"picture")&&kept());[Page beginAppearanceTransition:NO animated:NO];[Page endAppearanceTransition];if(way==3)[Page beginAppearanceTransition:YES animated:NO],[Page endAppearanceTransition];
+  void (^happens)(void)=^{
+   if(way==0){[center postNotificationName:UIApplicationDidEnterBackgroundNotification object:nil];[center postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];}
+   else if(way<3)[center postNotificationName:way==1?TDGlassesStatusDidChangeNotification:TIOProtocolLinkDidChangeNotification object:nil];
+   Spin(way==3?3.3:0.05);};
+  Later+=23*3600;happens();CHECK(Find(@"picture")&&kept());Later+=2*3600;happens();CHECK(!kept()&&!Find(@"picture"));
+ }
 
  // The flash copy's own messages and files are not the screenshot's.
  CHECK(!TIOGlassesShotConsume(Message((TDDReply){.op=TDD_OP_HELLO,.sequence=1,.session=1,.a=TDD_REGIONS,.b=TDD_SEGMENT_MAX}))&&!TIOGlassesShotConsumeFile(@{@"eventType":@"fileShareSuccess",@"role":@"receiver",@"taskId":@"74696f64756d70310000000100000001",@"fileName":@"tio-dump1.00000001.00000001.6.0.200000.c0.u0.bin"}));

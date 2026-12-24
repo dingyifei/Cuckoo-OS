@@ -99,7 +99,7 @@ static NSDictionary *Describe(TDDShotHead h,NSData *file,NSDate *at){
  if(_picture){_described=p;return;}
  [self forgetPicture];if(p){NSMutableDictionary *rest=[m mutableCopy];[rest removeObjectForKey:@"picture"];(void)[self record:rest];}
 }
-- (void)expire{if(self.running)return;BOOL had=_picture!=nil;_picture=nil;_described=nil;[self load];if(had!=(_picture!=nil))[self tell];}
+- (void)expire{if(self.running||(_picture&&[self fresh:_described[@"at"]]))return;BOOL had=_picture!=nil;_picture=nil;_described=nil;[self load];if(had!=(_picture!=nil))[self tell];}
 - (BOOL)remove{if(self.running)return NO;_problem=nil;BOOL ok=[self clear];[self tell];return ok;}
 
 /* ---- a try */

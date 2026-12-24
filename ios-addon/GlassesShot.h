@@ -54,7 +54,7 @@ NSData *_Nullable TIOGlassesShotPNG(NSData *file);
 - (void)cancel;                                                       /* a tap, the page closed, or the app left the front */
 - (void)linkDown;
 - (void)tick;                                                         /* a few times a second while running */
-- (void)expire;                                                       /* what is older than 24 hours goes; not while running */
+- (void)expire;                                                       /* what is older than 24 hours goes; not while running. A picture that is not too old costs no look at the files */
 - (BOOL)remove;                                                       /* a confirmed tap; not while running */
 - (BOOL)consume:(NSDictionary *)event;                                /* YES: it was a screenshot's answer */
 - (void)fileEvent:(NSDictionary *)event;                              /* a file event that TIOGlassesShotOwnsFile took */

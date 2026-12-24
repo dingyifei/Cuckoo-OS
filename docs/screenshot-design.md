@@ -85,7 +85,7 @@ The folder `Library/Application Support/TurboIOPrivateAddon/Screenshot/` in the 
 | `last.bin` | The file as it came |
 | `last.json` | The last try, written after the other two and after a failed try too: `at` (seconds since 1970), `result` ("ok" or why not), `eye`, `seconds`, and `glassesResult` when the glasses gave a result number. `picture` describes the two files: its own `at`, `md5` of `last.bin`, and the head's fields |
 
-A failed try leaves an earlier picture as it is, so `picture.at` is then older than `at`. A program that waits for a picture looks for a new `at` with the result "ok". A picture is replaced by the next one and removed by Delete, and at a start of the app or when the page opens once it is older than 24 hours.
+A failed try leaves an earlier picture as it is, so `picture.at` is then older than `at`. A program that waits for a picture looks for a new `at` with the result "ok". A tap on a greyed row starts no try and writes nothing, so such a program first reads the row: its text says why no picture can be taken now. A picture is replaced by the next one, removed by Delete, and removed once it is older than 24 hours. The app looks at the age when it starts, when it comes back to the front, every 3 seconds while the page is open, and at each change of the connection or of the glasses' status, in the background too. If iOS has stopped or suspended the app, the picture goes as soon as the app runs again.
 
 The wire log leaves out every file event whose transfer id starts with `tiodump1`. It gets one line for each try with its result.
 

@@ -23,6 +23,8 @@ static NSTimer *Clock;   /* only while a try runs */
 static TIOGlassesShot *Canned;   /* the shot- screens' model */
 #endif
 static void Changed(void){[NSNotificationCenter.defaultCenter postNotificationName:ShotChanged object:nil];}
+/* RayNeo's app can live for days, so the age is looked at whenever the app hears something: not only at a start and when the page opens. */
+static void Expire(TIOGlassesShot *s){if(s.picture)[s expire];}
 static BOOL Installing(void){id stage=TIOOTAFlashStatus()[@"stage"];return ![stage isKindOfClass:NSNumber.class]||[stage doubleValue]!=0;}
 static TIOGlassesShot *Shot(void){
 #if TIO_UI_PREVIEW
@@ -45,9 +47,9 @@ static TIOGlassesShot *Shot(void){
    Changed();
   };
   NSNotificationCenter *c=NSNotificationCenter.defaultCenter;
-  [c addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;if(TIOProtocolLinkState()==TIOProtocolLinkDown)[weak linkDown];Changed();}];
-  for(NSString *name in @[TIOProtocolDeviceDidChangeNotification,TDGlassesStatusDidChangeNotification])[c addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;Changed();}];
-  static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:c left:^{[weak cancel];} back:^{Changed();}];
+  [c addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;if(TIOProtocolLinkState()==TIOProtocolLinkDown)[weak linkDown];Expire(weak);Changed();}];
+  for(NSString *name in @[TIOProtocolDeviceDidChangeNotification,TDGlassesStatusDidChangeNotification])[c addObserverForName:name object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;Expire(weak);Changed();}];
+  static TIOAppPresence *presence;presence=[[TIOAppPresence alloc]initWithCenter:c left:^{[weak cancel];} back:^{Expire(weak);Changed();}];
  });
  return shot;
 }
@@ -103,7 +105,7 @@ static NSString *TakenAt(TIOGlassesShotPicture *p){return [NSDateFormatter local
 - (void)look{
  static NSTimeInterval asked;NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
  if(!Shot().running&&!TIOFlashDumpRunning()&&!Installing()&&!TDGlassesCaps()&&TIOProtocolDevice().length&&(asked<=0||now-asked>=20)){asked=now;(void)TDGlassesCapsRefresh();}
- [self refresh];
+ Expire(Shot());[self refresh];
 }
 - (void)viewWillAppear:(BOOL)animated{[super viewWillAppear:animated];[Shot() expire];[self look];__weak typeof(self) weak=self;[_look invalidate];_look=[NSTimer scheduledTimerWithTimeInterval:3 repeats:YES block:^(NSTimer *t){(void)t;[weak look];}];}
 /* Leaving the page ends a try; the eye's list and a sheet over the page do not. */
