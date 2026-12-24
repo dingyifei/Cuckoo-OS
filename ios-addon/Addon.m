@@ -71,6 +71,7 @@ extern BOOL TDPPhoneAutomaticIdle(void);
 #import "EditorAI.h"
 #import "FlashDumpUI.h"
 #import "GlassesShellUI.h"
+#import "GlassesShotUI.h"
 #import "HeadingProbeUI.h"
 #import "NotifReportUI.h"
 #import "GlassesLogProbe.h"
@@ -1163,6 +1164,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
     else if ([key isEqual:@"glassesLog"]) screen=TIOGlassesLogController();
     else if ([key isEqual:@"sensorLog"]) screen=TIOSyslogPullController();
     else if ([key isEqual:@"flashDump"]) screen=TIOFlashDumpController();
+    else if ([key isEqual:@"glassesShot"]) screen=TIOGlassesShotController();
     else if ([key isEqual:@"glassesShell"]) {if (!TIOGlassesShellUnavailableReason()) screen=TIOGlassesShellController();}
     else if ([key isEqual:@"headingProbe"]) screen=TIOHeadingProbeController();
 #if TIO_WIRE_LOG
@@ -1448,6 +1450,7 @@ __attribute__((constructor)) static void Load(void) {
             if(TIOFeatureOn(TIOFeature_stayUnlocked))TIOGlassesLockStart();
             if(TIOFeatureOn(TIOFeature_chargeLimit))TIOChargeLimitStart();
             if(TIOFeatureOn(TIOFeature_battery))TIOBatteryLevelsStart();
+            if(TIOFeatureOn(TIOFeature_screenshot))TIOGlassesShotStart();
             if(TIOFeatureOn(TIOFeature_recordings))TIOAOKeepCopiesOutOfBackup([NSURL fileURLWithPath:NSHomeDirectory()]);
             if(![Prefs boolForKey:@"ttsCloudRemoved"]){BOOL removed=StoreKey(@"",@"");[Prefs removeObjectForKey:@"ttsEngine"];if(removed)[Prefs setBool:YES forKey:@"ttsCloudRemoved"];} // ttsCloudRemoved: cleanup of the deleted Alibaba TTS Keychain item (account "") and engine pref; retry failed deletion next launch
             [Prefs registerDefaults:@{@"appleFallback":@YES,@"voiceExitCommands":@YES,@"ttsEnabled":@YES}];

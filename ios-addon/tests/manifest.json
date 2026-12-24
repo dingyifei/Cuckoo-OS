@@ -779,6 +779,10 @@
       "status": "run",
       "group": "glasses-shot"
     },
+    "tests/GlassesShotPageTests.m": {
+      "status": "run",
+      "group": "glasses-shot-page"
+    },
     "tests/SectionsGoneTests.m": {
       "status": "run",
       "group": "sections-gone"

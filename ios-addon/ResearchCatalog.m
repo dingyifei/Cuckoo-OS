@@ -70,6 +70,7 @@ static const TIOHubRowDefinition Rows[] = {
     {@"glassesLog", @"doc.text.magnifyingglass", 3, @"developer", TIOHubGroupLogs, @"", TIOFeature_crashRecord},
     {@"sensorLog", @"sensor", 3, @"developer", TIOHubGroupLogs, @"", TIOFeature_sensorLog},
     {@"flashDump", @"internaldrive", 3, @"developer", TIOHubGroupLogs, @"", TIOFeature_flashCopy},
+    {@"glassesShot", @"photo.on.rectangle", 3, @"developer", TIOHubGroupLogs, @"", TIOFeature_screenshot},
     {@"status", @"checkmark.shield", 3, @"developer", TIOHubGroupStatus, @"", TIOFeature_base},
     {@"languageStatus", @"character.bubble", 3, @"developer", TIOHubGroupStatus, @"", TIOFeature_glassesLanguage},
     {@"diagnosticsRuntime", @"gauge.with.dots.needle.67percent", 3, @"developer", TIOHubGroupStatus, @"TDG1", TIOFeature_status},
@@ -169,7 +170,7 @@ NSInteger TIOHubFeatureOfKey(NSString *key) {
 BOOL TIOHubKeyUsesGlasses(NSString *key) {
     if ([key isEqualToString:@"cameraCounters"]) return NO;   // numbers the phone keeps
     switch (TIOHubFeatureOfKey(key)) {
-        case TIOFeature_flashCopy: case TIOFeature_glassesShell: case TIOFeature_headingProbe: case TIOFeature_clench: case TIOFeature_crashRecord: case TIOFeature_sensorLog: case TIOFeature_lock:
+        case TIOFeature_flashCopy: case TIOFeature_glassesShell: case TIOFeature_headingProbe: case TIOFeature_screenshot: case TIOFeature_clench: case TIOFeature_crashRecord: case TIOFeature_sensorLog: case TIOFeature_lock:
         case TIOFeature_battery: case TIOFeature_chargeLimit: case TIOFeature_menu: case TIOFeature_display: case TIOFeature_apps:
         case TIOFeature_camera: case TIOFeature_focus: case TIOFeature_board: case TIOFeature_cards: case TIOFeature_music: case TIOFeature_navigation:
         case TIOFeature_captions: case TIOFeature_imageUpload: case TIOFeature_reminders: return YES;

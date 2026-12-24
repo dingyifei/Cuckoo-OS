@@ -71,7 +71,7 @@ HUB_PAGES={
             ('Protect','保护',['glassesLock','chargeLimit']),('','',['glassesBattery'])],
  'settings':[('Assistant','助手',['mode','api','hermes','search','knowledge','aboutMe']),('Voice','语音',['tts','pauseMusic','ttsSpeed','exit']),
              ('Privacy and data','隐私与数据',['capture','history','archive']),('App','应用',['language']),('','',['about','fontLicenses','developer'])],
- 'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump']),('Status','状态',['status','languageStatus','diagnosticsRuntime','glassesShell','tools','prompt','cameraCounters','notifCounts']),
+ 'developer':[('Logs','日志',['glassesLog','sensorLog','flashDump','glassesShot']),('Status','状态',['status','languageStatus','diagnosticsRuntime','glassesShell','tools','prompt','cameraCounters','notifCounts']),
               ('Tests','测试',['testReplies','ttsTest','todoTest']),
               ('Labs','实验室',['batteryLab','headingProbe','testBench','displayPhone','imageRXLab','clenchLab','dashboardEditor','dashboardCard','a2ui','subtitleHUD']),('Tools','工具',['featureCodes'])]}
 # settings-unset: Settings with Custom model chosen and no endpoint (preview/Main.m), so Answer with says nothing answers.
@@ -274,6 +274,30 @@ def check_heading_probe(screen,report,lang,stem):
     assert told==tuple(w[i] for w in HEADING_DETAILS.get(screen,(('–','–'),)*4)),'what the glasses say about their calibration'+tag+': '+str(told)
     text=' '.join(r['voLabel']+' '+r['voValue'] for r in rows.values())+' '.join(s['title']+' '+s['footer'] for s in sections)
     assert 'headingProbe.' not in text and (han(text) if i else not han(text)),'language'+tag
+# Developer › Glasses screenshot with canned glasses (GlassesShotFixtures.m): screen -> (the rows, the state and a text under it, why Take
+# screenshot is greyed, the title over the picture).
+SHOT_FREE=['eye','take','later'];SHOT_PICTURE=['taken','picture','save','share','delete']
+GLASSES_SHOT={'screenshot-ready':([SHOT_FREE],None,None,None),
+    'screenshot-firmware':([SHOT_FREE],None,('Needs newer firmware','需要更新的固件'),None),
+    'screenshot-off':([SHOT_FREE],None,('switched Cuckoo OS off for this start','本次启动关闭了 Cuckoo OS'),None),
+    'screenshot-taken':([SHOT_FREE,SHOT_PICTURE],None,None,('Picture','截图')),
+    'screenshot-earlier':([['status']+SHOT_FREE,SHOT_PICTURE],(('Not taken','未截到'),('The glasses display is off','眼镜屏幕已关闭')),None,('Earlier picture','之前的截图')),
+    'screenshot-counting':([['status','stop']],(('In 5 s','5 秒后'),None),None,None)}
+LOCALIZED_TITLE+=tuple(GLASSES_SHOT)
+def check_glasses_shot(screen,report,lang,stem):
+    tag=' in '+str(stem);i=lang=='zh-Hans';groups,state,why,over=GLASSES_SHOT[screen];sections=report['sections']
+    assert report['controllerClass']=='TIOGlassesShotPage','not the Glasses screenshot page'+tag+': '+report['controllerClass']
+    assert [[r['id'] for r in s['rows']] for s in sections]==[['glasses-shot-'+k for k in g] for g in groups],'rows'+tag+': '+str([[r['id'] for r in s['rows']] for s in sections])
+    rows={r['id'][13:]:r for s in sections for r in s['rows']}
+    assert all(r['voElements']==1 and r['voLabel'] for r in rows.values()),'one spoken element a row'+tag+': '+str({k:r['voElements'] for k,r in rows.items()})
+    if state:assert rows['status']['voValue']==state[0][i] and (not state[1] or state[1][i] in rows['status']['voLabel']),'the state and why'+tag+': '+rows['status']['voLabel']+' / '+rows['status']['voValue']
+    if 'take' in rows:
+        assert rows['take']['enabled']==rows['later']['enabled']==(not why),'the two actions'+tag
+        assert not why or why[i] in rows['take']['voLabel']+rows['take']['voValue'],'why no picture may be taken'+tag+': '+rows['take']['voLabel']+' / '+rows['take']['voValue']
+        assert rows['eye']['voValue']==('Left eye','左眼')[i],'the eye'+tag
+    if over:assert sections[1]['title']==over[i] and rows['picture']['voValue']==rows['taken']['voValue']!='','the title over the picture, and its time'+tag+': '+sections[1]['title']
+    text=' '.join(r['voLabel'] for r in rows.values())+' '.join(s['title']+' '+s['footer'] for s in sections)
+    assert 'shot.' not in text and (han(text) if i else not han(text)),'language'+tag
 NOTIF_COUNTS={'push-notifCounts':{},'push-notifCounts-saved':{'total':'4','delayUnder2s':'2','delay2to5s':'0','delay5to30s':'1','delayOver30s':'1','delayUnknown':'0',
     'bodyNearCap':'1','anyEmoji':'1','anyScript':'1','replacement':'0','repeatSameLink':'0','noName':'1','malformed':'0'}}
 def check_notif_counts(screen,report,lang,stem):
@@ -954,6 +978,8 @@ INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','H
               'info-board':{'en':('Dashboard',['Pages','The ends','Sending','The picture'],'Done'),'zh-Hans':('仪表盘',['页面','两端','发送','预览图'],'完成')},
               'info-flashDump':{'en':('Flash copy',['What it is','Order and time','What it changes','What it leaves out','During a copy','When it does not run','Checking the backup','Privacy','If the glasses drop'],'Done'),
                                 'zh-Hans':('闪存副本',['这是什么','顺序和时间','会改变什么','不包含什么','复制期间','何时不会运行','检查备份','隐私','眼镜断开时'],'完成')},
+              'info-glassesShot':{'en':('Glasses screenshot',['What it is',"What it can't show",'How to take one','When it does not work','Where it goes'],'Done'),
+                                  'zh-Hans':('眼镜截图',['这是什么','截不到什么','如何截图','什么时候不能用','保存在哪里'],'完成')},
               'info-diagnosticsRuntime':{'en':('Glasses runtime',['Recovery backup','What is checked','After an update','Spare Bluetooth file','Backup complete'],'Done'),
                                          'zh-Hans':('眼镜运行状态',['恢复备份','检查什么','更新之后','备用蓝牙文件','备份完整'],'完成')}}
 def check_confirm(screen,report,lang,stem,size):
@@ -1330,6 +1356,7 @@ def check(root,screens):
             if screen in FLASH_COPY:check_flash_copy(screen,report,lang,stem)
             if screen in GLASSES_SHELL:check_glasses_shell(screen,report,lang,stem)
             if screen in HEADING_PROBE:check_heading_probe(screen,report,lang,stem)
+            if screen in GLASSES_SHOT:check_glasses_shot(screen,report,lang,stem)
             if screen in NOTIF_COUNTS:check_notif_counts(screen,report,lang,stem)
             if screen=='editor-component':check_component(screen,report,lang,stem)
             if screen in LAYOUT_SCREENS:check_layout(screen,report,lang,stem,size)

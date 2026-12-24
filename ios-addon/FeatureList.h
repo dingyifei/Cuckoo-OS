@@ -17,6 +17,7 @@
     X(flashCopy,        YES)  \
     X(glassesShell,     YES)  /* Developer > Glasses shell: read-only commands, sent only from a tap while its switch is on */ \
     X(headingProbe,      YES)  /* Developer > Heading test: stock's heading channel, started only from a tap */ \
+    X(screenshot,       YES)  /* Developer > Glasses screenshot: one picture of what the glasses draw, asked for only by a tap */ \
     X(clench,           YES)  \
     X(crashRecord,      YES)  \
     X(sensorLog,        YES)  \

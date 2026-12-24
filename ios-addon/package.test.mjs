@@ -470,7 +470,7 @@ test('full host: Load installs the gate hook on the full host',()=>{
 test('no starter, hook or private start value runs without its name',()=>{
  const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
  const addon=src('Addon.m'),load=addon.slice(addon.indexOf('static void Load(void)'));
- const guarded={'TIOLanguageFlagStart()':'glassesLanguage','TIOMediaSetPlayer(^{(void)TMPlayer.shared;})':'music','TIOMediaStart()':'music','TIOGlassesLockStart()':'stayUnlocked','TIOChargeLimitStart()':'chargeLimit','TIOBatteryLevelsStart()':'battery',
+ const guarded={'TIOLanguageFlagStart()':'glassesLanguage','TIOMediaSetPlayer(^{(void)TMPlayer.shared;})':'music','TIOMediaStart()':'music','TIOGlassesLockStart()':'stayUnlocked','TIOChargeLimitStart()':'chargeLimit','TIOBatteryLevelsStart()':'battery','TIOGlassesShotStart()':'screenshot',
   '[Hermes() restore]':'voice','TIOClenchLabInstallRecovery()':'clench','TCCameraReportLoaded()':'camera'};
  for(const [call,name] of Object.entries(guarded)){
   assert.equal(addon.replace(/static void \w+\(void\)\s*\{/g,'').split(call).length,2,'once: '+call);
@@ -504,7 +504,7 @@ test('no starter, hook or private start value runs without its name',()=>{
  assert.match(addon,/NSString \*searchKey=TIOFeatureOn\(TIOFeature_webSearch\)&&/);assert.match(addon,/if\(TIOFeatureOn\(TIOFeature_knowledge\)&&TIOKnowledgeEnabled\(\)\)\{TIOKnowledgeClient/);
  // Any other start call that Load gains has to be decided here.
  const starts=[...load.matchAll(/\b(TIO\w*?(?:Start|Install)\w*)\(/g)].map(m=>m[1]).filter(n=>!/Installed|InstallState/.test(n));
- assert.deepEqual([...new Set(starts)].sort(),['TIOAssistantAudioInstall','TIOBatteryLevelsStart','TIOChargeLimitStart','TIOClenchLabInstallRecovery','TIOGlassesLockStart','TIOInstallGlassesChannelHook','TIOInstallTodoRuntime','TIOLanguageFlagStart','TIOMediaStart','TIONoNetworkInstall','TIORemindersStart','TIOStartExperimentalOTAFeedIfMarked']);
+ assert.deepEqual([...new Set(starts)].sort(),['TIOAssistantAudioInstall','TIOBatteryLevelsStart','TIOChargeLimitStart','TIOClenchLabInstallRecovery','TIOGlassesLockStart','TIOGlassesShotStart','TIOInstallGlassesChannelHook','TIOInstallTodoRuntime','TIOLanguageFlagStart','TIOMediaStart','TIONoNetworkInstall','TIORemindersStart','TIOStartExperimentalOTAFeedIfMarked']);
  assert.match(load,/\n            TIOStartExperimentalOTAFeedIfMarked\(\);\n/);assert.match(load,/\n            PollEntry\(50\);\n/);
  assert.match(load,/appendFormat:@"features=%@; cuckooCalls=%@; unknownCalls=%@\\n",TIOFeatureNamesOn\(\),traffic\[@"cuckooCalls"\],traffic\[@"unknownCalls"\]\]/);
 });
@@ -665,7 +665,7 @@ function checkSenders(text){
  assert.deepEqual(names(/methodCallWithMethodName/),[...Object.keys(want),'ExperimentalOTAFlash.m'].sort());   // the gate's checked copy of a stock call
  // D. The callers of the shared function. E, F. No Swift file and no Bluetooth call of our own.
  const callers=lines(/TIOProtocolSendBusiness\(/);delete callers['ProtocolContext.m'];delete callers['ProtocolContext.h'];
- assert.deepEqual(callers,{'BatteryInfoUI.m':1,'BoardSend.m':1,'ClenchLabUI.m':1,'FlashDumpUI.m':1,'GlassesLockUI.m':1,'GlassesShellSend.m':1,'HeadingProbeSend.m':1,'LanguageFlagRuntime.m':1,'MediaRuntime.m':3,'RemindersRuntime.m':1});
+ assert.deepEqual(callers,{'BatteryInfoUI.m':1,'BoardSend.m':1,'ClenchLabUI.m':1,'FlashDumpUI.m':1,'GlassesLockUI.m':1,'GlassesShellSend.m':1,'GlassesShotSend.m':1,'HeadingProbeSend.m':1,'LanguageFlagRuntime.m':1,'MediaRuntime.m':3,'RemindersRuntime.m':1});
  for(const [f,t] of text)if(f.endsWith('.swift'))assert.doesNotMatch(t,/Flutter|rayneonet/,f);
  assert.deepEqual(lines(/\b(CBCentralManager|CBPeripheral|EAAccessory|EASession)\b|writeValue:/),{});
  // Where each one gets the connection.
@@ -703,7 +703,7 @@ function checkSenders(text){
  // The name each sender uses. Two take it from the command itself, so a repeat nobody tapped has the right one too.
  const feature={'AppBridge.m':'apps','DashboardPhone.m':'cards','DisplayPhoneUI.m':'display','EditorTransport.m':'cards','FocusBridge.m':'focus','ImageUploadNative.m':'imageUpload','MenuLayoutUI.m':'menu',
   'MusicBridge.m':'music','NativeNavigationUI.m':'navigation','SubtitleHUD.m':'captions','camera-v1/CameraUI.m':'camera','local-translation/SubtitleHUD.m':'captions','A2UIProbe.m':'cards','GlassesLogProbe.m':'crashRecord','SyslogPullUI.m':'sensorLog',
-  'BoardSend.m':'board','ClenchLabUI.m':'clench','FlashDumpUI.m':'flashCopy','GlassesShellSend.m':'glassesShell','HeadingProbeSend.m':'headingProbe','LanguageFlagRuntime.m':'glassesLanguage','MediaRuntime.m':'music','RemindersRuntime.m':'reminders','BatteryInfoUI.m':'SenderOf(data)','GlassesLockUI.m':'SenderOf(data)'};
+  'BoardSend.m':'board','ClenchLabUI.m':'clench','FlashDumpUI.m':'flashCopy','GlassesShellSend.m':'glassesShell','GlassesShotSend.m':'screenshot','HeadingProbeSend.m':'headingProbe','LanguageFlagRuntime.m':'glassesLanguage','MediaRuntime.m':'music','RemindersRuntime.m':'reminders','BatteryInfoUI.m':'SenderOf(data)','GlassesLockUI.m':'SenderOf(data)'};
  const used={};
  for(const [f,t] of text)if(f!=='ProtocolContext.m'&&f!=='ProtocolContext.h')for(const m of t.matchAll(/\bTIOProtocol(?:Plugin|SendBusiness)\((SenderOf\(data\)|[^),]*)/g))(used[f]??=new Set()).add(m[1]);
  assert.deepEqual(Object.fromEntries(Object.entries(used).map(([f,s])=>[f,[...s]])),Object.fromEntries(Object.entries(feature).map(([f,n])=>[f,[n.includes('(')?n:'TIOFeature_'+n]])));
@@ -739,7 +739,7 @@ test('the dashboard layout leaves the phone in one place, and nothing of it writ
  for(const [f,t] of board)assert.doesNotMatch(t,/dashboard_update/,f);
  assert.deepEqual([...text].filter(([,t])=>/\bTDGlassesCapsRefresh\(\)/.test(t)&&/\bTIOBoard/.test(t)).map(([f])=>f),['BoardSend.m']);   // the pages ask through it
 });
-test('the list of senders: 17 places, 12 callers of the shared one, two users of the status connection',()=>checkSenders(senderSources()));
+test('the list of senders: 17 places, 13 callers of the shared one, two users of the status connection',()=>checkSenders(senderSources()));
 // The same check on copies of the sources in which one sender goes around its name: each copy must fail, and name that file.
 test('the list of senders against itself: one sender left out never goes unnoticed',()=>{
  const text=senderSources();let copies=0;
@@ -751,7 +751,7 @@ test('the list of senders against itself: one sender left out never goes unnotic
     assert.throws(()=>checkSenders(copy),e=>[e.message,JSON.stringify(e.actual??''),JSON.stringify(e.expected??'')].join().includes(f),f+': '+m[0]);
    }
  }
- assert.equal(copies,29);   // 17 uses of the connection, 12 of the shared function
+ assert.equal(copies,30);   // 17 uses of the connection, 13 of the shared function
  // And one in which a file looks at the glasses that are connected, known or not.
  const allowed=['Addon.m','GlassesVersion.m','TDPhoneBridge.m'];copies=0;
  for(const [f,t] of text){
@@ -759,7 +759,7 @@ test('the list of senders against itself: one sender left out never goes unnotic
   const copy=new Map(text);copy.set(f,t.replace(/\bTIOProtocolDevice\(\)/,'TIOProtocolConnectedDevice()'));copies++;
   assert.throws(()=>checkSenders(copy),e=>[e.message,JSON.stringify(e.actual??'')].join().includes(f),f);
  }
- assert.equal(copies,29);   // InstallerCheck.m names it in a comment; GlassesShellUI.m is one
+ assert.equal(copies,31);   // InstallerCheck.m names it in a comment; GlassesShellUI.m is one
 });
 // Developer's (i) lists what the custom model gets. No feature gives it create_todo (Addon.m sets createTodo only with todoCreate).
 test('the help on model tools names no to-do tool while no build has one',()=>{

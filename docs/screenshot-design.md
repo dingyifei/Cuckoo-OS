@@ -1,6 +1,6 @@
 # Glasses screenshot
 
-A picture of what the glasses draw, sent to the phone as a file. This page describes the part in the glasses (`firmware/src/dump-v1/dump_shot.c`) and the messages. The glasses report the feature with caps bit 25 (`TD_CAP_SCREENSHOT`). A phone build that does not know the bit refuses the glasses' whole status, so the phone build goes on first.
+A picture of what the glasses draw, sent to the phone as a file. Glasses: `firmware/src/dump-v1/dump_shot.c`. Phone: Cuckoo › Settings › Developer › Glasses screenshot (`ios-addon/GlassesShot.m`, `GlassesShotUI.m`). The glasses report the feature with caps bit 25 (`TD_CAP_SCREENSHOT`). A phone build that does not know the bit refuses the glasses' whole status, so the phone build goes on first.
 
 ## What it shows
 
@@ -71,6 +71,24 @@ Results 19 to 21 come only with a screenshot.
 | 32 | the first 8 characters of the build code |
 | 21 to 23, 40 to 63 | zero |
 
+## On the phone
+
+A try starts with a tap, at once or after a countdown of 5 seconds. The phone waits 10 seconds for the answer, and ends the transfer when no part of the file has come for 35 seconds. It never repeats a try by itself. If the answer comes after the phone gave up, the phone sends `CANCEL`, so the glasses are free for the next try.
+
+The received file is deleted before its bytes are used. It becomes a picture only when its name, length, MD5, head and eye are the ones asked for. The PNG has 8 bits per pixel: the value of the glasses times 17.
+
+The folder `Library/Application Support/TurboIOPrivateAddon/Screenshot/` in the app's container holds the last picture. It is readable for the app alone and not in the phone's backup.
+
+| File | Contents |
+|---|---|
+| `last.png` | The picture |
+| `last.bin` | The file as it came |
+| `last.json` | The last try, written after the other two and after a failed try too: `at` (seconds since 1970), `result` ("ok" or why not), `eye`, `seconds`, and `glassesResult` when the glasses gave a result number. `picture` describes the two files: its own `at`, `md5` of `last.bin`, and the head's fields |
+
+A failed try leaves an earlier picture as it is, so `picture.at` is then older than `at`. A program that waits for a picture looks for a new `at` with the result "ok". A picture is replaced by the next one and removed by Delete, and at a start of the app or when the page opens once it is older than 24 hours.
+
+The wire log leaves out every file event whose transfer id starts with `tiodump1`. It gets one line for each try with its result.
+
 ## Guard rails
 
 | Rule | Where | Test |
@@ -81,6 +99,9 @@ Results 19 to 21 come only with a screenshot.
 | Its own gate, asked at the command, at each try and each second of the transfer | `dump_io_shot_gate` | `dump_native_test.c`, `dump_core_test.c` |
 | The flash copy keeps its rules (5 minutes after a start, battery, temperature). A screenshot has none of these three: it reads no flash | `dump_io_gate` | the same |
 | Nothing before the first command: no memory, no timer, no file | `dump_shot_command` | `dump_core_test.c` |
+| Nothing is sent without a tap, or to firmware without the bit | `GlassesShot.m`, `GlassesShotSend.m` | `GlassesShotTests.m`, `GlassesShotPageTests.m` |
+| A failed try never looks like a picture, and a damaged file is never shown | `GlassesShot.m` | the same |
+| The picture never gets into the wire log | `WireLog.m` | `WireLogTests.m` |
 | One thing at a time, and everything given back on every way out | `open`, `end` in `dump_core.c` | `dump_core_test.c` |
 
 Before the boot guard has decided, about 30 seconds after a start, a screenshot is allowed. The glasses don't refuse one during a call or a voice recording; what the transfer does to the sound then is untested.

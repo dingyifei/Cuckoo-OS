@@ -9,6 +9,7 @@
 #import "TDPhoneUI.h"
 #import "FlashDumpUI.h"
 #import "GlassesShellUI.h"
+#import "GlassesShotUI.h"
 #import "HeadingProbeUI.h"
 #import "RemindersUI.h"
 #import "GlassesTestBenchUI.h"
@@ -736,6 +737,11 @@ static void RunConfirmRaceCase(UIViewController *host, NSUInteger index,
             // The real Glasses shell page with canned glasses (GlassesShellFixtures.m): shell-idle ready, shell-refused glasses without
             // the shell's caps bit, shell-result an ls answered (scrolled to its output), shell-error a cat the locked glasses refused.
             UIViewController *page=TIOGlassesShellPreviewController([screen substringFromIndex:6]);
+            if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
+        } else if ([screen hasPrefix:@"screenshot-"]) {
+            // The real Glasses screenshot page with canned glasses (GlassesShotFixtures.m): screenshot-ready with no picture yet, -firmware
+            // and -off greyed with the reason, -taken with a picture, -earlier with one and a later try that failed, -counting before one.
+            UIViewController *page=TIOGlassesShotPreviewController([screen substringFromIndex:11]);
             if(page)navigation=TIOCreateTurboHub(page);presented=navigation;
         } else if ([screen hasPrefix:@"heading-"]) {
             // The real Heading test page with canned glasses (HeadingProbeFixtures.m): heading-idle ready, heading-running with values and
