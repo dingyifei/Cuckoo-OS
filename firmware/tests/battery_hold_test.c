@@ -34,7 +34,8 @@ int main(void){
   memcpy(b,raw,32);b[5]=5;crc_fix(b);assert(!tbq_decode(b,32,&d));                    /* no op 5 */
   memcpy(b,raw,32);b[5]=TBQ_OP_LIMIT;crc_fix(b);assert(!tbq_decode(b,32,&d));}         /* a HOLD's bytes are no LIMIT (target 20) */
  {TBQCommand q={.request=3,.op=TBQ_OP_RELEASE};tbq_encode(raw,&q);assert(tbq_decode(raw,32,&d)&&d.op==TBQ_OP_RELEASE);
-  uint8_t b[32];memcpy(b,raw,32);b[12]=5;crc_fix(b);assert(!tbq_decode(b,32,&d));}
+  uint8_t b[32];memcpy(b,raw,32);b[12]=5;crc_fix(b);assert(!tbq_decode(b,32,&d));
+  for(unsigned i=6;i<8;i++){memcpy(b,raw,32);b[i]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));}}   /* a RELEASE names no chip and no page */
  /* Hold replies: all six words or none; sane values only. */
  {TBAReply e,r={.request=1,.result=TBA_R_OK,.op=TBQ_OP_HOLD,.valid=TBH_VALID,.words={1,20,0,0,0,TBH_CAP_PERIODS}};
   tba_encode(raw,&r);assert(raw[11]==2&&tba_decode(raw,32,&e)&&e.op==TBQ_OP_HOLD&&e.words[TBH_W_LEFT_PERIODS]==20);
@@ -108,6 +109,11 @@ int main(void){
   assert(!tbh_start(&h,20,t));uint32_t end=h.end;r=svc_safe(&h,TBQ_OP_HOLD,20,true,false,t);assert(r.result==TBA_R_UNSAFE&&h.end==end);tbh_end(&h,TBH_END_PHONE);}
  /* The 32-bit tick wraps every ~4.97 days: a hold across the wrap still lasts its 20 periods. */
  memset(&h,0,sizeof h);t=0xffffffffull-5*P;run(&h,&t,1);assert(!tbh_start(&h,20,t));assert(run(&h,&t,30)==2*19&&h.reason==TBH_END_TIMEOUT);
+ /* A keep-alive at a tick whose low word is 0 is still a call seen: the next one is no new run and the hold goes on. */
+ memset(&h,0,sizeof h);t=0x100000000ull-2*P;assert(!tbh_skip(&h,0,t)&&!tbh_start(&h,20,t));
+ for(unsigned i=0;i<4;i++){t+=P;assert(tbh_skip(&h,0,t));}
+ /* Either side with its 10 minutes used up refuses a new hold, not only the left one. */
+ for(unsigned c=0;c<2;c++){memset(&h,0,sizeof h);h.spent[c]=TBH_CAP_PERIODS;assert(tbh_start(&h,20,t)==-2&&!h.end);}
  /* The cap is total: a HOLD while one runs is refused and changes nothing, so resending cannot stretch a hold. After
     it ends (or a RELEASE) a new hold starts afresh. */
  memset(&h,0,sizeof h);t=5000000;run(&h,&t,2);assert(!tbh_start(&h,1200,t));run(&h,&t,5);

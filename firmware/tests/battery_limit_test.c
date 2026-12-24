@@ -96,6 +96,8 @@ int main(void){
   x=r;x.words[TBL_W_HELD]=7|TBL_ASKED_NEVER<<8;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
   x=r;x.words[TBL_W_HELD]=7|TBL_ASKED_NEVER<<8;x.words[TBL_W_SOURCE]=TBL_SOURCE_BOX|TBL_ANSWER_NONE<<8;tba_encode(raw,&x);assert(tba_decode(raw,32,&e));
   x=r;x.words[TBL_W_LEVEL_RIGHT]=TBL_LEVEL_MAX+1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
+  x=r;x.words[TBL_W_LEVEL_LEFT]=TBL_LEVEL_MAX+1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));   /* the left side's words too */
+  x=r;x.words[TBL_W_WHY_LEFT]=TBL_WHY_LAST+1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
   x=r;x.words[TBL_W_WHY_RIGHT]=TBL_WHY_LAST+1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
   x=r;x.words[TBL_W_SOURCE]=3|100u<<8;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
   x=r;x.chip=1;tba_encode(raw,&x);assert(!tba_decode(raw,32,&e));
@@ -171,6 +173,8 @@ int main(void){
  assert(held_after(&h,&t,TBL_RETRY_PERIODS+1,0));
  /* A due tick further ahead than any schedule (the clock went back) reads at once instead of waiting it out. */
  h.limit.next_read[0]=(uint32_t)t+1000000u;{unsigned before=chips[0].reads;run(&h,&t,1,NULL);assert(chips[0].reads==before+3);}
+ /* The same for the back-off after a failed read: one further ahead than 30 s (the clock went back) is not waited out. */
+ h.limit.retry_at[0]=h.limit.next_read[0]=(uint32_t)t+1000000u;{unsigned before=chips[0].reads;run(&h,&t,1,NULL);assert(chips[0].reads==before+3);}
  /* A level that stopped being read (the tick jumped) counts as none. */
  chips[0].soc=20000;run(&h,&t,12,NULL);assert(h.limit.held[0]);
  h.limit.level_at[0]=(uint32_t)t-(TBL_STALE_PERIODS+1)*P;h.limit.next_read[0]=(uint32_t)t+5*P;assert(!tbl_step(&h,0,t,false,source,chip_read,chips)&&h.limit.why[0]==TBL_WHY_NO_LEVEL);
@@ -190,6 +194,13 @@ int main(void){
  /* a new insertion clears the wait: released by the floor, then replugged, the floor itself holds again */
  chips[0].vcell=TBL_VCELL_FLOOR_RAW-1;run(&h,&t,10,NULL);assert(h.limit.floor_wait[0]&&!h.limit.held[0]);
  t+=4*P;chips[0].vcell=TBL_VCELL_FLOOR_RAW;assert(held_after(&h,&t,12,0)&&!h.limit.floor_wait[0]);
+ /* The floor in numbers of its own, not the header's: 3.85 V is 49280 raw, and 3.95 V (50560) after a release by it. */
+ memset(&h,0,sizeof h);chips_reset(20000);chips[0].vcell=49279;run(&h,&t,2,NULL);arm(&h,80,0,t);run(&h,&t,12,s);
+ assert(!s[0]&&h.limit.why[0]==TBL_WHY_LOW_VCELL&&s[1]);
+ chips[0].vcell=49280;assert(held_after(&h,&t,12,0));
+ chips[0].vcell=49279;run(&h,&t,12,NULL);assert(!h.limit.held[0]);
+ chips[0].vcell=50559;run(&h,&t,12,s);assert(!s[0]&&h.limit.why[0]==TBL_WHY_LOW_VCELL);
+ chips[0].vcell=50560;assert(held_after(&h,&t,12,0));
  /* TMG24 N1, the re-check's case: a side at the stop threshold whose cell reads at or above the floor while it charges
     and under it once held. TMG20 alternated held / low_vcell at each 5 s read (119 changes in 600 s); now it is
     released once and charges on, as stock, until VCell reaches the floor + 100 mV. Never more holding than before. */
@@ -219,6 +230,19 @@ int main(void){
  h.limit.target=1000;run(&h,&t,20,s);assert(!s[0]);
  /* The 32-bit tick wraps every ~4.97 days: the limit keeps holding across it, and still reads every 10 calls. */
  memset(&h,0,sizeof h);chips_reset(20000);t=0xffffffffull-5*P;run(&h,&t,1,NULL);arm(&h,80,0,t);run(&h,&t,30,s);assert(s[0]>=20&&s[1]>=20&&chips[0].reads<=3*4);
+ /* A back-off that would end at tick 0 is still one, also at a new insertion, which reads at once otherwise. */
+ memset(&h,0,sizeof h);chips_reset(20000);t=0x100000000ull-TBL_RETRY_PERIODS*P-P;h.limit.target=80;chips[0].fail_soc=-5;run(&h,&t,1,NULL);
+ {unsigned before=chips[0].reads;assert(before==2);t+=10*P;run(&h,&t,1,NULL);assert(chips[0].reads==before);}
+ /* An insertion while the limit is off counts too: what the one before left behind (a level, BlockDis seen) is gone. */
+ memset(&h,0,sizeof h);chips_reset(20000);t=5000000;run(&h,&t,2,NULL);arm(&h,80,0,t);chips[1].cfg2=0x3641;run(&h,&t,12,NULL);
+ {TBAReply r=svc(&h,0,TBL_F_QUERY,true,true,t);
+  assert(r.words[TBL_W_LEVEL_LEFT]==20000&&r.words[TBL_W_WHY_RIGHT]==TBL_WHY_UNSAFE&&r.words[TBL_W_LEVEL_RIGHT]==TBL_LEVEL_NONE);
+  chips[1].cfg2=0x3640;run(&h,&t,11,NULL);
+  arm(&h,0,0,t);t+=10*P;run(&h,&t,1,NULL);r=svc(&h,0,TBL_F_QUERY,true,true,t);
+  assert(r.words[TBL_W_LEVEL_LEFT]==TBL_LEVEL_NONE&&r.words[TBL_W_LEVEL_RIGHT]==TBL_LEVEL_NONE);
+  arm(&h,80,0,t);assert(held_after(&h,&t,2,1)&&h.limit.held[0]);}
+ /* A side whose BlockDis shows up after a good level: that level is no longer reported. */
+ chips[1].cfg2=0x3641;run(&h,&t,11,NULL);assert(svc(&h,0,TBL_F_QUERY,true,true,t).words[TBL_W_LEVEL_RIGHT]==TBL_LEVEL_NONE);
  /* The manual hold and the limit together: a manual hold skips whatever the limit says; when it ends, the limit decides. */
  memset(&h,0,sizeof h);chips_reset(15000);t=5000000;run(&h,&t,2,NULL);arm(&h,80,0,t);assert(!tbh_start(&h,20,t));
  run(&h,&t,19,s);assert(s[0]==19&&s[1]==19);run(&h,&t,10,s);assert(!s[0]&&!s[1]&&h.reason==TBH_END_TIMEOUT);
@@ -263,6 +287,11 @@ int main(void){
   (void)tbl_keepalive(&h,0,simnow,source,slow_read,chips,simclock);
   assert(h.last[1]==(uint32_t)t2);
   bool fresh=false;(void)tbh_step(&h,1,simnow+10,&fresh);assert(fresh);}
+
+ /* A read that took longer than a level lasts (10 s) is a pause in feeding: the last call stays where it was. */
+ memset(&h,0,sizeof h);chips_reset(20000);simnow=10000000;fail_ticks=TBL_STALE_PERIODS*P+1u;
+ {unsigned sk[2],ca[2];arm(&h,80,0,simnow);sim(&h,5*P,sk,ca);simnow+=P;uint64_t at=simnow;chips[0].fail_soc=-110;h.limit.next_read[0]=0;
+  (void)tbl_keepalive(&h,0,at,source,slow_read,chips,simclock);assert(simnow>at+TBL_STALE_PERIODS*P&&h.last[0]==(uint32_t)at);}
 
  /* The status reply's level byte: 100 only while both sides are held and fed, the report is on, and no full charge is
     asked for; otherwise the real level. */

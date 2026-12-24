@@ -19,6 +19,7 @@ static Rec left={.addr=0x36,.cfg2=0x3640},right={.addr=0x76,.cfg2=0x7640};static
 static uint8_t log_addr[4];static uint16_t log_reg[4];   /* the last reads, newest at [0] */
 /* A register's value in the model: Config2 is the record's (BlockDis is its bit 0), every other register a pattern. */
 static uint16_t model(const Rec *r,unsigned reg){return reg==0xab?r->cfg2:reg==0x06&&r->soc?r->soc:reg==0x1a&&r->vcell?r->vcell:(uint16_t)(r->addr<<8^reg);}
+static uint64_t ticks=1000000;static unsigned read_ticks;   /* the system tick, and what one register read adds to it */
 static char monitors,link_;
 void *nav_monitors(void){return have_monitors?&monitors:NULL;}
 void *nav_link(void *m){assert(m==&monitors);return &link_;}
@@ -31,13 +32,13 @@ void *gauge_dev_left(void){return left_p;}
 void *gauge_dev_right(void){return right_p;}
 bool gauge_awake(void *dev){awake_calls++;return dev&&!((Rec *)dev)->ship;}
 int gauge_read_raw(void *dev,unsigned reg,uint16_t *out){
- Rec *r=dev;assert(r&&out&&(r==&left||r==&right)&&!r->ship);reads++;
+ Rec *r=dev;assert(r&&out&&(r==&left||r==&right)&&!r->ship);reads++;ticks+=read_ticks;
  memmove(log_addr+1,log_addr,3);memmove(log_reg+1,log_reg,3*sizeof log_reg[0]);log_addr[0]=r->addr;log_reg[0]=(uint16_t)reg;
  if(r->fail&&r->good>0){r->good--;}else if(r->fail)return r->fail;
  *out=model(r,reg);return 0;
 }
 
-static uint64_t ticks=1000000;static int tick_calls;
+static int tick_calls;
 uint64_t gauge_ticks(void){tick_calls++;return ticks;}
 static int charger_type=1,type_calls;
 int gauge_charger_type(void){type_calls++;return charger_type;}
@@ -122,6 +123,9 @@ int main(void){
   {Rec other={.addr=0x55};assert(battery_hold_skip(&other)==0&&!hold_state.end&&hold_state.reason==TBH_END_RECORD);
    assert(battery_hold_skip(NULL)==0);}
   r=hold_cmd(TBQ_OP_HOLD,20,0x201);assert(feed_both()==2);
+  /* No record at all while the right chip is not registered either: not taken for the right chip. */
+  right_p=NULL;assert(battery_hold_skip(NULL)==0&&!hold_state.end&&hold_state.reason==TBH_END_RECORD);right_p=&right;
+  r=hold_cmd(TBQ_OP_HOLD,20,0x209);assert(feed_both()==2);
   r=hold_cmd(TBQ_OP_RELEASE,0,0x202);assert(r.result==TBA_R_OK&&!r.words[TBH_W_ACTIVE]&&r.words[TBH_W_REASON]==TBH_END_PHONE&&feed_both()==0);
   /* The gate refuses HOLD (BLOCKED, nothing started) and a page request from a refused phone ends a running hold. */
   ota=true;r=hold_cmd(TBQ_OP_HOLD,20,0x203);assert(r.result==TBA_R_BLOCKED&&!r.valid&&!hold_state.end);ota=false;
@@ -168,6 +172,7 @@ int main(void){
    r=limit_cmd(80,TBL_F_REPORT,0x3a2);
    shown_level=-1;assert(battery_report_batt()==-1&&hold_state.limit.report_byte==82);   /* out of range: passed on, not recorded */
    shown_level=101;assert(battery_report_batt()==101&&hold_state.limit.report_byte==82);shown_level=82;
+   shown_level=100;ticks+=10000u;assert(battery_report_batt()==100&&hold_state.limit.report_byte==100&&hold_state.limit.report_at==(uint32_t)ticks);shown_level=82;   /* a real 100 is recorded too */
    have_hold=false;assert(battery_report_batt()==82);have_hold=true;}   /* no hold state: stock's value */
   /* Below the resume threshold on the left: it charges again at its next read, the right stays held. */
   left.soc=18000;for(int i=0;i<10;i++)feed_both();assert(feed_both()==1&&battery_hold_skip(left_p)==0);
@@ -191,6 +196,8 @@ int main(void){
   /* A failing read on the work queue: not held, and the next read waits 60 calls. */
   limit_cmd(80,0,0x30c);ticks+=10*TBH_PERIOD_TICKS;left.fail=-5;rd=reads;assert(battery_hold_skip(left_p)==0);
   int after=reads;for(int i=0;i<50;i++)assert(battery_hold_skip(left_p)==0);assert(reads==after&&after<=rd+2);left.fail=0;
+  /* A failing read that takes 1.2 s: the tick after it becomes the chip's last call, so the next keep-alive is no new insertion. */
+  ticks+=100*TBH_PERIOD_TICKS;left.fail=-5;read_ticks=12000u;assert(battery_hold_skip(left_p)==0&&hold_state.last[0]==(uint32_t)ticks);left.fail=0;read_ticks=0;
   /* No hold state: nothing is read and stock always feeds. */
   have_hold=false;rd=reads;assert(feed_both()==0&&reads==rd);have_hold=true;
   left.soc=right.soc=left.vcell=right.vcell=0;memset(&hold_state,0,sizeof hold_state);}

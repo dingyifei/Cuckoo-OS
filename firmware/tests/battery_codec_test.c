@@ -53,12 +53,14 @@ int main(void){
  {uint8_t b[32];memcpy(b,raw,32);b[12]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));}    // periods on a page request
  {uint8_t b[32];memcpy(b,raw,32);b[8]=b[9]=0;crc_fix(b);assert(!tbq_decode(b,32,&d));}   // request low 16 bits zero
  {uint8_t b[32];memcpy(b,raw,32);b[20]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));}    // reserved byte
+ for(unsigned i=14;i<28;i++){uint8_t b[32];memcpy(b,raw,32);b[i]=1;crc_fix(b);assert(!tbq_decode(b,32,&d));}   // every reserved byte, the last one too
  {uint8_t b[32];memcpy(b,raw,32);b[28]^=1;assert(!tbq_decode(b,32,&d));}              // CRC
  /* Carrier: the business-15 frame of the lock family, its own tags, each direction only. */
  assert(tba_carrier(wire,raw,false)==74&&!memcmp(wire+6,"TBQ:",4));
  assert(tba_uncarrier(wire,74,back,false)&&!memcmp(back,raw,32));
  assert(!tba_uncarrier(wire,74,back,true)&&!tba_uncarrier(wire,73,back,false));
  {uint8_t w[74];memcpy(w,wire,74);w[10]='G';assert(!tba_uncarrier(w,74,back,false));}
+ for(unsigned i=10;i<74;i++){uint8_t w[74];memcpy(w,wire,74);w[i]='G';assert(!tba_uncarrier(w,74,back,false));}   // each digit, the low one of a byte too
  {uint8_t w[74];memcpy(w,wire,74);memcpy(w+6,"TLK:",4);assert(!tba_uncarrier(w,74,back,false));}
 
  /* Reply round trip and rejections. */
