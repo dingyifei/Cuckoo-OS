@@ -137,6 +137,16 @@ int main(void){
  /* Asked for while unplugged: it applies to the next insertion, and ends at the one after. */
  t+=100*P;svc(&h,80,TBL_F_REPORT|TBL_F_FULL_SET,true,true,t);run(&h,&t,30,s);assert(!s[0]&&!s[1]);
  t+=10*P;run(&h,&t,30,s);assert(s[0]==30&&s[1]==30);
+ /* What the phone reads: in force until the insertion it was used in has ended, not until the next one. A request made while unplugged is in force
+    until it has been used; with one side still fed it is in force on that side. */
+ svc(&h,80,TBL_F_REPORT|TBL_F_FULL_SET,true,true,t);run(&h,&t,30,s);assert(!s[0]&&!s[1]);
+ assert(svc(&h,0,TBL_F_QUERY,true,true,t).words[TBL_W_FLAGS]==3&&svc(&h,0,TBL_F_QUERY,true,true,t+3*P).words[TBL_W_FLAGS]==3);
+ {uint64_t gone=t+7200u*10000u;assert(svc(&h,0,TBL_F_QUERY,true,true,t+4*P).words[TBL_W_FLAGS]==1&&svc(&h,0,TBL_F_QUERY,true,true,gone).words[TBL_W_FLAGS]==1);
+  for(int one=0;one<2;one++){TBHold k=h;uint64_t u=t;for(unsigned i=0;i<10;i++){u+=P;assert(!tbl_keepalive(&k,one,u,source,chip_read,chips,NULL));}
+   assert(svc(&k,0,TBL_F_QUERY,true,true,u).words[TBL_W_FLAGS]==3);}
+  t=gone;assert(svc(&h,80,TBL_F_REPORT|TBL_F_FULL_SET,true,true,t).words[TBL_W_FLAGS]==3&&svc(&h,0,TBL_F_QUERY,true,true,t+100*P).words[TBL_W_FLAGS]==3);
+  t+=100*P;run(&h,&t,30,s);assert(!s[0]&&!s[1]);
+  t+=10*P;assert(svc(&h,0,TBL_F_QUERY,true,true,t).words[TBL_W_FLAGS]==1);run(&h,&t,30,s);assert(s[0]==30&&s[1]==30);}
  /* Cancelled: the limit holds again at once (the next call takes the cancel up). */
  svc(&h,80,TBL_F_REPORT|TBL_F_FULL_SET,true,true,t);run(&h,&t,5,s);assert(!s[0]);
  svc(&h,80,TBL_F_REPORT|TBL_F_FULL_CLEAR,true,true,t);run(&h,&t,12,s);assert(s[0]&&s[1]);

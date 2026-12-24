@@ -97,10 +97,11 @@ void tbl_disarm(TBHold *h){if(h)h->limit.target=0;}
 #define TICKS_PER_SECOND 10000u   /* the 100 us tick */
 static void status(const TBHold *h,uint64_t now,TBAReply *r){
  const TBLimit *l=&h->limit;uint32_t req=l->fo_req;
- bool fo=l->fo_active[0]||l->fo_active[1]||((req&1u)&&(req!=l->fo_seen[0]||req!=l->fo_seen[1]));
+ bool fo=(req&1u)&&(req!=l->fo_seen[0]||req!=l->fo_seen[1]);   /* asked for, not taken up yet */
  unsigned held=0,any=0,target=target_of(l);
  for(int c=0;c<2;c++){
   bool f=fed(h,c,now);any|=f;
+  if(l->fo_active[c]&&(f||!l->fo_ran[c]))fo=true;   /* in force; once used it ends with its insertion, though tbl_step clears it only at the next one */
   if(held_now(h,c,now))held|=1u<<c;
   r->words[TBL_W_LEVEL_LEFT+c]=l->level_ok[c]?l->level[c]:TBL_LEVEL_NONE;
   r->words[TBL_W_WHY_LEFT+c]=!target?TBL_WHY_OFF:!f?TBL_WHY_NO_SOURCE:l->why[c]<=TBL_WHY_LAST?l->why[c]:TBL_WHY_OFF;
