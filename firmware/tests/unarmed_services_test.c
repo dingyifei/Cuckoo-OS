@@ -843,6 +843,15 @@ static void focus_length_case(void){
   assert(reply_data(r,sizeof r)==TF_BYTES&&r[5]==TF_OK&&r[6]==TF_STOPPED&&word_at(r+20)==900000);clock_ms+=1000;run_timers();focus_ready(900);
   focus_opens=false;
 }
+/* A turn of the knob shows what the press does, so the press after it does it, however long the page was open before: it starts the chosen length, and
+ * on a running round it pauses. With no turn the first press after 10 s only shows the page again. */
+static void focus_turn_press_case(void){
+  focus_opens=true;armed();assert(tf_slot_open(&stale_focus)&&focus_drawn.status==TF_IDLE);
+  (void)focus_seconds(20);focus_turn(400);focus_press(TIO_STOCK_KEY_CONFIRM);assert(focus_drawn.status==TF_RUNNING&&focus_drawn.duration_s==2700);
+  (void)focus_seconds(20);focus_turn(400);focus_press(TIO_STOCK_KEY_CONFIRM);assert(focus_drawn.status==TF_PAUSED);
+  (void)focus_seconds(20);focus_press(TIO_STOCK_KEY_CONFIRM);assert(focus_drawn.status==TF_PAUSED);focus_press(TIO_STOCK_KEY_CONFIRM);assert(focus_drawn.status==TF_RUNNING);
+  focus_opens=false;
+}
 
 int main(void){
   unsigned runs=0;
@@ -867,6 +876,7 @@ int main(void){
   focus_dnd_case();
   focus_late_case();
   focus_length_case();
+  focus_turn_press_case();
   focus_limits_case();
   reset(FILL,false);
   printf("PASS unarmed services: app, camera, focus and music on %u unarmed menus (fill intact or canary smashed with stale slots, "
@@ -883,6 +893,7 @@ int main(void){
          "behind the PIN lock an OPEN is BUSY too and an open page goes; the camera's OPEN is BUSY under the overlay, and a running session stays; "
          "a shutter press without an answer leaves \"Taking\" after 5 s, one that the phone confirms stays, and one that the link refuses changes nothing; "
          "under the overlay the focus timer brings no page, and its reminder waits, up to five minutes; a focus round nobody answers is told to the phone for five minutes, and after a stop or a turn on a finished round the length shown is the one that starts; "
+         "a press after a turn of the knob starts or pauses at once, however long the focus page was open; "
          "a focus page lets the panel go after 10 s, tells the phone every 5 s, opens once for a repeated start and not over the music page, and its reminder comes over an open menu\n",runs);
   return 0;
 }
