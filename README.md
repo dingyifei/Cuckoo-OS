@@ -59,8 +59,8 @@ The dashboard on the glasses is a board of six pages. The stock dashboard keeps 
 
 - **Main**, the middle page, lays itself out from what applies now: a large pixel clock, the date and the glasses battery, then the next event, the top to-do, the next turn, a running timer or an event countdown, and small marks when the phone link is lost or a recording runs. An entry for tomorrow has "tmrw" before its title. The data comes from the phone's normal dashboard sync.
 - **The song on Main.** From C44 and firmware 1.0.7.22.2 on, Main can also show the title of the song that plays on your iPhone, in any app, for as long as it plays and there is room. It is off until you turn on "Now playing" for Main under Cuckoo › Glasses › Dashboard and then tap "Send to glasses" there. The title comes over the iPhone's Bluetooth link. After a restart of the glasses it appears once RayNeo AI has connected; sometimes, and after a first pairing, only with the next notification.
-- **The side pages.** Turn the knob one detent per page. To the left: eight tools, then four quick tiles. To the right: the to-do and schedule lists, eight row tiles, then the apps page. At the ends, one more step turns the brightness down (left) or up (right).
-- **Click** a tile to open it. **Hold** the knob 1 s to close a Cuckoo OS page you opened from the board and come back to it. Waking the glasses always lands on Main.
+- **The side pages.** Turn the knob one detent per page. To the left: eight tools, then four quick tiles. To the right: the to-do and schedule lists, eight row tiles, then the apps page. At the ends, one more step shows the brightness, and each step after it turns it down (left) or up (right).
+- **Open a tile.** On a side page, a click marks a column, a row or a single tile. Turn to move the mark, and click again to go in or to open. On Main, a click opens the app list. **Hold** the knob 1 s to close a Cuckoo OS page you opened from the board and come back to it. Waking the glasses always lands on Main.
 - The layout is built in. From C43 and firmware 1.0.7.22.1 on, you can change it on the phone under Cuckoo › Glasses › Dashboard.
 
 <a id="notification-card-16px"></a>
@@ -205,7 +205,7 @@ At the end, report what passed, what failed and what was not run. A passing buil
 |---|---|
 | `ios-addon/` | The iOS addon: build, packaging, tests and the flash guide |
 | `firmware/` | The patched glasses firmware, one tree; the release label is in `firmware/RELEASE` |
-| `firmware-research/` | Stock Strix OS 1.0.5.5 and 1.0.5.12 ZIPs used by the firmware tests and by rebuilds of earlier releases, and older research notes |
+| `firmware-research/` | Stock Strix OS 1.0.5.5 and 1.0.5.12 ZIPs used by the firmware tools and tests and by rebuilds of earlier releases, and the stock addresses behind the recovery backup, with a script that checks them |
 | `dashboard-service/`, `app-gallery/`, `skills/` | The dashboard and mini-app SDK, 20 app templates, and an agent skill |
 | `scripts/` | The check gate, packaging and the source audit |
 | `tools/` | Offline analysis tools |
@@ -215,7 +215,7 @@ At the end, report what passed, what failed and what was not run. A passing buil
 
 ## Privacy and license
 
-Your keys stay in your own iPhone keychain. Cloud chat uploads audio or recognized text to the service you configure. The lyrics lookup sends the song's title, artist and duration to lrclib.net, and the cover lookup sends the title, the artist and your phone's region to Apple; each has its own switch, and from C43 on neither is sent while "Show on glasses" is off and the Music page is closed or the app is in the background. Navigation downloads street maps for the area around your route from OpenFreeMap. Releases contain no personal recordings, chats, credentials, logs or signing keys.
+Your keys stay in your own iPhone keychain. The assistant's speech recognition stays with the RayNeo app and may use its cloud. When your own model or Hermes answers, the recognized text goes to the service you set up, not the audio. Your own model also gets the recent conversation, what you wrote under About me, and the text of a transcript when you clean it up. With Web search on, your model's search terms go to TinyFish. The lyrics lookup sends the song's title, artist and duration to lrclib.net, and the cover lookup sends the title, the artist and your phone's region to Apple; each has its own switch, and from C43 on neither is sent while "Show on glasses" is off and the Music page is closed or the app is in the background. Routes come from Apple Maps. Street maps come from OpenFreeMap, for the area along your route or around you, each only after you allow it. Releases contain no personal recordings, chats, credentials, logs or signing keys.
 
 Original code is under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use or paid distribution needs permission. Earlier MIT grants are not revoked; see [docs/LICENSING.md](docs/LICENSING.md). Third-party components keep their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The pixel font tables in the glasses firmware are made from Fusion Pixel Font and GNU Unifont; both stay under the SIL Open Font License 1.1. RayNeo's own app and firmware stay RayNeo's.
 

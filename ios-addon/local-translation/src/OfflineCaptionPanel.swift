@@ -12,7 +12,7 @@ import UIKit
     private var ports: [CaptionMicrophoneInput.Port] = []
     private var port: CaptionMicrophoneInput.Port?
     private var glasses = true, sid = "", original = "", translated = "", translatedSource = ""
-    private var state = "离线英语识别 · 点击开始后才收音"
+    private var state = "离线英语识别 · 轻点开始后才收音"
     private var starting = false, recording = false, generation = 0
     private var startTask: Task<Void, Never>?, translateTask: Task<Void, Never>?
     private var timer: Timer?, observer: NSObjectProtocol?
@@ -84,14 +84,14 @@ import UIKit
             if !translatedSource.isEmpty { text += "\n" + (showingPreview ? "预译中，后续可能修正：" : "此段已译：") + translatedSource }
             return text
         }
-        return "英语专用，收音可选手机或系统蓝牙麦克风。快速预译：听到约6个词就开始，以后最多每1.2秒发起一次新预译；这是调度间隔，不是总延迟。句末修正，预译可能改写。Hy-MT2 边生成边显示；Apple 每个短块完成后显示。\nASR 约 214 MiB 已内置并校验。Hy-MT2 已内置；Apple 翻译需预先下载语言包。不朗读译文，避免麦克风再次识别播报。"
+        return "英语专用，收音可选手机或系统蓝牙麦克风。快速预译：听到约 6 个词就开始，以后最多每 1.2 秒发起一次新预译；这是调度间隔，不是总延迟。句末修正，预译可能改写。Hy-MT2 边生成边显示；Apple 每个短块完成后显示。\nASR 约 214 MiB 已内置并校验。Hy-MT2 已内置；Apple 翻译需预先下载语言包。不朗读译文，避免麦克风再次识别播报。"
     }
     override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
         TIODesign.styleRow(cell); cell.textLabel?.numberOfLines = 0; cell.detailTextLabel?.numberOfLines = 0
         if path.section == 0 {
             cell.textLabel?.text = ["收音来源", "翻译方式", "同步眼镜字幕", "快速预译"][path.row]
-            cell.detailTextLabel?.text = path.row == 0 ? (port?.name ?? "默认手机麦克风 · 点击选择") : path.row == 1 ? providerName : path.row == 2 ? (glasses ? "开启 · 仅显示，不启用眼镜录音" : "关闭 · 仅在手机显示") : (fastTranslation ? "开启 · 不等整句，边说边修正" : "关闭 · 等稳定语块后翻译")
+            cell.detailTextLabel?.text = path.row == 0 ? (port?.name ?? "默认手机麦克风 · 轻点选择") : path.row == 1 ? providerName : path.row == 2 ? (glasses ? "开启 · 仅显示，不启用眼镜录音" : "关闭 · 仅在手机显示") : (fastTranslation ? "开启 · 不等整句，边说边修正" : "关闭 · 等稳定语块后翻译")
             cell.accessoryType = .disclosureIndicator
         } else { cell.textLabel?.text = "准备 Apple 英中语言包"; cell.accessoryType = .disclosureIndicator }
         return cell
@@ -168,7 +168,7 @@ import UIKit
                 self.state = "正在本机收音 · " + selected.name; self.refresh()
                 self.timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in Task { @MainActor [weak self] in self?.pump() } }
             } catch {
-                if self.generation == epoch { self.stop(error is CancellationError ? "已取消" : "启动失败：请检查麦克风权限、模型完整性及眼镜连接；可关闭同步眼镜单测收音") }
+                if self.generation == epoch { self.stop(error is CancellationError ? "已取消" : "启动失败：请检查麦克风权限、模型完整性及眼镜连接；可关闭“同步眼镜字幕”单独测试收音") }
             }
         }
     }
@@ -215,7 +215,7 @@ import UIKit
     private func pump() {
         guard recording else { return }
         translateNext()
-        if Date().timeIntervalSince(started) >= 1200 { stop("20分钟保护到期，已停止"); return }
+        if Date().timeIntervalSince(started) >= 1200 { stop("已达到 20 分钟上限，已停止"); return }
         guard !sid.isEmpty else { return }
         let status = CaptionHost.call("status")
         guard status["sid"] as? String == sid, status["phase"] as? String == "ready" else { stop("眼镜会话已结束，收音同步停止"); return }

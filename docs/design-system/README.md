@@ -43,7 +43,7 @@ Cuckoo OS has two surfaces that work as a pair. The **phone** is where people se
 **Type.**
 - Use only the text styles `large-title`, `title2`, `title3`, `headline`, `body`, `subheadline`, `footnote` and `caption`, through `UIFont preferredFontForTextStyle:`. Set `adjustsFontForContentSizeCategory = YES`.
 - Never use `systemFontOfSize:` in phone chrome. The `tio-design-literals` test group (`ios-addon/tests/design_literals.py`) fails on any fixed font size or color literal outside `TIODesign` and the glasses-preview surfaces it lists.
-- Use monospaced digits (`caption` + `UIFontDescriptorFeatureSettings`) for sizes, hashes and timers.
+- Use monospaced digits (`TIODesignMonospacedDigitFont`) for sizes, hashes and timers.
 - Layouts must work at AX5. Rows grow, and horizontal button pairs stack vertically above `accessibilityLarge`.
 
 **Layout.**
@@ -69,7 +69,7 @@ Cuckoo OS has two surfaces that work as a pair. The **phone** is where people se
 
 The glasses are not a small phone. The field of view is about 23.5°, so the centre of it has to stay clear for the real world. There is no eye tracking. Edges lose brightness and color. Input is one-dimensional. Design for a two-second glance.
 
-**1. Size everything by angle.** One degree is `lens-ppd` pixels (24.8, an unverified estimate). Write sizes as angles and convert, so that a measured ppd changes one number. Human-factors practice (for example MIL-STD-1472) puts minimum legible character height around 16–24 arcminutes. Our floor is `lens-min` (16px, about 39′ em and about 27′ cap height). Use only the ramp `lens-hero` 48, `lens-primary` 32, `lens-title` 24, `lens-body` 20, `lens-label` 18, `lens-min` 16. On our own pages the glasses draw `lens-min`, `lens-label` and `lens-body` with the 16px glyphs of turbo-px16, our pixel font, each in its own role's box and on its base line; a letter is 8px wide and a Chinese character 16px. `lens-title` is the 12px pixel font doubled: 12px a letter, 24px a Chinese character. A row that holds a character the pixel tables lack, or that would not fit its box in pixel letters, is drawn whole in the stock font of its size, so one row never mixes two fonts. There are no pixel letters for 26, 28, 32 and 48px, which stay in the stock font. 14px is retired. The lock screen's PIN digit is a drawn glyph like the navigation turn arrow, not type: 34×50 px with 5 px round strokes, so it is not bound by the ramp.
+**1. Size everything by angle.** One degree is `lens-ppd` pixels (24.8, an unverified estimate). Write sizes as angles and convert. In firmware the shared tokens (`tio_ui.h`) follow that one number. The page layouts are fitted in pixels at 24.8 and refuse to build at any other value, so a measured ppd that differs means laying the pages out again. Human-factors practice (for example MIL-STD-1472) puts minimum legible character height around 16–24 arcminutes. Our floor is `lens-min` (16px, about 39′ em and about 27′ cap height). Use only the ramp `lens-hero` 48, `lens-primary` 32, `lens-title` 24, `lens-body` 20, `lens-label` 18, `lens-min` 16. On our own pages the glasses draw `lens-min`, `lens-label` and `lens-body` with the 16px glyphs of turbo-px16, our pixel font, each in its own role's box and on its base line; a letter is 8px wide and a Chinese character 16px. `lens-title` is the 12px pixel font doubled: 12px a letter, 24px a Chinese character. A row that holds a character the pixel tables lack, or that would not fit its box in pixel letters, is drawn whole in the stock font of its size, so one row never mixes two fonts. There are no pixel letters for 26, 28, 32 and 48px, which stay in the stock font. 14px is retired. The lock screen's PIN digit is a drawn glyph like the navigation turn arrow, not type: 34×50 px with 5 px round strokes, so it is not bound by the ramp.
 
 **2. Priority runs bottom-up.** The display sits high in the field of view, so the lower an item sits, the closer it is to where the eye naturally rests.
 - **Band B** (`lens-band-b`, y 112–172) holds the single thing the page is for: the turn and distance, the current lyric, the timer, the answer.
@@ -77,7 +77,7 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
 - **Band T** (`lens-band-t`, y 12–56) holds ambient information: time and battery, the road being passed, the page title, and the transient hint.
 - **The top `lens-reserve-top`** (12px) and the bottom `lens-reserve-bottom` (8px) stay empty, which leaves room for the display-height and depth shift. The app's display-height setting only moves this window inside a fixed optical field.
 - **Within a band, primary text stays inside `lens-core-x`** (x 40–500), where both eyes overlap. Glyphs such as the turn arrow and album art may use the side insets.
-- **A spatial element may span bands.** The map (192×144) sits in the right column and is anchored to the bottom of band B.
+- **A spatial element may span bands.** The map (148×144) sits in the right column and is anchored to the bottom of band B.
 
 **3. Black is the container.** The waveguide adds light, so `lens-black` is see-through.
 - Never draw filled boxes, cards, backgrounds or button shapes. Group items by position and intensity.
@@ -95,7 +95,7 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
 - They never occupy band B. A permanent footer would spend the most valuable row on text that is read once.
 - A command's confirmation is transient too: on the Music page a glyph and a word in band T at `lens-high` for `lens-feedback-ms` (1 s), then the hint or the track returns (LyricStack, TMG25).
 
-**6. Motion.** Focus and caret moves use `lens-move-ms` (160ms ease-out, or 120ms on a page change). The map blends in 180ms. There is no ambient or looping animation, and nothing moves while the wearer isn't giving input, except live data.
+**6. Motion.** In the menu, focus and caret moves use `lens-move-ms` (160ms ease-out, or 120ms on a page change); on other pages they are immediate. Between two positions from the phone the map moves on at the last speed, for at most 8 s, and a correction is spread over at least 1 s (`nav_map.h`). There is no ambient or looping animation, and nothing moves while the wearer isn't giving input, except live data.
 
 **7. Update rate.** Navigation data arrives at no more than 1 Hz, so layout must not reflow on each update. Fix the slots and change only the text inside them.
 
@@ -115,13 +115,13 @@ On stock 1.0.7.22 the app list is stock's: it moves at stock's own rate, and `le
 ## Iconography
 
 - **Phone:** SF Symbols only, in `label` or `accent`.
-  - Home's function tiles use a 30pt `icon-tile` (`radius-sm`) with a 15pt semibold glyph. Setting rows on Glasses, Settings and Developer carry no icon.
+  - Home's function tiles use a 30pt `icon-tile` (`radius-sm`) with a semibold glyph that fills a 20pt square. Setting rows on Glasses, Settings and Developer carry no icon.
   - Tile colors by section: Glasses `accent-fill`/`on-accent`, Assistant `tile-assistant`, Media `tile-media`, Developer `tile-developer`, each with a white glyph.
   - No custom image icons.
 - **Glasses:**
   - Menu icons are 16 outline glyphs on a 48×48 grid with a 2.6-unit round stroke and no fills: nine for RayNeo's own apps and seven for ours. The SVG sources are the single source of truth, encoded to 4 bpp in `focus_menu_icons.h` (48px) and `tile_art.h` (68px). On Strix OS 1.0.7.22 RayNeo's apps get theirs by full package name; Muse, plug-ins and apps the firmware doesn't know keep their own pictures. The Carousel layout is stock's one-app list there and shows every icon at 68px, drawn from the SVG at that size. The grid draws ours at 32px (2 rows) or 28px (3 rows), and shrinks RayNeo's from the 68px picture to 30px or 26px, focused or not. On older bases our own carousel draws them at 80px (centre), 48 and 36px (neighbours), 64, 40 and 32px while a route runs. No focused icon passes `lens-peak-max`: the brightest is Translation at 68px, with 0.448, so a heavier line in that drawing or a larger size needs a new measurement (`firmware/tests/tmg8_icons_test.py`).
   - App and card icons are 1-bit (`mono1-msb`).
-  - Turn arrows are drawn as 64×64 strokes 8px wide.
+  - Turn arrows are drawn in a 64×56 box, which fits band B, with strokes 7px wide.
   - All of them are single-ink `lens-full`, or `lens-mid` when unfocused.
   - No emoji, and no pictograms smaller than 24px (about 1°).
 

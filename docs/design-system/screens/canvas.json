@@ -81,7 +81,7 @@
    "y": 3570,
    "w": 1320,
    "h": 970,
-   "title": "Phone · Knob calibration · shipped C11",
+   "title": "Phone · Wheel calibration · shipped C11",
    "page": "phone"
   },
   "Assistant.dc.html": {
@@ -366,7 +366,7 @@
   "n-knob": {
    "x": 1360,
    "y": 3570,
-   "text": "Shipped in C11. Knob calibration. The actions were plain rows. Proposed: numbered steps, a large tabular result, and buttons whose set changes with state (Start, then Finish and Cancel).",
+   "text": "Shipped in C11. Wheel calibration. The actions were plain rows. Proposed: numbered steps, a large tabular result, and buttons whose set changes with state (Start, then Finish and Cancel).",
    "w": 340,
    "fill": "green",
    "page": "phone"

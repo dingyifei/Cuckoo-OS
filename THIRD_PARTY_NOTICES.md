@@ -36,7 +36,7 @@ The two stock firmware ZIPs under `firmware-research/` and the stock parts of ev
 
 ## RayNeo app and its SDKs
 
-The RayNeo app is a user-supplied interoperability target, not a component licensed by this repository. This source release contains no official app executable, decrypted image, IPA, vendor framework, signing material, credentials or account session. Vendor app and SDK rights are unchanged. The AMap SDK and services keep their own terms and require the user's own configuration.
+The RayNeo app is a user-supplied interoperability target, not a component licensed by this repository. This source release contains no official app executable, decrypted image, IPA, vendor framework, signing material, credentials or account session. Vendor app and SDK rights are unchanged. The AMap SDK that the official app contains keeps its own terms; Cuckoo OS has no AMap navigation of its own.
 
 ## On-device translation module
 
@@ -44,9 +44,9 @@ The models and libraries of the optional module in `ios-addon/local-translation/
 
 ## Research prereleases for Strix OS 1.0.4.12
 
-The GitHub prereleases `firmware-strix-1.0.4.12-turbophoto-r3`, `firmware-strix-1.0.4.12-tnv1` and `firmware-strix-1.0.4.12-tmu1` contain experimental modified OTA archives. The first two also contain the AP image, and the first a locally repacked original-content baseline. Original firmware code, libraries and resources in them remain copyrighted by RayNeo, Bestechnic and their respective rights holders and are not relicensed under the repository's PolyForm license. Original research code follows the repository license. No official endorsement or guaranteed recovery is implied. The embedded Turbo portrait is published with permission.
+The GitHub prereleases `firmware-strix-1.0.4.12-turbophoto-r3`, `firmware-strix-1.0.4.12-tnv1` and `firmware-strix-1.0.4.12-tmu1` of the upstream project ([Turbo1123/Turbo-IO](https://github.com/Turbo1123/Turbo-IO/releases)) contain experimental modified OTA archives. The first two also contain the AP image, and the first a locally repacked original-content baseline. Original firmware code, libraries and resources in them remain copyrighted by RayNeo, Bestechnic and their respective rights holders and are not relicensed under the repository's PolyForm license. Original research code follows the repository license. No official endorsement or guaranteed recovery is implied. The embedded Turbo portrait is published with permission.
 
-These are high-risk research specimens, not production firmware. The baseline is not a full flash backup or a validated unbrick image. Their source folder, `firmware-research/strix-1.0.4.12/`, is in git history, including `docs/SAFETY.md`, which must be read before handling them.
+These are high-risk research specimens, not production firmware. The baseline is not a full flash backup or a validated unbrick image. Their source folder, `firmware-research/strix-1.0.4.12/`, is in git history, including `docs/SAFETY.md`, which must be read before handling them: `git show 915928a0^:firmware-research/strix-1.0.4.12/docs/SAFETY.md` (in Chinese).
 
 ## General
 

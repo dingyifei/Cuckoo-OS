@@ -1,6 +1,6 @@
 # media_wirelog.py
 
-Offline decoder for the TMG24 and TMG25 music records in phone wire-log captures (`wirelog-*.jsonl`). Python 3 stdlib only, no network.
+Offline decoder for the music records of TMG24 and later firmware in phone wire-log captures (`wirelog-*.jsonl`). Python 3 stdlib only, no network.
 
     python3 -I media_wirelog.py [--text] PATH...
 

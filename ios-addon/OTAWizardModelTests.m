@@ -282,7 +282,7 @@ static void CheckRecordAtLaunch(void) {
 static void CheckRestartText(void) {
     for (NSString *language in @[TIOLangEnglish,TIOLangChinese]) {
         BOOL en=[language isEqual:TIOLangEnglish];
-        assert([TIOTextForLanguage(@"ota.install.after", language) isEqualToString:en?@"When the glasses restart, leave RayNeo open until they have reconnected. Then close RayNeo completely, open it again and tap Refresh status once in Glasses runtime.":@"眼镜重启后，请保持 RayNeo 打开，直到眼镜重新连接。然后完全关闭并重新打开 RayNeo，并在“眼镜运行状态”中点按一次“刷新状态”。"]);
+        assert([TIOTextForLanguage(@"ota.install.after", language) isEqualToString:en?@"When the glasses restart, leave RayNeo open until they have reconnected. Then close RayNeo completely, open it again and tap Refresh status once in Glasses runtime.":@"眼镜重启后，请保持 RayNeo 打开，直到眼镜重新连接。然后完全关闭并重新打开 RayNeo，并在“眼镜运行状态”中轻点一次“刷新状态”。"]);
         assert([TIOTextForLanguage(@"ota.install.confirm.message", language) containsString:@"80"]);
     }
 }

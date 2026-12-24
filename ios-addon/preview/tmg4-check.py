@@ -160,10 +160,10 @@ FLASH_COPY={'flashcopy-new':(('No copy yet','尚无副本'),[['status','backup',
     'flashcopy-temperature':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,('wait 5 minutes and try again','等待 5 分钟后再试')),
     'flashcopy-noanswer':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,
         ('No answer from the glasses. Turn Bluetooth off in Settings, wait 10 seconds and turn it on again. Never tap Unpair, Unbind, Remove or Forget This Device. Then try again.',
-         '眼镜没有回应。请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿点按“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
+         '眼镜没有回应。请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿轻点“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
     'flashcopy-transfer':(('Not complete','未完成'),[['status','backup','run'],[],['share','delete']],('Continue copying','继续复制'),None,
         ('A part did not arrive whole after three tries. If notifications or other glasses functions have stopped too, turn Bluetooth off in Settings, wait 10 seconds and turn it on again. Never tap Unpair, Unbind, Remove or Forget This Device. Then try again.',
-         '某一段尝试三次后仍未完整收到。如果通知或其他眼镜功能也停止响应，请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿点按“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
+         '某一段尝试三次后仍未完整收到。如果通知或其他眼镜功能也停止响应，请在“设置”中关闭蓝牙，等待 10 秒后重新打开。切勿轻点“解绑”“取消配对”“移除”或“忽略此设备”。然后再试。')),
     'flashcopy-installer-a':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None),
     'flashcopy-installer-b':(('No copy yet','尚无副本'),[['status','backup','run'],[],[]],('Copy flash','复制闪存'),None,None)}
 # The amount (flashDump.detail.amount): what is there, of the 58.1 MB, with a whole percent that reads 100
@@ -353,7 +353,7 @@ MENU_FOOTER_ANY={'en':'Smaller steps move faster; on Strix OS 1.0.7.22 only insi
 MENU_PER_TURN_PAGES={'en':'inside Cuckoo pages','zh-Hans':'在咕咕页面内'}
 MENU_WORDS={'en':{'layout':'Layout','wheel':'Wheel','tiles':'Tiles','step':'Wheel step','fast':'Fast turns','fastNormal':'Normal','fastStrong':'Strong','items':'items per turn','footer':'Smaller steps move the menu faster.','needs':'Needs newer firmware',
                   'carousel':'Carousel needs newer firmware.','unread':'Not read yet','tileRow':'Tile order and visibility','saved':'Saved on the glasses','notSaved':'Not saved','sending':'Sending…','notRead':'Not read'},
-    'zh-Hans':{'layout':'布局','wheel':'滚轮','tiles':'入口','step':'滚轮步长','fast':'快速转动','fastNormal':'标准','fastStrong':'强','items':'每圈约','footer':'步长越小，菜单移动越快。','needs':'需要更新的固件',
+    'zh-Hans':{'layout':'布局','wheel':'旋钮','tiles':'入口','step':'旋钮步长','fast':'快速转动','fastNormal':'标准','fastStrong':'强','items':'每圈约','footer':'步长越小，菜单移动越快。','needs':'需要更新的固件',
                'carousel':'轮播需要更新的眼镜固件。','unread':'尚未读取','tileRow':'入口顺序与显示','saved':'已保存到眼镜','notSaved':'未保存','sending':'正在发送…','notRead':'未能读取'}}
 def check_layout(screen,report,lang,stem,size):
     """The lens preview, the layout segments with their save line, the wheel step as one setting row and the tile order row. The first two
@@ -544,14 +544,14 @@ BATTERY_WORDS={'en':{'holdRow':'Hold','hold':'Measurement only','on':'On','off':
                'held':'保持在 80%','target':'充到此电量停止','saved':'已保存到眼镜','full':'本次充满','needs':'需要更新的固件',
                'heldLine':'仅在这部手机连接眼镜时保持。','readAt':'读取时间 12:00:00。下拉可重新读取。','readAtShort':'读取时间 12:00:00',
                'readings':'全部读数','capacity':'容量','cycles':'循环次数','temperature':'温度','voltage':'电压','choiceOff':'100%（关闭）',
-               'choiceFooter':'每侧充到此电量即停止充电，低于此值 5 后再继续充电。',
+               'choiceFooter':'每侧充到此电量即停止充电，降到比它低 5 个百分点后再继续充电。',
                'offLine':'关闭：充满为止','unreadable':'这一侧没有返回任何数值。','footerMain':'循环次数是最可靠的数字。'}}
 # The Health table of the fixture's chips (left, right): capacity against the 120 mAh label, whole cycles, 10 mV.
 HEALTH_VALUES={'capacity':('99%','96%'),'cycles':('152','151'),'temperature':('25.5 °C','26.0 °C'),'voltage':('3.98 V','3.98 V')}
 LOG_ROWS=('battery-log-log-record','battery-log-log-status','battery-log-log-share')
 LIMIT_ROWS=('battery-limit-target','battery-limit-report','battery-limit-status','battery-limit-sides','battery-limit-charger','battery-limit-full')
 LIMIT_WORDS={'en':{'held':'Held at 80%','side':'held','full':'Charge to full this time','footer':'charge it again once it shows less than this level minus 5','charger':'USB; has not asked'},
-    'zh-Hans':{'held':'保持在 80%','side':'已保持','full':'本次充满','footer':'显示电量低于此值减 5 后再继续充电','charger':'USB；自眼镜启动以来未询问'}}
+    'zh-Hans':{'held':'保持在 80%','side':'已保持','full':'本次充满','footer':'显示电量降到比它低 5 个百分点以上后再继续充电','charger':'USB；自眼镜启动以来未询问'}}
 HOLD_ROWS=('battery-hold-hold-status','battery-hold-hold-ended','battery-hold-hold-10s','battery-hold-hold-60s','battery-hold-hold-10m','battery-hold-hold-release')
 # The fixture's chips (BatteryInfoUI.m PreviewWord): side -> row id suffix -> text the value must contain.
 BATTERY_VALUES={'left':{'cycles':'152.25','level':'80.5','voltage':'3.980','current':'-12.5','temperature':'25.5','capacity':'118.5','voltage-range':'4.26','temperature-range':'45'},
@@ -950,7 +950,7 @@ INFO_SCREENS={'info-settings':{'en':('Settings',['Answer with','Custom model','H
                              'zh-Hans':('Hermes',['它做什么','会发送什么','耗时的任务','Hermes 无法回答时','征求同意','如何设置'],'完成')},
               'info-clenchLab':{'en':('Clench Lab',['Lab sessions'],'Done'),'zh-Hans':('咬合实验',['实验记录'],'完成')},
               'info-knowledge':{'en':('Knowledge & agents',['Connect your knowledge'],'Done'),'zh-Hans':('知识库与 Agent',['连接你的知识'],'完成')},
-              'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Fast turns','Tile order and visibility','Picture'],'Done'),'zh-Hans':('菜单与滚轮',['布局','滚轮步长','快速转动','入口顺序与显示','示意图'],'完成')},
+              'info-menuLayout':{'en':('Menu and wheel',['Layout','Wheel step','Fast turns','Tile order and visibility','Picture'],'Done'),'zh-Hans':('菜单与旋钮',['布局','旋钮步长','快速转动','入口顺序与显示','示意图'],'完成')},
               'info-board':{'en':('Dashboard',['Pages','The ends','Sending','The picture'],'Done'),'zh-Hans':('仪表盘',['页面','两端','发送','预览图'],'完成')},
               'info-flashDump':{'en':('Flash copy',['What it is','Order and time','What it changes','What it leaves out','During a copy','When it does not run','Checking the backup','Privacy','If the glasses drop'],'Done'),
                                 'zh-Hans':('闪存副本',['这是什么','顺序和时间','会改变什么','不包含什么','复制期间','何时不会运行','检查备份','隐私','眼镜断开时'],'完成')},
@@ -1109,8 +1109,8 @@ def check_focus(screen,report,lang,stem):
 # Tile order (MenuLayoutUI.m TIOTileEditorPreviewController): tiles-unread's first read is not sent and Save is tapped after it; tiles-leave
 # edits and taps Back; tiles-restore taps Restore: these two show their question. tiles-kept edits, then the page reads by itself.
 TILE_SCREENS=('tiles-unread','tiles-kept','tiles-leave','tiles-restore')
-TILE_WORDS={'en':{'kept':'The glasses were read. Your unsaved order is still shown: Save to glasses sends it, Read from glasses replaces it.','uncertain':'No verified acknowledgment. Open the glasses menu and read again; no automatic retry.','tiles-leave':'Discard tile changes?','tiles-restore':'Restore the built-in order?'},
-            'zh-Hans':{'kept':'已读取眼镜上的设置。此处仍显示您未保存的顺序：“保存到眼镜”会发送它，“读取眼镜设置”会替换它。','uncertain':'未收到有效确认。请打开眼镜菜单并重新读取，不会自动重试。','tiles-leave':'放弃入口的更改？','tiles-restore':'恢复内置顺序？'}}
+TILE_WORDS={'en':{'kept':'The glasses were read. Your unsaved order is still shown: Save to glasses sends it, Read from glasses replaces it.','uncertain':'No verified acknowledgement. Open the menu on the glasses and read again; no automatic retry.','tiles-leave':'Discard tile changes?','tiles-restore':'Restore the built-in order?'},
+            'zh-Hans':{'kept':'已读取眼镜上的设置。此处仍显示你未保存的顺序：“保存到眼镜”会发送它，“读取眼镜设置”会替换它。','uncertain':'未收到有效确认。请打开眼镜菜单并重新读取，不会自动重试。','tiles-leave':'放弃入口的更改？','tiles-restore':'恢复内置顺序？'}}
 def check_tiles(screen,report,lang,stem):
     """Save is not offered before the order was read, so a failed read is never followed by a write of the built-in order; leaving
     with an edit and Restore each ask first."""
@@ -1135,7 +1135,7 @@ def check_tiles(screen,report,lang,stem):
 MUSIC_SCREENS=('music','music-timeout','music-controls')
 MUSIC_WORDS={'en':{'timeout':'Screen timeout','choices':['Never','30 s','1 min'],'never':'Dark after 1 min with nothing playing','developer':'Developer',
                    'controls':['Previous','Play or pause','Next'],'playing':'Playing','lead':['Lyrics lead','0.5 s']},
-             'zh-Hans':{'timeout':'熄屏时间','choices':['常亮','30 秒','1 分钟'],'never':'没有播放时，1 分钟后熄屏','developer':'开发者',
+             'zh-Hans':{'timeout':'息屏时间','choices':['常亮','30 秒','1 分钟'],'never':'没有播放时，1 分钟后息屏','developer':'开发者',
                         'controls':['上一首','播放或暂停','下一首'],'playing':'播放中','lead':['歌词提前','0.5 秒']}}
 def check_music(screen,report,lang,stem):
     tag=' in '+str(stem);w=MUSIC_WORDS[lang];rows=[r for s in report['sections'] for r in s['rows']]
@@ -1259,7 +1259,7 @@ BOARD_FIRST={'board':(('The glasses use the built-in layout','眼镜正在使用
              'board-edit':(('The glasses use the built-in layout','眼镜正在使用内置布局'),('Send to glasses','发送到眼镜'),False)}
 BOARD_PAGES=['page-left-2','page-left-1','page-main','page-right-1','page-right-2','page-right-3','add']
 # The footer of the pages, and what the Reset row says when it can't be pressed.
-BOARD_NOTES={'board-changed':("Events won't show",'日程不会显示'),'board-kept':("This layout has parts this app can't change",'此布局含有本应用无法更改的部分')}
+BOARD_NOTES={'board-changed':("Events won't show",'日程不会显示'),'board-kept':("This layout has parts this app can't change",'此布局含有本 App 无法更改的部分')}
 BOARD_RESET={'board':('Nothing to reset','无需恢复'),'board-edit':('Nothing to reset','无需恢复'),'board-changed':('Nothing to reset','无需恢复'),'board-sending':('Nothing to reset','无需恢复'),
              'board-failed':('Nothing to reset','无需恢复'),'board-firmware':('Needs newer firmware','需要更新的固件'),'push-board':('Not connected','未连接')}
 # The pages under it: screen -> (class, title, the headers of the groups).
