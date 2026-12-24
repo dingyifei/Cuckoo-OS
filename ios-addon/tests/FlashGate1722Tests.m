@@ -53,14 +53,16 @@ static BOOL Start(void){return !TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sen
 static NSInteger Stage(void){return [TIOOTAFlashStatus()[@"stage"] integerValue];}
 static BOOL Read(void){return [TIOOTAFlashStatus()[@"recentTargetVersionRead"] boolValue];}
 static NSDictionary *Page(void){return TIOOTAWizardSnapshot(@{@"installer":@{@"stand":@(TIOInstallerStandNotRead)},@"flash":TIOOTAFlashStatus(),@"feed":TIOExperimentalOTAFeedStatus(),@"guard":TIOOTAGuardStatus(),@"prefs":Prefs,@"packageOK":@YES,@"directoryOK":@YES});}
-// "Turn off Auto Update" on the wizard's page, on this process's own preferences: with one account's switch it is off afterwards, in the form it
-// had. With two accounts, or a value it doesn't know, nothing is guessed and nothing changes.
+// "Turn off Auto Update" on the wizard's page: with one account's switch it is off afterwards, in the form it had. With two accounts, or a value
+// it doesn't know, nothing is guessed and nothing changes. The preferences are a file in this run's own folder: a process's standard ones go by
+// its name and are the user's, so two runs at the same time would change each other's.
 static void AutoUpdateOff(void){
-    NSUserDefaults *d=NSUserDefaults.standardUserDefaults;NSString *one=@"one_ota_firmware_auto_update",*two=@"two_ota_firmware_auto_update";
+    NSUserDefaults *d=[[NSUserDefaults alloc]initWithSuiteName:[Home stringByAppendingPathComponent:@"preferences"]];Method m=class_getClassMethod(NSUserDefaults.class,@selector(standardUserDefaults));
+    IMP real=method_setImplementation(m,imp_implementationWithBlock(^id(__unused id c){return d;}));NSString *one=@"one_ota_firmware_auto_update",*two=@"two_ota_firmware_auto_update";
     void (^clear)(void)=^{[d removeObjectForKey:one];[d removeObjectForKey:two];};clear();assert(!TIOOTAFlashDisableAutoUpdate());
     for(id on in @[@YES,@"true"]){[d setObject:on forKey:one];assert(TIOOTAFlashDisableAutoUpdate()&&[[d objectForKey:one] isEqual:[on isEqual:@YES]?@NO:@"false"]&&TIOOTAAutoUpdateDisabled(d.dictionaryRepresentation));}
     [d setObject:@1.5 forKey:one];assert(!TIOOTAFlashDisableAutoUpdate()&&[[d objectForKey:one] isEqual:@1.5]);
-    [d setObject:@YES forKey:one];[d setObject:@YES forKey:two];assert(!TIOOTAFlashDisableAutoUpdate()&&[[d objectForKey:one] isEqual:@YES]&&[[d objectForKey:two] isEqual:@YES]);clear();
+    [d setObject:@YES forKey:one];[d setObject:@YES forKey:two];assert(!TIOOTAFlashDisableAutoUpdate()&&[[d objectForKey:one] isEqual:@YES]&&[[d objectForKey:two] isEqual:@YES]);clear();method_setImplementation(m,real);
 }
 static NSUInteger Asked,Dropped;   // installer questions so far; authorizations ended by the connection so far
 static BOOL Authorize(NSString **why){NSError *e=nil;BOOL ok=TIOOTAFlashAuthorize(&e);assert(ok==!e);if(why)*why=e.localizedDescription;return ok;}

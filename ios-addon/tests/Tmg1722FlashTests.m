@@ -122,6 +122,8 @@ int main(int argc,const char **argv){@autoreleasepool{
     {NSError *err=nil;assert(TIOOTASelectPackage(0,&err)&&TIOOTASelectedPackageIndex()==0);}
     NSData *start=F(4,@{@"Mode":@2},nil);
     NSMutableData *dup=[start mutableCopy];V(dup,16);V(dup,4);assert(!TIOOTAFrame(dup));assert(!TIOOTAFrame([NSData dataWithBytes:"\x08\x81\x00\x10\x04" length:5]));
+    // No number has more than 32 bits, in field 5 either, whose value nothing else looks at.
+    NSMutableData *fits=[start mutableCopy];V(fits,40);NSMutableData *wide=[fits mutableCopy];[fits appendBytes:"\xff\xff\xff\xff\x0f" length:5];[wide appendBytes:"\x80\x80\x80\x80\x10" length:5];assert(TIOOTAFrame(fits)&&!TIOOTAFrame(wide));
     assert(!TIOOTAFlashBuild());assert(!TIOOTAFlashProtected());assert(!TIOOTAFlashAuthorize(nil));
     // The stops on this test binary, which is no host: the host stop always, then a request stop for a feed
     // status that lacks the count or counts one, then a package stop for anything foreign in the folder.
