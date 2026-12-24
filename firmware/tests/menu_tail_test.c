@@ -194,6 +194,7 @@ bool tio_knob_wrap(void){fprintf(stderr,"FAIL: a wrap was asked for\n");abort();
 void stock_motion_jump(void *motion,int i){(void)motion;fprintf(stderr,"FAIL: the list jumped to %d\n",i);abort();}
 void stock_rebuild(void *p){assert(p==app);stock_calls[S_REBUILD]++;}
 static uint8_t chooser[16];void *stock_chooser(void){return chooser;}   /* stock's shortcut chooser, never up here */
+void *volatile tio_notif_page;   /* no notification card either */
 void stock_labels(void *p){assert(p==app);stock_calls[S_LABELS]++;}
 #endif
 

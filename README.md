@@ -68,7 +68,7 @@ The dashboard on the glasses is a board of six pages. The stock dashboard keeps 
 ### Notifications
 
 - **A wider card** with a 16 px pixel font, square corners and five lines of text. The app name and the bell are dimmer than the message.
-- **Long cards page with the knob,** one page per detent. Each later page starts with its number, as in "2» ". On a reply card the knob moves the reply choice.
+- **Long cards page with the knob,** one page per detent. Each later page starts with its number, as in "2» ". On a reply card the knob moves the reply choice. From firmware 1.0.7.22.2 on, a page such as Music that is open behind a card doesn't get the turn.
 - **Cards that are gone are skipped.** A card still waiting its turn doesn't show once you have opened or cleared its notification on the phone.
 
 <a id="music-controls"></a><a id="music-any-app"></a>
