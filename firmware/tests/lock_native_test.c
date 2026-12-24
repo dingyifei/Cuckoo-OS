@@ -52,7 +52,8 @@ unsigned tgr_ota_status(void *s){(void)s;return ota?1:0;}
 bool nav_bonded(void *l){(void)l;return bonded;}bool nav_folded(void *i){(void)i;return folded;}bool focus_screen_on(void){return screen;}
 int nav_connection(unsigned f){(void)f;return connected;}
 int tdp_rnlink_send(unsigned b,const uint8_t *p,unsigned n,void *cb){(void)cb;assert(b==TIO_STOCK_RNLINK_BUSINESS&&n==74);memcpy(last_reply,p,74);replies++;return 0;}
-int nav_force_off(void){force_off_calls++;screen=false;return 0;}
+static void (*force_off_spy)(void);   /* looks at the lock at the moment of the call */
+int nav_force_off(void){force_off_calls++;if(force_off_spy)force_off_spy();screen=false;return 0;}
 void nav_screen_on(bool on){screen_on_calls++;screen=on;}
 static bool ctx_null;void *tgr_indev_driver(void *indev){(void)indev;return ctx_null?NULL:wheel_ctx;}
 void *stream_display_next(void *d){return d?NULL:display;}
@@ -169,17 +170,21 @@ TNWidgets tn_lvgl_widgets(void){return (TNWidgets){.idle=w_idle,.root=w_obj,.can
 /* An in-memory /mnt/nand_data with fault switches. */
 typedef struct {char path[64];uint8_t data[64];size_t n;bool exists;} File;
 static File files[2];static int writes;static bool write_fail;static int fail_bank=-1;static bool read_fail;static int err;
-typedef struct {File *f;size_t pos;bool w;} Handle;
+typedef struct {File *f;size_t pos;bool w;size_t flushed,synced;} Handle;
+/* Faults of one write (flush, sync, close, at most write_max bytes a call), and what a power cut would lose: unsynced counts
+ * the writes that were closed without an error although their bytes were not flushed and then synced. */
+static bool flush_err,sync_err,close_err;static size_t write_max;static int unsynced;static Handle *writing;
 static File *lookup(const char *p){for(int i=0;i<2;i++)if(!strcmp(files[i].path,p))return &files[i];return NULL;}
 static bool mounted=true,statfs_fail;
 void *tap_fs_fopen(const char *p,const char *m){File *f=lookup(p);assert(f);if(!mounted){err=2;return NULL;}   /* an unmounted path does not resolve */
- if(m[0]=='r'&&read_fail){err=5;return NULL;}if(m[0]=='r'&&!f->exists){err=2;return NULL;}if(m[0]=='w'){if(write_fail||(fail_bank>=0&&f==&files[fail_bank]))return NULL;f->exists=true;f->n=0;writes++;}Handle *h=calloc(1,sizeof *h);h->f=f;h->w=m[0]=='w';return h;}
+ if(m[0]=='r'&&read_fail){err=5;return NULL;}if(m[0]=='r'&&!f->exists){err=2;return NULL;}if(m[0]=='w'){if(write_fail||(fail_bank>=0&&f==&files[fail_bank]))return NULL;f->exists=true;f->n=0;writes++;}Handle *h=calloc(1,sizeof *h);h->f=f;h->w=m[0]=='w';if(h->w)writing=h;return h;}
 size_t tap_fs_fread(void *b,size_t s,size_t n,void *hp){Handle *h=hp;size_t k=s*n,left=h->f->n-h->pos;if(k>left)k=left;memcpy(b,h->f->data+h->pos,k);h->pos+=k;return k/s;}
-size_t tap_fs_fwrite(const void *b,size_t s,size_t n,void *hp){Handle *h=hp;size_t k=s*n;assert(h->f->n+k<=sizeof h->f->data);memcpy(h->f->data+h->f->n,b,k);h->f->n+=k;return n;}
+size_t tap_fs_fwrite(const void *b,size_t s,size_t n,void *hp){Handle *h=hp;size_t k=s*n;if(write_max&&k>write_max)k=write_max;assert(s==1&&h->f->n+k<=sizeof h->f->data);memcpy(h->f->data+h->f->n,b,k);h->f->n+=k;return k;}
 int tap_fs_ferror(void *h){(void)h;return 0;}
 int tap_fs_feof(void *hp){Handle *h=hp;return h->pos>=h->f->n;}
-int tap_fs_fflush(void *h){(void)h;return 0;}int tap_fs_fileno(void *h){(void)h;return 3;}int tap_fs_fsync(int fd){(void)fd;return 0;}
-int tap_fs_fclose(void *h){free(h);return 0;}
+int tap_fs_fflush(void *hp){Handle *h=hp;if(flush_err)return -1;h->flushed=h->f->n;return 0;}int tap_fs_fileno(void *h){(void)h;return 3;}
+int tap_fs_fsync(int fd){assert(fd==3&&writing);if(sync_err)return -1;writing->synced=writing->flushed;return 0;}
+int tap_fs_fclose(void *hp){Handle *h=hp;const bool w=h->w;if(w){writing=NULL;if(!flush_err&&!sync_err&&h->synced!=h->f->n)unsynced++;}free(h);return w&&close_err?-1:0;}
 int *tap_fs_errno(void){return &err;}
 static int statfs_calls;
 int tap_fs_statfs(const char *p,void *buf){statfs_calls++;assert(!strcmp(p,"/mnt/nand_data"));if(!mounted||statfs_fail){err=mounted?5:2;return -1;}uint32_t *w=buf;w[0]=0x0a732923u;w[2]=131072;w[4]=539;return 0;}
@@ -482,6 +487,62 @@ static void test_language(void){
   key(TIO_STOCK_KEY_BACK);assert(c->svc.lock.state==TLK_DARK&&!c->cover);}
  lang_now=0;
 }
+/* The record on the storage: what counts as written, and an empty file is a damaged one. */
+static void test_record_files(void){
+ TLKCommand pin={.pin={2,0,0,5}},tm={.fold_min=6,.idle_min=7};
+ reset_world(false);LockCtl *c=boot();unsynced=0;assert(op(TLK_OP_SET_PIN,&pin).result==TLK_R_OK&&writes==1&&!unsynced);
+ /* A write whose flush, sync or close fails is not reported as done; the next one is. */
+ for(int k=0;k<3;k++){flush_err=k==0;sync_err=k==1;close_err=k==2;tm.fold_min++;assert(op(TLK_OP_SET_TIME,&tm).result==TLK_R_STORAGE);flush_err=sync_err=close_err=false;}
+ tm.fold_min++;assert(op(TLK_OP_SET_TIME,&tm).result==TLK_R_OK&&!unsynced);
+ /* A volume that takes 7 bytes at a time still gets the whole record. */
+ write_max=7;tm.fold_min++;assert(op(TLK_OP_SET_TIME,&tm).result==TLK_R_OK&&!unsynced);write_max=0;
+ reset_world(true);c=boot();assert(c->locked&&c->svc.lock.rec.fold_min==tm.fold_min);
+ /* Cut after the open, before the first byte: the file is there and empty. One such file, or two, is no "no lock file". */
+ for(int both=0;both<2;both++){reset_world(false);files[0].exists=true;files[1].exists=both;c=boot();assert(!c->pending&&c->svc.lock.damaged&&c->locked&&c->dark&&!screen);}
+ reset_world(false);
+}
+/* The screen gate already refuses when stock is told to turn the panel off. */
+static void gate_closed(void){assert(lock_refuse_screen(1,0));}
+/* Unlocked by the PIN after one wrong try, the failure notice gone dark untouched. */
+static LockCtl *notice_dark(void){
+ LockCtl *c=lock_anchor_any();const uint8_t right[4]={2,0,0,5},bad[4]={1,1,1,1};
+ (void)op(TLK_OP_LOCK_NOW,NULL);ms+=100;key(TIO_STOCK_KEY_CONFIRM);enter_pin(bad);
+ TLKRecord r;TLRStored st;assert(c->svc.lock.state==TLK_WRONG&&tlr_load(&tlr_io,&r,&st)==TLK_LOAD_GOOD&&r.wrong==1&&r.unacked==1);   /* on the storage before the next tick */
+ ms+=2000;do_tick();enter_pin(right);ms+=100;do_tick();ms+=TLK_ENTRY_TIMEOUT_MS;do_tick();do_tick();
+ assert(c->svc.lock.state==TLK_NOTICE&&c->svc.lock.notice_dark&&!screen&&!c->locked);return c;
+}
+static void test_rules(void){
+ TLKCommand pin={.pin={2,0,0,5}};
+ reset_world(false);LockCtl *c=boot();(void)op(TLK_OP_SET_PIN,&pin);
+ /* A phone that is not bonded gets no command through. */
+ bonded=false;assert(phone(TLK_OP_QUERY,0,NULL).result==TLK_R_BLOCKED);bonded=true;
+ /* The gates close before the panel goes off, for the phone's lock and the idle one. */
+ force_off_spy=gate_closed;(void)op(TLK_OP_LOCK_NOW,NULL);(void)unlock();screen=false;do_tick();pmu+=300;assert(lock_refuse_screen(1,2));do_tick();assert(c->locked);force_off_spy=NULL;
+ /* A key that the lock takes is no longer pressed either. */
+ next_key=0x45;lock_hook_key_read(NULL,lv_data);assert(!lv_data[TIO_STOCK_INDEV_DATA_STATE]);
+ /* Stock may switch the wake word on again: off once more every 60 s while locked, not while folded. */
+ {(void)unlock();(void)op(TLK_OP_LOCK_NOW,NULL);int k=kws_off;ms+=59000;do_tick();assert(kws_off==k);ms+=1000;do_tick();assert(kws_off==k+1);
+  folded=true;do_tick();ms+=61000;do_tick();assert(kws_off==k+1);folded=false;}
+ /* The failure notice left alone is unlocked, and the idle and fold rules hold there too, at both gates. */
+ (void)unlock();notice_dark();pmu+=299;assert(!lock_refuse_screen(1,2)&&!lock_refuse_can_wakeup());pmu+=1;assert(lock_refuse_can_wakeup());c->lock_request=0;
+ assert(lock_refuse_screen(1,2));do_tick();assert(c->svc.lock.state==TLK_DARK&&c->locked);
+ (void)op(TLK_OP_ACK_FAILURES,NULL);
+ /* The fold time runs from the moment the screen gate saw the panel go off, also when the tick comes later. */
+ (void)unlock();folded=true;screen=false;assert(!lock_refuse_screen(0,3));pmu+=200;do_tick();pmu+=100;folded=false;do_tick();assert(c->svc.lock.state==TLK_DARK);
+ /* Started while folded, storage ready or not yet, and unlocked by the phone: the unfold after the fold time locks. */
+ for(int late=0;late<2;late++){
+  reset_world(true);folded=true;mounted=!late;c=boot();assert(c->pending==late);mounted=true;ms+=PENDING_EVERY_MS;do_tick();assert(!c->pending&&c->locked);
+  (void)op(TLK_OP_UNLOCK,NULL);assert(!c->locked);pmu+=300;folded=false;do_tick();assert(c->locked&&c->dark);
+ }
+ /* Only 2024 to 2099 is a time: with any other reading the idle rule counts as passed. */
+ const struct {int64_t t;bool valid;} clocks[]={{1704067199,false},{1704067200,true},{4102444700,true},{4102444800,false},{946684900,false}};
+ for(unsigned i=0;i<sizeof clocks/sizeof *clocks;i++){pmu=clocks[i].t;(void)unlock();screen=false;do_tick();assert(!c->locked&&lock_refuse_screen(1,2)==!clocks[i].valid);(void)op(TLK_OP_LOCK_NOW,NULL);}
+ pmu=T0;
+ /* Factory reset with the old record unreadable and one bank not writable: Off is numbered above what this boot read, so it wins. */
+ (void)op(TLK_OP_SET_PIN,&pin);TLKCommand tm={.fold_min=9,.idle_min=9};(void)op(TLK_OP_SET_TIME,&tm);assert(c->svc.stored.generation>1);
+ read_fail=true;fail_bank=(int)c->svc.stored.bank;lock_on_factory_reset();reset_world(true);c=boot();assert(c->svc.lock.state==TLK_OFF&&!c->dark);
+ reset_world(false);
+}
 int main(void){
  test_diag();
  test_diag_bits();
@@ -490,6 +551,8 @@ int main(void){
  test_muse();
  test_normal_recorder();
  test_language();
+ test_record_files();
+ test_rules();
  const uint8_t PIN[4]={2,0,0,5},BAD[4]={1,1,1,1};
  /* 1. No lock file (an upgrade from TMG12): Off, nothing is touched, every key and knob step reaches stock. */
  reset_world(false);LockCtl *c=boot();
@@ -596,7 +659,8 @@ int main(void){
  /* 10. The anchor displaced (something inserted ahead of it): the tick goes dark while locked and puts it back. */
  static AnchorNode other;memset(&other,0,sizeof other);other.next=tio_key_interceptors;tio_key_interceptors=&other;
  assert(!lock_refresh_slot()&&!lock_refresh_any());   /* the refresh's slot through the anchor head only: never found by a search */
- assert(!lock_anchor_any()&&(lock_refuse_can_wakeup()==(ms<PENDING_UNTIL_MS)));{uint32_t m0=ms;ms=PENDING_UNTIL_MS;assert(!lock_refuse_can_wakeup());ms=m0;}int offs=force_off_calls,mt=media_ticks;do_tick();assert(force_off_calls>offs||c->dark);
+ assert(!lock_anchor_any()&&(lock_refuse_can_wakeup()==(ms<PENDING_UNTIL_MS)));{uint32_t m0=ms;ms=PENDING_UNTIL_MS;assert(!lock_refuse_can_wakeup());ms=m0;}int offs=force_off_calls,mt=media_ticks;
+ screen=true;do_tick();assert(force_off_calls==offs+1&&!screen&&c->dark);   /* the screen gate could not see the lock: a panel stock lit meanwhile goes off */
  assert(lock_anchor_any()==c&&((AnchorNode *)tio_key_interceptors)->next==&other&&other.next==NULL);
  assert(media_ticks==mt+1&&!media_anchor);mt=media_ticks;do_tick();assert(media_ticks==mt+1&&media_anchor);   /* media sees the displacement of this tick, then the repaired anchor */
  /* 11. Wrong tries persist across a reboot and the delay continues. */
