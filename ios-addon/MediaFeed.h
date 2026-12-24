@@ -39,6 +39,10 @@
 - (void)tick;
 /* Forgets the track, the state and every pending set (link drop, switch off). */
 - (void)clear;
+/* A record of this song's set went by unread: waits for the set, and asks for it, as if that record had been taken. */
+- (void)expect:(uint32_t)generation;
+/* The newest song whose set is not complete, also after its set was dropped; 0 for none. */
+@property(nonatomic,readonly) uint32_t wanted;
 @end
 /* YES for a business-15 messageReceived whose JSON cmd is turbo_media_v1; record is filled when its 64 hex digits decode as
  * a valid TMN1 record (record may be NULL). */

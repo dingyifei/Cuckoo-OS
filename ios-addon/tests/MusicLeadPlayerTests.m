@@ -36,6 +36,7 @@ NSData *TMGrayCover(CGImageRef image){return nil;}
 static NSDictionary *Now;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 BOOL TIOMediaSupported(void){return YES;}
+void TIOMediaAskForSong(void){}
 BOOL TIOMediaSourceAvailable(void){return YES;}
 NSDictionary *TIOMediaSwitchStatus(void){return @{@"notUpdating":@NO};}
 NSDictionary *TIOMediaNowPlaying(void){return Now;}

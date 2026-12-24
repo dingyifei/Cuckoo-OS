@@ -49,6 +49,7 @@ void TDPDiagConfigure(NSURL *url){(void)url;}
 // The glasses' now playing, as MediaRuntime.m gives it: glasses with the media caps and the switch on.
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSDictionary *Now;
+void TIOMediaAskForSong(void){}
 BOOL TIOMediaSourceAvailable(void){return YES;}
 NSDictionary *TIOMediaSwitchStatus(void){return @{@"notUpdating":@NO};}
 BOOL TIOMediaSupported(void){return YES;}

@@ -82,6 +82,7 @@ FORMAT("flash copy",TIOFlashDumpIsReply,TIOFlashDumpConsume)
 FORMAT("shell",TIOGlassesShellIsReply,TIOGlassesShellConsume)
 FORMAT("heading",TIOHeadingProbeIsReply,TIOHeadingProbeConsume)
 FORMAT("any-app music",TIOMediaIsMessage,TIOMediaConsume)
+static NSUInteger EarlySongs;void TIOMediaHeardEarly(NSDictionary *e){CHECK(!TIOGlassesOpen());EarlySongs+=[Tag(e) isEqual:@"any-app music"];}
 NSDictionary *TFDecodeReply(NSDictionary *e){return [Tag(e) isEqual:@"focus"]?e:nil;}
 BOOL TFFocusConsume(NSDictionary *e){if([e[@"fileName"] isEqual:@"focus.file"]){See(@"focus file");return YES;}if(![Tag(e) isEqual:@"focus"])return NO;See(@"focus");return YES;}
 NSData *TDPhoneReply(NSDictionary *e){return [Tag(e) isEqual:@"diagnostics"]?e[@"message"][@"payload"]:nil;}
@@ -220,6 +221,8 @@ int main(int argc,char **argv){@autoreleasepool{
  NSArray *formats=@[@"language",@"menu",@"layout",@"our widget list",@"lock",@"battery",@"flash copy",@"shell",@"heading",@"focus",@"diagnostics",@"music",@"any-app music",@"navigation",@"camera"];
  if(Gate){
   CHECK([AskMap(Peer) isEqual:@"no-glasses"]&&[TDPPhoneNavigationRefusal() isEqual:@"no-glasses"]);
+  // A song record before RayNeo's first message ends here too, and is noted, with music on. Once glasses are there that aren't known (all of the below), none is.
+  Only=TIOFeature_navigation;Receive(Message(15,@"any-app music"));CHECK(!EarlySongs);Only=-1;Receive(Message(15,@"any-app music"));CHECK(EarlySongs==1&&ToDart.count==0&&![Seen containsObject:@"any-app music"]);
   StockCall(20);CHECK(!TIOGlassesOpen()&&!TIOProtocolDevice()&&[TIOProtocolConnectedDevice() isEqual:Peer]);
   CHECK([AskMap(Peer) isEqual:@"gate"]&&[TDPPhoneNavigationRefusal() isEqual:@"gate"]);
   Only=TIOFeature_music;CHECK(!AskMap(Peer));Only=TIOFeature_navigation;CHECK([AskMap(Peer) isEqual:@"gate"]);Only=-1;   // without navigation nothing is listed
@@ -232,7 +235,7 @@ int main(int argc,char **argv){@autoreleasepool{
   Reading=YES;Receive(Message(15,@"flash copy"));CHECK(ToDart.count==0&&[Seen containsObject:@"installer reading"]);Reading=NO;   // the installer reading starts with the question that makes glasses known
   Receive(File(@"focus.file"));CHECK(ToDart.count==0&&[Seen containsObject:@"focus file"]);Receive(File(@"flash-copy.part"));CHECK([Seen containsObject:@"flash copy file"]);
   Receive(Message(20,@"stock"));CHECK(ToDart.count==1);Receive(Message(15,@"stock"));CHECK(ToDart.count==1);
-  CHECK(!dropped);[NSNotificationCenter.defaultCenter removeObserver:token];   // no other message is taken for the question
+  CHECK(!dropped&&EarlySongs==1);[NSNotificationCenter.defaultCenter removeObserver:token];   // no other message is taken for the question
   Known(YES);
   // Why a START of navigation is refused.
   CHECK([TDPPhoneNavigationRefusal() isEqual:@"phone-refused"]);Session=@{@"active":@YES};CHECK([TDPPhoneNavigationRefusal() isEqual:@"session-busy"]);
