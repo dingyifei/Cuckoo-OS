@@ -2,7 +2,8 @@
   "schema": 1,
   "note": "Phone release configurations. firmware/tools/phone_pins.py reads this file and the release ZIPs (paths relative to $TURBO_INPUTS) and writes FirmwarePins.h and firmware-pins-<name>.json; --check runs in the gate. Every release is named cN. The stock base it is built on fixes its host: 1.0.7.22 is for the 1.0.37 full host (1037-full). With exactly one release, a build that names none (no --release, no TIO_RELEASE) is that release. With several, a package names one, the newest. A candidate has no pins in the folder, so a build.sh run without TIO_RELEASE compiles as the one release that has them. A release lists two packages: a TMG build first, for glasses on 1.0.7.22 only, which is selected at every launch, and RayNeo's own unchanged 1.0.7.22 (STOCK-1.0.7.22) second, which can be picked in the flash wizard instead. A TMG package without a zip is the firmware of this tree while its label (firmware/RELEASE) has no fw/tmgN tag: each run builds it and makes its pins, and neither is committed. A release that is no longer listed here is in the releases.json of its tag app/cN. buildCodes: the build code each released firmware sends in its status reply; release_pins.py record adds it, and an entry never changes after the release.",
   "buildCodes": {
-    "TMG27": "d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638"
+    "TMG27": "d05c7eca8d0ec9ad23acfc16f96dec332f8b96fd5d9f05793ca6ccf2cd04c638",
+    "TMG28": "1124e5a12475c6513c73d62e24c8f930cf6f486245fa066fc00c111226d96d00"
   },
   "releases": {
     "c41": {
@@ -46,6 +47,11 @@
       "packages": [
         {
           "label": "TMG28",
+          "zip": {
+            "input": "tmg28/StrixOS-1.0.7.22-CuckooOS-TMG28-CANDIDATE-NOT-APPROVED.zip",
+            "bytes": 11110735,
+            "sha256": "eec2a2a7b127514b9b178fac6b30f1756c9e0e6cb52ba312df315382e46dd8f0"
+          },
           "acceptCurrent": [
             "1.0.7.22"
           ]

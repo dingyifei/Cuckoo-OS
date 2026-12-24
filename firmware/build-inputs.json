@@ -7,7 +7,8 @@
       "role": "Entry trampoline message",
       "kind": "bw",
       "target": "m8_hook_message",
-      "pad": 0
+      "pad": 0,
+      "after": "7df0c1b6"
     },
     {
       "offset": "0x75b020",
@@ -16,7 +17,8 @@
       "role": "Entry trampoline dc_text",
       "kind": "bw",
       "target": "m8_hook_dc_text",
-      "pad": 0
+      "pad": 0,
+      "after": "7df138bd"
     },
     {
       "offset": "0x57edc8",
@@ -25,7 +27,8 @@
       "role": "Entry trampoline vm_event",
       "kind": "bw",
       "target": "m8_hook_vm_event",
-      "pad": 0
+      "pad": 0,
+      "after": "6cf3d7b8"
     },
     {
       "offset": "0x57c568",
@@ -34,7 +37,8 @@
       "role": "284-byte menu allocation",
       "kind": "bl",
       "target": "port_allocate_menu",
-      "pad": 2
+      "pad": 2,
+      "after": "98f396fb00bf00bf"
     },
     {
       "offset": "0x4504c2",
@@ -43,7 +47,8 @@
       "role": "File callback registration",
       "kind": "bl",
       "target": "stream_register_shim",
-      "pad": 3
+      "pad": 3,
+      "after": "c4f047f400bf00bf00bf"
     },
     {
       "offset": "0x423cf8",
@@ -52,7 +57,8 @@
       "role": "Entry trampoline can_wakeup",
       "kind": "bw",
       "target": "lock_hook_can_wakeup",
-      "pad": 0
+      "pad": 0,
+      "after": "f1f04eb0"
     },
     {
       "offset": "0x427660",
@@ -61,7 +67,8 @@
       "role": "Entry trampoline open_remote_audio",
       "kind": "bw",
       "target": "lock_hook_open_remote_audio",
-      "pad": 0
+      "pad": 0,
+      "after": "edf0a5b3"
     },
     {
       "offset": "0x4267ac",
@@ -70,7 +77,8 @@
       "role": "Entry trampoline open_recorder",
       "kind": "bw",
       "target": "lock_hook_open_recorder",
-      "pad": 0
+      "pad": 0,
+      "after": "eef00ab3"
     },
     {
       "offset": "0x4eef00",
@@ -79,7 +87,8 @@
       "role": "Entry trampoline screen_state",
       "kind": "bw",
       "target": "lock_hook_screen_state",
-      "pad": 0
+      "pad": 0,
+      "after": "25f079b7"
     },
     {
       "offset": "0x452950",
@@ -88,7 +97,8 @@
       "role": "Entry trampoline factory_reset",
       "kind": "bw",
       "target": "lock_hook_factory_reset",
-      "pad": 0
+      "pad": 0,
+      "after": "c2f05bb2"
     },
     {
       "offset": "0x752a88",
@@ -97,7 +107,8 @@
       "role": "Entry trampoline key_read",
       "kind": "bw",
       "target": "lock_hook_key_read",
-      "pad": 0
+      "pad": 0,
+      "after": "9ff190b8"
     },
     {
       "offset": "0x5073cc",
@@ -106,7 +117,8 @@
       "role": "Entry trampoline neck_rx",
       "kind": "bw",
       "target": "lock_hook_neck_rx",
-      "pad": 0
+      "pad": 0,
+      "after": "0df03cb5"
     },
     {
       "offset": "0x4e5bf4",
@@ -115,7 +127,8 @@
       "role": "Entry trampoline keepalive",
       "kind": "bw",
       "target": "hold_hook_keepalive",
-      "pad": 0
+      "pad": 0,
+      "after": "2ff03cb1"
     },
     {
       "offset": "0x5868dc",
@@ -124,7 +137,8 @@
       "role": "Entry trampoline board_event",
       "kind": "bw",
       "target": "m8_hook_board_event",
-      "pad": 0
+      "pad": 0,
+      "after": "70f3b3bf"
     },
     {
       "offset": "0x57df90",
@@ -133,7 +147,8 @@
       "role": "Entry trampoline board_apply",
       "kind": "bw",
       "target": "m8_hook_board_apply",
-      "pad": 0
+      "pad": 0,
+      "after": "79f3d1bc"
     },
     {
       "offset": "0x709778",
@@ -142,7 +157,8 @@
       "role": "Call site batt_report",
       "kind": "bl",
       "target": "battery_report_batt",
-      "pad": 0
+      "pad": 0,
+      "after": "ebf1e0fc"
     },
     {
       "offset": "0x754e24",
@@ -151,7 +167,8 @@
       "role": "Call site font_preload",
       "kind": "bl",
       "target": "tft_preload_shim",
-      "pad": 0
+      "pad": 0,
+      "after": "a1f185fa"
     },
     {
       "offset": "0x59afb6",
@@ -160,7 +177,8 @@
       "role": "Call site font_board_bold",
       "kind": "bl",
       "target": "tft_board_font",
-      "pad": 0
+      "pad": 0,
+      "after": "5af3c7fe"
     },
     {
       "offset": "0x57eeb0",
@@ -169,7 +187,8 @@
       "role": "Call site vm_set_state",
       "kind": "bl",
       "target": "m8_hook_vm_set_state",
-      "pad": 0
+      "pad": 0,
+      "after": "78f3f9fe"
     },
     {
       "offset": "0x84a0b8",
@@ -178,7 +197,8 @@
       "role": "Call site notif_label_font",
       "kind": "bl",
       "target": "notif_card_long_mode",
-      "pad": 0
+      "pad": 0,
+      "after": "baf01cf9"
     },
     {
       "offset": "0x84b330",
@@ -187,7 +207,8 @@
       "role": "Call site notif_geometry",
       "kind": "bl",
       "target": "notif_card_geometry_thunk",
-      "pad": 0
+      "pad": 0,
+      "after": "c9f022fe"
     },
     {
       "offset": "0x84b348",
@@ -196,7 +217,8 @@
       "role": "Call site notif_lift",
       "kind": "bl",
       "target": "notif_card_lift_thunk",
-      "pad": 0
+      "pad": 0,
+      "after": "c9f019fe"
     },
     {
       "offset": "0x84b3e0",
@@ -205,7 +227,8 @@
       "role": "Call site notif_scroll_event",
       "kind": "bl",
       "target": "notif_scroll_add_event",
-      "pad": 0
+      "pad": 0,
+      "after": "b9f091fc"
     },
     {
       "offset": "0x57e728",
@@ -214,7 +237,8 @@
       "role": "816-byte board allocation",
       "kind": "bl",
       "target": "port_allocate_board",
-      "pad": 2
+      "pad": 2,
+      "after": "78f3b2fc00bf00bf"
     },
     {
       "offset": "0x84b680",
@@ -223,7 +247,8 @@
       "role": "Call site notif_layout_font",
       "kind": "bl",
       "target": "notif_card_layout_thunk",
-      "pad": 0
+      "pad": 0,
+      "after": "c9f070fc"
     },
     {
       "offset": "0x58d0e4",
@@ -232,7 +257,8 @@
       "role": "Call site dnd_lottie",
       "kind": "bl",
       "target": "dnd_lottie_load",
-      "pad": 0
+      "pad": 0,
+      "after": "7bf3fcfc"
     },
     {
       "offset": "0x58d8fe",
@@ -241,7 +267,8 @@
       "role": "Call site dnd_refresh_ensure",
       "kind": "bl",
       "target": "dnd_refresh",
-      "pad": 0
+      "pad": 0,
+      "after": "7bf33cf9"
     },
     {
       "offset": "0x5812aa",
@@ -250,7 +277,8 @@
       "role": "Call site records (build)",
       "kind": "bl",
       "target": "m8_records_shim",
-      "pad": 0
+      "pad": 0,
+      "after": "93f365fd"
     },
     {
       "offset": "0x581226",
@@ -259,7 +287,8 @@
       "role": "Call site records (rebuild)",
       "kind": "bl",
       "target": "m8_rebuild_shim",
-      "pad": 0
+      "pad": 0,
+      "after": "93f3aafd"
     },
     {
       "offset": "0x580ae0",
@@ -268,7 +297,8 @@
       "role": "Call site tile",
       "kind": "bl",
       "target": "m8_hook_tile",
-      "pad": 0
+      "pad": 0,
+      "after": "63f31ffc"
     },
     {
       "offset": "0x57f77c",
@@ -277,7 +307,8 @@
       "role": "Entry trampoline label_key",
       "kind": "bw",
       "target": "m8_hook_label_key",
-      "pad": 0
+      "pad": 0,
+      "after": "64f385be"
     },
     {
       "offset": "0x57fd52",
@@ -286,7 +317,8 @@
       "role": "Call site launch_id",
       "kind": "bl",
       "target": "m8_hook_launch_id",
-      "pad": 0
+      "pad": 0,
+      "after": "64f30ffc"
     },
     {
       "offset": "0x72d0ee",
@@ -295,7 +327,8 @@
       "role": "Entry trampoline knob",
       "kind": "bw",
       "target": "m8_hook_knob",
-      "pad": 0
+      "pad": 0,
+      "after": "b7f11cbc"
     },
     {
       "offset": "0x580be0",
@@ -304,7 +337,8 @@
       "role": "Entry trampoline show",
       "kind": "bw",
       "target": "m8_hook_show",
-      "pad": 0
+      "pad": 0,
+      "after": "63f35ab9"
     },
     {
       "offset": "0x580c12",
@@ -313,7 +347,8 @@
       "role": "Entry trampoline hide",
       "kind": "bw",
       "target": "m8_hook_hide",
-      "pad": 0
+      "pad": 0,
+      "after": "63f3dabf"
     },
     {
       "offset": "0x580d78",
@@ -322,7 +357,8 @@
       "role": "Entry trampoline destroy",
       "kind": "bw",
       "target": "m8_hook_destroy",
-      "pad": 0
+      "pad": 0,
+      "after": "63f377bf"
     },
     {
       "offset": "0x580c34",
@@ -331,7 +367,8 @@
       "role": "Entry trampoline event",
       "kind": "bw",
       "target": "m8_hook_event",
-      "pad": 0
+      "pad": 0,
+      "after": "64f3a9b8"
     },
     {
       "offset": "0x6f9818",
@@ -340,7 +377,8 @@
       "role": "Entry trampoline wheel_read",
       "kind": "bw",
       "target": "lock_hook_wheel_read",
-      "pad": 0
+      "pad": 0,
+      "after": "f8f160ba"
     },
     {
       "offset": "0x57c594",
@@ -349,7 +387,8 @@
       "role": "Initialize tail after new stock constructor",
       "kind": "bl",
       "target": "m8_hook_ctor",
-      "pad": 0
+      "pad": 0,
+      "after": "67f305fc"
     },
     {
       "offset": "0x57e8c8",
@@ -358,7 +397,8 @@
       "role": "Call site board_show",
       "kind": "bl",
       "target": "m8_hook_board_show",
-      "pad": 0
+      "pad": 0,
+      "after": "78f32ffc"
     },
     {
       "offset": "0x57e7a0",
@@ -367,7 +407,8 @@
       "role": "Initialize board tail after stock constructor",
       "kind": "bl",
       "target": "m8_hook_board_ctor",
-      "pad": 0
+      "pad": 0,
+      "after": "78f388fc"
     },
     {
       "offset": "0x58d6c0",
@@ -376,7 +417,8 @@
       "role": "Call site dnd_refresh_lang",
       "kind": "bl",
       "target": "dnd_refresh",
-      "pad": 0
+      "pad": 0,
+      "after": "7bf35bfa"
     },
     {
       "offset": "0x5119a2",
@@ -385,7 +427,8 @@
       "role": "Call site dump_select",
       "kind": "bl",
       "target": "dump_hook_select",
-      "pad": 0
+      "pad": 0,
+      "after": "f9f3adfe"
     },
     {
       "offset": "0x64d458",
@@ -394,7 +437,8 @@
       "role": "Entry trampoline recall_trigger",
       "kind": "bw",
       "target": "lock_hook_recall_trigger",
-      "pad": 0
+      "pad": 0,
+      "after": "c7f2bfbc"
     },
     {
       "offset": "0x5b0f9e",
@@ -403,7 +447,8 @@
       "role": "Call site muse_recorder_start",
       "kind": "bl",
       "target": "lock_hook_muse_start",
-      "pad": 0
+      "pad": 0,
+      "after": "41f3a4f8"
     },
     {
       "offset": "0x4364de",
@@ -412,7 +457,8 @@
       "role": "Call site normal_recorder",
       "kind": "bl",
       "target": "lock_hook_normal_recorder",
-      "pad": 0
+      "pad": 0,
+      "after": "bbf014f6"
     },
     {
       "offset": "0x490a4a",
@@ -421,7 +467,8 @@
       "role": "Call site rec_load",
       "kind": "bl",
       "target": "rec_hook_load",
-      "pad": 0
+      "pad": 0,
+      "after": "84f0d1f1"
     },
     {
       "offset": "0x6bd088",
@@ -430,7 +477,8 @@
       "role": "Call site ancs_removed",
       "kind": "bl",
       "target": "notif_gone_cancel",
-      "pad": 0
+      "pad": 0,
+      "after": "47f250ff"
     },
     {
       "offset": "0x6b4c10",
@@ -439,7 +487,8 @@
       "role": "Call site notif_waiting",
       "kind": "bl",
       "target": "notif_gone_may_show",
-      "pad": 0
+      "pad": 0,
+      "after": "50f2abf9"
     },
     {
       "offset": "0x60b072",
@@ -448,7 +497,8 @@
       "role": "Call site font_zh",
       "kind": "bl",
       "target": "tft_zh_font",
-      "pad": 0
+      "pad": 0,
+      "after": "eaf273ff"
     },
     {
       "offset": "0x75405c",
@@ -457,7 +507,8 @@
       "role": "Call site algo_mode",
       "kind": "bl",
       "target": "tuner_mode_shim",
-      "pad": 0
+      "pad": 0,
+      "after": "c0f1dcfe"
     },
     {
       "offset": "0x753cec",
@@ -466,7 +517,8 @@
       "role": "Call site algo_reader",
       "kind": "bl",
       "target": "tuner_reader_shim",
-      "pad": 0
+      "pad": 0,
+      "after": "c1f19ef8"
     },
     {
       "offset": "0x6d20de",
@@ -475,7 +527,8 @@
       "role": "Call site br_confirm",
       "pad": 0,
       "kind": "bl",
-      "target": "br_confirm_shim"
+      "target": "br_confirm_shim",
+      "after": "42f2d2fe"
     },
     {
       "offset": "0x6d2210",
@@ -484,7 +537,8 @@
       "role": "Call site br_confirm_cleanup",
       "pad": 0,
       "kind": "bl",
-      "target": "br_hook_confirm_cleanup"
+      "target": "br_hook_confirm_cleanup",
+      "after": "3ff230fc"
     },
     {
       "offset": "0x85b3da",
@@ -493,7 +547,8 @@
       "role": "Call site br_service_init",
       "pad": 0,
       "kind": "bl",
-      "target": "br_hook_service_init"
+      "target": "br_hook_service_init",
+      "after": "b6f017f9"
     },
     {
       "offset": "0x6d8620",
@@ -502,7 +557,8 @@
       "role": "Call site br_remote_start",
       "pad": 0,
       "kind": "bl",
-      "target": "br_hook_remote_start"
+      "target": "br_hook_remote_start",
+      "after": "39f28afa"
     },
     {
       "offset": "0x6d8ae4",
@@ -511,7 +567,8 @@
       "role": "Call site br_local_start",
       "pad": 0,
       "kind": "bl",
-      "target": "br_hook_local_start"
+      "target": "br_hook_local_start",
+      "after": "39f294f8"
     }
   ],
   "editCount": 57,
@@ -2960,7 +3017,8 @@
         "before": "2278482a",
         "role": "Neck rx switch trampoline",
         "kind": "bw",
-        "target": "bth_rx_hook"
+        "target": "bth_rx_hook",
+        "after": "8bf074be"
       },
       {
         "offset": "0xc52a8",
@@ -2968,7 +3026,8 @@
         "before": "6ff77afa",
         "role": "Neck motion hook (clock_gettime call after the batch read)",
         "kind": "bl",
-        "target": "bth_motion_hook"
+        "target": "bth_motion_hook",
+        "after": "73f058f9"
       },
       {
         "offset": "0x2a1fc",
@@ -2986,6 +3045,19 @@
         "kind": "raw",
         "after": "50ea0423"
       }
-    ]
-  }
+    ],
+    "moduleBytes": 464,
+    "moduleSHA256": "7d246763c6cc7af56d8185def46b8228c3d62c4e52b1a4fc7b5337f9e095de98",
+    "BTHBytes": 1279696,
+    "BTHSHA256": "48760c0ade1abda162d5461622eb1f603a9f0dd8687e996eab21064ea7624df1"
+  },
+  "archive": {
+    "bytes": 11110735,
+    "sha256": "eec2a2a7b127514b9b178fac6b30f1756c9e0e6cb52ba312df315382e46dd8f0",
+    "md5": "5341640a9083d878850da51ddccad752"
+  },
+  "moduleBytes": 724460,
+  "moduleSHA256": "41cc563874906709476e7db24ca346b8b13144572c7252f173bf39ab6cb083ea",
+  "APBytes": 9983336,
+  "APSHA256": "d7b97f26e564c3c5e5c62a72f01608844cef22e6fc37f158c27c2a21904e07c6"
 }
