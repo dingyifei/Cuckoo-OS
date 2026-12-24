@@ -40,7 +40,7 @@ Stock stays on the glasses. Nothing here sends firmware.
 
 Unfold the glasses. Don't touch the knob for a minute, then hold it down **once** until they restart: about 10 seconds. If nothing has happened after 20 seconds, let go and ask the developer. They may restart once or twice more by themselves.
 
-**Never press five times and then hold: that is the factory reset.** Never hold the knob while the glasses are folded.
+**Never press the knob several times and then hold it, folded or not.** Five presses and a hold is RayNeo's gesture for the factory reset. By its code the firmware ignores the gesture, but that is untested, so don't count on it. Never hold the knob while the glasses are folded, either.
 
 ### Rule 2: after every flash
 

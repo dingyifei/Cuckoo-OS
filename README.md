@@ -149,7 +149,7 @@ All of these are under Cuckoo › Settings › Developer.
 
 ### If something goes wrong
 
-A boot guard watches the board, the notification card's look and paging, music from any app and our Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns these off and RayNeo's own pages take their place; they get a try back later. You can also bring this about by hand: follow the [exact steps](ios-addon/RELEASE.md#turning-our-pages-off-by-hand), because five presses and a hold is the factory reset. The guard doesn't cover the first 30 seconds or so after a start. What the glasses do when an update fails is in [recovery.md](docs/recovery.md).
+A boot guard watches the board, the notification card's look and paging, music from any app and our Do Not Disturb look. If the glasses restart within 15 minutes of starting, three times running, it turns these off and RayNeo's own pages take their place; they get a try back later. You can also bring this about by hand: follow the [exact steps](ios-addon/RELEASE.md#turning-our-pages-off-by-hand), and never press the knob several times before you hold it. Five presses and a hold is RayNeo's gesture for the factory reset. By its code the firmware ignores the gesture, but that is untested, so don't count on it. The guard doesn't cover the first 30 seconds or so after a start. What the glasses do when an update fails is in [recovery.md](docs/recovery.md).
 
 ## Before you flash
 
