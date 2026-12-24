@@ -142,6 +142,25 @@ static BOOL StoreKey(NSString *host,NSString *key) {
     return result==errSecSuccess;
 #endif
 }
+// The addresses that have a key here; nil when the Keychain doesn't say.
+static NSArray<NSString *> *KeyHosts(void) {
+#if TIO_UI_PREVIEW
+    return PreviewKeys.allKeys?:@[];
+#else
+    NSDictionary *q=@{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,(__bridge id)kSecAttrService:Domain,(__bridge id)kSecReturnAttributes:@YES,(__bridge id)kSecMatchLimit:(__bridge id)kSecMatchLimitAll};
+    CFTypeRef out=NULL;OSStatus s=SecItemCopyMatching((__bridge CFDictionaryRef)q,&out);if(s==errSecItemNotFound)return @[];if(s!=errSecSuccess)return nil;
+    NSMutableArray *hosts=[NSMutableArray new];
+    for(NSDictionary *item in CFBridgingRelease(out)){id host=item[(__bridge id)kSecAttrAccount];if([host isKindOfClass:NSString.class])[hosts addObject:host];}
+    return hosts;
+#endif
+}
+// Deletes the custom model's keys for every address but this one. An address of the custom model ends in /chat/completions
+// (TIOValidateEndpoint); Hermes' address and the search service's never do, so their keys stay.
+static BOOL DropModelKeys(NSString *keep) {
+    NSArray<NSString *> *hosts=KeyHosts();BOOL gone=hosts!=nil;
+    for(NSString *host in hosts)if(TIOValidateEndpoint(host)&&![host isEqual:keep])gone&=StoreKey(host,@"");
+    return gone;
+}
 // Hermes (Answer with 4): its address is in the settings, its key in the Keychain under that address and nowhere else.
 static NSURL *HermesAddress(void){return TIOHermesBase([Prefs stringForKey:@"hermesAddress"]);}
 static BOOL HermesReady(void){NSURL *base=HermesAddress();return base&&TIOHermesKeyValid(ReadKey(base.absoluteString));}
@@ -535,6 +554,19 @@ static BOOL AnswerModeReady(NSInteger mode){return mode==4?HermesReady():!Custom
 static NSInteger AnswerModeInEffect(NSInteger mode){
     BOOL ready=AnswerModeReady(mode),fallback=[Prefs boolForKey:@"appleFallback"];
     return TIOAnswerModeInEffect(mode,ready,AppleModelAvailableFor(mode,ready,fallback),fallback);
+}
+// The Custom model page's Save, with an address and a name that were checked. One key at a time: another address takes the old
+// key along. NO when the Keychain doesn't take the new one, and then nothing changes.
+static BOOL CustomModelSave(NSString *url,NSString *name,NSString *key){
+    if(key.length&&!StoreKey(url,key))return NO;
+    [Controller cancel];if(![[Prefs stringForKey:@"endpoint"] isEqual:url]||![[Prefs stringForKey:@"model"] isEqual:name])[Controller.history clear];
+    [Prefs setObject:url forKey:@"endpoint"];[Prefs setObject:name forKey:@"model"];DropModelKeys(url);return YES;
+}
+// The keys go first, the one in use last: if the Keychain keeps one, the custom model stays as it is.
+static BOOL CustomModelRemove(void){
+    NSString *stored=[Prefs stringForKey:@"endpoint"]?:@"";
+    if(!DropModelKeys(stored)||(stored.length&&!StoreKey(stored,@"")))return NO;
+    [Controller cancel];[Controller.history clear];[Prefs removeObjectForKey:@"endpoint"];[Prefs removeObjectForKey:@"model"];return YES;
 }
 // The Hermes page's Save and the file below: nil, or the form's errors. One key at a time: another address takes the old
 // key and the old tasks along.
@@ -1013,11 +1045,8 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
         TIOKitFormController *form=weakForm;if(!form)return;
         NSString *message=TIOText([Prefs integerForKey:@"mode"]==2?@"hub.api.remove.messageAnswer":@"hub.api.remove.message");
         TIOConfirm(form,TIOText(@"hub.api.remove.title"),message,TIOText(@"hub.form.remove"),YES,^{
-            // The key goes first: if the Keychain keeps it, nothing else changes, so no key stays behind without its address.
-            NSString *stored=[Prefs stringForKey:@"endpoint"]?:@"";
-            if(stored.length&&!StoreKey(stored,@"")){Alert(TIOText(@"未移除"),TIOText(@"hub.api.remove.failed"));return;}
+            if(!CustomModelRemove()){Alert(TIOText(@"未移除"),TIOText(@"hub.api.remove.failed"));return;}
             if([Prefs integerForKey:@"mode"]==2)[weak setAnswerMode:0];
-            [Controller cancel];[Controller.history clear];[Prefs removeObjectForKey:@"endpoint"];[Prefs removeObjectForKey:@"model"];
             // What was typed and not saved stays in the fields.
             for(TIOKitFormField *f in form.model.fields){f.text=@"";f.saved=NO;}
             answer.on=NO;answer.enabled=NO;answer.detail=unset;weakRemove.enabled=NO;[form reloadForm];
@@ -1029,9 +1058,7 @@ static NSDictionary *WithoutRefusedCards(NSDictionary *group){
         if(!valid){done(@{@"endpoint":badEndpoint(values[@"endpoint"])?:TIOText(@"hub.api.endpoint.error.invalid")});return;}
         if(!TIOChatRequest(name,probe)){done(@{@"model":badModel});return;}
         NSString *url=valid.absoluteString;
-        if(typedKey.length&&!StoreKey(url,typedKey)){done(@{@"key":TIOText(@"hub.form.keychainFailed")});return;}
-        [Controller cancel];if(![[Prefs stringForKey:@"endpoint"] isEqual:url]||![[Prefs stringForKey:@"model"] isEqual:name])[Controller.history clear];
-        [Prefs setObject:url forKey:@"endpoint"];[Prefs setObject:name forKey:@"model"];
+        if(!CustomModelSave(url,name,typedKey)){done(@{@"key":TIOText(@"hub.form.keychainFailed")});return;}
         done(nil);
         // The address as stored, whether a key is saved for it, and the rows that need a saved address.
         TIOKitFormController *form=weakForm;[form.model fieldForKey:@"endpoint"].text=url;[form.model fieldForKey:@"key"].saved=ReadKey(url).length>0;
