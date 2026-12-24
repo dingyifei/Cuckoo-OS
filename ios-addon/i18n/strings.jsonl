@@ -69,7 +69,7 @@
 {"key":"battery.limit.choiceOff","en":"100% (off)","zh":"100%（关闭）"}
 {"key":"battery.limit.failed","en":"The glasses did not answer the charge limit request.","zh":"眼镜没有回复充电上限请求。"}
 {"key":"battery.limit.invalid","en":"The glasses refused the charge limit request as not valid.","zh":"眼镜认为充电上限请求无效，已拒绝。"}
-{"key":"battery.limit.held","en":"Held while this phone is connected to the glasses.","zh":"仅在这部手机连接眼镜时保持。"}
+{"key":"battery.limit.held","en":"The glasses keep this limit until they restart; the phone sends it again on each connect.","zh":"眼镜重启前会一直保持这个上限；手机在每次连接时重新发送。"}
 {"key":"battery.limit.left","en":"Left: %@, %@","zh":"左：%@，%@"}
 {"key":"battery.limit.notRead","en":"Not read yet","zh":"尚未读取"}
 {"key":"battery.limit.right","en":"Right: %@, %@","zh":"右：%@，%@"}

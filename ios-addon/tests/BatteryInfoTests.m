@@ -350,6 +350,8 @@ static void Strings(void){
   NSString *t=[NSString stringWithFormat:TIOText(key),@"80%"];assert([t containsString:@"80%"]&&![t containsString:@"%@"]);}
  for(NSString *key in @[@"battery.limit.left",@"battery.limit.right"]){NSString *t=[NSString stringWithFormat:TIOText(key),@"held",@"80%"];assert([t containsString:@"held"]&&[t containsString:@"80%"]);}
  assert([TIOText(@"battery.limit.choiceOff") containsString:@"100"]);
+ /* The line under the limit: the glasses hold it without the phone, until a restart (battery_limit.c keeps it in RAM and asks for no link). */
+ assert([TIOTextForLanguage(@"battery.limit.held",@"en") containsString:@"until they restart"]&&[TIOTextForLanguage(@"battery.limit.held",@"zh") containsString:@"眼镜重启前"]);
  {NSString *t=[NSString stringWithFormat:TIOText(@"battery.limit.charger.asked"),@"USB",@"12",@"80%"];assert([t containsString:@"USB"]&&[t containsString:@"12"]&&[t containsString:@"80%"]&&![t containsString:@"%@"]);
   t=[NSString stringWithFormat:TIOText(@"battery.limit.charger.never"),@"USB"];assert([t containsString:@"USB"]&&![t containsString:@"%@"]);}
 }

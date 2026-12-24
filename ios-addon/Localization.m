@@ -241,7 +241,7 @@ static const TIOStringRow Rows[]={
     {"battery.limit.choiceFooter","Each side stops charging at this level and charges again once it is 5 below it.","每侧充到此电量即停止充电，降到比它低 5 个百分点后再继续充电。"},
     {"battery.limit.choiceOff","100% (off)","100%（关闭）"},
     {"battery.limit.failed","The glasses did not answer the charge limit request.","眼镜没有回复充电上限请求。"},
-    {"battery.limit.held","Held while this phone is connected to the glasses.","仅在这部手机连接眼镜时保持。"},
+    {"battery.limit.held","The glasses keep this limit until they restart; the phone sends it again on each connect.","眼镜重启前会一直保持这个上限；手机在每次连接时重新发送。"},
     {"battery.limit.invalid","The glasses refused the charge limit request as not valid.","眼镜认为充电上限请求无效，已拒绝。"},
     {"battery.limit.left","Left: %@, %@","左：%@，%@"},
     {"battery.limit.notRead","Not read yet","尚未读取"},
