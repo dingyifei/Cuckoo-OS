@@ -83,6 +83,7 @@ typedef struct {
  uint32_t compose;                /* the fast clock at the start of the last compose */
  uint32_t frame,last;             /* the number of the frame in the first slot (with nothing waiting: the one composed last), and
                                      of the one handed over last; 0: none since stock last cleared its slots */
+ bool first;                      /* `frame` was drawn into the first of LVGL's two memories */
  uint8_t panel,selector,eyes;int8_t shift_left,shift_right,panel_row;
 } TDDScreen;
 /* ---- what dump_native.c provides ---- */

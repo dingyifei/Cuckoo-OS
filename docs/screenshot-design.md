@@ -15,7 +15,7 @@ It can't show brightness, the optics, a fault of a panel, or a frame that got lo
 
 Stock's selector says how the last frame was sent: 0 whole, 1 in part, 2 per eye from the main buffer, 3 per eye. The eye's own buffer counts only with selector 3 and the eye-buffer flag. With 2 and 3 each eye can be shifted sideways, up to 32 pixels.
 
-Our code only reads this memory. No display routine of stock is called, and stock's display thread is never held.
+Our code only reads this memory. The screenshot calls no display routine of stock, and stock's display thread is never held.
 
 ## A whole picture
 
@@ -27,7 +27,7 @@ The display thread can start the next frame in the middle of the copy. So each t
 
 If anything changed, the copy is thrown away. There is one try each 250 ms and at most 8. A page that draws without a pause can fail all of them; the answer is then "screen busy". The number of tries is in the file.
 
-After a lock screen has gone, no copy is made until a frame that was handed over later has been composed. So no lock screen can be in the picture.
+After a lock screen has gone, no copy is made until a frame that was handed over later is the one in the display. One such frame is not enough for good: LVGL draws in two memories by turns, and when the panel wakes while a frame still waits, stock drops that frame and composes the whole picture from the first memory, which can still hold the lock screen. So until a frame without the lock screen was drawn into the first memory, a dark panel or a dropped frame makes the lock's clock ask for the whole page again, and only a frame after that counts. The rule is `cover_settle` in `lock_native.c`.
 
 ## Messages
 
@@ -96,6 +96,7 @@ The wire log leaves out every file event whose transfer id starts with `tiodump1
 | No write to the display's memory | `dump_io_screen`, `dump_shot.c` | `dump_core_test.c`, `dump_native_test.c`: the display's memory of the tests can't be written |
 | The eight stock addresses are the right ones | the `stock_lcd_*_ldr` rows, `stock_layout.h` | the build refuses a row whose stock bytes differ; `shot_stock_test.py`, `stock_layout_test.py` |
 | The same buffer, shift and row that stock would take | `picture`, `panel_row` | `shot_stock_test.py` runs stock's own display capture from the image and compares |
+| No lock screen in the picture | `cover_settle` in `lock_native.c` | `lock_native_test.c` |
 | Its own gate, asked at the command, at each try and each second of the transfer | `dump_io_shot_gate` | `dump_native_test.c`, `dump_core_test.c` |
 | The flash copy keeps its rules (5 minutes after a start, battery, temperature). A screenshot has none of these three: it reads no flash | `dump_io_gate` | the same |
 | Nothing before the first command: no memory, no timer, no file | `dump_shot_command` | `dump_core_test.c` |

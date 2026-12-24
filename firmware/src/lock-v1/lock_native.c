@@ -139,8 +139,9 @@ typedef struct {
                          never starts a worker. The tick polls it; never touched by the lock */
  void *shell;         /* the glasses shell (shell-v1/shell_native.c): its heap block, NULL until the first OPEN of this boot, then
                          never freed (a job on rnlink's control thread holds it); never touched by the lock */
- uint32_t cover_frame;bool cover_drawn;   /* the screenshot (dump-v1/dump_shot.c): the last frame that can still show a cover that
-                         went, and whether the display may still hold it; UI thread, never read by the lock */
+ uint32_t cover_frame;bool cover_drawn,cover_dark;   /* the screenshot (dump-v1/dump_shot.c): the last frame that can still show a
+                         cover that went, whether the display may still hold it, and whether the panel has been dark since;
+                         UI thread, never read by the lock */
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
  REObservation *recovery;   /* observation only, valid for the published block’s lifetime */
 #endif
@@ -198,7 +199,7 @@ static void hold_release(LockCtl *c){if(c->hold){nav_release_always_on(HOLD_NAME
 static void cover_drop(LockCtl *c){
  hold_release(c);
  if(c->view_open){tlv_close(&c->view);c->view_open=false;}
- if(c->cover){uint32_t shown;tio_lv_obj_delete(c->cover);c->cover=NULL;layers_hidden(false);dump_native_frames(&shown,&c->cover_frame);c->cover_drawn=true;}
+ if(c->cover){TDNFrames f;tio_lv_obj_delete(c->cover);c->cover=NULL;layers_hidden(false);dump_native_frames(&f);c->cover_frame=f.last;c->cover_drawn=true;c->cover_dark=false;}
  c->status_read=false;
 }
 /* The PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px), drawn
@@ -259,11 +260,26 @@ static void **sys_children(uint16_t *n){
 }
 static void *child(void **children,uint16_t i){void *o;memcpy(&o,&children[i],sizeof o);return o;}
 static bool cover_last(const LockCtl *c){uint16_t n;void **ch=sys_children(&n);return ch&&child(ch,n-1u)==c->cover;}
-/* After a cover went: has a frame that was handed over later reached the display's first slot? Frames are drawn on this thread, so
- * such a frame has no cover, and every one before it has been composed. A slot that stock has cleared (0) says nothing yet. */
-static void cover_settle(LockCtl *c){
- if(!c->cover_drawn||c->cover)return;
- uint32_t shown,last;dump_native_frames(&shown,&last);if(shown&&(int32_t)(shown-c->cover_frame)>0)c->cover_drawn=false;
+/* After a cover went: is what the display shows now without it? Frames are drawn on this thread, so one that was handed over later
+ * has no cover, and the first of them redraws all that the cover hid. While such a frame is in the display's first slot, the
+ * answer is yes.
+ * It is yes for good only once such a frame was drawn into the first of LVGL's two memories. When the panel wakes while a frame still
+ * waits, stock clears its slots and composes the whole picture from that memory, which until then can hold the cover; and later
+ * frames bring only their own changes, so the rest of the cover would stay. So after a dark panel or a cleared slot (0) the
+ * whole display is drawn once more, and only a frame after that counts. */
+static bool cover_settle(LockCtl *c){
+ if(c->cover)return false;
+ if(!c->cover_drawn)return true;
+ TDNFrames f;dump_native_frames(&f);
+ if(!f.shown||!f.panel)c->cover_dark=true;
+ if(c->cover_dark){
+  if(!f.panel)return false;
+  void *d=stream_display_next(NULL),*sys=d?slot(d,TIO_STOCK_DISPLAY_SYS):NULL;if(!sys)return false;
+  stream_invalidate(sys);c->cover_frame=f.last;c->cover_dark=false;return false;   /* the sys layer is as large as the display */
+ }
+ if((int32_t)(f.shown-c->cover_frame)<=0)return false;
+ if(f.first)c->cover_drawn=false;
+ return true;
 }
 /* Stock focus mode's overlay root (manager -> overlay -> LVGL root), NULL at any missing step. */
 static void *focus_root(void){
@@ -487,7 +503,7 @@ static void tick(void *timer){
  tlk_tick(t,s,ms);
  sync(c,ms);persist(c);
  tick_done(c,seen,ms,s);
- cover_settle(c);   /* two compares unless a cover has just gone */
+ (void)cover_settle(c);   /* two compares unless a cover has just gone */
  dump_native_tick(c->dump);   /* the flash dump and the screenshot: returns at once unless one is open */
  shell_native_tick(c->shell);   /* the glasses shell: returns at once unless a session is open */
  media_tick(c->media,anchored);   /* music from any app: guard-gated install, timeout, uplink (media_native.c) */
@@ -545,7 +561,7 @@ bool lock_native_open(void){const LockCtl *c=ui();return c&&!c->pending&&!c->loc
 /* The screenshot, UI thread: is a lock screen drawn (the "Unlocked" notice too, for which the lock is already open)? And, once
  * none is, can the display's memory still hold one? No lock state counts as drawn. */
 bool lock_cover_up(void){const LockCtl *c=ui();return !c||c->cover;}
-bool lock_cover_gone(void){LockCtl *c=ui();if(!c||c->cover)return false;cover_settle(c);return !c->cover_drawn;}
+bool lock_cover_gone(void){LockCtl *c=ui();return c&&cover_settle(c);}
 void *lock_media_ui(void){LockCtl *c=ui();return c?c->media:NULL;}
 /* The early start: the launcher's link-callback registration (stream_register_shim, about 1.3 s before the first content
  * frame) and every launcher message. Both are on the launcher's UI thread, the one that polls the keypad (trace builds

@@ -73,7 +73,10 @@ static void screenshot(void){
  static const struct {uint32_t word;uint16_t ins;bool ok;} w[]={{0x18000000,0x4b01,true},{0x201f1d40,0x4801,true},{0x20ffffff,0x4b01,true},{0x21000000,0x4b01,false},{0x17ffffff,0x4b01,false},{0x10000001,0x4b01,false},{0x201f1d40,0xf8df,false},{0x201f1d40,0x4001,false}};
  for(size_t i=0;i<sizeof w/sizeof *w;i++){_Alignas(4) uint8_t code[12]={0};memcpy(code,&w[i].ins,2);memcpy(code+8,&w[i].word,4);CHECK((uintptr_t)screen_literal(code)==(w[i].ok?w[i].word:0u)&&(uintptr_t)screen_literal(code+1)==(w[i].ok?w[i].word:0u));}
  TDDScreen s;CHECK(dump_io_screen(&s)&&s.main==Lcd[0]&&s.left==Lcd[1]&&s.right==Lcd[2]&&s.stride==302&&s.margin==16&&s.panel==2&&s.selector==3&&s.eyes==1&&s.shift_left==-2&&s.shift_right==4&&s.panel_row==60&&!s.waiting&&!s.refresh&&!s.busy&&s.compose==0x01020304&&s.frame==41&&s.last==41);
- uint32_t shown,last;for(uint32_t n=0;n<3;n++){lcd_word(4,0x1e4,n);dump_native_frames(&shown,&last);CHECK(shown==41&&last==(n>1?42u:41u)&&dump_io_screen(&s)&&s.waiting==n);}lcd_word(4,0x1e4,0);
+ TDNFrames f;for(uint32_t n=0;n<3;n++){lcd_word(4,0x1e4,n);dump_native_frames(&f);CHECK(f.shown==41&&f.last==(n>1?42u:41u)&&f.panel&&dump_io_screen(&s)&&s.waiting==n);}lcd_word(4,0x1e4,0);
+ /* The memory that the frame in the first slot was drawn into, against the first of the two. */
+ lcd_word(4,0x60,0x1000);lcd_word(4,0x7c,0x1000);dump_native_frames(&f);CHECK(f.first);lcd_word(4,0x7c,0x2000);dump_native_frames(&f);CHECK(!f.first);
+ lcd_byte(7,0x40,0);dump_native_frames(&f);CHECK(!f.panel&&f.shown==41);lcd_byte(7,0x40,2);
  lcd_word(4,0x298,1);CHECK(dump_io_screen(&s)&&s.refresh==1);lcd_word(4,0x298,0);lcd_word(5,0,0x100);CHECK(dump_io_screen(&s)&&s.busy==0x100);lcd_word(5,0,0);
  for(LcdGone=0;LcdGone<8;LcdGone++)CHECK(!dump_io_screen(&s));   /* one address not found: no picture */
  char id[8];dump_io_build(id);CHECK(!memcmp(id,"0a1b2c3d",8));

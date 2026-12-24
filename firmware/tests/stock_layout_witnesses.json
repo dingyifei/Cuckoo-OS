@@ -6394,6 +6394,74 @@
    "why": "when a frame is done, the second slot is moved to the first with this many bytes"
   },
   {
+   "constant": "TIO_STOCK_LCD_FRAME_FROM",
+   "n": 1,
+   "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+   "at": 172,
+   "function": {
+    "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+    "at": -142
+   },
+   "shape": "str.w-imm12",
+   "regs": {
+    "rt": 9,
+    "rn": 2
+   },
+   "transform": "id",
+   "why": "the hand-over of a frame stores the address of its memory in the slot it fills"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_FRAME_FROM",
+   "n": 2,
+   "where": "str:sha256=6e17c777d8db93e04a836994f740e4694bbbbb6af17cef4696d2ffb9bd4f5062,len=150#0",
+   "at": 154,
+   "function": {
+    "where": "str:sha256=6e17c777d8db93e04a836994f740e4694bbbbb6af17cef4696d2ffb9bd4f5062,len=150#0",
+    "at": -124
+   },
+   "shape": "str-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "after a clear the display thread puts the first memory in the first slot"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_FIRST_MEMORY",
+   "n": 1,
+   "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+   "at": -116,
+   "function": {
+    "where": "str:sha256=6260290db81785631ae4e574b9c07636a49d2ac316e66aa76156e2dfa4b50dd7,len=99#0",
+    "at": -142
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 2,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "the hand-over counts a frame's address from it"
+  },
+  {
+   "constant": "TIO_STOCK_LCD_FIRST_MEMORY",
+   "n": 2,
+   "where": "str:sha256=6e17c777d8db93e04a836994f740e4694bbbbb6af17cef4696d2ffb9bd4f5062,len=150#0",
+   "at": 152,
+   "function": {
+    "where": "str:sha256=6e17c777d8db93e04a836994f740e4694bbbbb6af17cef4696d2ffb9bd4f5062,len=150#0",
+    "at": -124
+   },
+   "shape": "ldr-imm5",
+   "regs": {
+    "rt": 3,
+    "rn": 4
+   },
+   "transform": "id",
+   "why": "after a clear the display thread reads it as the source of the whole picture"
+  },
+  {
    "constant": "TIO_STOCK_LCD_PANEL_ON",
    "n": 1,
    "where": "link:stock_lcd_panel_ldr",

@@ -138,11 +138,13 @@ bool dump_io_screen(TDDScreen *s){
  s->busy=word(busy,0);
  s->frame=s->last=word(frames,TIO_STOCK_LCD_FRAME_NUMBER);
  if(s->waiting>1)s->last=word(frames,TIO_STOCK_LCD_FRAME_BYTES+TIO_STOCK_LCD_FRAME_NUMBER);   /* two slots, never more than two frames */
+ /* Whose memory: only while the slot still holds the same frame, as stock can move or clear its slots at any moment. */
+ uint32_t from=word(frames,TIO_STOCK_LCD_FRAME_FROM);s->first=from==word(frames,TIO_STOCK_LCD_FIRST_MEMORY)&&word(frames,TIO_STOCK_LCD_FRAME_NUMBER)==s->frame;
  s->selector=state[TIO_STOCK_LCD_SELECTOR];s->eyes=state[TIO_STOCK_LCD_EYES];s->panel_row=(int8_t)state[TIO_STOCK_LCD_PANEL_ROW];
  s->shift_left=(int8_t)state[TIO_STOCK_LCD_SHIFT_LEFT];s->shift_right=(int8_t)state[TIO_STOCK_LCD_SHIFT_RIGHT];
  return true;
 }
-void dump_native_frames(uint32_t *shown,uint32_t *last){TDDScreen s;(void)dump_io_screen(&s);*shown=s.frame;*last=s.last;}
+void dump_native_frames(TDNFrames *f){TDDScreen s;(void)dump_io_screen(&s);*f=(TDNFrames){.shown=s.frame,.last=s.last,.first=s.first,.panel=s.panel!=0};}
 bool dump_io_uncovered(void){return lock_cover_gone();}
 void dump_io_build(char out[8]){for(unsigned i=0;i<4;i++)tdp_hex(out+2*i,build_id[i],2);}
 /* ---------------------------------------------------------------- the flash */

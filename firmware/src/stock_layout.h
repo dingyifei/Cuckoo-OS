@@ -391,6 +391,9 @@
 /* Frame state: the number of the frame in the first of two slots; the second slot is one slot's bytes further. */
 #define TIO_STOCK_LCD_FRAME_NUMBER 0x8cu
 #define TIO_STOCK_LCD_FRAME_BYTES 0xb4u
+/* Frame state: the memory that the frame in the first slot was drawn into; the first of the two memories LVGL draws in. */
+#define TIO_STOCK_LCD_FRAME_FROM 0x7cu
+#define TIO_STOCK_LCD_FIRST_MEMORY 0x60u
 /* Panel state: not 0 while the panels are on. */
 #define TIO_STOCK_LCD_PANEL_ON 0x40u
 
