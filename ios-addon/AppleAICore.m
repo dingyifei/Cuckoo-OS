@@ -29,7 +29,7 @@ if([code isEqual:@"refusal"])return TAIText(@"The on-device model declined this 
 if([code isEqual:@"contextSize"])return TAIText(@"This request exceeds the model context.",/*i18n:keep*/@"此请求超出模型上下文限制。");
 if([code isEqual:@"unsupportedLanguage"])return TAIText(@"The model does not support this language.",/*i18n:keep*/@"模型不支持此语言。");
 if([code isEqual:@"concurrentRequests"])return TAIText(@"Another model request is running.",/*i18n:keep*/@"另一个模型请求正在运行。");
-if([code isEqual:@"cancelled"])return TAIText(@"Cancelled.",/*i18n:keep*/@"已取消。");
+if([code isEqual:@"cancelled"])return TAIText(@"Canceled.",/*i18n:keep*/@"已取消。");
 if([code isEqual:@"assetsMissing"])return TAIText(@"Prepare the speech or translation packs first.",/*i18n:keep*/@"请先准备语音或翻译资源。");
 if([code isEqual:@"localeUnsupported"])return TAIText(@"On-device speech is unavailable for this language.",/*i18n:keep*/@"此语言的本机语音识别不可用。");
 if([code isEqual:@"decodeFailed"])return TAIText(@"Audio decoding failed; FFmpegKit may be unavailable.",/*i18n:keep*/@"音频解码失败，FFmpegKit 可能不可用。");

@@ -840,8 +840,8 @@
 {"key":"apple.assets.unsupported","en":"Unsupported","zh":"不支持"}
 {"key":"apple.captions.unavailable.message","en":"Requires iOS 26+ and the packaged TurboAppleAI module. The Hy-MT2 module is optional. Prepare speech and translation packs on the Live captions page.","zh":"需要 iOS 26 或更新版本，并已打包 TurboAppleAI 模块。Hy-MT2 模块可选。请在实时字幕页面准备语音和翻译资源。"}
 {"key":"apple.captions.unavailable.title","en":"Live captions unavailable","zh":"实时字幕不可用"}
-{"key":"apple.fallback.detail","en":"Applies only to voice questions while Answer with is Custom model or Hermes. RayNeo's voice service must still be reachable.","zh":"仅用于自有接口模式的语音问题，官方语音服务仍须可用。"}
-{"key":"apple.fallback.title","en":"Use the Apple model when Custom model or Hermes fails","zh":"自有接口失败时改用 Apple 模型"}
+{"key":"apple.fallback.detail","en":"Applies only to voice questions: when Custom model is not set up or fails before any text arrives, or when Hermes is not set up. RayNeo's voice service must be reachable, except for the no-network answers below.","zh":"仅用于自有接口模式的语音问题，官方语音服务仍须可用。"}
+{"key":"apple.fallback.title","en":"Fall back to the Apple model","zh":"自有接口失败时改用 Apple 模型"}
 {"key":"apple.model.unavailable","en":"Apple model unavailable","zh":"Apple 模型不可用"}
 {"key":"apple.recording.auto","en":"Transcribe on device · Auto","zh":"本机转写 · 自动"}
 {"key":"apple.recording.en","en":"Transcribe on device · English","zh":"本机转写 · 英语"}
@@ -1120,7 +1120,7 @@
 {"key":"hub.info.topic.editor.backend","en":"Your backend\nUse your own HTTPS service and a token with the phone role. Cuckoo OS reads the service's identity, then links its device ID to the glasses connected now. Linking sends no cards.","zh":"你的后端\n使用你自己的 HTTPS 服务和 phone 角色的 Token。咕咕OS 读取服务的身份后，把它的设备 ID 绑定到当前连接的眼镜。绑定时不发送卡片。"}
 {"key":"hub.info.topic.editor.dashboard","en":"The test card\nSending adds or updates this test card and moves it to the top; the other cards move down in their order. It shows demo values only and reads no accounts or computers. Older firmware cannot show this layout.","zh":"测试卡片\n发送会新增或更新这张测试卡并置顶，其他卡片按原顺序后移。卡片只显示演示数值，不读取账户或电脑。旧固件无法显示这种排版。"}
 {"key":"hub.info.topic.history","en":"Conversation memory\nKeeps the last 50 messages between you and your own model until the app quits, so it can follow the conversation. Clearing it removes this memory and the questions that wait to be sent to Hermes, not the RayNeo app's records, and Hermes starts a new conversation; an answer in progress is canceled and Answer with goes back to RayNeo assistant.","zh":"对话上下文\n保存你与自有模型之间最近 50 条消息，直到 App 退出，供模型理解上下文。清空会删除这份上下文和等待发送给 Hermes 的问题，不删除 RayNeo App 的记录，Hermes 会开始新的对话；正在生成的回答会取消，回答方式回到“RayNeo 助手”。"}
-{"key":"hub.info.topic.mode","en":"Answer with\nRayNeo assistant answers as the RayNeo app does. Custom model sends each recognized question to the model set under Custom model, and can be chosen once its address is set. Hermes is your own agent, set under Hermes. Only ordinary questions are answered this way: commands, such as adding a to-do, stay with the RayNeo app. Each time the RayNeo app starts, Answer with goes back to RayNeo assistant.","zh":"回答方式\n选择“RayNeo 助手”时，由 RayNeo App 照常回答。选择“自有模型”时，识别出的问题会发给你在“自有模型”中设置的模型；设置好接口地址后才能选择。“Hermes”是你自己的智能体，在“Hermes”中设置。只有普通问题会这样回答，添加待办等指令仍由 RayNeo App 处理。每次启动 RayNeo App 时，回答方式都会回到“RayNeo 助手”。"}
+{"key":"hub.info.topic.mode","en":"Answer with\nRayNeo assistant answers as the RayNeo app does. Custom model sends each recognized question to the model set under Custom model, and can be chosen once its address, model and key are set. Hermes is your own agent, set under Hermes. Only ordinary questions are answered this way: commands, such as adding a to-do, stay with the RayNeo app. Each time the RayNeo app starts, Answer with goes back to RayNeo assistant.","zh":"回答方式\n选择“RayNeo 助手”时，由 RayNeo App 照常回答。选择“自有模型”时，识别出的问题会发给你在“自有模型”中设置的模型；设置好接口地址后才能选择。“Hermes”是你自己的智能体，在“Hermes”中设置。只有普通问题会这样回答，添加待办等指令仍由 RayNeo App 处理。每次启动 RayNeo App 时，回答方式都会回到“RayNeo 助手”。"}
 {"key":"hub.info.topic.pauseMusic","en":"Pause music\nPauses music and other audio while the assistant answers, then lets it resume. Off keeps the RayNeo app's own handling, which can leave CarPlay audio at call quality.","zh":"暂停音乐\n助手回答时暂停音乐等其他音频，回答后让它继续播放。关闭则保持 RayNeo 应用原有处理，CarPlay 音频可能停留在通话音质。"}
 {"key":"hub.info.topic.search","en":"Web search\nWhen enabled, the custom model may send necessary search terms to TinyFish and receive search summaries. RayNeo app ASR is unchanged. Not suitable for sensitive searches. The API key is stored only in this device's Keychain; leave blank to retain the existing key.","zh":"联网搜索\n开启后，自有模型可把必要检索词发给 TinyFish，将搜索摘要交回模型。官方 ASR 不变。不适合检索敏感信息。Key 仅存本机钥匙串；留空保留已有 Key。"}
 {"key":"hub.info.topic.tools","en":"Model tools\nknowledge_query / knowledge_query_status: %@. Codex searches WeChat archives, projects, and learning materials in read-only mode and cites sources; it does not modify the knowledge base.\n\ncreate_todo: Adds a title through the RayNeo app entry point. Confirmed only after a new ID appears in the list; no retry on timeout.\nweb_search: Public TinyFish search; internet access must be enabled.\n\nTo-do tools cannot edit, delete, complete, or set reminder times and currently do not write to knowledge base web pages. Only real voice sessions have the to-do execution context.","zh":"模型工具\nknowledge_query / knowledge_query_status：%@。Codex只读检索微信归档、项目与学习资料，引用来源；不修改知识库。\n\ncreate_todo：标题新增，交给官方入口；等待列表新ID才确认，超时不重试。\nweb_search：TinyFish公开搜索，需开启联网。\n\n待办工具不支持修改、删除、完成、提醒时间，暂不写入知识库网页。只有真实语音会话拥有待办执行上下文。"}
@@ -1619,7 +1619,7 @@
 {"key":"tmg4.runtime.state.unavailable","en":"No verified reply · read again explicitly","zh":"没有有效回执 · 请手动重新读取"}
 {"key":"tmg4.runtime.status","en":"Glasses status","zh":"眼镜状态"}
 {"key":"tmg4.runtime.sync","en":"Sync language now","zh":"立即同步语言"}
-{"key":"tmg4.runtime.syncHint","en":"Open the menu on the glasses first. It is done only when the glasses say that they saved it.","zh":"请先打开眼镜主菜单，需要收到已保存的确认。"}
+{"key":"tmg4.runtime.syncHint","en":"Open the menu on the glasses first. The sync is done only when the glasses say that they saved the language.","zh":"请先打开眼镜主菜单，需要收到已保存的确认。"}
 {"key":"tmg4.runtime.tiles","en":"Tile configuration","zh":"入口设置"}
 {"key":"tmg4.runtime.tiles.format","en":"Generation %@ · %@","zh":"代次 %@ · %@"}
 {"key":"tmg4.tile.0","en":"Recorder","zh":"录音"}
@@ -2688,7 +2688,7 @@
 {"key":"请输入2至200字。","en":"Enter 2–200 characters."}
 {"key":"请输入整数。","en":"Enter an integer."}
 {"key":"请输入整数，用逗号分隔。","en":"Enter integers, separated by commas."}
-{"key":"请连接眼镜、保持 App 前台并结束升级保护","en":"Connect the glasses, keep the app in the foreground, and exit the update lock"}
+{"key":"请连接眼镜、保持 App 前台并结束升级保护","en":"Connect the glasses, keep this app in front, and finish any update first"}
 {"key":"请选择 16、24、32 或 48。","en":"Choose 16, 24, 32, or 48."}
 {"key":"请选择不超过 50 MB 的普通图片；iCloud 图片请先下载。","en":"Choose a standard image up to 50 MB. Download iCloud photos first."}
 {"key":"请配置 HTTPS 服务和本机专用 phone Token。","en":"Set up an HTTPS service and a dedicated phone-role token for this device."}
@@ -3023,7 +3023,7 @@
 {"key":"tmg8.runtime.detent.format","en":"%@ raw units / step","zh":"每步 %@ 原始单位"}
 {"key":"tmg8.layout.carouselNeedsTMG8","en":"The carousel needs glasses firmware TMG8. Nothing was sent.","zh":"轮播需要 TMG8 眼镜固件，未发送任何设置。"}
 {"key":"tmg8.layout.confirmedCarousel","en":"Confirmed by glasses: carousel, one item at a time%@","zh":"眼镜已确认：轮播 · 每次一项%@"}
-{"key":"tmg9.layout.detentNeedsTMG9","en":"The knob step needs glasses firmware TMG9. Nothing was sent.","zh":"旋钮步长需要 TMG9 眼镜固件，未发送任何设置。"}
+{"key":"tmg9.layout.detentNeedsTMG9","en":"The wheel step needs glasses firmware TMG9 or newer. Nothing was sent.","zh":"旋钮步长需要 TMG9 眼镜固件，未发送任何设置。"}
 {"key":"tmg8.layout.header","en":"Layout","zh":"布局"}
 {"key":"tmg8.layout.seg.carousel","en":"Carousel","zh":"轮播"}
 {"key":"tmg8.layout.seg.rows2","en":"2 rows","zh":"两排"}
