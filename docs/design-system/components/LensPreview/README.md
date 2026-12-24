@@ -1,4 +1,4 @@
-The phone-side picture of a glasses page, used in Navigation, Music, the tile editor, Dashboard, mini-apps and Cuckoo Display.
+The phone-side picture of a glasses page, used in Navigation, Music, the tile editor, Dashboard, mini-apps and Display Test.
 
 **Consumer provides:** the page content, or a host-rendered image of it, and a VoiceOver summary of what the wearer sees.
 

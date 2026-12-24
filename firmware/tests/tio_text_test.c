@@ -20,6 +20,7 @@ int main(void){
  }
  assert(!*tio_text(TT_COUNT,0)&&!*tio_text(~0u,1));assert(!strcmp(tio_text(TT_TILE_MUSIC,99),tio_text(TT_TILE_MUSIC,0)));
  for(unsigned lang=0;lang<2;lang++){
+  assert(!strcmp(tio_text(TT_TILE_DISPLAY,lang),tio_text(TT_GRID_DISPLAY,lang)));   /* one name for the display test in both menu layouts */
   assert(strlen(tio_text(TT_NAV_START,lang))<=TN_TURN_MAX);
   assert(strlen(tio_text(TT_NAV_NO_POSITION,lang))<=TN_ROAD_MAX&&strlen(tio_text(TT_NAV_OPEN_PHONE,lang))<=TN_TURN_MAX);
   assert(strlen(tio_text(TT_MUSIC_TITLE,lang))<sizeof ((TMMusic *)0)->title);

@@ -168,7 +168,7 @@ static NSString *BackupManifest(NSDictionary *b,uint32_t f){
  * It stays when the answer gets old, then with its time.
  * Without the bit nothing is shown: older firmware cannot report it, so its absence says nothing. */
 - (BOOL)ownBluetoothFile{return TDSpareBluetoothText(self.runtime.status)!=nil;}
-/* What the wear-chip check found, only from glasses that have it. Nothing happens on a tap: the glasses don't repeat the check. */
+/* What the wear-chip check found, only from glasses that have it (TMG27 up to 1.0.7.22.1). Nothing happens on a tap: they don't repeat it. */
 - (BOOL)wearRow{return TDWearText(self.runtime.status[@"sample"])!=nil;}
 /* Counting keeps the list, so a row can't change its meaning between its count and its cell when an answer ends in between. */
 - (NSInteger)countBackupRows{
@@ -276,7 +276,7 @@ UIViewController *TDPhonePreviewController(NSString *fixture){
   answered=YES;
   if([fixture isEqual:@"backup-unchecked"]){weak.fileBusy=NO;return NO;}
   if([fixture hasPrefix:@"backup"]||[fixture hasPrefix:@"spare-bluetooth"]){
-   s.caps=(TD_CAPS_SENT&~TD_CAP_WEAR_PROBE)|([fixture hasPrefix:@"spare"]?TD_STATE_OWN_BTC:0);s.detent=TK_DETENT_DEFAULT;s.extension_valid=TD_EXT_BACKUP;
+   s.caps=TD_CAPS_SENT|([fixture hasPrefix:@"spare"]?TD_STATE_OWN_BTC:0);s.detent=TK_DETENT_DEFAULT;s.extension_valid=TD_EXT_BACKUP;
    s.backup=(TDBackupWord){.flags=TD_BK_MANIFEST|TD_BK_READ|TD_BK_ARRAY|TD_BK_OTA_LISTED|TD_BK_VOLUME,.items=16,.members=7,.present=7,.bytes=13115972u,.free_kib=5000,.total_kib=18432,.ms=40};
    if([fixture isEqual:@"backup-verified"]||[fixture isEqual:@"backup-previous"]){s.backup.items=7;td_backup_refresh_put(&s.backup,[fixture isEqual:@"backup-verified"]?TD_RF_VERIFIED:TD_RF_OLDER);}
    if([fixture isEqual:@"backup-running"]){s.backup=(TDBackupWord){.flags=TD_BK_VOLUME,.free_kib=18300,.total_kib=18432,.ms=5};td_backup_refresh_put(&s.backup,TD_RF_RUNNING);}

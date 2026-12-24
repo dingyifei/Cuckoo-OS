@@ -1,9 +1,11 @@
 #ifndef TURBO_WEAR_WORD_H
 #define TURBO_WEAR_WORD_H
-/* The phone's reading of the wear-chip probe's word (shared byte for byte with ios-addon/wear_word.{c,h}). The probe only
- * says whether a chip answers at 0x28..0x2F on an AP I2C bus with the rails as stock sets them. "None found" does not prove
- * that no wear sensor is fitted (its rail may be off, it may sit on another bus or address); "found" proves a chip, not
- * that it senses wear. A WhoAmI of 0x20 with revision 0x22 is what Semtech's SX9210 answers. */
+/* The phone's reading of the wear-chip probe's word, which glasses with TMG27 up to 1.0.7.22.1 send. Later firmware has no
+ * probe: stock's bus driver has a fixed limit of about 1 s for each wait, twice the probe's whole time budget, and a
+ * transfer holds the bus and the calling thread until then, so the probe ran out of time on the glasses. The probe only
+ * says whether a chip answers at 0x28..0x2F on an AP I2C bus with the rails as stock sets them. "None found" does not
+ * prove that no wear sensor is fitted (its rail may be off, it may sit on another bus or address); "found" proves a chip,
+ * not that it senses wear. A WhoAmI of 0x20 with revision 0x22 is what Semtech's SX9210 answers. */
 #include "diagnostics.h"
 enum TDWearVerdict {
  TD_WEAR_NOT_REPORTED=0, /* no word: glasses without caps bit 21, a periodic sample, or a status the probe has not run for yet */

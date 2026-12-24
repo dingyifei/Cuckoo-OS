@@ -169,7 +169,8 @@ static void SpareBluetooth(void){@autoreleasepool{
   assert(!TDSpareBluetoothText(o.status));
  }
 }}
-// The wear-chip check (caps bit 21): its line for every result the glasses can send, and no line from glasses without it.
+// The wear-chip check of TMG27 up to 1.0.7.22.1 (caps bit 21): its line for every result those glasses can send, and no line from glasses without it,
+// as newer firmware is.
 static void WearCheck(void){@autoreleasepool{
  const uint32_t all=TW_S_CONTROLS|TW_S_BUSES|TW_S_AFTER,hit=1u|1u<<5|(0x2Bu-0x28u)<<7|TW_W_WHO_OK|TW_W_REV_OK|0x20u<<16|0x22u<<24;
  const struct {BOOL probe,word;uint32_t w,f;const char *key;const char *has[4];} rows[]={
@@ -180,7 +181,7 @@ static void WearCheck(void){@autoreleasepool{
  __block TDCommand sent;__block NSString *peer=@"wear";TDRuntimeSession *r=[[TDRuntimeSession alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} clock:^{return 100.0;} send:^BOOL(TDCommand q){sent=q;return YES;}];
  assert(!TDWearText(r.status[@"sample"]));NSString *before=TIOUILanguage();TIOSetUILanguageOverride(@"en");
  for(unsigned i=0;i<sizeof rows/sizeof *rows;i++){
-  assert([r query]);TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=rows[i].probe?TD_CAPS_SENT:TD_CAPS_SENT&~TD_CAP_WEAR_PROBE,.detent=TK_DETENT_DEFAULT,.extension_valid=rows[i].word?TD_EXT_WEAR:0,.wear={rows[i].w,(uint8_t)rows[i].f}};
+  assert([r query]);TDSample s={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=rows[i].probe?TD_CAPS_SENT|TD_CAP_WEAR_PROBE:TD_CAPS_SENT,.detent=TK_DETENT_DEFAULT,.extension_valid=rows[i].word?TD_EXT_WEAR:0,.wear={rows[i].w,(uint8_t)rows[i].f}};
   uint8_t w[TD_WIRE_BYTES];assert(td_encode(&s,w,sizeof w)&&[r receive:[NSData dataWithBytes:w length:sizeof w] device:@"wear"]);
   NSString *text=TDWearText(r.status[@"sample"]),*after=TIOText(@"runtime.wear.after");
   if(!rows[i].probe){assert(!text);continue;}
@@ -189,7 +190,7 @@ static void WearCheck(void){@autoreleasepool{
   assert([text hasSuffix:after]==(rows[i].word&&!(rows[i].f&TW_S_AFTER)));
  }
  // The refresh state of the backup and the wear word share one status and don't disturb each other.
- assert([r query]);TDSample both={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_SENT,.detent=TK_DETENT_DEFAULT,.extension_valid=TD_EXT_BACKUP|TD_EXT_WEAR,.wear={0,(uint8_t)all}};
+ assert([r query]);TDSample both={.build=TD_BUILD_TMG6,.kind=TD_STATUS,.session=sent.session,.sequence=sent.sequence,.caps=TD_CAPS_SENT|TD_CAP_WEAR_PROBE,.detent=TK_DETENT_DEFAULT,.extension_valid=TD_EXT_BACKUP|TD_EXT_WEAR,.wear={0,(uint8_t)all}};
  both.backup=(TDBackupWord){.flags=TD_BK_VOLUME,.free_kib=18300,.total_kib=18432};td_backup_refresh_put(&both.backup,TD_RF_RUNNING);
  uint8_t w[TD_WIRE_BYTES];assert(td_encode(&both,w,sizeof w)&&[r receive:[NSData dataWithBytes:w length:sizeof w] device:@"wear"]);
  assert(r.backupRefresh==TD_RF_RUNNING&&[TDWearText(r.status[@"sample"])isEqual:TIOText(@"runtime.wear.none")]);

@@ -30,7 +30,7 @@ static void show_wire(const uint8_t *wire) {
 static TDSample sample(unsigned n) {
   TDSample s;
   memset(&s, 0, sizeof s);
-  s.build = TD_BUILD_TMG6; s.caps = TD_CAPS_SENT; s.kind = n == 2 ? TD_CALIBRATION : TD_STATUS;
+  s.build = TD_BUILD_TMG6; s.caps = TD_CAPS_SENT | TD_CAP_WEAR_PROBE; s.kind = n == 2 ? TD_CALIBRATION : TD_STATUS;
   s.session = 0x01020304u + n; s.sequence = 0x05060708u + n; s.tick_ms = 0x090a0b0cu + n; s.probe_ms = 0x0d0e0f10u + n;
   s.valid = (1u << TD_RESERVED) - 1u - n; s.event_count = 33 + n; s.events_lost = 0x11121314u + n; s.flags = n == 0; s.detent = 350 + 50 * n;
   for (unsigned i = 0; i < TD_RESERVED; i++) if (s.valid >> i & 1u) s.values[i] = 0x20304050u + 0x01010101u * i + n;

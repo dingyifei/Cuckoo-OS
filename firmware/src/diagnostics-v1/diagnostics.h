@@ -52,8 +52,8 @@
 #define TD_CAP_KNOB_FAST (1u<<19)
 /* The text size of RayNeo's pages: the layout record and its messages carry it (menu_config.h TML_PEER_TEXT). */
 #define TD_CAP_TEXT_SIZE (1u<<20)
-/* The read-only wear-chip probe (wear_probe.c, TMG27): an explicit status query carries its result word. Bit 21: 19 and 20
- * are the knob's and the text size's. */
+/* Retired: TMG27 up to 1.0.7.22.1 looked for a wear chip and sent the result with this bit. No later firmware sets it. The bit
+ * and the result's place in the status stay taken, and the phone still reads both from those glasses. */
 #define TD_CAP_WEAR_PROBE (1u<<21)
 /* The glasses shell's read-only commands, Tier A (TSQ: requests, turbo_shell_v1 replies; shell-v1, TMG27). Bit 22 goes on the
  * phone first: a phone that does not know it refuses the whole status. */
@@ -64,12 +64,12 @@
 /* The glasses take a layout for the board (the TBS:/TBR: family), with the board on or off. */
 #define TD_CAP_BOARD_STORE (1u<<24)
 /* What this glasses status says it can do; the state bits come on top of it. */
-#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_CAP_KNOB_FAST|TD_CAP_TEXT_SIZE|TD_CAP_WEAR_PROBE|TD_CAP_SHELL_A|TD_CAP_BOARD|TD_CAP_BOARD_STORE)
+#define TD_CAPS_SENT (TD_CAPS_TMG24|TD_CAP_FLASH_DUMP|TD_CAP_BACKUP_STATUS|TD_CAP_KNOB_FAST|TD_CAP_TEXT_SIZE|TD_CAP_SHELL_A|TD_CAP_BOARD|TD_CAP_BOARD_STORE)
 /* A state, not a capability: this start runs on the controller file embedded in the AP, because stock could not use
  * /mnt/nand_resource/bt_controller.bin (btc-fallback-v1). Clear on every healthy start. */
 #define TD_STATE_OWN_BTC (1u<<18)
 /* What a TMG6-build status may carry: the one mask of the codec, so a new bit is added here and in the list only. */
-#define TD_BITS_KNOWN (TD_CAPS_SENT|TD_STATE_OWN_BTC)
+#define TD_BITS_KNOWN (TD_CAPS_SENT|TD_CAP_WEAR_PROBE|TD_STATE_OWN_BTC)
 enum {TD_SAMPLE=0,TD_STATUS=1,TD_CALIBRATION=2};
 enum {TD_EXT_NAND=1,TD_EXT_TILES=2,TD_EXT_LANGUAGE=4,TD_EXT_CALIBRATION=8,TD_EXT_BACKUP=16,TD_EXT_WEAR=32};
 /* Backup status word flags. Each says what the glasses saw on /mnt/nand_ota (and two files of /mnt/nand_data/ota), read only. */
@@ -105,8 +105,8 @@ typedef struct {
  uint8_t items,members,present,missing,failed;  /* array items; BurnMode 1/2 members; of those: found, absent, failing a check */
  uint16_t free_kib,total_kib,ms; /* the partition's free and total space; the time the read took */
 } TDBackupWord;
-/* The wear-chip probe's result (wear_probe.c): what one read-only pass over AP I2C ports 0..2 found at the 7-bit addresses
- * 0x28..0x2F (registers 0xFA WhoAmI and 0xFE revision only), with three positive controls read before and after it.
+/* The result of the retired wear-chip check (TMG27 up to 1.0.7.22.1): what one read-only pass over AP I2C ports 0..2 found
+ * at the 7-bit addresses 0x28..0x2F (registers 0xFA WhoAmI and 0xFE revision only), with three positive controls read before and after it.
  * Only in a status reply, only from glasses with caps bit 21, only with TD_EXT_WEAR; the wire keeps it in two places that
  * were reserved and zero: `word` in bytes 108..111 (the reserved 20th metric) and `status` in byte 251. */
 enum {

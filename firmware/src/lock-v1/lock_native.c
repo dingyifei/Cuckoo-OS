@@ -132,8 +132,6 @@ typedef struct {
                          LockCtl, reused for every later card (a rebuilt card included), never freed */
  NotifGone notif_gone;   /* the last notifications removed on the phone (notif-v1/notif_gone.h): kept here for the same reason,
                             zeroed at boot with the rest, never touched by the lock */
- void *wear;          /* the wear-chip probe's word (diagnostics-v1/wear_probe.c): NULL until the first status query that runs
-                         the pass, then never freed, so the boot has one answer; UI thread only, never touched by the lock */
  void *refresh;       /* the backup refresh (recovery-v1/hooks.c): its heap block, bound by the update service's init through the
                          anchor and never freed (a worker may hold it); NULL until then, and for a LockCtl made later, which so
                          never starts a worker. The tick polls it; never touched by the lock */
@@ -524,7 +522,6 @@ static LockCtl *ui_or_boot(void){LockCtl *c=ui();return c?c:lock_boot();}
 /* The flash dump (dump-v1): its state's slot on the UI thread (NULL before the lock exists), its state on any thread (NULL
  * while displaced), and whether the lock is open: a settled boot, no PIN or unlocked. No lock state counts as not open. */
 void **lock_dump_slot(void){LockCtl *c=ui();return c?&c->dump:NULL;}
-void **lock_wear_slot(void){LockCtl *c=ui();return c?&c->wear:NULL;}   /* the wear-chip probe (wear_probe.c), UI thread */
 void *lock_dump_any(void){LockCtl *c=any();return c?__atomic_load_n(&c->dump,__ATOMIC_ACQUIRE):NULL;}
 /* The glasses shell (shell-v1): its state's slot on the UI thread (NULL before the lock exists). */
 void **lock_shell_slot(void){LockCtl *c=ui();return c?&c->shell:NULL;}

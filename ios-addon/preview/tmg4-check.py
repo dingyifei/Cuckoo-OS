@@ -304,7 +304,7 @@ def check_table(screen,report,lang,stem,size):
         switches=[r['switchOn'] for r in custom if r['switchOn'] is not None];assert len(switches)==ours-1 and switches.count(False)==2 and switches.count(True)==ours-3
         assert custom[0]['switchOn'] is None and custom[0]['accessory']==3,'Camera must stay visible in reversed fixture'
         # Glasses that answer in version 3: our six, reversed, under the names the 1.0.7.22 menu shows. Version 4 has the Tuner too.
-        names={'en':['Camera','My Apps','Pomodoro','Music','Cuckoo Nav','Cuckoo Display'],'zh-Hans':['遥控拍照','我的应用','番茄时钟','音乐','咕咕导航','咕咕显示']}[lang]
+        names={'en':['Camera','My Apps','Pomodoro','Music','Cuckoo Nav','Display Test'],'zh-Hans':['遥控拍照','我的应用','番茄时钟','音乐','咕咕导航','显示测试']}[lang]
         if screen=='tiles-v4':names.insert(2,{'en':'Tuner','zh-Hans':'调音器'}[lang])
         assert screen not in ('tiles-v3','tiles-v4') or [r['title'] for r in custom]==names,'tile names of 1.0.7.22 in '+str(stem)+': '+str([r['title'] for r in custom])
         assert {r['id'] for r in sections[2]['rows']}=={'tiles-read','tiles-save','tiles-reset'}
