@@ -25,10 +25,25 @@ NSArray<NSDictionary *> *TIOPreparedAudioFiles(NSURL *home){
     [rows sortUsingComparator:^NSComparisonResult(NSDictionary *a,NSDictionary *b){return [b[@"date"] compare:a[@"date"]];}];return rows;
 }
 static NSError *Fail(void){return [NSError errorWithDomain:@"TurboIORecordingExport" code:1 userInfo:@{NSLocalizedDescriptionKey:TIOText(@"无法准备分享副本，原文件没有修改。若官方正在转换，请完成后再试。")}];}
+static NSURL *ExportBase(NSURL *home){return [home URLByAppendingPathComponent:@"Library/Caches/TurboIOPrivateExports" isDirectory:YES];}
+static BOOL OwnDir(NSURL *base){return IsDir(base)&&[[base URLByResolvingSymlinksInPath].path isEqual:base.path];}
+static BOOL CopyFolder(NSURL *dir){return [[NSUUID alloc]initWithUUIDString:dir.lastPathComponent]&&IsDir(dir);}
+void TIORemoveShareCopy(NSURL *home,NSURL *copy){
+    NSURL *base=ExportBase(home),*dir=copy.URLByDeletingLastPathComponent;
+    if([dir.URLByDeletingLastPathComponent.path isEqual:base.path]&&OwnDir(base)&&CopyFolder(dir))[NSFileManager.defaultManager removeItemAtURL:dir error:nil];
+}
+void TIOClearOldShareCopies(NSURL *home){
+    NSFileManager *fm=NSFileManager.defaultManager;NSURL *base=ExportBase(home);if(!OwnDir(base))return;
+    for(NSString *name in [fm contentsOfDirectoryAtPath:base.path error:nil]){
+        NSURL *dir=[base URLByAppendingPathComponent:name isDirectory:YES];if(!CopyFolder(dir))continue;
+        NSDate *made=[fm attributesOfItemAtPath:dir.path error:nil][NSFileModificationDate];   // when its file was put in
+        if(made&&-made.timeIntervalSinceNow>24*60*60)[fm removeItemAtURL:dir error:nil];
+    }
+}
 static NSURL *ExportDirectory(NSURL *home,NSError **error){
-    NSURL *base=[home URLByAppendingPathComponent:@"Library/Caches/TurboIOPrivateExports" isDirectory:YES];
+    NSURL *base=ExportBase(home);
     NSFileManager *fm=NSFileManager.defaultManager;
-    if([fm fileExistsAtPath:base.path]&&(!IsDir(base)||![[base URLByResolvingSymlinksInPath].path isEqual:base.path])){if(error)*error=Fail();return nil;}
+    if([fm fileExistsAtPath:base.path]&&!OwnDir(base)){if(error)*error=Fail();return nil;}
     NSURL *dir=[base URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
     if(![fm createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:error])return nil;
     return dir;

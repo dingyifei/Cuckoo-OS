@@ -1091,6 +1091,7 @@ if selected('protocol-restart'):
 test('glasses-version',['tests/GlassesVersionTests.m','GlassesVersion.m','ProtocolContext.m','GlassesKnown.m','ExperimentalOTA.m','ExperimentalOTAFlash.m','ExperimentalOTAGuard.m','ExperimentalOTAFeed.m'],[P],['-lz'])
 test('protocol-restart',['ProtocolRestartTests.m', 'ProtocolContext.m','GlassesKnown.m', 'TodoProtocol.m'],argv=[],extra=['-fmodules', '-DNSHomeDirectory=TIOTestHome'],runs=[['write',restart_dir],['read',restart_dir]])
 test('recording-exports',['RecordingExportsTests.m', 'RecordingExports.m'],argv=[],extra=['-fmodules'])
+catalyst_test('recordings-share',['tests/RecordingsShareTests.m','RecordingExportsUI.m','RecordingExports.m','TIODesign.m','TIOKit.m','TIOKitModel.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage'])   # a shared copy goes, one of a cancelled share goes after a day
 test('firmware-export',['tests/FirmwareExportTests.m','FirmwareExport.m'],argv=[args.firmware],extra=['-fmodules','-lz'])
 test('download-only-safety',['tests/DownloadOnlySafetyTests.m','DownloadOnlySafety.m'],argv=[],extra=['-fmodules'])
 test('recording-text',['RecordingTextTests.m', 'RecordingText.m'],argv=[],extra=['-fmodules'])

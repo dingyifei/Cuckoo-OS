@@ -770,6 +770,10 @@
     "tests/AppSendTests.m": {
       "status": "run",
       "group": "app-sends"
+    },
+    "tests/RecordingsShareTests.m": {
+      "status": "run",
+      "group": "recordings-share"
     }
   }
 }
