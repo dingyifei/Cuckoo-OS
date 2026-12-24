@@ -42,6 +42,112 @@ static TIOGuideRoute *Curve(double radius,double from,double split,double at,NSS
     }
     return [TIOGuideRoute routeWithSteps:@[Step(in,text),Step(out,@"Arrive at the destination")] expectedSeconds:30];
 }
+// Apple's sentences in Chinese, as MKDirections (MapKit of macOS 27, preferred language zh-Hans, zh-Hant and zh-Hant-HK) returned them on 2026-12-23,
+// each with the trip it came from. No trip (NULL): not a recorded sentence, but the other side of a recorded one, or a name made up of
+// maneuver words.
+typedef struct {const char *text,*key;NSInteger icon;const char *road,*number,*trip;} Sentence;
+static const Sentence Chinese[]={
+    // zh-Hans
+    {"驶出423B号出口，朝San Bruno、I-280方向并线进入I-380 West","exitNumber",TIOGuideIconStraight,"I-380 W","423B","US-101, San Francisco to San Jose, exit to I-280"},
+    {"驶出402号出口，进入Embarcadero Rd","exitNumber",TIOGuideIconStraight,"Embarcadero Rd","402","US-101, San Francisco to San Jose"},
+    {"朝裕農路方向，驶出327A号出口","exitNumber",TIOGuideIconStraight,"裕農路","327A","Kaohsiung to Tainan"},
+    {"驶出176号出口","exitNumber",TIOGuideIconStraight,"","176","I-70, Denver to Vail"},
+    {"靠左驶出43B号出口，朝O'Hare - Rockford方向进入Kennedy Expy、Kennedy Expwy West","exitNumber",TIOGuideIconSlightLeft,"Kennedy Expy、Kennedy Expwy W","43B","I-90, Chicago to Rockford"},
+    {"驶出出口，朝Rockford、Dixon方向进入IL-2","exit",TIOGuideIconStraight,"IL-2",NULL,"I-90, Chicago to Rockford"},
+    {"朝貨運及航空服務區方向驶出出口","exit",TIOGuideIconStraight,"貨運及航空服務區",NULL,"Kowloon to Hong Kong airport"},
+    {"向左驶出，朝San Jose方向并线进入US-101 South","exit",TIOGuideIconSlightLeft,"US-101 S",NULL,"I-280, San Francisco to San Jose"},
+    {"朝City Center、A Street方向向左驶出","exit",TIOGuideIconSlightLeft,"City Center",NULL,"I-5, Seattle to Tacoma"},
+    {"靠右行驶并线进入Voie Pierre Mathis","keepRight",TIOGuideIconSlightRight,"Voie Pierre Mathis",NULL,"A 8, Nice to Aix"},
+    {"靠左行驶，朝The West、Slough方向并线进入M4","keepLeft",TIOGuideIconSlightLeft,"M4",NULL,"M4, London to Bristol"},
+    {"在Kennedy Expy，朝O'Hare - Rockford方向靠右行驶","keepRight",TIOGuideIconSlightRight,"Kennedy Expy",NULL,"I-90, Chicago to Rockford"},
+    {"在國1靠左行驶","keepLeft",TIOGuideIconSlightLeft,"國1",NULL,"Taipei to Taoyuan"},
+    {"朝Santa Clara方向靠右行驶","keepRight",TIOGuideIconSlightRight,"Santa Clara",NULL,"I-280, San Francisco to San Jose"},
+    {"靠右行驶","keepRight",TIOGuideIconSlightRight,"",NULL,"New Jersey Turnpike, Newark to Trenton"},
+    {"左转，并线进入I-405 South","left",TIOGuideIconLeft,"I-405 S",NULL,"I-405, Los Angeles to Irvine"},
+    {"右转，朝Rockford方向进入S Main St","right",TIOGuideIconRight,"S Main St",NULL,"I-90, Chicago to Rockford"},
+    {"右转进入McAllister St","right",TIOGuideIconRight,"McAllister St",NULL,"walk in San Francisco"},
+    {"左转","left",TIOGuideIconLeft,"",NULL,"Kowloon to Hong Kong airport"},
+    {"稍向右转，进入人行道","slightRight",TIOGuideIconSlightRight,"人行道",NULL,"walk in San Francisco"},
+    {"朝The Galleries、Arnolfini M Shed方向，稍向左转","slightLeft",TIOGuideIconSlightLeft,"The Galleries",NULL,"M4, London to Bristol"},
+    {"向左急转","sharpLeft",TIOGuideIconSharpLeft,"",NULL,"Taipei to Taoyuan"},
+    {"在小東路132巷掉头","uturn",TIOGuideIconUTurn,"",NULL,"Kaohsiung to Tainan"},
+    {"在环岛掉头","uturn",TIOGuideIconUTurn,"",NULL,"M1, London to Northampton"},
+    {"驶出环岛第3个出口，朝漢莎航空膳食、佳美航空膳食方向进入航膳西路","roundabout",TIOGuideIconRoundabout,"航膳西路",NULL,"Kowloon to Hong Kong airport"},
+    {"驶出环岛，进入Massachusetts Ave NW","roundabout",TIOGuideIconRoundabout,"Massachusetts Ave NW",NULL,"Washington DC"},
+    {"在环岛处，朝North Wales、Chester方向并线进入M6","roundabout",TIOGuideIconRoundabout,"M6",NULL,"M6, Warrington to Birmingham"},
+    {"在环岛处，右转进入Mill Road","roundabout",TIOGuideIconRoundabout,"Mill Rd",NULL,"N7, Dublin to Limerick"},
+    {"在环岛处，继续前行","roundabout",TIOGuideIconRoundabout,"",NULL,"Indianapolis, Carmel"},
+    {"继续前行进入Jane Addams Memorial Tollway","straight",TIOGuideIconStraight,"Jane Addams Memorial Tollway",NULL,"I-90, Chicago to Rockford"},
+    {"穿过New Oxford Street并稍向左转","slightLeft",TIOGuideIconSlightLeft,"",NULL,"walk in London"},
+    {"穿过添美道并继续直行","straight",TIOGuideIconStraight,"",NULL,"walk in Hong Kong"},
+    {"走上楼梯并经过天桥","straight",TIOGuideIconStraight,"",NULL,"walk in Hong Kong"},
+    {"向右驶出，朝San Jose方向并线进入US-101 South","exit",TIOGuideIconSlightRight,"US-101 S",NULL,NULL},
+    {"靠右驶出12号出口","exitNumber",TIOGuideIconSlightRight,"","12",NULL},
+    {"向右急转","sharpRight",TIOGuideIconSharpRight,"",NULL,NULL},
+    {"左转进入朝阳路","left",TIOGuideIconLeft,"朝阳路",NULL,NULL},
+    {"靠右行驶进入左转环岛路","keepRight",TIOGuideIconSlightRight,"左转环岛路",NULL,NULL},
+    // zh-Hant
+    {"從3號出口下交流道上Route 8，朝青衣、大嶼山前進","exitNumber",TIOGuideIconStraight,"Route 8","3","Kowloon to Hong Kong airport"},
+    {"從17號出口下交流道進入I-39 South、US-51 South，朝Bloomington、US-20前進","exitNumber",TIOGuideIconStraight,"I-39 South、US-51 S","17","I-90, Chicago to Rockford"},
+    {"從327A號出口下交流道，朝裕農路前進","exitNumber",TIOGuideIconStraight,"裕農路","327A","Kaohsiung to Tainan"},
+    {"從左側的43B號出口下交流道，進入Kennedy Expy、Kennedy Expwy West，朝O'Hare - Rockford前進","exitNumber",TIOGuideIconSlightLeft,"Kennedy Expy、Kennedy Expwy W","43B","I-90, Chicago to Rockford"},
+    {"下交流道，走I-90 West、I-94 West，朝Wisconsin前進","exit",TIOGuideIconStraight,"I-90 West、I-94 W",NULL,"I-90, Chicago to Rockford"},
+    {"下交流道上I-70 West，朝Grand Junction前進","exit",TIOGuideIconStraight,"I-70 W",NULL,"I-70, Denver to Vail"},
+    {"從出口離開，朝貨運及航空服務區前進","exit",TIOGuideIconStraight,"貨運及航空服務區",NULL,"Kowloon to Hong Kong airport"},
+    {"從出口離開圓環，進入A45","exit",TIOGuideIconStraight,"A45",NULL,"M1, London to Northampton; English: Take the exit onto A45"},
+    {"在左側出口下交流道上US-101 South，朝San Jose前進","exit",TIOGuideIconSlightLeft,"US-101 S",NULL,"I-280, San Francisco to San Jose"},
+    {"靠右行駛上國1，朝(五股)、堤頂交流道前進","keepRight",TIOGuideIconSlightRight,"國1",NULL,"Taipei to Taichung"},
+    {"靠左行駛，朝西屯前進","keepLeft",TIOGuideIconSlightLeft,"西屯",NULL,"Taipei to Taichung"},
+    {"靠左行駛，進入Dale Street","keepLeft",TIOGuideIconSlightLeft,"Dale St",NULL,"M62, Manchester to Liverpool"},
+    {"左轉上I-405 South","left",TIOGuideIconLeft,"I-405 S",NULL,"I-405, Los Angeles to Irvine"},
+    {"右轉進入S Main St，朝Rockford前進","right",TIOGuideIconRight,"S Main St",NULL,"I-90, Chicago to Rockford"},
+    {"稍向左轉上國1，朝楠梓前進","slightLeft",TIOGuideIconSlightLeft,"國1",NULL,"Kaohsiung to Tainan"},
+    {"稍向右轉，進入人行道","slightRight",TIOGuideIconSlightRight,"人行道",NULL,"walk in London"},
+    {"向左急轉","sharpLeft",TIOGuideIconSharpLeft,"",NULL,"I-405, Los Angeles to Irvine, exit in Long Beach"},
+    {"在小東路132巷迴轉","uturn",TIOGuideIconUTurn,"",NULL,"Kaohsiung to Tainan"},
+    {"在圓環迴轉","uturn",TIOGuideIconUTurn,"",NULL,"M1, London to Northampton"},
+    {"從第3個出口離開圓環，進入航膳西路，朝漢莎航空膳食、佳美航空膳食前進","roundabout",TIOGuideIconRoundabout,"航膳西路",NULL,"Kowloon to Hong Kong airport"},
+    {"離開圓環，進入Massachusetts Ave NW","roundabout",TIOGuideIconRoundabout,"Massachusetts Ave NW",NULL,"Washington DC"},
+    {"在圓環，上M6，朝North Wales、Chester前進","roundabout",TIOGuideIconRoundabout,"M6",NULL,"M6, Warrington to Birmingham"},
+    {"在圓環，繼續沿著James Watt Queensway前進，朝Masshouse、Law Courts前進","roundabout",TIOGuideIconRoundabout,"James Watt Queensway",NULL,"M6, Warrington to Birmingham"},
+    {"在圓環，繼續往前走","roundabout",TIOGuideIconRoundabout,"",NULL,"Indianapolis, Carmel"},
+    {"繼續往Cours des Minimes前進","straight",TIOGuideIconStraight,"Cours des Minimes",NULL,"A 8, Nice to Aix"},
+    {"穿越New Oxford Street並稍向左轉","slightLeft",TIOGuideIconSlightLeft,"",NULL,"walk in London"},
+    {"穿越添美道並繼續直行","straight",TIOGuideIconStraight,"",NULL,"walk in Hong Kong"},
+    {"走右側階梯往上並走過橋樑","straight",TIOGuideIconStraight,"",NULL,"walk in Hong Kong"},
+    {"在右側出口下交流道，朝San Jose前進","exit",TIOGuideIconSlightRight,"San Jose",NULL,NULL},
+    {"從右側的12號出口下交流道","exitNumber",TIOGuideIconSlightRight,"","12",NULL},
+    {"右轉進入上海路","right",TIOGuideIconRight,"上海路",NULL,NULL},
+    // zh-HK
+    {"從3號出口離開公路，切入Route 8往青衣、大嶼山方向行駛","exitNumber",TIOGuideIconStraight,"Route 8","3","Kowloon to Hong Kong airport"},
+    {"從42A號出口離開公路，進入Hawthorne Blvd往CA-107方向行駛","exitNumber",TIOGuideIconStraight,"Hawthorne Blvd","42A","I-405, Los Angeles to Irvine, exit in Torrance"},
+    {"從327A號出口離開公路，往裕農路方向行駛","exitNumber",TIOGuideIconStraight,"裕農路","327A","Kaohsiung to Tainan"},
+    {"從左邊43B號出口離開公路，進入Kennedy Expy、Kennedy Expwy West，往O'Hare - Rockford方向行駛","exitNumber",TIOGuideIconSlightLeft,"Kennedy Expy、Kennedy Expwy W","43B","I-90, Chicago to Rockford"},
+    {"從左邊離開公路，切入US-101 South，往San Jose方向行駛","exit",TIOGuideIconSlightLeft,"US-101 S",NULL,"I-280, San Francisco to San Jose"},
+    {"離開公路，往貨運及航空服務區方向行駛","exit",TIOGuideIconStraight,"貨運及航空服務區",NULL,"Kowloon to Hong Kong airport"},
+    {"靠右切入3 號幹線，往大嶼山、葵涌方向行駛","keepRight",TIOGuideIconSlightRight,"3 號幹線",NULL,"Kowloon to Hong Kong airport"},
+    {"靠右往Encagnane、Centre-Ville方向行駛","keepRight",TIOGuideIconSlightRight,"Encagnane",NULL,"A 8, Nice to Aix"},
+    {"靠左進入新南路二段","keepLeft",TIOGuideIconSlightLeft,"新南路二段",NULL,"Taipei to Taoyuan"},
+    {"靠右","keepRight",TIOGuideIconSlightRight,"",NULL,"New Jersey Turnpike, Newark to Trenton"},
+    {"轉左切入I-405 South","left",TIOGuideIconLeft,"I-405 S",NULL,"I-405, Los Angeles to Irvine"},
+    {"轉右進入S Main St，往Rockford方向行駛","right",TIOGuideIconRight,"S Main St",NULL,"I-90, Chicago to Rockford"},
+    {"右轉進入停車場","right",TIOGuideIconRight,"停車場",NULL,"US-101, San Francisco to San Jose"},
+    {"稍向左轉，切入Kennedy Expy往Addison St方向行駛","slightLeft",TIOGuideIconSlightLeft,"Kennedy Expy",NULL,"I-90, Chicago to Rockford"},
+    {"向左急轉","sharpLeft",TIOGuideIconSharpLeft,"",NULL,"I-405, Los Angeles to Irvine, exit in Long Beach"},
+    {"於小東路132巷掉頭","uturn",TIOGuideIconUTurn,"",NULL,"Kaohsiung to Tainan"},
+    {"於迴旋處掉頭","uturn",TIOGuideIconUTurn,"",NULL,"M1, London to Northampton"},
+    {"從第三個出口離開迴旋處，進入航膳西路往漢莎航空膳食、佳美航空膳食方向行駛","roundabout",TIOGuideIconRoundabout,"航膳西路",NULL,"Kowloon to Hong Kong airport"},
+    {"離開迴旋處，進入Massachusetts Ave NW","roundabout",TIOGuideIconRoundabout,"Massachusetts Ave NW",NULL,"Washington DC"},
+    {"喺迴旋處，切入M6，往North Wales、Chester方向行駛","roundabout",TIOGuideIconRoundabout,"M6",NULL,"M6, Warrington to Birmingham"},
+    {"喺迴旋處，繼續沿James Watt Queensway往Masshouse、Law Courts方向行駛","roundabout",TIOGuideIconRoundabout,"James Watt Queensway",NULL,"M6, Warrington to Birmingham"},
+    {"喺迴旋處，轉右","roundabout",TIOGuideIconRoundabout,"",NULL,"N7, Dublin to Limerick"},
+    {"繼續沿北平西路前進","straight",TIOGuideIconStraight,"北平西路",NULL,"walk in Taipei"},
+    {"橫過New Oxford Street，然後稍向左轉","slightLeft",TIOGuideIconSlightLeft,"",NULL,"walk in London"},
+    {"橫過添美道然後繼續直行","straight",TIOGuideIconStraight,"",NULL,"walk in Hong Kong"},
+    {"行樓梯然後走過橋","straight",TIOGuideIconStraight,"",NULL,"walk in Hong Kong"},
+    {"從右邊離開公路，往San Jose方向行駛","exit",TIOGuideIconSlightRight,"San Jose",NULL,NULL},
+    {"從右邊12號出口離開公路","exitNumber",TIOGuideIconSlightRight,"","12",NULL},
+};
 static int Side(NSInteger icon){return icon==TIOGuideIconSlightRight||icon==TIOGuideIconRight||icon==TIOGuideIconSharpRight?1:icon==TIOGuideIconSlightLeft||icon==TIOGuideIconLeft||icon==TIOGuideIconSharpLeft?-1:0;}
 // The words of a maneuver as NavigationService.m makes them (TIONavWords).
 static NSString *Words(TIOGuideRoute *route,NSInteger k,NSInteger icon,NSString *lang){
@@ -115,6 +221,20 @@ int main(void){@autoreleasepool{
     assert(TIOGuideIcon(Turn(8,@"Take exit 432B toward San Francisco"),0)==TIOGuideIconStraight&&TIOGuideIcon(Turn(-30,@"Take the exit"),0)==TIOGuideIconStraight&&TIOGuideIcon(Turn(8,@"Continue"),0)==TIOGuideIconStraight);
     assert(TIOGuideIcon(Turn(90,@"Take the ramp onto I-280 South"),0)==TIOGuideIconRight&&TIOGuideIcon(Turn(-90,@"Take the exit onto I-90 West"),0)==TIOGuideIconLeft); // off a street, a turn at the junction itself
     TIOGuideRoute *leave=Turn(1,@"Exit left to merge onto US-101 South toward San Jose");assert(TIOGuideIcon(leave,0)==TIOGuideIconSlightLeft&&[TIOGuideStepKey(leave,0,TIOGuideIconSlightLeft,NULL) isEqual:@"nav.turn.exit"]);
+    // The same maneuvers in Chinese: the icon, the words with the exit's number, and the road or the place it leads to.
+    for(size_t i=0;i<sizeof Chinese/sizeof *Chinese;i++){
+        const Sentence *c=&Chinese[i];TIOGuideRoute *t=Turn(1,@(c->text));NSString *number=nil;NSInteger icon=TIOGuideIcon(t,0);NSString *key=TIOGuideStepKey(t,0,icon,&number),*road=TIOGuideManeuverRoad(t,0);
+        if(icon!=c->icon||![key isEqual:[@"nav.turn." stringByAppendingString:@(c->key)]]||![road isEqual:@(c->road)]||!(c->number?[number isEqual:@(c->number)]:!number)){printf("%s: icon %ld, %s, number %s, road \"%s\"\n",c->text,(long)icon,key.UTF8String,number.UTF8String?:"-",road.UTF8String);abort();}
+    }
+    // An exit without a side in its words has it from the line, in Chinese too.
+    assert(TIOGuideIcon(ExitRoute(&Exits[0],1,240,@"驶出402号出口，进入Embarcadero Rd"),0)==TIOGuideIconSlightRight&&TIOGuideIcon(ExitRoute(&Exits[0],-1,240,@"從402號出口下交流道，進入Embarcadero Rd"),0)==TIOGuideIconSlightLeft);
+    assert([TIOGuideFullRoadName(@"右转进入Mission Street") isEqual:@"Mission Street"]&&[TIOGuideFullRoadName(@"从遮打道出发") isEqual:@"遮打道"]&&[TIOGuideFullRoadName(@"目的地在你左侧") isEqual:@""]);
+    // A language that is not read here (recorded, as above): a real turn from the line, and no "Continue straight" or slight turn that may be wrong.
+    for(NSString *text in @[@"Ausfahrt 7 auf Jamboree Rd nehmen",@"Prenez la sortie 7 sur Jamboree Rd",@"出口7 Jamboree Rdへ",@"Jamboree Rd 방면 7번 출구로 나가기",@"Toma la salida 7 por Jamboree Rd",@"Prendi l’uscita 7 su Jamboree Rd",@"Użyj zjazdu 7 w Jamboree Rd"]){
+        TIOGuideRoute *t=Turn(1,text);assert(TIOGuideIcon(t,0)==TIOGuideIconUnknown&&[Words(t,0,TIOGuideIconUnknown,@"en") isEqual:@"Follow the route"]&&!TIOGuideManeuverRoad(t,0).length&&!TIOGuideFullRoadName(text).length);
+        assert(TIOGuideIcon(Turn(90,text),0)==TIOGuideIconRight&&TIOGuideIcon(Turn(-90,text),0)==TIOGuideIconLeft);
+        for(size_t i=0;i<sizeof Exits/sizeof *Exits;i++)for(int mirror=-1;mirror<2;mirror+=2)for(int step=5;step<=240;step+=5){int side=Side(TIOGuideIcon(ExitRoute(&Exits[i],mirror,step,text),0));assert(!side||side==mirror*Exits[i].side);}
+    }
     // "Rotary" in a name is no roundabout.
     NSString *five=nil;TIOGuideRoute *park=Turn(1,@"Take exit 5 toward Rotary Park");assert([TIOGuideStepKey(park,0,TIOGuideIcon(park,0),&five) isEqual:@"nav.turn.exitNumber"]&&[five isEqual:@"5"]);
     assert(TIOGuideIcon(Turn(90,@"Turn right onto Rotary Dr"),0)==TIOGuideIconRight&&TIOGuideIcon(Turn(-90,@"Turn left at Rotary Park"),0)==TIOGuideIconLeft&&TIOGuideIcon(Turn(90,@"At the rotary, take the second exit onto Main St"),0)==TIOGuideIconRoundabout);
@@ -160,5 +280,5 @@ int main(void){@autoreleasepool{
     pose=TIOGuideSimulate(route,250/1.4,1.4);assert(!pose.done&&Near(pose.heading,90,1)&&TIOGuideDistance(pose.lat,pose.lon,[P(50,200)[0] doubleValue],[P(50,200)[1] doubleValue])<0.5);
     pose=TIOGuideSimulate(route,1000,1.4);assert(pose.done&&TIOGuideDistance(pose.lat,pose.lon,[route.points.lastObject[0] doubleValue],[route.points.lastObject[1] doubleValue])<0.01);
     pose=TIOGuideSimulate(route,NAN,1.4);assert(!pose.done&&TIOGuideDistance(pose.lat,pose.lon,Lat0,Lon0)<0.5);
-    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, the way back beside the way there after a U-turn, progress/ETA, >=2 upcoming points, icon bands, the side and the exit from Apple's words, the side of recorded and drawn exits on straight and curved motorways, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing (slower after ten, never over) and the fix's own error, arrival, standing still, simulation");
+    puts("PASS guidance: junction dedupe, windowed snap with full-route fallback, the way back beside the way there after a U-turn, progress/ETA, >=2 upcoming points, icon bands, the side and the exit from Apple's words, the side of recorded and drawn exits on straight and curved motorways, the same from Apple's Chinese words, nothing made up in other languages, roundabout/U-turn text, English turn text, road names/abbreviation, maneuver road from the current step, heading fallback, display distance steps, reroute strikes/spacing (slower after ten, never over) and the fix's own error, arrival, standing still, simulation");
 }return 0;}

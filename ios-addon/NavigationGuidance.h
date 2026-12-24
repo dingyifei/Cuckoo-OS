@@ -39,6 +39,8 @@ NSArray<NSArray<NSNumber *> *> *TIOGuideUpcoming(TIOGuideRoute *route,TIOGuideSn
 // Icon for the maneuver at the end of step k (arrive on the last step). Apple's own words decide the side when they name one
 // ("Turn right", "Keep left", "exit on the right"); the bend of the route line decides only when they name none. A motorway exit
 // without a side in its words gets the side on which the line splits off, or the straight arrow when the line does not settle it.
+// The words are read in English and in Chinese (zh-Hans, zh-Hant and zh-HK). In another language a turn of 45 degrees or more, and a slight one that
+// is no split of a motorway, come from the line; anything else is TIOGuideIconUnknown, "Follow the route".
 NSInteger TIOGuideIcon(TIOGuideRoute *route,NSInteger step);
 // The words are keys of the string table (nav.turn.*), so that the glasses and the page can each have them in their own language
 // (TIONavWords in NavigationService.h). The icon's words:

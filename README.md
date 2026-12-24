@@ -84,7 +84,7 @@ The dashboard on the glasses is a board of six pages. The stock dashboard keeps 
 
 ### Navigation
 
-- **Turn by turn from Apple Maps:** the next turn, the distance and a small route sketch. The page says "No GPS" when the position is missing and "Off route" when you leave the route. At a motorway exit the arrow points straight ahead when neither Apple's words nor the route line settle the side; the exit's number still shows.
+- **Turn by turn from Apple Maps:** the next turn, the distance and a small route sketch. The page says "No GPS" when the position is missing and "Off route" when you leave the route. At a motorway exit the arrow points straight ahead when neither Apple's words nor the route line settle the side; the exit's number still shows. With RayNeo AI in a language other than English or Chinese, exit numbers, roundabouts and road names don't show, and the page says "Follow the route" where the route line alone doesn't show a clear turn.
 - **It comes back by itself** after a call, an assistant answer, another app or a fold, unless you closed it.
 - **The map without a route doesn't work.** The Navigation tile is meant to show the streets around you; it says "Start nav on phone", then "No position".
 

@@ -15,9 +15,13 @@ static BOOL LatLon(id p){return [p isKindOfClass:NSArray.class]&&[p count]==2&&[
 - (TIOGuidePose)poseAt:(double)meters;
 @end
 
+static NSString *English(NSString *text);
+@interface TIOGuideStep()
+@property(readonly) NSString *said; // the instructions in English (English); nil: in a language that is not read here
+@end
 @implementation TIOGuideStep
 + (instancetype)stepWithPoints:(NSArray *)points instructions:(NSString *)instructions{
-    TIOGuideStep *s=[self new];s->_points=[points copy]?:@[];s->_instructions=[instructions isKindOfClass:NSString.class]?[instructions copy]:@"";return s;
+    TIOGuideStep *s=[self new];s->_points=[points copy]?:@[];s->_instructions=[instructions isKindOfClass:NSString.class]?[instructions copy]:@"";s->_said=English(s->_instructions);return s;
 }
 @end
 
@@ -96,6 +100,52 @@ NSArray *TIOGuideUpcoming(TIOGuideRoute *r,TIOGuideSnapResult s,NSUInteger max){
 // What MapKit's English text says about the maneuver itself, before the road's name ("onto ...", "toward ...").
 static NSRegularExpression *Pattern(NSString *p){return [NSRegularExpression regularExpressionWithPattern:p options:NSRegularExpressionCaseInsensitive error:nil];}
 static NSString *Group(NSString *text,NSTextCheckingResult *m,NSUInteger i){NSRange r=m?[m rangeAtIndex:i]:NSMakeRange(NSNotFound,0);return r.location==NSNotFound?@"":[text substringWithRange:r].lowercaseString;}
+// MapKit answers in the app's language, and what follows reads English. A Chinese sentence becomes the English one for the same maneuver, in the three
+// ways Apple has of saying it: zh-Hans, zh-Hant (Taiwan) and zh-HK. The whole sentence has to have a known form, because the name of a road or place
+// can hold any of these words. The forms come from recorded answers (tests/NavigationGuidanceTests.m). nil: none of them.
+static NSString *Part(NSString *text,NSTextCheckingResult *m,NSString *name){NSRange r=[m rangeWithName:name];return r.location==NSNotFound?@"":[text substringWithRange:r];}
+static NSString *FromChinese(NSString *text){
+    static NSArray *heads;static NSRegularExpression *plain,*ahead,*circle,*uturn,*start,*cross,*other;static dispatch_once_t once;dispatch_once(&once,^{
+        #define NUMBER @"([0-9][0-9A-Za-z/-]*)"
+        #define EXIT_END @"(?:号出口|號出口(?:下交流道|離開公路))"
+        heads=@[@[@"稍向([左右])[转轉]",@"Take a slight $1 turn"],@[@"向([左右])急[转轉]",@"Take a sharp $1 turn"],@[@"(?:([左右])[转轉]|轉([左右]))",@"Turn $1$2"],
+            @[@"(?:靠([左右])驶出|從([左右])(?:側的|邊))" NUMBER EXIT_END,@"Take exit $3 on the $1$2"],@[@"(?:驶出|從)" NUMBER EXIT_END,@"Take exit $1"],
+            @[@"(?:向([左右])驶出|在([左右])側出口下交流道|從([左右])邊離開公路)",@"Exit $1$2$3"],
+            @[@"(?:驶出环岛(?:第[^，]{1,3}个出口)?|(?:從第[^，]{1,3}個出口)?離開(?:圓環|迴旋處))",@"At the roundabout, take the exit"],
+            @[@"(?:驶出出口|下交流道|離開公路|從出口離開(?:圓環)?)",@"Take the exit"],@[@"靠([左右])(?:行[驶駛])?",@"Keep $1"],@[@"(?:继续前行|繼續前進|繼續往前走|繼續(?=沿|往))",@"Continue"]]; // the last form only before a road
+        #undef NUMBER
+        #undef EXIT_END
+        NSMutableArray *forms=[NSMutableArray new];for(NSArray *h in heads)[forms addObject:h[0]];NSString *any=[NSString stringWithFormat:@"(?<head>%@)",[forms componentsJoinedByString:@"|"]];
+        // "從出口離開圓環，進入A45" is Apple's Taiwan text for "Take the exit onto A45", also where there is no roundabout.
+        // The road and where it leads follow the maneuver; in zh-Hans the place can also stand before it: "朝Santa Clara方向靠右行驶".
+        plain=Pattern([NSString stringWithFormat:@"^%@?，?(?:朝(?<first>.+?)方向)?(?:并线)?(?:(?:进入|進入|切入|上|走|沿著?)(?<road>.+?)(?:前進)?)?(?:，?[朝往](?<last>.+?)(?:方向行駛|前進))?$",any]);
+        ahead=Pattern([NSString stringWithFormat:@"^(?:在(?<road>.+?)，?)?(?:朝(?<first>.+?)方向，?)?%@$",any]);
+        circle=Pattern(@"^(?:在环岛处|在圓環|喺迴旋處)，(?<rest>.+)$");uturn=Pattern(@"^(?:[在於].+)?(?:掉[头頭]|迴轉)$");start=Pattern(@"^[从從於](?<road>.+?)(?:出[发發]|開始路線)$");
+        cross=Pattern(@"^(?:穿过|穿越|橫過).+(?:并|並|，然後)(?<head>稍向[左右][转轉])$");
+        other=Pattern(@"^(?:穿过|穿過|穿越|橫過|经过|走[上下左右过過楼樓階]|行[右左樓]|搭|目的地在|到达|到達|抵達|请准备|準備|前往|往.+方向前進$|沿路前進$)");});
+    NSString *(^english)(NSString *)=^NSString *(NSString *head){
+        for(NSArray *h in heads){NSString *said=[head stringByReplacingOccurrencesOfString:[NSString stringWithFormat:@"^%@$",h[0]] withString:h[1] options:NSRegularExpressionSearch range:NSMakeRange(0,head.length)];
+            if(![said isEqual:head])return [[said stringByReplacingOccurrencesOfString:@"左" withString:@"left"] stringByReplacingOccurrencesOfString:@"右" withString:@"right"];}
+        return @"Continue";};
+    NSTextCheckingResult *(^match)(NSRegularExpression *)=^(NSRegularExpression *form){return [form firstMatchInString:text options:0 range:NSMakeRange(0,text.length)];};
+    NSTextCheckingResult *m=match(circle);
+    if(m){NSString *rest=FromChinese(Part(text,m,@"rest"))?:@"Continue";return [@"At the roundabout, " stringByAppendingString:rest];}
+    if(match(uturn))return @"Make a U-turn";
+    if((m=match(start)))return [@"Start on " stringByAppendingString:Part(text,m,@"road")];
+    if((m=match(cross)))return [@"Cross and " stringByAppendingString:english(Part(text,m,@"head"))];
+    if(match(other))return @"Continue";
+    NSString *link=@" onto ";if(!(m=match(plain))){link=@" on ";m=match(ahead);}if(!m)return nil;
+    NSString *head=Part(text,m,@"head"),*road=Part(text,m,@"road"),*first=Part(text,m,@"first"),*toward=first.length||link.length==4?first:Part(text,m,@"last");
+    if([head isEqual:@"繼續"]&&!road.length){road=toward;toward=@"";} // "繼續往Market St前進"
+    NSString *said=english(head);
+    if(road.length)said=[said stringByAppendingFormat:@"%@%@",link,road];
+    if(toward.length)said=[said stringByAppendingFormat:@" toward %@",[toward stringByReplacingOccurrencesOfString:@"、" withString:@", "]];
+    return said;
+}
+static NSString *English(NSString *text){
+    static NSRegularExpression *english;static dispatch_once_t once;dispatch_once(&once,^{english=Pattern(@"^(?:$|(?:turn|take|keep|continue|merge|exit|make|use|at|enter|bear|stay|slight|sharp|hard|head|follow|proceed|go|start|walk|cross|ride|arrive|the destination|prepare)\\b)");});
+    return [english firstMatchInString:text options:0 range:NSMakeRange(0,text.length)]?text:FromChinese(text);
+}
 static NSString *ManeuverWords(NSString *text){
     for(NSString *cut in @[@" onto ",@" toward"]){NSRange c=[text rangeOfString:cut options:NSCaseInsensitiveSearch];if(c.location!=NSNotFound)text=[text substringToIndex:c.location];}
     return text;
@@ -127,7 +177,7 @@ static NSInteger WordedIcon(NSString *text){
     return left?TIOGuideIconLeft:TIOGuideIconRight;
 }
 NSString *TIOGuideManeuverRoad(TIOGuideRoute *r,NSInteger k){
-    if(k<0||k>=(NSInteger)r.steps.count)return @"";NSString *text=r.steps[k].instructions,*road=TIOGuideRoadName(text);if(road.length)return road;
+    if(k<0||k>=(NSInteger)r.steps.count)return @"";NSString *text=r.steps[k].said?:@"",*road=TIOGuideRoadName(text);if(road.length)return road;
     static NSRegularExpression *toward;static dispatch_once_t once;dispatch_once(&once,^{toward=Pattern(@"\\btowards? ([^,;]+)");}); // a full stop can be part of the name: "St. Louis"
     NSTextCheckingResult *m=[toward firstMatchInString:text options:0 range:NSMakeRange(0,text.length)];
     return m?TIOGuideAbbreviate([[text substringWithRange:[m rangeAtIndex:1]] stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" ."]]):@"";
@@ -135,7 +185,7 @@ NSString *TIOGuideManeuverRoad(TIOGuideRoute *r,NSInteger k){
 NSString *TIOGuideStepKey(TIOGuideRoute *r,NSInteger k,NSInteger icon,NSString **exitNumber){
     if(exitNumber)*exitNumber=nil;
     NSString *plain=TIOGuideTurnKey(icon);if(k<0||k>=(NSInteger)r.steps.count||icon==TIOGuideIconArrive||icon==TIOGuideIconUnknown)return plain;
-    NSString *text=r.steps[k].instructions,*words=ManeuverWords(text);NSRange all=NSMakeRange(0,words.length);
+    NSString *text=r.steps[k].said?:@"",*words=ManeuverWords(text);NSRange all=NSMakeRange(0,words.length);
     static NSRegularExpression *number,*keep;static dispatch_once_t once;dispatch_once(&once,^{number=Pattern(@"\\bexit ([0-9]+[a-z]?(?:[-/][0-9a-z]{1,4})?)\\b");keep=Pattern(@"\\bkeep (left|right)\\b");});
     int leaves=LeavesRoad(text);
     if(leaves==1){NSString *n=Group(words,[number firstMatchInString:words options:0 range:all],1).uppercaseString;if(!n.length)return /*i18n:id*/@"nav.turn.exit";if(exitNumber)*exitNumber=n;return /*i18n:id*/@"nav.turn.exitNumber";}
@@ -150,8 +200,9 @@ static double Heading(TIOGuideRoute *r,double from,double to){TIOGuidePose a=[r 
 // road's own curve bends one way only, and the bend back is no exit to the other side. So: the piece of 20 or 40 m that differs most from the
 // 40 m before it and the 40 m after it, both the same way. Two such pieces to opposite sides are the split and what the ramp does next; the
 // first one counts, unless it is the smaller.
+static const double ExitStep=140; // a shorter step does not show all of the split
 static int ExitSide(TIOGuideRoute *r,double start,double junction,double end){
-    double most[2]={0,0},where[2]={0,0};if(junction-start<140)return 0; // a short step does not show all of the split
+    double most[2]={0,0},where[2]={0,0};if(junction-start<ExitStep)return 0;
     for(int length=20;length<=40;length+=20)for(int at=-100;at+length<=60;at+=5){
         double from=junction+at,to=from+length;if(to+40>end)break;
         double h=Heading(r,from,to),out=Delta(Heading(r,from-40,from),h),back=Delta(Heading(r,to,to+40),h);if(out*back<=0)continue;
@@ -162,13 +213,14 @@ static int ExitSide(TIOGuideRoute *r,double start,double junction,double end){
 }
 NSInteger TIOGuideIcon(TIOGuideRoute *r,NSInteger k){
     NSInteger last=(NSInteger)r.steps.count-1;if(k<0)return TIOGuideIconUnknown;if(k>=last)return TIOGuideIconArrive;
-    NSString *text=r.steps[k].instructions,*next=text.lowercaseString; // MapKit: a step's text is the maneuver at its end
+    NSString *text=r.steps[k].said,*next=text.lowercaseString; // MapKit: a step's text is the maneuver at its end
+    BOOL unread=!text;if(unread)text=next=@"";
     if([next containsString:@"u-turn"]||[next containsString:@"make a u"])return TIOGuideIconUTurn;
     if(AtCircle(text))return TIOGuideIconRoundabout;
     NSInteger worded=WordedIcon(text);if(worded>=0)return worded;
     double junction=r.cum[[r endOf:k]],stepStart=r.cum[[r startOf:k]],nextEnd=r.cum[[r endOf:k+1]];
     double inFrom=MAX(stepStart,junction-20),outTo=MIN(nextEnd,junction+20);
-    if(junction-inFrom<1||outTo-junction<1)return TIOGuideIconStraight;
+    if(junction-inFrom<1||outTo-junction<1)return unread?TIOGuideIconUnknown:TIOGuideIconStraight;
     TIOGuidePose a=[r poseAt:inFrom],b=[r poseAt:junction],c=[r poseAt:outTo];
     double d=Delta(Bearing(a.lat,a.lon,b.lat,b.lon),Bearing(b.lat,b.lon,c.lat,c.lon)),m=fabs(d);BOOL right=d>0;
     if(LeavesRoad(text)){ // the bend at the junction itself can be the ramp's way back; only a turn off a street is a side of its own. No side: the words ("Take exit 432B") must do
@@ -176,6 +228,8 @@ NSInteger TIOGuideIcon(TIOGuideRoute *r,NSInteger k){
         if(m<45)return !side?TIOGuideIconStraight:side>0?TIOGuideIconSlightRight:TIOGuideIconSlightLeft;
         if(side&&(side>0)!=right)return TIOGuideIconStraight;
     }
+    // In another language this can be an exit, so neither "Continue straight" nor a slight turn that the line does not settle.
+    if(unread&&m<45&&(m<20||junction-stepStart<ExitStep||ExitSide(r,stepStart,junction,nextEnd)==(right?-1:1)))return TIOGuideIconUnknown;
     if(m<20)return TIOGuideIconStraight;if(m<60)return right?TIOGuideIconSlightRight:TIOGuideIconSlightLeft;
     if(m<135)return right?TIOGuideIconRight:TIOGuideIconLeft;if(m<=170)return right?TIOGuideIconSharpRight:TIOGuideIconSharpLeft;
     return TIOGuideIconUTurn;
@@ -192,7 +246,7 @@ NSString *TIOGuideTurnKey(NSInteger icon){
 }
 NSString *TIOGuideRoadName(NSString *text){return TIOGuideAbbreviate(TIOGuideFullRoadName(text));}
 NSString *TIOGuideFullRoadName(NSString *text){
-    if(![text isKindOfClass:NSString.class]||!text.length)return @"";NSRange at=NSMakeRange(NSNotFound,0);
+    if(![text isKindOfClass:NSString.class]||!(text=English(text)).length)return @"";NSRange at=NSMakeRange(NSNotFound,0);
     for(NSString *key in @[@" onto ",@" on "]){at=[text rangeOfString:key options:NSCaseInsensitiveSearch|NSBackwardsSearch];if(at.location!=NSNotFound)break;}
     if(at.location==NSNotFound)return @"";NSString *name=[text substringFromIndex:NSMaxRange(at)];
     if([name.lowercaseString hasPrefix:@"your "]||[name.lowercaseString hasPrefix:@"the left"]||[name.lowercaseString hasPrefix:@"the right"])return @""; // "The destination is on your left"
