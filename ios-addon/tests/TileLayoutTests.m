@@ -1,4 +1,5 @@
 #import "MenuLayout.h"
+#import "LaterClock.h"
 #import "TIOLanguage.h"
 #include "tile_models.h"
 #include <assert.h>
@@ -517,7 +518,6 @@ static void DisplayOnlyRead(void){
 }
 
 // Glasses that lose the first `lose` frames, on the real clock and run loop.
-static void Spin(double seconds){CFRunLoopRunInMode(kCFRunLoopDefaultMode,seconds,false);}
 static TIOTileLayoutLink *LossyLink(const TIOTileGlasses *g,void *state,NSMutableArray<NSData *> *frames,NSUInteger lose,NSMutableArray<NSDictionary *> *late){
     __block __weak TIOTileLayoutLink *weak=nil;
     double(^clock)(void)=^{return NSProcessInfo.processInfo.systemUptime;};
@@ -575,13 +575,13 @@ static void LostQuestions(void){
     [set saveTiles:savedTiles hidden:0x02 done:^{setDone++;}];
     assert(setFrames.count==All+1);
 
-    Spin(1.0);
+    Pass(1.4);
     assert(quietFrames.count==All&&lateFrames.count==All);
-    Spin(0.8);
+    Pass(0.2);
     assert(quietFrames.count==All+1&&cancelFrames.count==All+1&&lateFrames.count==All+1&&late.count==1);
     assert([lateLink consume:late[0]]&&lateLink.busy&&!lateLink.ready);
     [cancelled cancel];
-    Spin(6.4);
+    Pass(6.4);
 
     for(unsigned i=0;i<All;i++){
         unsigned version=i+1;
@@ -596,7 +596,7 @@ static void LostQuestions(void){
     assert(lateLink.ready&&lateLink.model==2);
     NSUInteger before=lateFrames.count;
     [lateLink saveTiles:savedTiles hidden:0x02 done:nil];
-    Spin(0.2);
+    Pass(0);
     assert(lateFrames.count==before+1&&[lateLink.note isEqual:TIOText(@"tmg4.tiles.saved")]&&TIOTileGlassesV2.generation(lateState)==1);
 
     // Silence: no version, no tiles, no grant, and a save sends nothing.

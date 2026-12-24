@@ -1,6 +1,6 @@
 #import "ImageUpload.h"
+#import "tests/MainQueue.h"
 #include <assert.h>
-static void Pump(void){[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];}
 static uint32_t LE(const uint8_t *p){return p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 int main(int argc,char **argv){@autoreleasepool{
  NSMutableData *pixels=[NSMutableData dataWithLength:TIO_PIXELS];memset(pixels.mutableBytes,73,TIO_PIXELS);

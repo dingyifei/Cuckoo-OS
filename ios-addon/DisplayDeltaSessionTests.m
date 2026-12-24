@@ -1,11 +1,11 @@
 #import "DisplayPhoneSession.h"
 #import "display_carrier.h"
+#import "tests/MainQueue.h"
 #include <assert.h>
 static bool Idle(void *c){return true;}
 static bool Draw(void *c,const uint8_t *p,unsigned w,unsigned h){return true;}
 static NSDictionary *Msg(TDPReply r){uint8_t wire[192];size_t n=tdp_carrier_reply(&r,wire,sizeof wire);assert(n);return @{@"eventType":@"messageReceived",@"message":@{@"deviceId":@"test",@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:n]}};}
 static NSDictionary *File(NSString *task,BOOL ok){return @{@"eventType":ok?@"fileShareSuccess":@"fileShareFailed",@"device":@{@"id":@"test"},@"role":@"sender",@"taskId":task,@"fileName":@"turbo-display.tdp"};}
-static void Pump(void){[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];}
 int main(void){@autoreleasepool{
  // 0 success; 1 file failure; 2 background; 3 10-second deadline;
  // 4 AP revision mismatch; 5 disconnect; 6 rejected submission; 7 late file ACK.

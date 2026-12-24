@@ -78,10 +78,6 @@
       "status": "run",
       "group": "glasses-log-gate"
     },
-    "HUDPreviewTests.m": {
-      "status": "excluded",
-      "reason": "UIKit-only; host cannot run (Catalyst failed: RuntimeError: hud-preview-build failed: HUDPreviewTests.m:1:9: fatal error: 'UIKit/UIKit.h' file not found); covered by preview smoke"
-    },
     "tests/EntryButtonTests.m": {
       "status": "run",
       "group": "entry-button"
@@ -499,7 +495,7 @@
     },
     "local-translation/SubtitleHUDTests.m": {
       "status": "excluded",
-      "reason": "Run separately by local-translation/test.py; standalone translation dependency closure."
+      "reason": "Run by local-translation/test.py (the release gate's tool-tests stage), with the other tests of the optional translation module."
     },
     "tests/GlassesFileTransportTests.m": {
       "status": "run",
@@ -553,10 +549,6 @@
       "status": "run",
       "group": "tmg4-wizard-1037",
       "note": "The real OTA wizard and gate on the full 1.0.37 host (tests/FullHostFixture.h) and the real files of stock 1.0.7.22 (test-only pins, tests/stock1722_pins.py): one authorization, the version read kept until a disconnect call or a later reply, the host checked once at authorization, all slices, and stages 2 and 3 not cancellable. It also runs with the release's TMG build and the tree's own pins (tests/ReleasePolicy.h TRP_C41_TMG27): no installer reading, never \"already runs\", the grant bound to its connection."
-    },
-    "tests/TileRoundTripTests.m": {
-      "status": "excluded",
-      "reason": "Replaced by the per-model link round trip in tests/TileModelTests.m."
     },
     "tests/TMG5NavigationTests.m": {
       "status": "run",

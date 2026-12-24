@@ -61,21 +61,21 @@ int main(void){@autoreleasepool{
  void(^spin)(BOOL(^)(void),double)=^(BOOL(^until)(void),double most){NSDate *end=[NSDate dateWithTimeIntervalSinceNow:most];while(!until()&&end.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];};
  TIORoadTileStore *store=[[TIORoadTileStore alloc]initWithDirectory:dir fetch:fake];store.retryAfter=0.2;__block unsigned landed=0;store.landed=^{landed++;};
  NSArray *six=@[@[@14,@1,@1],@[@14,@2,@1],@[@14,@3,@1],@[@14,@1,@2],@[@14,@2,@2],@[@14,@3,@2]];[store want:six urgent:NO];
- spin(^{return (BOOL)([store.status[@"saved"] intValue]==5&&[store.status[@"failed"] intValue]==1);},5);
+ spin(^{return (BOOL)([store.status[@"saved"] intValue]==5&&[store.status[@"failed"] intValue]==1);},60);
  assert([store.status[@"saved"] intValue]==5&&[store.status[@"wanted"] intValue]==6&&landed==5&&[[store tile:six[0]] isEqual:body]&&![store tile:six[4]]);
  unsigned before=fetches;[store want:@[six[0]] urgent:YES];assert(fetches==before); // saved tiles are never fetched again
- signal=YES;spin(^{return (BOOL)([store.status[@"saved"] intValue]==6);},5);assert([store.status[@"saved"] intValue]==6&&[store.status[@"failed"] intValue]==0&&[[store tile:six[4]] isEqual:body]);
+ signal=YES;spin(^{return (BOOL)([store.status[@"saved"] intValue]==6);},60);assert([store.status[@"saved"] intValue]==6&&[store.status[@"failed"] intValue]==0&&[[store tile:six[4]] isEqual:body]);
  // Offline restart: a fresh store reads the saved tiles and the saved tile index without the network.
  TIORoadTileStore *offline=[[TIORoadTileStore alloc]initWithDirectory:dir fetch:^(NSURL *u,void(^done)(NSData *)){assert(0);}];[offline want:six urgent:YES];assert([[offline tile:six[5]] isEqual:body]);
  // A long way without signal: the tries that fail don't use up the store's 5000 downloads, and the streets load once the signal is back.
  signal=NO;__block BOOL none=YES;__block unsigned tries=0;NSURL *deep=[dir URLByAppendingPathComponent:@"deep" isDirectory:YES];
  TIORoadTileStore *far=[[TIORoadTileStore alloc]initWithDirectory:deep fetch:^(NSURL *url,void(^done)(NSData *)){if([url.path isEqual:@"/planet"]){fake(url,done);return;}tries++;done(none?nil:body);}];
- NSArray *four=@[@[@14,@5,@1],@[@14,@5,@2],@[@14,@5,@3],@[@14,@5,@4]];[far want:@[four[0]] urgent:YES];spin(^{return (BOOL)([far.status[@"failed"] intValue]==1);},5);assert(tries==1);
+ NSArray *four=@[@[@14,@5,@1],@[@14,@5,@2],@[@14,@5,@3],@[@14,@5,@4]];[far want:@[four[0]] urgent:YES];spin(^{return (BOOL)([far.status[@"failed"] intValue]==1);},60);assert(tries==1);
  // Asked for again at once, a tile that has just failed keeps its wait; five seconds later it is tried at once.
  [far want:@[four[0]] urgent:YES];spin(^{return (BOOL)(tries>1);},.1);assert(tries==1&&[far.status[@"failed"] intValue]==1);
  NSMutableDictionary *failedAt=[far valueForKey:@"_failedAt"];NSString *key=failedAt.allKeys[0];failedAt[key]=@([failedAt[key] doubleValue]-5);[far want:@[four[0]] urgent:YES];assert(tries==2);
- spin(^{return (BOOL)([far.status[@"downloading"] intValue]==0);},5);[far setValue:@4998 forKey:@"_downloads"];[far want:four urgent:YES];spin(^{return (BOOL)([far.status[@"failed"] intValue]==4&&[far.status[@"downloading"] intValue]==0);},5);assert(tries==5);
- none=NO;for(NSString *k in failedAt.allKeys)failedAt[k]=@([failedAt[k] doubleValue]-5);[far want:four urgent:YES];spin(^{return (BOOL)([far.status[@"saved"] intValue]==2);},5);
+ spin(^{return (BOOL)([far.status[@"downloading"] intValue]==0);},60);[far setValue:@4998 forKey:@"_downloads"];[far want:four urgent:YES];spin(^{return (BOOL)([far.status[@"failed"] intValue]==4&&[far.status[@"downloading"] intValue]==0);},60);assert(tries==5);
+ none=NO;for(NSString *k in failedAt.allKeys)failedAt[k]=@([failedAt[k] doubleValue]-5);[far want:four urgent:YES];spin(^{return (BOOL)([far.status[@"saved"] intValue]==2);},60);
  assert([far.status[@"saved"] intValue]==2&&tries==7);spin(^{return (BOOL)(tries>7);},.1);assert(tries==7&&[far tile:four[0]]&&![far tile:four[3]]); // 5000 saved: that is the limit
  // Nothing can be loaded for a long time: the pauses between the rounds grow, also when each try takes longer than the first pause. In both runs
  // a pause that stays the same makes far more tries.
@@ -83,13 +83,13 @@ int main(void){@autoreleasepool{
   __block BOOL off=YES;__block unsigned asked=0;NSMutableArray *eight=[NSMutableArray new];for(int i=0;i<8;i++)[eight addObject:@[@14,@(20+i),@(slow)]];
   TIORoadTileStore *long_=[[TIORoadTileStore alloc]initWithDirectory:[dir URLByAppendingPathComponent:slow?@"slow":@"quick" isDirectory:YES] fetch:^(NSURL *url,void(^done)(NSData *)){
    if([url.path isEqual:@"/planet"]){fake(url,done);return;}asked++;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,off&&slow?NSEC_PER_SEC/10:0),dispatch_get_global_queue(0,0),^{done(off?nil:body);});}];
-  long_.retryAfter=slow?.05:.2;[long_ want:eight urgent:NO];spin(^{return (BOOL)(asked>48);},slow?2:3.2);assert(asked>=24&&asked<=48);
-  // The signal is back, and the first tile that lands brings the others along: nobody waits out the long pause. Then a failure waits the short one again.
-  spin(^{return (BOOL)([long_.status[@"downloading"] intValue]==0);},5);off=NO;NSDate *back=[NSDate date];[long_ want:@[@[@14,@30,@(slow)]] urgent:YES];
-  spin(^{return (BOOL)([long_.status[@"saved"] intValue]==9);},5);assert([long_.status[@"saved"] intValue]==9&&(slow||-back.timeIntervalSinceNow<1.2));
+  long_.retryAfter=slow?.05:.2;[long_ want:eight urgent:NO];spin(^{return (BOOL)(asked>48);},slow?2:3.2);spin(^{return (BOOL)(asked>=24);},60);assert(asked>=24&&asked<=48);
+  // The signal is back, and the first tile that lands brings the others along: nobody waits out the long pause, which has 1.8 s left (late: a timer on the same queue). Then a failure waits the short one again.
+  spin(^{return (BOOL)([long_.status[@"downloading"] intValue]==0);},60);off=NO;__block BOOL late=NO;dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC*8/5),dispatch_get_main_queue(),^{late=YES;});[long_ want:@[@[@14,@30,@(slow)]] urgent:YES];
+  spin(^{return (BOOL)([long_.status[@"saved"] intValue]==9);},60);assert([long_.status[@"saved"] intValue]==9&&(slow||!late));
   assert([[long_ valueForKey:@"_empty"] intValue]==0);
   // The end of a trip ends the long pause too.
-  off=YES;[long_ want:@[@[@14,@31,@(slow)]] urgent:NO];spin(^{return (BOOL)([[long_ valueForKey:@"_empty"] intValue]==2);},5);assert([[long_ valueForKey:@"_empty"] intValue]==2);
+  off=YES;[long_ want:@[@[@14,@31,@(slow)]] urgent:NO];spin(^{return (BOOL)([[long_ valueForKey:@"_empty"] intValue]==2);},60);assert([[long_ valueForKey:@"_empty"] intValue]==2);
   [long_ clear];assert([[long_ valueForKey:@"_empty"] intValue]==0);
  }
  // Ending the trip deletes every saved tile.

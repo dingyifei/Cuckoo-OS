@@ -7,8 +7,7 @@
  *
  * The hook is the loader's error log call ('Call site btc_load_failed'). The loader reaches it only after one of its own
  * checks has failed, with the file closed and its semaphore still held, so a start with a good file runs no instruction of
- * this module (tests/btc_image_test.py checks it on the stock AP, and on a built ZIP given with --zip). Nothing here
- * allocates, opens a file or writes storage.
+ * this module. Nothing here allocates, opens a file or writes storage.
  *
  * Only a file that cannot be used is replaced. When the NAND itself did not start, the loader's storage status word is
  * not 0 and stock's error goes back unchanged: stock then asserts and restarts, which tries the NAND again, while a start

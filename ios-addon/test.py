@@ -535,8 +535,10 @@ test('tmg6-navigation',['NativeNavigation.m','nav_runtime.c','tests/TMG6Navigati
 test('tmg6-route',['NavigationGuidance.m','RoadMap.m','nav_runtime.c','tests/TMG6RouteTests.m'])
 test('guidance',['NavigationGuidance.m','tests/NavigationGuidanceTests.m'])
 test('labels',['RoadMap.m','near_roads.c','NavigationGuidance.m','RoadTiles.m','nav_runtime.c','tests/RoadMapLabelTests.m'],[],['-DTIO_MAPKIT_ENABLED=1'])
+# Code that waits with dispatch_after, on the test's own clock (tests/LaterClock.h).
+LATER_CLOCK=['-I',P/'tests','-Ddispatch_after=TIOLaterAfter','-Ddispatch_time=TIOLaterTime']
 # A trip belongs to the navigation service: it outlives the page and Turbo, ends only by End, another caller, arrival or lost location (each with its reason), offers the same frames, and nothing runs when idle.
-test('navigation-service',['tests/NavigationServiceTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','near_roads.c','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
+test('navigation-service',['tests/NavigationServiceTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','near_roads.c','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation',*LATER_CLOCK])
 # The glasses reconnect by themselves within bounds, a failed file blocks a new session for 90 s at most, and the trip summary other screens show.
 test('navigation-reconnect',['tests/NavigationReconnectTests.m','NavigationService.m','NavigationTrace.m','NavigationGuidance.m','RoadMap.m','near_roads.c','RoadTiles.m','NativeNavigation.m','nav_runtime.c'],[],['-DTIO_MAPKIT_ENABLED=1','-DNSHomeDirectory=TIOTestHome','-framework','MapKit','-framework','CoreLocation'])
 # The Navigation page's Position choice: Live until the user picks Simulate, kept by the service across pages.
@@ -561,7 +563,7 @@ test('tmg5-navigation',['NativeNavigation.m','nav_runtime.c','NavigationGuidance
 test('tmg5-roads',['RoadMap.m','nav_runtime.c','tests/TMG5RoadFilterTests.m'])
 test('session',['NativeNavigationTests.m','NativeNavigation.m','TNVTransport.m','nav_runtime.c','tests/diagnostic_stub.m'])
 test('glasses-file',['tests/GlassesFileTransportTests.m','TIOGlassesFileTransport.m','tests/diagnostic_stub.m','tests/fixtures/wp8/LegacyFocusTransport.m','tests/fixtures/wp8/LegacyMusicTransport.m','tests/fixtures/wp8/LegacyTDTransport.m','focus.c','music.c','command.c','diagnostics.c'])
-test('menu-layout',['MenuLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c','AppPresence.m'],extra=['-DTIO_TILE_GLASSES=1'])
+test('menu-layout',['MenuLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c','AppPresence.m'],extra=['-DTIO_TILE_GLASSES=1',*LATER_CLOCK])
 # The dashboard layout's model against records that the firmware's own tool makes from tests/fixtures/board: lossless both ways, every edit
 # leaves a record that the glasses take, and where a refused byte belongs.
 board_records=[]
@@ -569,13 +571,13 @@ if selected('board-record'):
     (out/'board-records').mkdir(exist_ok=True)
     board_records=[run('board-record-'+f.stem,['python3','-I',FW/'tools/board_record.py','record',f,'-o',out/'board-records'/(f.stem+'.bin')]) for f in sorted((P/'tests/fixtures/board').glob('*.json'))]
 test('board-record',['tests/BoardRecordTests.m','BoardRecord.c'],[out/'board-records'],['-Wall','-Wextra'],after=board_records)
-test('board-draft',['tests/BoardDraftTests.m','BoardDraft.m','BoardRecord.c'],extra=['-Wall','-Wextra'])   # one draft for each pair of glasses: its file, a damaged one, a failed write, and what each reading of the glasses does to it
+test('board-draft',['tests/BoardDraftTests.m','BoardDraft.m','BoardRecord.c'],extra=['-Wall','-Wextra',*LATER_CLOCK])   # one draft for each pair of glasses: its file, a damaged one, a failed write, and what each reading of the glasses does to it
 test('board-link',['tests/BoardLinkTests.m','BoardLink.m','BoardDraft.m','BoardRecord.c'],extra=['-Wall','-Wextra'])   # the layout messages against the glasses' own store (board/tb_cfg.h) and boot guard (board/tb_guard.h), on two files each in memory: every packet and answer lost, refused, late or changed, the app closed, the store failing, another phone, the layout set aside, the board off, a new start in the middle, the power cut at each write; what the phone says at the end is what the glasses hold
 test('board-widgets',['tests/BoardWidgetsTests.m','BoardWidgets.m','A2UIProtocol.m','DashboardCard.m','card.c'],extra=['-Wall','-Wextra','-Wno-unused-parameter'])   # RayNeo's widget list, read only: every form of the answer, our own question and its number, the answers to RayNeo's
 test('board-ability',['tests/BoardAbilityTests.m','BoardLink.m','BoardDraft.m','BoardRecord.c','BoardWidgets.m','A2UIProtocol.m','DashboardCard.m','card.c','AppPresence.m','ProtocolContext.m','GlassesKnown.m'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-Wno-nullability-completeness'],runs=[[],['late']])   # which glasses take a layout, and BoardSend.m itself (the test takes it in as text): no byte to others, during an update or in the background; a lost link, other glasses, an old status
 test('glasses-known',['tests/GlassesKnownTests.m','GlassesKnown.m'])   # which glasses answered a tapped question: what creates, completes and deletes an entry, two pairs, a restart, damaged values
-test('glasses-lock',['tests/GlassesLockTests.m','GlassesLock.m','lock_codec.c','AppPresence.m'])   # TLK:/TKA: through the shared codec, token exchange, caps bit 11, caps stale or refused while locked (seen glasses), first contact while locked (QUERY proves the lock), MOTION_ON refused, page model
-test('battery-info',['tests/BatteryInfoTests.m','BatteryInfo.m','BatteryLog.m','battery_codec.c','AppPresence.m','../firmware/src/battery-v1/battery_service.c','../firmware/src/battery-v1/battery_hold.c','../firmware/src/battery-v1/battery_limit.c'])   # TBQ:/TBA: through the shared codec against the firmware services, scaling of every field, caps bits 12 to 14, paging, refusals, timeout, hold, limit
+test('glasses-lock',['tests/GlassesLockTests.m','GlassesLock.m','lock_codec.c','AppPresence.m'],extra=LATER_CLOCK)   # TLK:/TKA: through the shared codec, token exchange, caps bit 11, caps stale or refused while locked (seen glasses), first contact while locked (QUERY proves the lock), MOTION_ON refused, page model
+test('battery-info',['tests/BatteryInfoTests.m','BatteryInfo.m','BatteryLog.m','battery_codec.c','AppPresence.m','../firmware/src/battery-v1/battery_service.c','../firmware/src/battery-v1/battery_hold.c','../firmware/src/battery-v1/battery_limit.c'],extra=LATER_CLOCK)   # TBQ:/TBA: through the shared codec against the firmware services, scaling of every field, caps bits 12 to 14, paging, refusals, timeout, hold, limit
 catalyst_test('menu-fast-turns-page',['tests/MenuFastTurnsPageTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c','MenuLens.m','MenuPicture.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','wear_word.c','knob_calibration.c','AppPresence.m','TIOScreenHold.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],extra=['-DTIO_UI_PREVIEW=1','-DTIO_TILE_GLASSES=1','-framework','NaturalLanguage'])   # the Fast turns row of Menu and wheel with the real UIKit, about 20 s
 catalyst_test('tile-order-page',['tests/TileOrderPageTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c','MenuLens.m','MenuPicture.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','wear_word.c','knob_calibration.c','AppPresence.m','TIOScreenHold.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],extra=['-DTIO_UI_PREVIEW=1','-DTIO_TILE_GLASSES=1','-framework','NaturalLanguage'])   # Tile order and the menu picture with the real UIKit: the Tuner only for glasses with version 4
 catalyst_test('text-size-row',['tests/TextSizeRowTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c','MenuLens.m','MenuPicture.m','TDPhoneRun.m','TDPhoneStore.m','TDPhoneReply.m','command.c','diagnostics.c','backup_word.c','wear_word.c','knob_calibration.c','AppPresence.m','TIOScreenHold.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],extra=['-DTIO_TILE_GLASSES=1','-DTIO_TEST_UI_LANGUAGE_ZH=1','-framework','NaturalLanguage'])   # the Text size row of the Glasses page and its list page; the language stays in the process, because the test sets Chinese and the preference suite is shared
@@ -590,7 +592,7 @@ test('board-words',['tests/BoardWordsTests.m','BoardWords.m','BoardEdit.m','Boar
 # The Dashboard pages with the real UIKit over the real draft store: rows and words in both languages, every edit, moving and deleting pages, questions about a draft that was replaced since, the picture, the largest text. The language stays in the process, because the test changes it and the preference suite is shared.
 catalyst_test('board-page',['tests/BoardPageTests.m','BoardLensView.m','BoardWords.m','BoardEdit.m','BoardLink.m','BoardDraft.m','BoardRecord.c','BoardLens.c','../firmware/src/common-v1/tio_text.c','AppPresence.m','TIODesign.m','TIOKit.m','TIOKitModel.m','Localization.m','TIOLanguage.m','TIOTextLanguage.m'],extra=['-Wno-nullability-completeness','-DTIO_TEST_UI_LANGUAGE_ZH=1','-framework','NaturalLanguage'])
 catalyst_test('title-fit',['tests/TitleFitTests.m','TIODesign.m'])   # no page title is cut: large titles and titles between bar buttons
-test('tile-layout',['tests/TileLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c'],extra=['-DTIO_TILE_GLASSES=1'])
+test('tile-layout',['tests/TileLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c'],extra=['-DTIO_TILE_GLASSES=1',*LATER_CLOCK])
 if selected('tile-layout'):
     run('tile-roundtrip',['python3','-I',P/'tests/tile_roundtrip.py',out/'tile-roundtrip'])
 # All four phone models against the matching in-memory glasses.
@@ -658,6 +660,15 @@ test('focus-reply',['tests/FocusBridgeTests.m','FocusBridge.m','TIOGlassesFileTr
 test('media-feed-log',['tests/MediaFeedLogTests.m','MediaRuntime.m','MediaSwitch.m','MediaRemote.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics','-DTIO_WIRE_LOG=1'])   # wire-log builds: the feed counters, the latch reason and the TMS: note, numbers only
 seen.add('flash-dump-tool')
 if selected('flash-dump-tool'):run('flash-dump-tool',['python3','-I',P.parent/'tools/flash-dump/tests.py'])   # the recovery backup check on images made there: complete, incomplete, absent, read error
+# The phone's sources under the developer SDK's own drivers (dashboard-service/tests/native): what the SDK packs, the phone's package
+# reader takes byte for byte, and the API's snapshots pass the dashboard backend's checks. The SDK's workflow runs on Linux and skips both.
+seen.add('sdk-phone')
+if selected('sdk-phone'):
+    SDK=P.parent/'dashboard-service'
+    def sdk_phone():
+        run('sdk-phone',['python3','-I','-B','-m','pytest','-q','-p','no:cacheprovider','-c',SDK/'pyproject.toml','-o','pythonpath=.','--basetemp',out/'sdk-phone',SDK/'tests/test_app_phone.py',SDK/'tests/test_phone_backend.py'])
+        if not re.search(r'(?m)^2 passed\b(?!.*skipped)',(out/'sdk-phone.log').read_text()):raise RuntimeError('sdk-phone: not both tests ran; log '+str(out/'sdk-phone.log'))
+    job('sdk-phone',sdk_phone)
 seen.add('media-wirelog-tool')
 if selected('media-wirelog-tool'):run('media-wirelog-tool',['python3','-I',P.parent/'tools/media-wirelog/tests.py'])   # the offline decoder for music records in wire-log captures, on fixtures from the codec's encoder
 seen.add('media-caps')
@@ -1041,7 +1052,7 @@ def ota_host(profile,app):
         near.unlink()
     route_jobs[profile]=job(name+'-patch',route_patch)
     argv,after=[stock_app,route_out/'App'],[route_jobs[profile]]
-    test(name,['OTAHost'+profile[3:]+'Tests.m'],argv,after=after)
+    test(name,['OTAHost%sTests.m'%profile[3:]],argv,after=after)
 seen.add('ota-host-1037')
 if (selected('ota-host-1037')) and args.app1037:ota_host('ios1037',args.app1037)
 else:skip('ota-host-1037','needs --app1037' if not args.app1037 else unselected('ota-host-1037'))
@@ -1140,8 +1151,6 @@ test('display-phone',['DisplayPhoneTests.m', 'DisplayPhoneSession.m', 'DisplayPh
 test('display-task-binding',['DisplayTaskBindingTests.m', 'DisplayPhoneSession.m', 'DisplayPhoneTransport.m', 'DisplayReplyObserver.m', 'DisplayDiagnostics.m', 'DisplayDelta.c', 'display_client.c', 'display_carrier.c', 'display_runtime.c'],argv=[],extra=['-fmodules', '-DTIO_DISPLAY_PHONE=1', '-DTIO_DISPLAY_DIAGNOSTICS=1', '-DTIO_NATIVE_NAV=1', '-DTIO_IMAGE_RX_WIDE=1'])
 test('display-delta-session',['DisplayDeltaSessionTests.m', 'DisplayPhoneSession.m', 'DisplayPhoneTransport.m', 'DisplayReplyObserver.m', 'DisplayDiagnostics.m', 'DisplayDelta.c', 'display_client.c', 'display_carrier.c', 'display_runtime.c'],argv=[],extra=['-fmodules', '-DTIO_DISPLAY_PHONE=1', '-DTIO_DISPLAY_DIAGNOSTICS=1', '-DTIO_NATIVE_NAV=1', '-DTIO_IMAGE_RX_WIDE=1'])
 test('display-frame-pacing',['DisplayFramePacingTests.m', 'DisplayPhoneSession.m', 'DisplayPhoneTransport.m', 'DisplayReplyObserver.m', 'DisplayDiagnostics.m', 'DisplayDelta.c', 'display_client.c', 'display_carrier.c', 'display_runtime.c'],argv=[],extra=['-fmodules', '-DTIO_DISPLAY_PHONE=1', '-DTIO_DISPLAY_DIAGNOSTICS=1', '-DTIO_NATIVE_NAV=1', '-DTIO_IMAGE_RX_WIDE=1'])
-
-# UIKit Catalyst attempts failed on baseline; see manifest exclusion reasons.
 
 seen.add('apple-ai-swift')
 if selected('apple-ai-swift'):

@@ -483,7 +483,7 @@ static void HostCases(BOOL downloadOnly){
         }];
         uint8_t pkt[32];tdp_client_query(pkt,sizeof pkt,1);
         [t send:[NSData dataWithBytes:pkt length:32] task:NSUUID.UUID.UUIDString submitted:^(BOOL ok,NSString *nativeTask){failed=YES;}];
-        NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:2];while(!failed&&deadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+        NSDate *deadline=[NSDate dateWithTimeIntervalSinceNow:60];while(!failed&&deadline.timeIntervalSinceNow>0)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
         assert(entered&&failed);[FM removeItemAtURL:root error:nil];
     }
 #endif

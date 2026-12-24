@@ -216,8 +216,8 @@ It first runs the build and symbol checks, the pins check, the toolchain check a
 - the tree's stock addresses against the stock ZIP (`fw-rebase`), then the firmware layout checks (`fw-layout`);
 - one build of the firmware tree, which must be the ZIP that its label's build record names, when there is one (`fw-build`). For a candidate it also makes the phone pins from the build. The stages that need the build start after it;
 - the node package tests, then the `host1037` stage: a `--build-only` package run of the newest release. It rebuilds `build/mapkit`, which the node tests read, so it waits for them;
-- at `--release`, the firmware's object checks and the audit of the build (`fw-objects`, `fw-audit`);
-- the source audit;
+- at `--release`, the firmware's object checks and the audit of the build (`fw-objects`, `fw-audit`), and beside them the tests of the tooth-tap recording tool and the optional translation module (`tool-tests`);
+- the source audit, with a check that something runs every test file (`scripts/orphan_tests.py`);
 - at `--release`, one pass that opens each preview screen once and checks its texts, rows and actions. `--preview` makes the whole set of pictures instead (English and Chinese, light and dark, and large text; about an hour): run it by hand when someone will look at them.
 
 One `test.py` run, for the newest release in `releases.json`, starts once `fw-layout` and `fw-build` have passed. The tree tests only itself: an older release is tested from its `app/cN` tag, with that tag's own tests. When the cache skips a half, `test.py` leaves out that half's groups (`--half`) and records each with the cache's reason. The first failure stops the other lanes, and the report records each stopped stage. `--skip-tests` skips `test.py`, the node package tests and the `host1037` stage. `--serial` runs one stage at a time, in order, and `test.py` one step at a time. `TIO_JOBS` sets how many steps `test.py` and the layout checks run at once (default 8).

@@ -392,14 +392,14 @@ def packet_fields(name, b):
 
 
 def firmware_check(tmp, kind, packets):
-    """tests/board_record_live_check.c built with the host cc against the firmware's decoders; None when no cc."""
+    """tests/board_record_live_check.c built with the host cc against the firmware's decoders; None when it does not build, which fails the test."""
     exe = Path(tmp) / 'live_check'
     if not exe.exists():
         src = FW / 'src'
         r = subprocess.run(['cc', '-std=c11', '-O1', '-I', str(src), '-o', str(exe), str(FW / 'tests/board_record_live_check.c'),
                             str(src / 'music-runtime-v1/music.c'), str(src / 'navigation-runtime-v1/nav_runtime.c')], capture_output=True, text=True)
         if r.returncode:
-            print('  firmware decoder check: SKIPPED (cc failed: %s)' % r.stderr.strip()[:200]); return None
+            check(False, 'the firmware decoder check does not build: %s' % r.stderr.strip()[:200]); return None
     files = []
     for i, b in enumerate(packets):
         f = Path(tmp) / ('pkt-%s-%03d.bin' % (kind, i)); f.write_bytes(b); files.append(str(f))

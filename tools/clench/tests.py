@@ -178,7 +178,7 @@ def ogg_fixture(frames, legacy=True, pre_skip=312, declared_channels=2):
 
 class OfflineTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix=".test-", dir=ROOT)
+        self.temp = tempfile.TemporaryDirectory(prefix="clench-test-", dir=Path(tempfile.gettempdir()).resolve())
         self.root = Path(self.temp.name)
 
     def tearDown(self):

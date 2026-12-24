@@ -18,7 +18,7 @@ static NSString *Event(NSInteger seq,NSString *name,NSDictionary *more) {
 static NSString *Delta(NSInteger seq,NSString *text) {return Event(seq,@"message.delta",@{@"delta":text});}
 
 // ---- The server: each request waits here until the test answers it.
-@interface Server:NSURLProtocol {@public NSData *body;}
+@interface Server:NSURLProtocol {@public NSData *body;NSUInteger said;BOOL over;}   // the bytes it gave out, and that it ended or failed
 @end
 static NSMutableArray<Server *> *Asked;   // in order, all of them
 static NSUInteger Closed;
@@ -36,13 +36,19 @@ static NSMutableArray<NSURLSessionConfiguration *> *Sessions;
 - (void)head:(NSInteger)status fields:(NSDictionary *)fields {
     [self.client URLProtocol:self didReceiveResponse:[[NSHTTPURLResponse alloc]initWithURL:self.request.URL statusCode:status HTTPVersion:@"HTTP/1.1" headerFields:fields] cacheStoragePolicy:NSURLCacheStorageNotAllowed];
 }
-- (void)say:(NSString *)text {[self.client URLProtocol:self didLoadData:D(text)];}
-- (void)end {[self.client URLProtocolDidFinishLoading:self];}
-- (void)answer:(NSInteger)status json:(NSDictionary *)j {[self head:status fields:@{@"Content-Type":@"application/json"}];[self.client URLProtocol:self didLoadData:J(j)];[self end];}
-- (void)fail:(NSInteger)code {[self.client URLProtocol:self didFailWithError:[NSError errorWithDomain:NSURLErrorDomain code:code userInfo:nil]];}
+- (void)say:(NSString *)text {said+=D(text).length;[self.client URLProtocol:self didLoadData:D(text)];}
+- (void)end {over=YES;[self.client URLProtocolDidFinishLoading:self];}
+- (void)answer:(NSInteger)status json:(NSDictionary *)j {[self head:status fields:@{@"Content-Type":@"application/json"}];said+=J(j).length;[self.client URLProtocol:self didLoadData:J(j)];[self end];}
+- (void)fail:(NSInteger)code {over=YES;[self.client URLProtocol:self didFailWithError:[NSError errorWithDomain:NSURLErrorDomain code:code userInfo:nil]];}
 @end
+// What reached the client: a request that is through, and the bytes of one that is not.
+static NSMutableSet<NSURLSessionTask *> *Through;
+static NSMapTable<NSURLSessionTask *,NSNumber *> *Bytes;
+@interface TIOHermesClient (Session) <NSURLSessionDataDelegate> @end
 @interface TestClient:TIOHermesClient @end
 @implementation TestClient
+- (void)URLSession:(NSURLSession *)s dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {[Bytes setObject:@([Bytes objectForKey:task].unsignedIntegerValue+data.length) forKey:task];[super URLSession:s dataTask:task didReceiveData:data];}
+- (void)URLSession:(NSURLSession *)s task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {[Through addObject:task];[super URLSession:s task:task didCompleteWithError:error];}
 - (NSURLSessionConfiguration *)configuration {NSURLSessionConfiguration *c=NSURLSessionConfiguration.ephemeralSessionConfiguration;c.protocolClasses=@[Server.class];[Sessions addObject:c];return c;}
 @end
 
@@ -55,7 +61,16 @@ static void WaitAt(int line,BOOL (^done)(void)) {
     NSDate *start=NSDate.date;
     while(!done()){if(-start.timeIntervalSinceNow>20){fprintf(stderr,"nothing came, line %d\n",line);abort();}[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];}
 }
-static void Settle(void) {for(int i=0;i<12;i++)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];}
+// All that the server gave out has reached the client (the session takes it there on threads of its own); then a few turns more. The
+// connection test and the answer to a permission question have a completion handler each, which is waited for where it is asked.
+static BOOL Arrived(void) {
+    for(Server *s in Asked){
+        NSString *what=s.request.URL.lastPathComponent;if([what isEqual:@"capabilities"]||[what isEqual:@"approval"])continue;
+        if(![Through containsObject:s.task]&&(s->over||[Bytes objectForKey:s.task].unsignedIntegerValue<s->said))return NO;
+    }
+    return YES;
+}
+static void Settle(void) {Wait(^BOOL{return Arrived();});for(int i=0;i<12;i++)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.005]];}
 static void Pass(double seconds) {   // every timer that is due, each at its own time
     double end=Now+seconds;
     for(;;){
@@ -81,6 +96,7 @@ static TestClient *Client(void) {
 }
 static TestClient *Fresh(void) {
     Settle();   // what the case before sent last
+    Through=[NSMutableSet new];Bytes=[NSMapTable strongToStrongObjectsMapTable];
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:Suite];Store=[[NSUserDefaults alloc]initWithSuiteName:Suite];
     for(NSString *k in @[@"hermesRuns",@"hermesConversation"])[Store removeObjectForKey:k];
     Asked=[NSMutableArray new];Timers=[NSMutableArray new];Seen=[NSMutableArray new];Notes=[NSMutableArray new];Sessions=[NSMutableArray new];Closed=0;Now=1000;Base=Address;

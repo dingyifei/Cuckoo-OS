@@ -29,8 +29,8 @@ static void LinkWithoutItsEvents(void){
     see(LinkWord(@"mfiStateChanged",@"disconnected",g,YES));assert(is(TIOProtocolLinkUp,1,0));Now+=1.5;
     // A failure alone is none: a file times out on a link that stands, or doesn't say, or belongs to glasses that aren't recorded.
     for(id connected in @[@YES,@"false",NSNull.null])see(Sent(NO,g,connected));see(Sent(NO,g,nil));see(Sent(NO,@"glasses-other",@NO));see(@{@"eventType":@"fileShareFailed"});see(@{@"eventType":@"fileShareFailed",@"device":@"x"});assert(is(TIOProtocolLinkUp,1,0));
-    NSDictionary *failed=Sent(NO,g,@NO);NSDate *start=NSDate.date;for(int i=0;i<2755;i++){Now+=0.00006;see(failed);}NSTimeInterval took=-start.timeIntervalSinceNow;
-    assert(is(TIOProtocolLinkDown,2,1)&&[lost[0] isEqual:g]);NSLog(@"2755 failed files: %.1f ms",took*1000);assert(took<0.1);
+    NSDictionary *failed=Sent(NO,g,@NO);clock_t start=clock();for(int i=0;i<2755;i++){Now+=0.00006;see(failed);}double took=(double)(clock()-start)/CLOCKS_PER_SEC;
+    assert(is(TIOProtocolLinkDown,2,1)&&[lost[0] isEqual:g]);NSLog(@"2755 failed files: %.1f ms of processor time",took*1000);assert(took<0.1);
     // What was still on its way from the old link doesn't bring it back; nor does a delivered file whose device is not connected, at any time.
     see(Message(g));see(Sent(YES,g,@YES));see(Sent(YES,g,nil));Now+=1.5;see(Message(g));assert(is(TIOProtocolLinkDown,2,1));
     Now+=60;see(Sent(YES,g,@NO));see(Sent(NO,g,@YES));see(Message(@"glasses-other"));see(@{@"eventType":@"messageSendSuccess",@"message":@{@"deviceId":g}});see(@{@"eventType":@"messageReceived"});see(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":@7}});

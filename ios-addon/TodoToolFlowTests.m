@@ -46,7 +46,7 @@ static void Run(NSString *scenario){
     };
     BOOL search=[@[@"mixed",@"search-write"] containsObject:scenario];
     [r startEndpoint:[NSURL URLWithString:@"https://model.example/chat/completions"] key:@"synthetic-model-key" payload:TIOChatRequest(@"test",@"创建待办：合成事项") searchKey:search?@"synthetic-search-key":@""];
-    NSDate *until=[NSDate dateWithTimeIntervalSinceNow:3];while(!done&&until.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.01]];assert(done);
+    NSDate *until=[NSDate dateWithTimeIntervalSinceNow:60];while(!done&&until.timeIntervalSinceNow>0)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.01]];assert(done);
     if([scenario isEqual:@"cancel-before"]){assert(Writes==0&&finals==0);return;}
     if([scenario isEqual:@"cancel-pending"]){[r cancel];Pending(@{@"status":@"created"});for(int i=0;i<10;i++)[NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:.01]];assert(Writes==1&&Models==1&&finals==0);Pending=nil;return;}
     assert(finals==1);

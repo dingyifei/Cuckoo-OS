@@ -33,7 +33,7 @@ def main():
              '-framework','Foundation','-framework','NaturalLanguage','-DTIO_TEST_UI_LANGUAGE_ZH=1','-I',HERE.parent,
              *[HERE.parent/(f+'.m') for f in ['TodoProtocol','SubtitleHUDCore','TIOLanguage','TIOTextLanguage','Localization']],
              HERE/'SubtitleHUDTests.m','-o',exe]);run([exe])
-        run(['node','--test',HERE/'package-resources.test.mjs',HERE.parent/'package.test.mjs'])
+        run(['node','--test',HERE/'package-resources.test.mjs'])
     print('PASS synthetic tests; not ASR accuracy or physical glasses acceptance')
 
 if __name__ == '__main__': main()
