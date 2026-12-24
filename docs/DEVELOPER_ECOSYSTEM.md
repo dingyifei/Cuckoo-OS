@@ -255,7 +255,7 @@ this permission.
 The ZIP root must contain **only** `app.json` and `manifest.json`. Do not zip a folder by hand;
 the packager generates normalized JSON, the manifest SHA256 and fixed ZIP metadata. Limits:
 
-- schema=1, ID `[a-z][a-z0-9_]{0,23}`, version 1–65535; upgrades with the same ID must strictly increase.
+- schema=1, ID `[a-z][a-z0-9_]{0,23}`, version 1–65535; upgrades with the same ID must strictly increase. After an uninstall any version can be installed again.
 - The two unpacked files total ≤20,480 bytes, the ZIP ≤24,576 bytes; at most 4 pages and 12 components per page.
 - Text ≤96 UTF-8 bytes; fonts 14/16/18/20/24/28; text height ≥font+4. The glasses draw size 14 at 16, so use 16 or larger.
 - At most 8 image resources, native 8–128px, width a multiple of 8, `mono1-msb` row-aligned: in each

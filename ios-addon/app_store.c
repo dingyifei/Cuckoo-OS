@@ -57,7 +57,7 @@ int tap_store_install(TAPStore *s,const char *id,const char *name,uint16_t versi
  if(!s||!wire||alias(s,wire)||alias(s,id)||alias(s,name)||active<-1||active>3||!version||!ident(id,bounded(id,24))||!name_ok(name,bounded(name,48))||length>TAP_MAX_BYTES||!tap_parse(wire,length,&s->parsed))return TAP_STORE_INVALID;
  int result=tap_store_scan(s);if(result)return result;int slot=-1;
  for(int i=0;i<4;i++)if(s->slots[i].present&&!strcmp(s->slots[i].id,id)){slot=i;break;}
- if(slot>=0&&version<=s->slots[slot].version)return TAP_STORE_VERSION;
+ if(slot>=0&&!s->slots[slot].tombstone&&version<=s->slots[slot].version)return TAP_STORE_VERSION;
  if(slot<0)for(int i=0;i<4;i++)if(!s->slots[i].present||s->slots[i].tombstone){slot=i;break;}
  if(slot<0)return TAP_STORE_FULL;if(slot==active)return TAP_STORE_BUSY;
  result=commit(s,(unsigned)slot,id,name,version,wire,length,false);if(!result&&installed)*installed=(unsigned)slot;return result;
