@@ -247,7 +247,7 @@ static void SelfTest(void){   // the gate must catch each defect
 typedef struct {const char *title,*items[3],*value,*unit,*detail,*hint;} AppCopy;
 static const AppCopy App[2]={
  {"Commute · Line 2",{"Later trains","Alerts","Platform map"},"4 min","to Downtown","Platform 3 · then 12 min","Wheel: choose · Press: open · Hold: exit"},
- {"通勤 · 2 号线",{"稍后班次","提醒","站台图"},"4 分钟","往市中心","3 号站台 · 之后 12 分钟","滚轮：选择 · 按下：打开 · 长按：退出"}};
+ {"通勤 · 2 号线",{"稍后班次","提醒","站台图"},"4 分钟","往市中心","3 号站台 · 之后 12 分钟","旋钮：选择 · 按下：打开 · 长按：退出"}};
 static const int ItemX[3]={40,200,300},ItemW[3]={150,90,160};
 static void BuildApp(Host *h,bool zh,unsigned focus,uint32_t now,TIOHint *hint,TIOCaret *caret){
  const AppCopy *c=&App[zh];create(h,h);
@@ -483,7 +483,7 @@ static TMFit BuildMusic(Host *h,bool zh,uint32_t now,TIOHint *hint,const uint8_t
  TIORect a=tm_art_rect(),t=tm_track_rect(),n=tm_next_rect(),c=tm_cur_rect_for(&fit);
  Widget *w=Add(h,KPixels,a.x,a.y,a.w,a.h,0,0,TIO_BAND_T,NULL);w->pixels=tile;w->art=!musicFeedback;
  bool hintOn=!musicFeedback&&tio_hint_visible(hint,now);
- const char *row=musicFeedback?tio_text(tm_fb_text(musicFeedback),zh):hintOn?(zh?"滚轮：上/下首 · 单击：暂停":"Wheel: Prev / Next | Tap: Pause"):track;
+ const char *row=musicFeedback?tio_text(tm_fb_text(musicFeedback),zh):hintOn?(zh?"旋钮：上/下首 · 单击：暂停":"Wheel: Prev / Next | Tap: Pause"):track;
  w=Add(h,KText,t.x,t.y,t.w,t.h,TM_TRACK_FONT,musicFeedback?TIO_LENS_HIGH:hintOn?tio_hint_color(hint,now):TIO_LENS_MID,TIO_BAND_T,row);w->fading=hintOn&&tio_hint_alpha(hint,now)<255;w->clip=true;
  w->ambient=true;   // TMG24: the track is lens-mid at 16 px, an ambient row in T as the unfocused menu names (design-system README, rule 3); its box stays in the core
  w=Add(h,KText,n.x,n.y,n.w,n.h,TM_NEXT_FONT,TIO_LENS_HIGH,TIO_BAND_M,next);w->clip=true;w->shown=fit.next;   // hidden, not removed, past two lines: the widget index stays

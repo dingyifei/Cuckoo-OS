@@ -264,7 +264,7 @@ static void Names(void) {
     // The words on the tiles are the glasses' own (tio_text.c).
     static const char *const app[2][TB_APPS] = {{"", "Recorder", "Captions", "Assist", "Prompter", "Focus", "Navigate", "Music", "Camera", "To-do", "Lifelog", "Maps", "My apps", "Apps"},
                                                 {"", "录音", "字幕", "助手", "提词", "专注", "导航", "音乐", "相机", "待办", "全天智记", "地图", "我的应用", "应用"}};
-    static const char *const title[2][TB_TITLES] = {{"None", "Tools", "Today", "Quick", "Apps", "Media", "Work", "Home", "More"}, {"无", "工具", "今天", "常用", "应用", "媒体", "工作", "首页", "更多"}};
+    static const char *const title[2][TB_TITLES] = {{"None", "Tools", "Today", "Quick", "Apps", "Media", "Work", "Home", "More"}, {"无", "工具", "今天", "常用", "应用", "媒体", "工作", "家庭", "更多"}};
     for (unsigned a = 1; a < TB_APPS; a++) Same(TIOBoardBlockName(TB_BLK_SHORTCUT, a), @(app[Zh][a]), __LINE__);
     for (unsigned t = 0; t < TB_TITLES; t++) Same(TIOBoardTitleName(t), @(title[Zh][t]), __LINE__);
     SAYS(TIOBoardBlockName(TB_BLK_ACTION, TB_ACTION_DOWN), @"Dimmer", @"调暗");
@@ -350,7 +350,7 @@ static void Spoken(void) {
     tio_board_set_clock_shown(&l, false); tio_board_set_item(&l, TB_ITEM_DATE, false);
     SAYS(TIOBoardSpoken(&l, 0, 0), @"Main, No clock", @"主页面, 无时钟");
     l.main_mode = 1; l.main_page = p; l.main_page.title = TB_TITLE_HOME;
-    SAYS(TIOBoardSpoken(&l, 0, 0), @"Main, Home, 2 rows, 4 columns, To-do list, Weather", @"主页面, 首页, 2 行 4 列, 待办列表, 天气");
+    SAYS(TIOBoardSpoken(&l, 0, 0), @"Main, Home, 2 rows, 4 columns, To-do list, Weather", @"主页面, 家庭, 2 行 4 列, 待办列表, 天气");
     SAYS(TIOBoardCaption(0, NO), @"Main · example data", @"主页面 · 示例数据");
     SAYS(TIOBoardCaption(-2, YES), @"Left 2 · example data · clock approximate", @"左 2 · 示例数据 · 时钟为近似效果");
     // A very large clock leaves one line on a busy Main: the switches of the others say that there was no room.
