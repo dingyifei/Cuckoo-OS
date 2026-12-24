@@ -88,7 +88,9 @@ extern const double TIOLockTokenUseSeconds; /* a QUERY token is used only this l
 - (void)setPin:(NSString *)digits done:(void(^)(void))done;
 - (void)setFold:(NSUInteger)fold idle:(NSUInteger)idle done:(void(^)(void))done;
 - (void)disable:(void(^)(void))done;
-- (void)acknowledgeFailures:(void(^)(void))done;
+/* Dismiss. shown: the count of wrong tries that the user saw. Always reads the glasses first, and clears the count there only when it is
+ * not above shown; a later wrong try stays, and model then has the new count. */
+- (void)acknowledgeFailuresShown:(unsigned)shown done:(void(^)(void))done;
 /* Only when the glasses report "motion supported"; otherwise it ends at once with lastResult TLK_R_REFUSED and nothing sent. */
 - (void)motionOn:(void(^)(void))done;
 /* Asks for the head-motion check once. Apart from the commands above: it takes no token, doesn't count as busy and leaves state, note,

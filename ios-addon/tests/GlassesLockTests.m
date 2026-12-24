@@ -91,7 +91,7 @@ static void Exchange(void){@autoreleasepool{
  /* Within the token's life the change uses it directly (one command), and the token is spent. */
  f.now+=50;[f.link unlock:f.cb];assert(f.wires.count==2&&f->g.last.op==TLK_OP_UNLOCK&&f.link.lastResult==TLK_R_OK&&f.link.model.phase==TIOLockPhaseUnlocked&&f.link.model.wrong==3);
  /* The next change reads a fresh token first: QUERY then the command. */
- [f.link acknowledgeFailures:f.cb];assert(f.wires.count==4&&f->g.last.op==TLK_OP_ACK_FAILURES&&f.link.model.wrong==0);
+ [f.link acknowledgeFailuresShown:3 done:f.cb];assert(f.wires.count==4&&f->g.last.op==TLK_OP_ACK_FAILURES&&f.link.model.wrong==0);
  /* A token older than the phone's use window is not used: the phone reads again. */
  [f.link query:f.cb];f.now+=TIOLockTokenUseSeconds;unsigned before=(unsigned)f.wires.count;[f.link lockNow:f.cb];
  assert(f.wires.count==before+2&&f->g.last.op==TLK_OP_LOCK_NOW&&f.link.model.phase==TIOLockPhaseLocked&&f.link.model.showUnlock);
@@ -353,7 +353,7 @@ static void Unlocked(void){@autoreleasepool{
  f->g.blocked=YES;[f.link unlock:f.cb];assert(n==0);f->g.blocked=NO;f.done=0;
  f->g.session.token^=1;[f.link query:nil];f->g.session.token^=1;[f.link unlock:f.cb];assert(f.link.lastResult==TLK_R_SESSION&&n==0);f.done=0;
  [f.link unlock:f.cb];assert(f.link.lastResult==TLK_R_OK&&n==1&&doneFirst);
- [f.link lockNow:nil];[f.link setFold:5 idle:5 done:nil];[f.link setPin:@"1234" done:nil];[f.link acknowledgeFailures:nil];[f.link disable:nil];assert(n==1);
+ [f.link lockNow:nil];[f.link setFold:5 idle:5 done:nil];[f.link setPin:@"1234" done:nil];[f.link acknowledgeFailuresShown:0 done:nil];[f.link disable:nil];assert(n==1);
  f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;[f.link query:nil];f->g.mute=YES;[f.link unlock:nil];[f.link cancel];assert(n==1);
  /* The glasses' answer to one unlock arriving twice counts once. */
  f->g.mute=NO;f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;[f.link query:nil];[f.link unlock:nil];assert(n==2);
@@ -372,7 +372,7 @@ static void Background(void){@autoreleasepool{
  for(unsigned op=TLK_OP_UNLOCK;op<=TLK_OP_ACK_FAILURES;op++)assert(![f.link allows:op]);
  assert([f.link allows:TLK_OP_QUERY]&&[f.link allows:TLK_OP_MOTION_ON]);
  unsigned n=(unsigned)f.wires.count;f->g.flags|=TLK_F_LOCKED;
- [f.link unlock:f.cb];[f.link lockNow:f.cb];[f.link setPin:@"1234" done:f.cb];[f.link setFold:5 idle:5 done:f.cb];[f.link disable:f.cb];[f.link acknowledgeFailures:f.cb];
+ [f.link unlock:f.cb];[f.link lockNow:f.cb];[f.link setPin:@"1234" done:f.cb];[f.link setFold:5 idle:5 done:f.cb];[f.link disable:f.cb];[f.link acknowledgeFailuresShown:0 done:f.cb];
  /* Each reads a token (a QUERY may go), then stops before its command. */
  for(unsigned op=TLK_OP_UNLOCK;op<=TLK_OP_ACK_FAILURES;op++)assert(Ops(f,op)==0);
  assert(f.wires.count==n+6&&Ops(f,TLK_OP_QUERY)==f.wires.count-1);
@@ -520,6 +520,22 @@ static void Check(void){@autoreleasepool{
  /* Chinese has its own words. */
  TIOSetUILanguageOverride(@"zh");f->g.older=NO;f->g.diag=d;[l readCheck];assert([Values(l)[2] isEqual:@"3 秒前"]);TIOSetUILanguageOverride(before);
 }}
+/* Dismiss clears only the wrong tries that the user saw. */
+static void Dismiss(void){@autoreleasepool{
+ Fixture *f=[Fixture new];f->g.flags=TLK_F_ENABLED|TLK_F_LOCKED;f->g.unacked=f->g.wrong=3;[f.link query:nil];assert(f.link.model.wrong==3);
+ /* A 4th wrong try since: the glasses keep all four, although a token was at hand, and the phone now has the new count. */
+ f->g.unacked=f->g.wrong=4;[f.link acknowledgeFailuresShown:3 done:f.cb];
+ assert(f.done==1&&!f.link.busy&&f.wires.count==2&&!Ops(f,TLK_OP_ACK_FAILURES)&&f->g.unacked==4&&f.link.model.wrong==4&&!f.link.note);
+ /* That count seen: one read, then one ACK_FAILURES. */
+ [f.link acknowledgeFailuresShown:4 done:f.cb];assert(f.done==2&&f.wires.count==4&&Ops(f,TLK_OP_ACK_FAILURES)==1&&!f->g.unacked&&!f.link.model.wrong&&f.link.lastOp==TLK_OP_ACK_FAILURES&&f.link.lastResult==TLK_R_OK);
+ /* The read refused or unanswered: nothing is cleared. */
+ f->g.unacked=3;[f.link query:nil];unsigned acks=Ops(f,TLK_OP_ACK_FAILURES);
+ f->g.blocked=YES;[f.link acknowledgeFailuresShown:3 done:f.cb];f->g.blocked=NO;assert(f.done==3&&f.link.lastResult==TLK_R_BLOCKED);
+ f->g.mute=YES;[f.link acknowledgeFailuresShown:3 done:f.cb];Pass(TIOLockReplySeconds);f->g.mute=NO;assert(f.done==4&&!f.link.busy&&f.link.lastResult==TIOLockResultNoReply);
+ /* Other glasses since the count was shown: theirs is not cleared. */
+ [f.link query:nil];f.peer=@"glasses-other";[f.link acknowledgeFailuresShown:3 done:f.cb];assert(f.done==5&&f.link.known&&f.link.model.wrong==3);
+ assert(Ops(f,TLK_OP_ACK_FAILURES)==acks&&f->g.unacked==3);
+}}
 int main(void){@autoreleasepool{
  Codec();
  Unlocked();
@@ -535,6 +551,7 @@ int main(void){@autoreleasepool{
  Model();
  Presence();
  Background();
+ Dismiss();
  FlashWatch();
  Arming();
  MotionLine();
