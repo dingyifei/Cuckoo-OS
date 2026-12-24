@@ -29,10 +29,10 @@ void *tio_lv_obj_create_ex(void *p,uint32_t f){assert(!f);return make(p);}
 void *native_label_create(void *p){labels++;return make(p);}
 void *stream_canvas_create(void *p){canvases++;return make(p);}
 void *tft_page_font(int s){assert(s>=14&&s<=32);return font_fail?NULL:(void *)(uintptr_t)s;}
-// The choice of the row's font (font-v1 tft_row_font): its answer is another pointer than the page font, and the label must take the answer.
+// The choice of the row's font (font-v1 tft_big_font): its answer is another pointer than the page font, and the label must take the answer.
 struct TFTFont;
 enum {ROW=1000};static unsigned asked;static char asked_text[97];
-const struct TFTFont *tft_row_font(const struct TFTFont *now,const char *s,unsigned width){
+const struct TFTFont *tft_big_font(const struct TFTFont *now,const char *s,unsigned width){
  if(!now)return NULL;
  uintptr_t size=(uintptr_t)now;assert(size>=14&&size<=32&&s&&strlen(s)<=96&&width&&width<=540);asked=width;strcpy(asked_text,s);return (const void *)(size+ROW);}
 void *stream_add_event(void *p,void (*cb)(void *),uint32_t type,void *user){assert(type==0x24);if(event_fail)return NULL;Node *n=p;n->deleted=cb;n->user=user;return n;}

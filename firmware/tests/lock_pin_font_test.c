@@ -5,7 +5,8 @@
  * The font is the same at Small and at Medium, and after a change of the text size, while the 20 px node stock's own pages ask
  * changes with it (the 12 px pair at Small, this same font at Medium).
  * The message line over the big one (TLV_M: the count of wrong tries, "while locked") asks for 20 px as any page of ours does
- * (tft_page_font); it gets the same font, holds every text of that line and fits it in the line's box.
+ * (tft_page_font); it gets the same font, holds every text of that line and fits it in the line's box. The big one (TLV_B) has the same letters
+ * doubled (tft_big_font), and stock's 32 px font while the fonts are not in.
  *
  * The real tables, the real install (tft_preload_shim and tft_text_size against stubbed stock nodes, as tests/tuner_font_test.c) and the
  * real coverage check (tft_text_covered) are used; the texts are the ones tlv_layout writes, for the hint (shown) and the
@@ -43,8 +44,8 @@
 
 /* Stubbed stock, as tests/tuner_font_test.c: one default-chain node per size holding a stock font, the punctuation wrappers,
  * the LVGL heap. app_font_get answers with the node's font, as stock's does. */
-enum { SIZES = 5 };
-static const int px[SIZES] = {16, 18, 20, 24, 32};
+enum { SIZES = 8 };
+static const int px[SIZES] = {16, 18, 20, 24, 26, 28, 32, 48};
 static uint8_t node[SIZES][TIO_STOCK_FONT_NODE_FONT + sizeof(void *)];
 static TFTFont stock[SIZES], wrap[SIZES];
 static int at(int size)
@@ -143,7 +144,7 @@ static void set_stock(void)
 {
   for (int i = 0; i < SIZES; i++) {
     const TFTFont *f = &stock[i];
-    stock[i].line_height = (px[i] * 927 + 999) / 1000 + (px[i] * 244 + 999) / 1000;
+    stock[i].line_height = (px[i] * 2400 + 1024) / 2048;   /* as FreeType rounds Roboto Condensed's 2400 of 2048 units */
     stock[i].base_line = (px[i] * 244 + 999) / 1000;
     memcpy(node[i] + TIO_STOCK_FONT_NODE_FONT, &f, sizeof f);
   }
@@ -199,7 +200,8 @@ static void label_is(const LockCtl *c, unsigned i, const char *text, const TFTFo
             o->text, (const void *)o->font, (int)o->font->line_height, o->w, o->h, o->x, o->y, text, (const void *)font, w, h, x, y);
     abort();
   }
-  if (font->get_glyph_bitmap != stock[0].get_glyph_bitmap) assert(tft_text_covered(font, text) && font->line_height <= h);   /* one of ours holds the whole text */
+  if (font->get_glyph_bitmap != stock[0].get_glyph_bitmap)   /* one of ours holds the whole text, and its ink ends in the box: the doubled letters reach 6 px under the base line */
+    assert(tft_text_covered(font, text) && font->line_height - (i == TLV_B ? font->base_line - 6 : 0) <= h);
   page_labels++;
 }
 /* Opens the PIN page of locked glasses with a key. */
@@ -247,6 +249,14 @@ static void page_case(unsigned lang, const TFTFont *small, int y, int h, const T
   assert(m->text != b->text);
 }
 
+/* The big message line's font: turbo-px16 doubled, on the line of stock's 32 px font. */
+static const TFTFont *large(void)
+{
+  const TFTFont *theirs = &stock[at(32)], *f = tft_big_font(theirs, "PIN", 0);
+  assert(f != theirs && f->line_height == theirs->line_height && f->base_line == theirs->base_line);
+  return f;
+}
+
 static _Alignas(64) TLKView view;
 int main(void)
 {
@@ -265,7 +275,7 @@ int main(void)
     tft_preload_shim();
     const TFTFont *own = tft_page_font(18);
     assert(!tft_page_font16() && own != &stock[at(18)] && own->line_height == stock[at(18)].line_height);
-    page_case(lang, own, 23, 22, &stock[at(20)], &stock[at(32)]);
+    page_case(lang, own, 23, 22, &stock[at(20)], large());
     /* The fonts come in while the page is open: its next texts are in them, in the boxes the labels have. */
     set_stock();
     LockCtl *c = page_open(lang);
@@ -300,7 +310,7 @@ int main(void)
   for (unsigned lang = 0; lang < 2; lang++) {
     assert(tft_text_size(size) && tft_page_font16() == f);
     assert(tlv_pin_text_covered(f, lang, covered));
-    page_case(lang, f, 25, 18, f, &stock[at(32)]);   /* the page: 18 px high labels, 2 px down in the 22 px boxes */
+    page_case(lang, f, 25, 18, f, large());   /* the page: 18 px high labels, 2 px down in the 22 px boxes */
     /* The texts tlv_layout writes on the PIN screen: the hint first, then time and battery once it has faded. */
     static const int64_t times[] = {0, 946684799, 946684800, 1765000000, 1765039199, 4102444800LL, 4102444801LL};
     static const int batteries[] = {-1, 0, 7, 42, 100, 101};

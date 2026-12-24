@@ -34,13 +34,13 @@ static void *label(void *ctx,void *parent,unsigned size){
 }
 static void place(void *ctx,void *o,int x,int y,int w,int h){(void)ctx;tio_lv_obj_set_size(o,w,h);native_align(o,1,x,y);}
 static void buffer(void *ctx,void *o,const uint8_t *data,unsigned w,unsigned h){(void)ctx;stream_canvas_set_buffer(o,(void *)data,(int)w,(int)h,6);stream_invalidate(o);}
-/* A row's font follows its text: pixel letters when our tables hold all of it (tft_row_font), so no row mixes two fonts. The style is written
+/* A row's font follows its text: pixel letters when our tables hold all of it (tft_row_font, or tft_big_font for a large label), so no row mixes two fonts. The style is written
  * only when the choice changes. 0x5a is LVGL's text_font property, 0 the main part (notif-v1/notif_card.c). */
-static void row(void *ctx,void *o,const char *s,unsigned width){
- (void)ctx;const TFTFont *was=tio_lv_obj_get_style_prop(o,0,0x5a),*font=tft_row_font(was,s,width);
+void tn_lvgl_font(void *o,const char *s,unsigned width){
+ const TFTFont *was=tio_lv_obj_get_style_prop(o,0,0x5a),*font=width&TN_LARGE?tft_big_font(was,s,width&~TN_LARGE):tft_row_font(was,s,width);
  if(font!=was)menu_text_font(o,(void *)(uintptr_t)font,0);
- nav_label_static(o,s);
 }
+static void row(void *ctx,void *o,const char *s,unsigned width){(void)ctx;tn_lvgl_font(o,s,width);nav_label_static(o,s);}
 static void text(void *ctx,void *o,const char *s){row(ctx,o,s,0);}
 extern void dc_text_mode(void *,unsigned);
 static void clip_text(void *ctx,void *o){(void)ctx;dc_text_mode(o,4);}

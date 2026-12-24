@@ -100,6 +100,7 @@ void menu_text_font(void *o,void *font,uint32_t part){assert(o&&font&&!part);((O
 static Obj *row_label;
 const void *tio_lv_obj_get_style_prop(void *o,uint32_t part,uint32_t prop){assert(o&&!part&&prop==0x5a);row_label=o;return row_label->font;}
 const struct TFTFont *tft_row_font(const struct TFTFont *now,const char *s,unsigned width){assert(s&&row_label&&now&&(const void *)now==row_label->font&&(!width||width==(unsigned)row_label->w));return now;}
+const struct TFTFont *tft_big_font(const struct TFTFont *now,const char *s,unsigned width){return tft_row_font(now,s,width);}
 void nav_label_static(void *o,const char *s){assert(o&&s&&o==row_label);row_label=NULL;}
 void dc_text_mode(void *o,unsigned mode){(void)mode;assert(o);}
 bool tio_render_graph_idle(TIOReadWord read,TIONextDisplay next){assert(read&&next);return render_idle;}

@@ -239,7 +239,7 @@ static void publish(TNView *v,TNViewFrame *f){
  /* Distance is the primary line; the instruction follows it on the same baseline. Both slots were placed once, at open:
  * an update changes text and which font step is visible, never a position or a size. */
  fit_distance(f->visual.distance);
- a->text_static(a->ctx,v->distance,f->visual.distance);a->visible(a->ctx,v->distance,!f->visual.no_position);   /* no position: the last distance is not true any more */
+ tn_text_large(a,v->distance,f->visual.distance,NV_DIST_W);a->visible(a->ctx,v->distance,!f->visual.no_position);   /* no position: the last distance is not true any more */
  unsigned size=pick(turn_fonts,TN_TURN_SIZES,f->visual.turn,NV_TURN_W);
  /* No route: the line under the number is free, and takes the name of the street met when it is too wide for its slot. */
  bool wide=cell_px(f->visual.turn,TIO_FONT_MIN)>NV_TURN_W,two=wide&&!f->visual.nearby,under=f->visual.nearby&&(wide||est_px(f->visual.turn,TIO_FONT_MIN)>NV_TURN_W);

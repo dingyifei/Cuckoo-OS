@@ -18,8 +18,14 @@ typedef struct {
  void (*clip_text)(void *,void *);
  void (*color)(void *,void *,uint32_t rgb); /* optional; labels default to lens-full */
  void (*row_static)(void *,void *,const char *,unsigned width); /* optional: text_static for a row that pixel letters could make wider than its box of
-                                                                 * width px: such a row is drawn in stock's font, which is narrower in most letters */
+                                                                 * width px: such a row is drawn in stock's font, which is narrower in most letters.
+                                                                 * With TN_LARGE added to width the label's text of 26, 28, 32 or 48 px takes our enlarged pixel letters */
 } TNWidgets;
+#define TN_LARGE 0x8000u
+/* The text of a large label that asks for the enlarged letters, by row_static, or by text_static where the widgets have none. */
+static inline void tn_text_large(const TNWidgets *a,void *o,const char *s,unsigned width){
+ if(a->row_static)a->row_static(a->ctx,o,s,width|TN_LARGE);else a->text_static(a->ctx,o,s);
+}
 /* LensNav (docs/design-system/screens/LensNav.dc.html, halved): turn glyph in band B at the left,
  * 64 px wide for the stream stride, 56 px high so it stays inside the band. */
 #define TN_ICON_W 64u

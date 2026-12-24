@@ -177,6 +177,7 @@ static bool destroy_tells;   /* closed_case: destroying a page calls its delete 
 static void w_destroy(void *c,void *o){(void)c;(void)o;n.widgets++;if(destroy_tells&&page_deleted)root_deleted();}
 static void w_clip(void *c,void *o){(void)c;(void)o;n.widgets++;}
 static void w_color(void *c,void *o,uint32_t rgb){(void)c;n.widgets++;if(label_distinct&&o==&label_objects[2])track_rgb=rgb;}
+void tn_lvgl_font(void *o,const char *s,unsigned width){assert(o&&s&&width);n.widgets++;}
 TNWidgets tn_lvgl_widgets(void){return (TNWidgets){NULL,w_idle,w_make,w_make,w_label,w_place,w_buffer,w_text,w_visible,w_destroy,w_clip,w_color,NULL};}
 void dc_text_mode(void *o,int mode){(void)o;(void)mode;n.widgets++;}
 static char camera_says[80];   /* camera_shot_case: the state on the camera page, its second label */

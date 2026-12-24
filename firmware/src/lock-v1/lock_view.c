@@ -140,7 +140,7 @@ bool tlv_draw(TLKView *v,const TLVScene *s,unsigned lang){
  }
  for(unsigned i=0;i<TLV_LABELS;i++){
   const bool text=all||strcmp(n->text[i],o->text[i])!=0,color=all||n->color[i]!=o->color[i];
-  if(text){memcpy(o->text[i],n->text[i],TLV_TEXT);a->text_static(a->ctx,v->labels[i],o->text[i]);}
+  if(text){memcpy(o->text[i],n->text[i],TLV_TEXT);if(i==TLV_B)tn_text_large(a,v->labels[i],o->text[i],TIO_CORE_W);else a->text_static(a->ctx,v->labels[i],o->text[i]);}
   if((text||color)&&a->color&&n->color[i])a->color(a->ctx,v->labels[i],n->color[i]);
   o->color[i]=n->color[i];
   if(text)a->visible(a->ctx,v->labels[i],o->text[i][0]!=0);
