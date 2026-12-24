@@ -658,6 +658,7 @@ if selected('focus-reply'):
     if len(_lines)!=2:raise SystemExit('focus-reply: the firmware has no single emit() line and business number')
     (out/'focus_emit.inc').write_text('\n'.join(_lines)+'\n')
 test('focus-reply',['tests/FocusBridgeTests.m','FocusBridge.m','TIOGlassesFileTransport.m','focus.c','tests/diagnostic_stub.m'],extra=['-I',out,'-DNSHomeDirectory=TIOTestHome'])
+catalyst_test('focus-timer-page',['tests/FocusTimerPageTests.m','TIODesign.m','TIOKit.m','TIOKitModel.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage'])   # a length chosen for the glasses' timer is the phone timer's too
 test('media-feed-log',['tests/MediaFeedLogTests.m','MediaRuntime.m','MediaSwitch.m','MediaRemote.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics','-DTIO_WIRE_LOG=1'])   # wire-log builds: the feed counters, the latch reason and the TMS: note, numbers only
 seen.add('flash-dump-tool')
 if selected('flash-dump-tool'):run('flash-dump-tool',['python3','-I',P.parent/'tools/flash-dump/tests.py'])   # the recovery backup check on images made there: complete, incomplete, absent, read error
