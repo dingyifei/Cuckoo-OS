@@ -142,7 +142,7 @@ int tdp_rnlink_send(unsigned business, const uint8_t *p, unsigned n, void *ctx)
 /* ---- the fake file layer: the menu, tile and language families' files, the two board banks and the boot guard's two ---- */
 typedef struct { uint8_t bytes[1200]; int len; size_t pos; bool writing; } File;
 static File files[5][2];
-static int file_error, open_fail_board, write_fail_board;
+static int file_error, open_fail_board, write_fail_board /* 1: half the bytes; 2: the file can't be opened for writing */;
 static int kill_fail;        /* the zeros over a bank's magic: 1 the file can't be opened, 2 it takes no byte */
 static int read_fail_board;  /* every read of an open board bank: 1 an error; 2 nothing, and no reason; 3 the bytes, and an error */
 static bool is_board(const void *h) { return h == &files[3][0] || h == &files[3][1]; }
@@ -190,6 +190,7 @@ void *tap_fs_fopen(const char *path, const char *mode)
   if (!mounted) { if (family == 3 && strcmp(mode, "rb")) board_writes++; file_error = 2; return NULL; }
   File *f = &files[family][bank];
   f->pos = 0;
+  if (mode[0] == 'w' && family == 3 && write_fail_board == 2) { board_writes++; write_fail_board = 0; file_error = 5; return NULL; }
   if (mode[0] == 'w') { f->writing = true; f->len = 0; if (family == 3) board_writes++; if (family == 4) guard_writes++; }
   else if (!strcmp(mode, "r+b")) {
     if (family == 3) board_kills++;
@@ -533,6 +534,10 @@ int main(int argc, char **argv)
   CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_STORAGE && a.b == 0);
   CHECK(board_kills == 1 && !memcmp(files[3][1].bytes, "\0\0\0\0", 4));
   p = getrec(&n, &s); CHECK(n == n1 && !memcmp(p, r1, n1));
+  /* the file can't be made and there is none: nothing to zero, so nothing is stored, and that is known */
+  files[3][1].len = -1; write_fail_board = 2;
+  CHECK(send(TB_OP_BEGIN, TOK, (uint32_t)n2, crc, 3, NULL, 0, &a) && send(TB_OP_CHUNK, TOK, 0, 0, 0, r2, n2, &a));
+  CHECK(send(TB_OP_COMMIT, TOK, (uint32_t)n2, crc, 0, NULL, 0, &a) && a.result == TB_R_STORAGE && a.b == 0 && find()->board->ready);
   /* the kill fails too, at the open or at the write: b = 1, not ready, the next QUERY reloads */
   for (int how = 1; how <= 2; how++) {
     write_fail_board = 1; kill_fail = how;
