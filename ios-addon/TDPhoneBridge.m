@@ -24,7 +24,7 @@
 @property(nonatomic,copy) NSString *peer,*task,*nativeTask;
 @property(nonatomic,strong) NSMutableArray *early;
 @property(nonatomic) uint32_t sid;
-@property(nonatomic) BOOL pendingStop;
+@property(nonatomic) BOOL pendingStop,wasKnown;   // wasKnown: before the last status question ended
 - (BOOL)send:(TDCommand)q;
 - (BOOL)start:(uint32_t)s lease:(uint32_t)lease;
 - (void)stop;
@@ -34,6 +34,7 @@
  * question elsewhere. */
 static BOOL Tools(void){return TIOFeatureOn(TIOFeature_runtimeTools)&&TIOGlassesOpen();}
 static BOOL Passes(NSData *packet){TDCommand q;return Tools()?td_command_decode(packet.bytes,packet.length,&q):TDStatusQuestion(packet);}
+static void SilentChanged(void);
 static void(^Told)(NSString *,TDStatusEnding,BOOL);
 void TDGlassesSetEnded(void(^ended)(NSString *pair,TDStatusEnding ending,BOOL tapped)){Told=[ended copy];}
 @implementation TDDriver
@@ -55,9 +56,11 @@ void TDGlassesSetEnded(void(^ended)(NSString *pair,TDStatusEnding ending,BOOL ta
  _runtime.ended=^(TDStatusEnding ending,NSString *build,BOOL tapped){
   if(Told)Told(peer,ending,tapped);   /* first: the wizard wants to know whether the glasses were known */
   if(!TIOHostAsksFirst())return;
+  weak.wasKnown=[TIOGlassesKnown.shared known:peer];
   if(ending==TDStatusAnswered&&build)[TIOGlassesKnown.shared answered:peer build:build tapped:tapped linkSeen:TIOProtocolLinkState()!=TIOProtocolLinkUnknown];
   else if(ending==TDStatusSilent)[TIOGlassesKnown.shared silent:peer tapped:tapped];
  };
+ _runtime.silentChanged=^{SilentChanged();};
  _timer=[NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer){(void)timer;TDDriver *s=weak;if(!s)return;if(s.run.active&&(![s.peer isEqual:TIOProtocolConnectedDevice()]||!Tools()))[s.run stop:@"peer_context_changed"];[s.run poll];[s.runtime poll];}];
  _backgroundObserver=[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak.run event:@"app_background" fields:@{}];[weak.run checkpoint];[weak.runtime invalidate];}];
  _foregroundObserver=[NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){(void)n;[weak.run poll];[weak.runtime poll];[weak.run event:@"app_foreground" fields:@{}];[weak.run checkpoint];}];
@@ -108,7 +111,7 @@ static NSDictionary *Answered(NSString *peer,const TDSample *s){
 }
 @end
 static TDDriver *Driver;
-NSString *const TDGlassesStatusDidChangeNotification=@"TDGlassesStatusDidChange";
+NSString *const TDGlassesStatusDidChangeNotification=@"TDGlassesStatusDidChange",*const TDGlassesSilentDidChangeNotification=@"TDGlassesSilentDidChange";
 uint32_t TDGlassesCaps(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesCaps]:0;}
 NSString *TDGlassesBuild(void){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesBuild]:nil;}
 uint32_t TDGlassesCapsAfter(double uptime){return Driver&&[Driver.peer isEqual:TIOProtocolDevice()]?[Driver.runtime glassesCapsAfter:uptime]:0;}
@@ -143,6 +146,19 @@ TDAsked TDGlassesAsk(void){
  Follow();return [Driver.runtime ask]?TDAskedOut:TDAskedNotNow;
 }
 BOOL TDGlassesRefused(void){return Driver&&[Driver.peer isEqual:TIOProtocolConnectedDevice()]&&Driver.runtime.refused;}
+static NSString *Ours;   /* the pair that sent a message of our firmware's since it connected */
+static void SilentChanged(void){dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TDGlassesSilentDidChangeNotification object:nil];});}
+void TDGlassesHeard(NSDictionary *e){
+ static dispatch_once_t once;dispatch_once(&once,^{[NSNotificationCenter.defaultCenter addObserverForName:TIOProtocolGlassesLostNotification object:nil queue:nil usingBlock:^(NSNotification *n){if([Ours isEqual:n.object])Ours=nil;}];});
+ NSDictionary *m=e[@"message"];id pair=m[@"deviceId"],data=m[@"payload"];
+ if(![m[@"businessId"]isEqual:@15]||![pair isKindOfClass:NSString.class]||[pair isEqual:Ours]||![data isKindOfClass:NSData.class])return;
+ /* By its first bytes alone: also a message that this build can't read. */
+ NSData *start=[@"{\"cmd\":\"turbo_" dataUsingEncoding:NSUTF8StringEncoding];
+ if([data rangeOfData:start options:0 range:NSMakeRange(0,MIN([data length],(NSUInteger)32))].location!=NSNotFound){Ours=[pair copy];SilentChanged();}
+}
+BOOL TDGlassesSilent(void){
+ return Driver&&![Driver.peer isEqual:Ours]&&[Driver.peer isEqual:TIOProtocolConnectedDevice()]&&!TIOGlassesOpen()&&TIOProtocolLinkState()!=TIOProtocolLinkDown&&TDGlassesInstall()==TDInstallNone&&Driver.runtime.silent&&!Driver.wasKnown;
+}
 BOOL TDGlassesAsking(void){return Driver.runtime.pending;}
 BOOL TDGlassesInstallStarted(void){return [TIOOTAFlashStatus()[@"stage"]unsignedIntegerValue]>=2;}
 NSString *TDAskedText(TDAsked asked){

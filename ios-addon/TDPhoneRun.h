@@ -134,6 +134,9 @@ NSString *TDStatusEndingText(TDStatusEnding ending);
 /* The connected glasses answered the last status question on this connection that they can't take one now: they are folded or locked, or
  * show a page they can't leave. NO as soon as another question is out, the link was lost or the app left the front. */
 @property(nonatomic,readonly) BOOL refused;
+/* The last status question ended as TDStatusSilent, on this connection, with the app in front since then and no newer question. */
+@property(nonatomic,readonly) BOOL silent;
+@property(nonatomic,copy) void(^silentChanged)(void);   /* called while the session is still changing: ask it later */
 /* The last status question got no answer, whatever the ending. NO before the first question, while one is out and after an answer. */
 @property(nonatomic,readonly) BOOL unanswered;
 /* "sample": the last whole answer. "identity": firmware label and build of the last answer, also of one that refused ("blocked"). */

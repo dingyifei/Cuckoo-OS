@@ -22,6 +22,7 @@
 #define TIOInstallerCheckConsumeFile HookTestInstallerCheckConsumeFile
 #define TDPhoneReply HookTestPhoneReply
 #define TDDiagnosticsConsume HookTestDiagnosticsConsume
+#define TDGlassesHeard HookTestGlassesHeard
 #define TDDiagnosticsPauseForOTA HookTestDiagnosticsPauseForOTA
 #define main HookTestMain
 int HookTestMain(int argc,char **argv);
@@ -34,6 +35,7 @@ int HookTestMain(int argc,char **argv);
 #undef TIOInstallerCheckConsumeFile
 #undef TDPhoneReply
 #undef TDDiagnosticsConsume
+#undef TDGlassesHeard
 #undef TDDiagnosticsPauseForOTA
 #undef main
 #import "TIOLanguage.h"

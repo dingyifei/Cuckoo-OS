@@ -68,6 +68,10 @@ static const NSUInteger AskTimes=3,RetryTimes=3;
     self.mode=self.state?TIORemindersModeClearing:TIORemindersModeOff;
     [self keep:self.state];self.changed();[self run];
 }
+- (void)giveBack{
+    if(self.mode!=TIORemindersModeClearing)return;
+    [self stop];_retries=0;self.mode=TIORemindersModeOff;[self keep:nil];self.changed();
+}
 - (void)linkCameUp{
     if(self.mode==TIORemindersModeOff)return;
     _fresh=YES;_retries=0;[self runIn:SettleFor];self.changed();

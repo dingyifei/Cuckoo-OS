@@ -32,6 +32,7 @@
 #import "GlassesChannelHook.h"
 #import "NotifLedgerHook.h"
 #import "RemindersRuntime.h"
+#import "TDPhoneBridge.h"
 #import "DownloadOnlySafety.h"
 #import "HostCompatibility.h"
 #import "MethodHookStages.h"
@@ -201,7 +202,7 @@ static void Send(id self,SEL cmd,NSString *channel,NSData *message,id reply){
             }))return;
 #endif
             if([event isKindOfClass:NSDictionary.class]&&[event[@"eventType"] isEqual:@"messageReceived"]&&[event[@"message"] isKindOfClass:NSDictionary.class]){
-                NSMutableDictionary *e=[event mutableCopy],*m=[event[@"message"] mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;e[@"message"]=m;TIOOTAFlashObserveEvent(e);NSDictionary *physical=TIOFeatureOn(TIOFeature_todoList)?TIOTodoPhysicalStatus(e):nil;
+                NSMutableDictionary *e=[event mutableCopy],*m=[event[@"message"] mutableCopy];NSData *data=Data(m[@"payload"]);if(data)m[@"payload"]=data;e[@"message"]=m;TIOOTAFlashObserveEvent(e);dispatch_async(dispatch_get_main_queue(),^{TDGlassesHeard(e);});NSDictionary *physical=TIOFeatureOn(TIOFeature_todoList)?TIOTodoPhysicalStatus(e):nil;
 #if TIO_DISPLAY_PHONE
                 if(TCCameraRouteReply(e,^(BOOL owned){if(owned){if(reply)((void(^)(NSData *))reply)(nil);}else PriorSend(self,cmd,channel,message,reply);}))return;
                 if(TDPPhoneRouteReply(e,^(BOOL owned){if(owned){if(reply)((void(^)(NSData *))reply)(nil);}else PriorSend(self,cmd,channel,message,reply);}))return;

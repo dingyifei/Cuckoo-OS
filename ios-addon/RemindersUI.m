@@ -19,7 +19,6 @@
     TIOStyleResearchTable(self);self.tableView.rowHeight=UITableViewAutomaticDimension;self.tableView.estimatedRowHeight=48;
     TIOAttachInfo(self,self.title,TIORemindersPageInfo());
     if(!self.fixed){
-        TIORemindersObserveChanges();
         // Back from iPhone Settings the access may have changed; EventKit tells of a change to a list or a reminder.
         for(NSString *name in @[UIApplicationDidBecomeActiveNotification,TIORemindersDidChangeNotification,TIORemindersStatusDidChangeNotification])
             [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(read) name:name object:nil];
@@ -30,6 +29,9 @@
 - (void)dealloc{[NSNotificationCenter.defaultCenter removeObserver:self];}
 - (void)read{
     if(self.fixed||!self.isViewLoaded)return;
+    // Not before there is access: this makes the store, and one that is older than the access may show no lists. The access can
+    // also come through the RayNeo app's own question.
+    if(TIORemindersAuthorization()==TIORemindersAccessFull)TIORemindersObserveChanges();
     NSUInteger mine=++self.reads;__weak typeof(self) weak=self;
     TIORemindersPageFacts(^(NSDictionary *facts){if(weak&&weak.reads==mine)[weak show:facts];});
 }
@@ -75,6 +77,7 @@
     if([ident isEqual:@"allow"])TIORemindersRequestAccess(^(TIORemindersAccess access){[weak read];});
     else if([ident isEqual:@"settings"])[UIApplication.sharedApplication openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString] options:@{} completionHandler:nil];
     else if([ident isEqual:@"again"])[self read];
+    else if([ident isEqual:@"giveBack"]){TIORemindersGiveBack();TIOHubReload();[self read];}
 }
 @end
 UIViewController *TIORemindersController(void){return [[TIORemindersPanel alloc]initWithStyle:UITableViewStyleInsetGrouped];}

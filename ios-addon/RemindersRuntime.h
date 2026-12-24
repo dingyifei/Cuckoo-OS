@@ -10,6 +10,8 @@ FOUNDATION_EXPORT void TIORemindersStart(void);
 FOUNDATION_EXPORT void TIORemindersPageFacts(void (^done)(NSDictionary *facts));
 FOUNDATION_EXPORT void TIORemindersSetList(NSString *list,BOOL on);
 FOUNDATION_EXPORT void TIORemindersSetShown(BOOL on);      // the takeover
+// The list goes back to the RayNeo app without an answer of the glasses. Only while the fact `silent` says YES; else nothing happens.
+FOUNDATION_EXPORT void TIORemindersGiveBack(void);
 FOUNDATION_EXPORT void TIORemindersSetDueOrder(BOOL due);
 FOUNDATION_EXPORT NSString *_Nullable TIORemindersHubStatus(void);   // "On" or "Off"; nil where nothing can be taken over
 // Library/Application Support/TurboIOPrivateAddon/reminders-state.json: written (kept out of backups) or, for nil, removed. Save's

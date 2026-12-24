@@ -1,7 +1,7 @@
 // Pages that lose sections with the real UIKit (Mac Catalyst): Battery, All readings, Battery lab, Glasses lock, Reminders and the test bench,
 // while they open or are shown and the glasses disconnect, access to the reminders is taken away, or the glasses' version becomes known.
 // UIKit counts a page's sections early and asks for them later, also when a header is set, so the old ones must be there until the reload.
-// Flash copy has the same check in its own test. Glasses lock also: a page that opens sends one QUERY, and nothing without glasses.
+// Reminders also: it opens the store of the reminders only with access to them. Flash copy has the same check in its own test. Glasses lock also: a page that opens sends one QUERY, and nothing without glasses.
 #import <UIKit/UIKit.h>
 #import "BatteryInfoUI.h"
 #import "TIODesign.h"
@@ -52,12 +52,15 @@ NSString *TIOProtocolDevice(void){return nil;}
 TIOProtocolLink TIOProtocolLinkState(void){return TIOProtocolLinkDown;}
 BOOL TIOProtocolSendBusiness(TIOFeature feature,NSInteger business,NSData *payload){(void)feature;(void)business;(void)payload;abort();}   // the pages talk to made-up glasses only
 NSString *const TIORemindersDidChangeNotification=@"TIORemindersDidChange",*const TIORemindersStatusDidChangeNotification=@"TIORemindersStatusDidChange";
-void TIORemindersObserveChanges(void){}
+static NSUInteger Observes;static TIORemindersAccess Access;   // how often the page opened the reminders' store, and what iOS allows
+void TIORemindersObserveChanges(void){Observes++;}
+TIORemindersAccess TIORemindersAuthorization(void){return Access;}
 void TIORemindersPageFacts(void(^done)(NSDictionary *)){(void)done;}
 void TIORemindersRequestAccess(void(^done)(TIORemindersAccess)){(void)done;}
 void TIORemindersSetList(NSString *list,BOOL on){(void)list;(void)on;}
 void TIORemindersSetShown(BOOL on){(void)on;}
 void TIORemindersSetDueOrder(BOOL due){(void)due;}
+void TIORemindersGiveBack(void){}
 BOOL TDCBenchInstall(NSString *text){(void)text;return NO;}
 BOOL TDCBenchRemove(void){return NO;}
 NSString *TDCBenchNote(void){return @"";}
@@ -122,6 +125,10 @@ int main(void){@autoreleasepool{
  NSDictionary *all=@{@"access":@(TIORemindersAccessFull),@"lists":@[@{@"id":@"1",@"title":@"Groceries",@"on":@YES}],@"mode":@(TIORemindersModeOn),@"link":@YES,@"counts":@{@"open":@1,@"done":@0,@"dropped":@0,@"untitled":@0,@"bytes":@10,@"messages":@1}};
  UITableViewController *reminders=(UITableViewController *)TIORemindersPreviewController(all);[reminders loadViewIfNeeded];reminders.view.frame=CGRectMake(0,0,390,800);NSInteger had=reminders.tableView.numberOfSections;
  ((void(*)(id,SEL,id))[reminders methodForSelector:NSSelectorFromString(@"show:")])(reminders,NSSelectorFromString(@"show:"),@{@"access":@(TIORemindersAccessDenied)});CHECK(had>reminders.tableView.numberOfSections);
+
+ /* The page itself, opened before iOS gave access: the store stays closed until then, also when the RayNeo app asked for the access. */
+ UIViewController *asks=TIORemindersController();[asks loadViewIfNeeded];[asks viewWillAppear:YES];CHECK(!Observes);
+ Access=TIORemindersAccessFull;[NSNotificationCenter.defaultCenter postNotificationName:UIApplicationDidBecomeActiveNotification object:nil];CHECK(Observes==1);
 
  Refuse=NO;UITableViewController *bench=(UITableViewController *)TIOGlassesTestBenchController();[bench loadViewIfNeeded];bench.view.frame=CGRectMake(0,0,390,800);had=bench.tableView.numberOfSections;Refuse=YES;
  ((void(*)(id,SEL))[bench methodForSelector:NSSelectorFromString(@"tick")])(bench,NSSelectorFromString(@"tick"));CHECK(had>bench.tableView.numberOfSections&&bench.tableView.numberOfSections>0);

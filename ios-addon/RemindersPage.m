@@ -58,14 +58,16 @@ static NSString *Clock(NSDate *d){
 }
 // The takeover's switch and, while it does something, what the glasses have.
 static NSDictionary *Show(NSDictionary *facts,BOOL full){
-    NSInteger mode=[facts[@"mode"] integerValue];BOOL busy=[facts[@"busy"] boolValue],link=[facts[@"link"] boolValue];
+    NSInteger mode=[facts[@"mode"] integerValue];BOOL busy=[facts[@"busy"] boolValue],silent=[facts[@"silent"] boolValue],link=silent||[facts[@"link"] boolValue];
     NSMutableArray *rows=[@[Row(@"show",@"switch",TIOText(@"reminders.show"),@{@"on":@(mode==TIORemindersModeOn)})] mutableCopy];
     NSString *waits=link?TIOText(@"reminders.state.notYet"):TIOText(@"kit.unavailable.notConnectedShort");
     if(mode==TIORemindersModeOn){
         NSString *value=!full?TIOText(@"reminders.state.noAccess"):busy?TIOText(@"reminders.state.sending"):facts[@"lastSent"]?Clock(facts[@"lastSent"]):waits;
         [rows addObject:Row(@"state",@"value",TIOText(@"reminders.state.sent"),@{@"value":value})];
-    }else if(mode==TIORemindersModeClearing)
+    }else if(mode==TIORemindersModeClearing){
         [rows addObject:Row(@"state",@"value",TIOText(@"reminders.state.clearing"),@{@"value":busy?TIOText(@"reminders.state.sending"):waits,@"detail":TIOText(@"reminders.state.clearing.detail")})];
+        if(silent)[rows addObject:Row(@"giveBack",@"action",TIOText(@"reminders.giveBack"),@{@"detail":TIOText(@"reminders.giveBack.detail")})];
+    }
     return Section(@"show",@"",TIOText(@"reminders.show.footer"),rows);
 }
 NSArray<NSDictionary *> *TIORemindersPageSections(NSDictionary *facts){

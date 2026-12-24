@@ -12,6 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
 //   gone     NSNumber BOOL: lists were chosen and iOS knows none of them any more (TIORemindersListsGone)
 //   mode     NSNumber, TIORemindersMode; absent where nothing can be taken over (no switch then)
 //   busy, link  NSNumber BOOL: a push is under way; glasses are there to take one
+//   silent   NSNumber BOOL: switched off, but the glasses left the user's question without an answer, as RayNeo's own firmware does
 //   lastSent NSDate of the last list that went to glasses that answered
 //   due      NSNumber BOOL: due-date order
 //
