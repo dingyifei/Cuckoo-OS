@@ -21,6 +21,9 @@ static struct {
     unsigned data_cap;   /* bytes the data volume holds (0: no limit); a write past it fails with ENOSPC */
     bool whole,tear_record,change_clear,lose_ota;
     bool fail_tmp_read,fail_counter_read,substitute_counter;
+    unsigned existing,existing_then;   /* members synced without a write (a bit each): so far, and when the manifest was published */
+    unsigned keep_unlink;   /* file id + 1 whose unlink reports success and leaves the file */
+    bool tear_manifest;     /* the next manifest temporary goes bad on its way to the flash */
 } x;
 static int id(const char *path){
     for(int i=0;i<RS_FILES;i++){
@@ -105,6 +108,7 @@ static int write_fd(void *ctx,int fd,const void *src,unsigned n){
 static int sync_fd(void *ctx,int fd){
     (void)ctx;x.syncs++;
     if(x.tear_record&&fd==BR_RECORD_TMP){files[fd].data[0]^=1;x.tear_record=false;}
+    if(x.tear_manifest&&fd==BR_TEMP){files[fd].data[5]^=1;x.tear_manifest=false;}
     if(x.change_clear&&fd==BR_ATTEMPTS_TMP&&files[fd].data[0]==0){
         files[fd].data[0]=3;files[fd].data[1]=252;
     }
@@ -115,7 +119,11 @@ static int close_fd(void *ctx,int fd){
     (void)ctx;if(fd>=1000){assert(fd==1000+reader.file);reader.file=-1;return -x.fail_read_close;}
     x.closes++;return -x.fail_close;
 }
-static int sync_existing(void *ctx,const char *p){if(lost(p))return -2;return sync_fd(ctx,id(p));}
+static int sync_existing(void *ctx,const char *p){
+    if(lost(p))return -2;
+    int i=id(p);if(i>=BR_DEST&&i<BR_DEST+BR_MANIFEST)x.existing|=1u<<(i-BR_DEST);
+    return sync_fd(ctx,i);
+}
 static bool capped_now(void){File *c=files+BR_ATTEMPTS;return c->n!=2||c->data[0]>=3||(c->data[0]^c->data[1])!=255;}
 static int remove_file(void *ctx,const char *p){
     if(lost(p))return -2;
@@ -133,6 +141,7 @@ static int remove_file(void *ctx,const char *p){
         if(x.fail_retire)return -x.fail_retire;
     }
     if(files[i].n<0)return -2;
+    if(x.keep_unlink==(unsigned)i+1)return 0;
     changes(i);files[i].n=-1;x.changes++;return 0;
 }
 static int move(void *ctx,const char *from,const char *to){
@@ -141,6 +150,7 @@ static int move(void *ctx,const char *from,const char *to){
     assert(files[a].n>0&&files[b].n<0); /* VFS must never pre-unlink */
     if(x.fail_stage&&a==RS_STAGE+2)return -x.fail_stage;
     if(x.fail_rename)return -x.fail_rename;
+    if(b==BR_DEST+BR_MANIFEST)x.existing_then=x.existing;
     changes(a);changes(b);files[b]=files[a];files[a].n=-1;x.moves++;x.changes++;
     if(b==BR_ATTEMPTS&&!files[b].data[0]&&on_zero){void (*f)(void)=on_zero;on_zero=NULL;f();}
     if(x.substitute_counter&&b==BR_ATTEMPTS){
@@ -262,6 +272,16 @@ static void storage_tests(void){
     reset();pair(BR_AUDIO,1);pair(RS_STAGE+BR_AUDIO,2);
     assert(rs_reserve(&disk,true));
     assert(!rs_retain(&disk)&&files[BR_AUDIO].data[0]==1&&files[RS_STAGE+BR_AUDIO].n==2);
+    /* The same for an empty stage file, the last one looked at. */
+    reset();for(unsigned i=0;i<BR_MANIFEST;i++){pair(i,99);pair(RS_STAGE+i,i);}
+    files[RS_STAGE+BR_VAD].n=0;pair(BR_DEST+BR_MANIFEST,1);assert(rs_reserve(&disk,true));
+    unsigned made=x.changes;assert(!rs_retain(&disk)&&x.changes==made);
+    /* No member goes while the manifest is there, on a store without an error. */
+    reset();pair(BR_DEST+BR_MANIFEST,1);pair(BR_DEST+BR_AP,1);
+    assert(!rs_erase(&disk,BR_DEST+BR_AP)&&!x.changes&&!disk.first_error);
+    /* A receipt that an unlink left behind is an error: the manifest may not go then. */
+    reset();pair(BR_PUBLISHED,1);x.keep_unlink=BR_PUBLISHED+1;
+    assert(!rs_erase(&disk,BR_PUBLISHED)&&disk.first_error==RS_IO);
     puts("PASS storage: mount type, interrupted counter (valid/invalid/fresh/capped/I/O), fresh writes, sticky faults, no overwrite and all eight stage splits");
 }
 #include "flow.h"
@@ -386,6 +406,7 @@ static RWTask task;
 static BRTable table;
 static File live;
 static struct {
+    unsigned voted,gap;   /* the time of the last wake vote, and the longest that work went on after one */
     unsigned now, sleeps, renews, releases, spawns, cancel_after, fail_renew;
     int spawn_error, release_error;
     bool cancel_in_release;
@@ -442,7 +463,7 @@ static void yield_ms(void *ctx,unsigned ms){
 }
 static bool renew(void *ctx,unsigned key,unsigned level,unsigned ms){
     (void)ctx;assert(key==0x1776&&level==3&&ms>0);
-    sim.renews++;return sim.renews!=sim.fail_renew;
+    sim.voted=sim.now;sim.renews++;return sim.renews!=sim.fail_renew;
 }
 static bool release(void *ctx,unsigned key){
     (void)ctx;assert(key==0x1776);sim.releases++;if(sim.cancel_in_release)rw_cancel(&task);return !sim.release_error;
@@ -468,6 +489,7 @@ static bool hash_init(void *ctx,bool md5){
 }
 static bool hash_update(void *ctx,const void *p,unsigned n){
     (void)ctx;assert(n<=BR_CHUNK);sim.now+=4+sim.slow;
+    if(sim.now-sim.voted>sim.gap)sim.gap=sim.now-sim.voted;
     if(sim.fail_audio_hash&&x.last_read==BR_DEST+BR_AUDIO){
         sim.fail_audio_hash=false;sim.audio_hash_failed=true;return false;
     }
@@ -1089,6 +1111,26 @@ static void launcher_tests(void){
 static void stop_before_unlink(void){
     at_unlink=NULL;rw_cancel(&task);
 }
+/* What is on the flash when the new manifest appears, the wake vote, and the counter's own guard. */
+static void publish_tests(void){
+    /* A repair of three damaged members keeps the other four where they are. An earlier sync may have failed and left their
+     * right bytes in a cache only, so each one is synced again before the new manifest names it. */
+    reinstall();for(unsigned i=4;i<BR_MANIFEST;i++)files[BR_DEST+i].data[40]^=1;
+    x.existing=0;run_task();
+    assert(rw_result(&task)==RW_VERIFIED&&lines.last.copied==3&&x.existing_then==0xf);
+    /* A manifest that went bad on its way to the flash is found in its temporary: it never gets the name the installer reads. */
+    ready_fixture();launch_task();x.tear_manifest=true;run_task();
+    assert(!x.tear_manifest&&rw_result(&task)==RW_FAILED&&files[BR_DEST+BR_MANIFEST].n<0);
+    second_boot();run_task();assert(rw_result(&task)==RW_VERIFIED&&files[BR_DEST+BR_MANIFEST].n==64);
+    /* The wake vote ends by itself: slow work renews it before that, also between two yields. */
+    ready_fixture();launch_task();sim.slow=400;run_task();
+    assert(rw_result(&task)==RW_VERIFIED&&sim.gap>400&&sim.gap<=RW_WAKE_MS);
+    /* The worker writes the counter's 0 only with both records in place, whatever the core asks for. */
+    const uint8_t zero[2]={0,255};unsigned changed_before=x.changes;
+    task.core.copies=1;assert(task.io.put(&task,BR_ATTEMPTS_TMP,0,zero,2)==-1&&x.changes==changed_before);
+    task.core.copies=3;assert(task.io.put(&task,BR_ATTEMPTS_TMP,0,zero,2)==2&&rs_sync(&disk,BR_ATTEMPTS_TMP));
+    puts("PASS publication: kept members synced before the manifest, a torn manifest never published, the vote never lapses in slow work, the counter's guard");
+}
 static void review_cases(void){
     unsigned errors=0;
 #define EXPECT(x) do{if(!(x)){fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x);errors++;}}while(0)
@@ -1253,4 +1295,4 @@ static void table_tests(void){
     assert(!failures);
     puts("PASS task table: unreachable owners, growth, slow return, teardown, spawn failure, restart, wrap, copy-first retry");
 }
-int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();window_tests();live_tests();receipt_tests();attempt_tests();late_tests();cap_tests();space_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}
+int main(void){table_tests();reinit_tests();storage_tests();flow_tests();replacement_tests();way_out_tests();worker_tests();publish_tests();window_tests();live_tests();receipt_tests();attempt_tests();late_tests();cap_tests();space_tests();lost_volume_tests();interrupted_handoffs();launcher_tests();review_cases();return 0;}

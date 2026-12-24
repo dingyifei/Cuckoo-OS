@@ -14,7 +14,7 @@ static BRPackage package;
 static BRWorker worker;
 static jmp_buf power;
 static unsigned cut,steps,failures;
-enum Fault { OK, SHORT_WRITE, BAD_READBACK, NO_SPACE, RENAME, LOST_SYNC, COUNTER_SYNC, RESET_DURING_CHECK, RECORD_FULL, READ_ERROR };
+enum Fault { OK, SHORT_WRITE, BAD_READBACK, NO_SPACE, RENAME, LOST_SYNC, COUNTER_SYNC, RESET_DURING_CHECK, RECORD_FULL, READ_ERROR, RECORD_LOST };
 static enum Fault fault;
 
 static void boundary(void){
@@ -34,6 +34,7 @@ static int get(void *ctx,unsigned i,uint32_t off,void *out,unsigned n){assert(ct
 static int put(void *ctx,unsigned i,uint32_t off,const void *in,unsigned n){assert(ctx==&disk);
  File *f=&disk.f[i];assert(i>=BR_DEST&&off<=sizeof f->data&&n<=sizeof f->data-off);
  if(i==BR_RECORD_TMP+1&&fault==RECORD_FULL&&disk.f[BR_DEST+BR_MANIFEST].n==1){failures++;return -1;}
+ if(i==BR_RECORD_TMP+1&&fault==RECORD_LOST){failures++;return -1;}
  if(i==BR_DEST+1&&fault==NO_SPACE){failures++;return -1;}
  if(i==BR_DEST+1&&fault==SHORT_WRITE){failures++;n--;}
  if(off)assert(off==f->n);
@@ -142,6 +143,10 @@ static void stored_manifests(void){
  /* Space for copy two may be freed only when the previous package is retired. */
  reset();fault=RECORD_FULL;assert(br_refresh(&worker,true,&package));expect_current();
  assert(failures&&disk.f[BR_RECORD].n&&disk.f[BR_RECORD+1].n);
+ /* One record that can't be written at all: the new set is whole, but the run isn't, and the attempt stays spent. */
+ reset();fault=RECORD_LOST;assert(!br_refresh(&worker,true,&package)&&failures==2);
+ assert(br_state(&worker)==BR_REQUIRED&&!br_admit(&worker)&&disk.f[BR_ATTEMPTS].data[0]==1);invariant();
+ fault=OK;boot();assert(br_refresh(&worker,true,NULL));expect_current();
  /* A valid publication receipt plus the complete matching destination
   * can restore both records on rollback, without any staged member. */
  reset();assert(br_refresh(&worker,true,&package));
@@ -267,6 +272,10 @@ static void recordless(void){
  uint8_t sha[32],md5[16],rendered[BR_MANIFEST_MAX];
  assert(live_hashes(&disk,table.ap_bytes,sha,md5));
  assert(br_render_manifest(&table,sizeof table,md5,rendered)==table.length);
+ /* A stored manifest is this one or none: every byte counts, before, in and after the MD5, and the length. */
+ assert(br_check_manifest(&table,md5,rendered,table.length));
+ for(unsigned i=0;i<table.length;i++){rendered[i]^=1;assert(!br_check_manifest(&table,md5,rendered,table.length));rendered[i]^=1;}
+ assert(!br_check_manifest(&table,md5,rendered,table.length-1)&&!br_check_manifest(&table,md5,rendered,table.length+1));
  File old=initial.f[BR_MANIFEST];initial.f[BR_MANIFEST].n=table.length;
  memcpy(initial.f[BR_MANIFEST].data,rendered,table.length);
  io.table=&table;

@@ -382,6 +382,10 @@ static void stall(void){
  remote();assert(!Starts&&Replies==1);assert(br_refresh_status()==RW_STALLED);
  /* Lost block (a replaced lock), worker still in the table: running. Worker gone: not known. */
  Slot=NULL;assert(br_refresh_status()==RW_WRITING);Table[9]=NULL;assert(br_refresh_status()==RW_UNKNOWN);
+ /* The worker's own veto: stock's mode byte or a pending reply, each alone, and nothing else. */
+ assert(!should_stop(t));Ota[4]=1;assert(should_stop(t));Ota[4]=0;
+ for(unsigned k=0;k<4;k++){Ota[0x22184+k]=1;assert(should_stop(t));Ota[0x22184+k]=0;}
+ Ota[0x21cb0]=1;assert(!should_stop(t));Ota[0x21cb0]=0;
  puts("PASS stall: stalled after the limit, only a report, refused until the worker leaves the table, running or not known without the block");
 }
 

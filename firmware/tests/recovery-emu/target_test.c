@@ -59,7 +59,12 @@ int re_lstat(const char *path,void *out){
 }
 int re_unlink(const char *path){char p[1024];return unlink(host(path,p));}
 int stock_rename(const char *a,const char *b){char p[1024],q[1024];return rename(host(a,p),host(b,q));}
-int tap_fs_fsync(int fd){if(inject_fsync_fail){inject_fsync_fail=0;errno=EIO;return -1;}return fsync(fd);}
+/* Only a descriptor open for writing has anything to flush. */
+int tap_fs_fsync(int fd){
+    assert((fcntl(fd,F_GETFL)&O_ACCMODE)!=O_RDONLY);
+    if(inject_fsync_fail){inject_fsync_fail=0;errno=EIO;return -1;}
+    return fsync(fd);
+}
 int tap_fs_mkdir(const char *path,unsigned mode){char p[1024];return mkdir(host(path,p),(mode_t)mode);}
 static unsigned statfs_calls,statfs_avail=26,statfs_high;
 int tap_fs_statfs(const char *path,void *out){
