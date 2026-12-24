@@ -102,6 +102,11 @@ bool TIOAAPutsBack(bool took, bool owned, double playerQuiet, TIOAASession s) {
     return took && !owned && playerQuiet >= TIOAAEndSeconds && TIOAAStillOurs(true, s);
 }
 
+bool TIOAARefusalPutsBack(TIOAASession before, TIOAASession refused) {
+    return before.category == TIOAACategoryPlayAndRecord && before.options != 0 &&
+        refused.category == TIOAACategoryPlayAndRecord && refused.defaultMode && refused.options == 0;
+}
+
 const char *TIOAAReasonName(TIOAAReason r) {
     switch (r) {
     case TIOAAEligible: return "eligible";

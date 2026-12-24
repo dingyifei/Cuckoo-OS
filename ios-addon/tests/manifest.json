@@ -401,6 +401,10 @@
       "status": "run",
       "group": "assistant-audio"
     },
+    "tests/AssistantAudioSessionTests.m": {
+      "status": "run",
+      "group": "assistant-audio-session"
+    },
     "tests/HermesAssistantTests.m": {
       "status": "run",
       "group": "hermes-assistant"

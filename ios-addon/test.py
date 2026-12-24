@@ -712,6 +712,7 @@ catalyst_test('features-off-installer',['tests/FeaturesOffInstallerTests.m','Gla
 # native_status_host_test.py runs once, as tmg4-native-status.
 test('voice-tts',['VoiceTTSTests.m','VoiceTTSText.m'])
 test('assistant-audio',['tests/AssistantAudioTests.m','AssistantAudioCore.c'])
+catalyst_test('assistant-audio-session',['tests/AssistantAudioSessionTests.m','AssistantAudio.m','AssistantAudioCore.c','VoiceTTS.m','VoiceTTSText.m'],extra=['-framework','AVFAudio','-framework','CallKit','-DTIO_WIRE_LOG=1'])   # a setup that iOS refuses is put back, on a stand-in session
 test('hermes-turn',['tests/HermesTurnTests.m','HermesTurn.c'])
 test('hermes-wire',['tests/HermesWireTests.m','HermesWire.m'])
 test('hermes-client',['tests/HermesClientTests.m','HermesClient.m','HermesWire.m','HermesTurn.c'])

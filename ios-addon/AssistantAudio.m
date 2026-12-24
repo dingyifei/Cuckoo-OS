@@ -107,6 +107,12 @@ static void Note(NSString *kind,NSDictionary *extra) {
     if(extra)[fields addEntriesFromDictionary:extra];
     TIOWireLogNativeNote(kind,fields);
 }
+// A refused setup (any thread): the options before, after the refusal and now, whether the session got its own setup back, and iOS's two error numbers.
+static void NoteRefusal(NSString *at,AVAudioSession *s,TIOAASession before,TIOAASession refused,NSError *refusal,BOOL back,NSError *backError) {
+    NSDictionary *fields=@{@"at":at,@"optionsBefore":@(before.options),@"optionsRefused":@(refused.options),@"optionsPutBack":@(s.categoryOptions),
+        @"putBack":@(back),@"categoryError":@(refusal.code),@"putBackError":@(backError.code)};
+    if(NSThread.isMainThread)Note(@"session.refused",fields);else dispatch_async(dispatch_get_main_queue(),^{Note(@"session.refused",fields);});
+}
 static void WatchSessionNotifications(void) {
     NSNotificationCenter *center=NSNotificationCenter.defaultCenter;NSOperationQueue *main=NSOperationQueue.mainQueue;
     [center addObserverForName:AVAudioSessionRouteChangeNotification object:nil queue:main usingBlock:^(NSNotification *n){
@@ -122,7 +128,22 @@ static void WatchSessionNotifications(void) {
 }
 #else
 static void Note(NSString *kind,NSDictionary *extra) {}
+static void NoteRefusal(NSString *at,AVAudioSession *s,TIOAASession before,TIOAASession refused,NSError *refusal,BOOL back,NSError *backError) {}
 #endif
+
+// iOS can refuse our shape while the app is in the background (560557684, cannot interrupt others) and still clear the
+// options of the session it leaves in place. That session has no Bluetooth headphones and no mixing, and every later answer
+// takes it for someone else's. So it gets back at once what it had: one try, whatever iOS answers.
+static BOOL SetOursOrPutBack(AVAudioSession *s,NSString *at,NSError **error) {
+    NSString *category=s.category,*mode=s.mode;AVAudioSessionCategoryOptions options=s.categoryOptions;
+    TIOAASession before=Snapshot(s);NSError *refusal=nil,*backError=nil;
+    if(SetOurs(s,&refusal))return YES;
+    TIOAASession refused=Snapshot(s);
+    BOOL back=TIOAARefusalPutsBack(before,refused)&&[s setCategory:category mode:mode options:options error:&backError];
+    NoteRefusal(at,s,before,refused,refusal,back,backError);
+    if(error)*error=refusal;
+    return NO;
+}
 
 // ---- the release timer (main queue) ----
 static void Fire(void);
@@ -191,11 +212,17 @@ static BOOL (*OriginalDestroy)(id,SEL);
 static BOOL (*OriginalSetCategory)(id,SEL,NSString *,NSUInteger,NSError **);
 
 // Inside an eligible stock onCreate: the player's own PlayAndRecord request (options exactly 0x29) becomes Playback,
-// so the session never takes the car's voice path. Everyone else's call passes through unchanged.
+// so the session never takes the car's voice path. If iOS refuses that, the player's own request is made after all.
+// Everyone else's call passes through unchanged.
 static BOOL SetCategoryHook(id self,SEL cmd,NSString *category,NSUInteger options,NSError **error) {
     if(atomic_load(&CreateWindow)>0&&[category isEqualToString:AVAudioSessionCategoryPlayAndRecord]&&options==TIOAAStockPlayerOptions){
-        atomic_fetch_add(&Rewrites,1);
-        return SetOurs(self,error);
+        TIOAASession before=Snapshot(self);NSError *refusal=nil,*stockError=nil;
+        if(SetOurs(self,&refusal)){atomic_fetch_add(&Rewrites,1);return YES;}
+        TIOAASession refused=Snapshot(self);
+        BOOL stock=OriginalSetCategory(self,cmd,category,options,&stockError);
+        NoteRefusal(@"player.category",self,before,refused,refusal,stock,stockError);
+        if(!stock&&error)*error=stockError;
+        return stock;
     }
     return OriginalSetCategory(self,cmd,category,options,error);
 }
@@ -219,7 +246,7 @@ static BOOL CreateHook(id self,SEL cmd,id argument) {
     // the rewrite needs the call; set Playback here in that case. Then activate even while other audio plays
     // (stock activates only when none does): Playback is not mixable, so that pauses it.
     NSError *categoryError=nil,*activationError=nil;
-    BOOL ours=OursShape(Snapshot(session))||SetOurs(session,&categoryError);
+    BOOL ours=OursShape(Snapshot(session))||SetOursOrPutBack(session,@"player.create",&categoryError);
     BOOL active=ours&&[session setActive:YES error:&activationError];
     Step(TIOAAEventCreate,ours,@{@"reason":@(TIOAAReasonName(reason)),@"rewritten":@(atomic_load(&Rewrites)!=rewrites),
         @"ours":@(ours),@"active":@(active),@"categoryError":@(categoryError.code),@"activationError":@(activationError.code)});
@@ -289,8 +316,8 @@ TIOAssistantSpeech TIOAssistantAudioSpeechBegin(BOOL (^routeOK)(void)) {
     NSError *categoryError=nil,*activationError=nil;
     NSString *category=session.category,*mode=session.mode;AVAudioSessionCategoryOptions options=session.categoryOptions;
     BOOL took=!OursShape(Snapshot(session));
-    if(took&&!SetOurs(session,&categoryError)){
-        Note(@"speech.unmanaged",@{@"categoryError":@(categoryError.code)});return TIOAssistantSpeechUnmanaged;}
+    if(took&&!SetOursOrPutBack(session,@"speech",&categoryError)){
+        Note(@"speech.unmanaged",@{@"categoryError":@(categoryError.code)});return TIOAssistantSpeechRefused;}
     // Nothing will play and no release comes: on 1.0.37 the session gets back what it had (our shape stops the volume keys). Not at once:
     // headphones may show up as a route only a moment later, and the next piece of the answer then finds our shape already set and is spoken.
     // Only the newest one acts: after a release in between, an older one would come too early and with an older category.

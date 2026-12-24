@@ -27,6 +27,9 @@ typedef NS_ENUM(NSInteger, TIOAssistantSpeech) {
     TIOAssistantSpeechNoAudio,       // Playback set, but routeOK said no or activation failed: nothing plays (1.0.37:
                                      // the session is put back as it was 3 s later, unless an answer has it)
     TIOAssistantSpeechManaged,       // Playback set and active; call TIOAssistantAudioSpeechEnd when speech ends
+    TIOAssistantSpeechRefused,       // iOS refused Playback; the session has its own setup back where the refusal
+                                     // took it. As Unmanaged, but the caller does not ask again for the same answer:
+                                     // each try could take the headphones away for a moment, under the speech
 };
 // Sets Playback with no options, then asks routeOK (the route is read after the category is set), then activates.
 FOUNDATION_EXPORT TIOAssistantSpeech TIOAssistantAudioSpeechBegin(BOOL (^routeOK)(void));
