@@ -119,6 +119,7 @@ BOOL TIOOTAAlreadyRuns(NSDictionary *_Nullable package, NSString *_Nullable vers
 void TIOOTAFlashObserveLink(NSDictionary *event);
 NSUInteger TIOOTAFlashLinkChanges(void);
 // Its refusedVersion is the OsVersion of the last reply when the selected package doesn't list it, else "", and refusedFitsAnother whether another
-// package of the release does. Both are for the page's words; nothing is decided by them.
+// package of the release does. unconfirmedVersion is that OsVersion when the package does list it and the reply did not call the last update
+// confirmed, else "". All three are for the page's words; nothing is decided by them.
 NSDictionary *TIOOTAFlashStatus(void);
 BOOL TIOOTAFlashDisableAutoUpdate(void);

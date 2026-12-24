@@ -39,7 +39,11 @@ static BOOL IsPending(id p){
 - (instancetype)initWithFolder:(NSURL *)folder defaults:(NSUserDefaults *)defaults{
  if((self=[super init])){
   _folder=folder;_defaults=defaults;_unwritten=[NSMutableDictionary new];
-  id last=[defaults objectForKey:LastKey];if(IsFileName(last))[self openPair:last];else [self open:Local];
+  /* The settings can come back from a backup without the files. A pair without a file then has nothing here, and what is arranged before the
+   * first connection must be the local draft, for whichever pair comes first. Not while a pair has that one but could not write it yet: it is
+   * that pair's own, and opened here it would be changed without it. */
+  if(![self exists:Local])[defaults removeObjectForKey:TakenKey];
+  id last=[defaults objectForKey:LastKey];if(IsFileName(last)&&([self exists:last]||[defaults objectForKey:TakenKey]))[self openPair:last];else [self open:Local];
  }return self;
 }
 
@@ -68,6 +72,17 @@ static BOOL IsPending(id p){
  _generation=_base?[v[@"gen"] unsignedIntValue]:0;_client=[v[@"client"] unsignedIntValue];_sends=[v[@"sends"] unsignedIntValue];_pending=[v[@"pending"] copy];
  _foreign=NO;_met=nil;_metGeneration=0;
 }
+/* Writes the contents of one file; nil can't be written. */
+- (BOOL)write:(NSDictionary *)v as:(NSString *)name{
+ NSFileManager *fm=NSFileManager.defaultManager;NSURL *file=[self file:name];
+ NSData *d=v?[NSPropertyListSerialization dataWithPropertyList:v format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil]:nil;
+ BOOL ok=d&&[fm createDirectoryAtURL:_folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];
+ /* Out of backups: a second phone made from one would speak under this phone's client number. */
+ if(ok){[_folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];ok=[d writeToURL:file options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];}
+ if(ok)[fm setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:file.path error:nil];
+ if(ok&&[[_defaults objectForKey:TakenKey] isEqual:name])[self dropLocal];
+ return ok;
+}
 /* nil when the draft does not encode, which would be a fault of this app: the file then stays as it is. */
 - (NSDictionary *)contents{
  NSMutableDictionary *v=[@{@"v":@1,@"sends":@(_sends)} mutableCopy];
@@ -77,18 +92,13 @@ static BOOL IsPending(id p){
  if(_pending)v[@"pending"]=_pending;
  return v;
 }
-- (BOOL)write{
- _dirty=YES;_edit++;
- NSFileManager *fm=NSFileManager.defaultManager;NSURL *file=[self file:_name];NSDictionary *v=[self contents];
- NSData *d=v?[NSPropertyListSerialization dataWithPropertyList:v format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil]:nil;
- BOOL ok=d&&[fm createDirectoryAtURL:_folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil];
- /* Out of backups: a second phone made from one would speak under this phone's client number. */
- if(ok){[_folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];ok=[d writeToURL:file options:NSDataWritingAtomic|NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:nil];}
- if(ok)[fm setAttributes:@{NSFilePosixPermissions:@0600} ofItemAtPath:file.path error:nil];
- _dirty=_writeFailed=!ok;if(ok&&[[_defaults objectForKey:TakenKey] isEqual:_name])[self dropLocal];
+- (BOOL)write{_dirty=YES;_edit++;BOOL ok=[self write:[self contents] as:_name];_dirty=_writeFailed=!ok;return ok;}
+/* What a failed write left of other pairs is tried again too, whatever becomes of the open one: nothing else writes it before that pair is back. */
+- (BOOL)flush{
+ BOOL ok=!_dirty||[self write];
+ for(NSString *name in _unwritten.allKeys){NSDictionary *v=_unwritten[name];if(v&&[self write:v as:name])[_unwritten removeObjectForKey:name];}   /* one that is written can take the local one away */
  return ok;
 }
-- (BOOL)flush{return !_dirty||[self write];}
 
 - (void)usePair:(NSString *)peer{
  if(![peer isKindOfClass:NSString.class]||!peer.length)return;

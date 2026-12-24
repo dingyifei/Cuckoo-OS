@@ -91,10 +91,18 @@ static void Already(NSString *version){
  NSUInteger others=0;for(NSUInteger i=0;i<TIOOTAPackageCount();i++)others+=[TIOOTAPackageAt(i)[@"acceptOsVersions"] containsObject:@"Strix OS 1.0.6.11"];
  for(NSString *other in @[@"Strix OS 1.0.8.22",@"Strix OS 1.0.6.11"]){
   BOOL takes=[TIO_FW_ACCEPTED_OS_VERSIONS containsObject:other],another=!takes&&others&&[other isEqual:@"Strix OS 1.0.6.11"];NSError *e=nil;Observe(other,NO,@"fixture-peer");NSDictionary *f=TIOOTAFlashStatus();
-  assert([f[@"refusedVersion"] isEqual:takes?@"":other]&&(takes||[f[@"refusedFitsAnother"] isEqual:@(another)])&&([Snapshot(YES)[@"versionText"] length]>0)==!takes);
+  assert([f[@"refusedVersion"] isEqual:takes?@"":other]&&(takes||[f[@"refusedFitsAnother"] isEqual:@(another)])&&[f[@"unconfirmedVersion"] isEqual:takes?other:@""]&&[Snapshot(YES)[@"versionText"] containsString:other]);
   assert(![Snapshot(YES)[@"canAuthorize"]boolValue]&&!TIOOTAFlashAuthorize(&e)&&e&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
  }
  TIOOTAFlashBlockCall(@{@"method":@"rayneonet_disconnect",@"arguments":@{}});assert([TIOOTAFlashStatus()[@"refusedVersion"] isEqual:@""]);
+ // A version that the package takes, from glasses that have not confirmed their last update: said, still refused, and gone with the next confirmed reply.
+ for(NSString *listed in TIO_FW_ACCEPTED_OS_VERSIONS){
+  NSError *e=nil;Observe(listed,NO,@"fixture-peer");NSDictionary *f=TIOOTAFlashStatus(),*s=Snapshot(YES);NSString *wait=[NSString stringWithFormat:TIOText(@"ota.version.unconfirmed"),listed];
+  assert([f[@"unconfirmedVersion"] isEqual:listed]&&[f[@"refusedVersion"] isEqual:@""]&&[s[@"versionText"] isEqual:wait]);
+  assert([s[@"version"]intValue]==TIOOTACheckAction&&![s[@"canAuthorize"]boolValue]&&!TIOOTAFlashAuthorize(&e)&&e&&[TIOOTAFlashStatus()[@"stage"]intValue]==0);
+  Observe(listed,YES,@"fixture-peer");assert([TIOOTAFlashStatus()[@"unconfirmedVersion"] isEqual:@""]&&[Snapshot(YES)[@"versionText"] isEqual:@""]);
+ }
+ TIOOTAFlashBlockCall(@{@"method":@"rayneonet_disconnect",@"arguments":@{}});assert([TIOOTAFlashStatus()[@"unconfirmedVersion"] isEqual:@""]);
  Observe(same,YES,@"fixture-peer");Observe(version,YES,@"fixture-peer");assert([Snapshot(YES)[@"alreadyRuns"] isEqual:@""]);ReadA();assert([Snapshot(YES)[@"canAuthorize"]boolValue]);
 }
 static void Installer(void){
