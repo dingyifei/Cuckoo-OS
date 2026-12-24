@@ -145,6 +145,7 @@ static const TIOStringRow Rows[]={
     {"apps.headline.one","1 MCP template\nConnect your own server and create your own small apps.","1 个 MCP 灵感模板\n连接你自己的 Server，创造自己的小应用。"},
     {"apps.recipe.preview","Template preview on the glasses display","眼镜显示屏上的模板预览"},
     {"apps.review.pages","Pages","页面"},
+    {"apps.send.unsent","The request was not sent. Query the four slots again.","请求未发送。请重新查询四槽状态。"},
     {"backup.adopt","Copy after the last update","上次更新后的复制"},
     {"backup.adopt.none","Done","已完成"},
     {"backup.adopt.owed","Still owed","尚未进行"},

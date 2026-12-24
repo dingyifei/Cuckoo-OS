@@ -563,6 +563,7 @@ test('tmg5-navigation',['NativeNavigation.m','nav_runtime.c','NavigationGuidance
 test('tmg5-roads',['RoadMap.m','nav_runtime.c','tests/TMG5RoadFilterTests.m'])
 test('session',['NativeNavigationTests.m','NativeNavigation.m','TNVTransport.m','nav_runtime.c','tests/diagnostic_stub.m'])
 test('glasses-file',['tests/GlassesFileTransportTests.m','TIOGlassesFileTransport.m','tests/diagnostic_stub.m','tests/fixtures/wp8/LegacyFocusTransport.m','tests/fixtures/wp8/LegacyMusicTransport.m','tests/fixtures/wp8/LegacyTDTransport.m','focus.c','music.c','command.c','diagnostics.c'])
+test('app-sends',['tests/AppSendTests.m','AppBridge.m','AppTransport.m','AppPackage.m','app.c','app_command.c','app_runner.c','app_store.c','app_view.c'],extra=['-I',P/'tests/shims','-DNSHomeDirectory=TIOTestHome','-Ddispatch_after=TIOTestAfter','-lz','-framework','CoreGraphics'])   # what a refused, failed or unanswered command to the app slots leaves behind, and whether an update waits for it
 test('menu-layout',['MenuLayoutTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c','AppPresence.m'],extra=['-DTIO_TILE_GLASSES=1',*LATER_CLOCK])
 # The dashboard layout's model against records that the firmware's own tool makes from tests/fixtures/board: lossless both ways, every edit
 # leaves a record that the glasses take, and where a refused byte belongs.

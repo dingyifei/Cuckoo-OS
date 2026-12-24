@@ -766,6 +766,10 @@
     "tests/SectionsGoneTests.m": {
       "status": "run",
       "group": "sections-gone"
+    },
+    "tests/AppSendTests.m": {
+      "status": "run",
+      "group": "app-sends"
     }
   }
 }

@@ -31,7 +31,10 @@ static TAPPhoneBridge *Made;   // set once the bridge exists
 }
 - (void)changed:(NSString *)s{_note=s;[self saveDiagnostic];[NSNotificationCenter.defaultCenter postNotificationName:@"TAPPhoneChanged" object:nil];}
 - (void)progress{if(!_pending)return;[self changed:!_submitted?TIOText(@"等待文件任务提交确认…"):!_fileDone?(_receipt?TIOText(@"已收到眼镜回执，等待文件发送完成确认…"):TIOText(@"文件任务已提交，等待发送完成及眼镜回执…")):TIOText(@"文件发送已完成，等待眼镜处理回执…")];}
-- (void)fail:(NSString *)s{_uncertain=YES;_ready=NO;_pending=0;_generation++;_task=_nativeTask=nil;_receipt=nil;_early=nil;[self changed:s];}
+// unknown: the glasses may have the command, or still get it. That holds a firmware update back until a query succeeds; a command that certainly
+// came to nothing doesn't, and leaves an earlier unknown one as it is.
+- (void)fail:(NSString *)s{[self stop:s unknown:YES];}
+- (void)stop:(NSString *)s unknown:(BOOL)unknown{if(unknown)_uncertain=YES;_ready=NO;_pending=0;_generation++;_task=_nativeTask=nil;_receipt=nil;_early=nil;[self changed:s];}
 - (BOOL)setup{NSString *peer=TIOProtocolDevice();if(!NSThread.isMainThread||self.busy||!peer.length||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||[TIOOTAFlashStatus()[@"stage"]integerValue]!=0){[self changed:TIOText(@"未发送：请保持眼镜连接、App 前台，结束升级会话后重开 App。")];return NO;}
  if(![_peer isEqual:peer]||!_transport){_peer=[peer copy];_snapshot=nil;_ready=NO;_last=0;NSString *pinned=_peer;NSURL *root=[NSURL fileURLWithPath:[NSHomeDirectory()stringByAppendingPathComponent:@"Library/Application Support/TurboIOPrivateAddon/AppsTAP1"]];_transport=[[TAPFileTransport alloc]initWithRoot:root device:peer currentDevice:^{return TIOProtocolDevice();} call:^BOOL(NSString *method,NSDictionary *args,void(^done)(id)){
   if(![pinned isEqual:TIOProtocolDevice()]||UIApplication.sharedApplication.applicationState!=UIApplicationStateActive||[TIOOTAFlashStatus()[@"stage"]integerValue]!=0)return NO;
@@ -43,7 +46,7 @@ static TAPPhoneBridge *Made;   // set once the bridge exists
  uint32_t request=++_last;NSData *packet=TAPPhoneCommand(op,request,op==1?0:[_snapshot[@"session"]unsignedIntValue],package,target,slot);if(!packet){[self changed:TIOText(@"本地数据校验失败，未发送。")];return;}
  _pending=request;_operation=op;_ready=NO;_task=NSUUID.UUID.UUIDString;_receipt=nil;_nativeTask=nil;_early=[NSMutableArray new];_fileDone=_submitted=NO;NSUInteger generation=++_generation;NSString *task=_task;
  [self changed:[NSString stringWithFormat:TIOText(@"正在%@ · %lu 字节 · 等待传输完成及眼镜回执"),op==1?TIOText(@"查询"):op==2?TIOText(@"安装"):op==3?TIOText(@"启动"):op==4?TIOText(@"停止"):TIOText(@"卸载"),(unsigned long)packet.length]];
- [_transport send:packet task:task submitted:^(BOOL ok,NSString *native){if(generation!=self->_generation||![task isEqual:self->_task])return;if(!ok){[self fail:TIOText(@"提交未确认，结果未知；不自动重试，请先重新查询。缓存文件保留。")];return;}self->_submitted=YES;self->_nativeTask=native;NSArray *early=self->_early;self->_early=nil;for(NSDictionary *e in early)[self observe:e];[self progress];[self finish];}];
+ [_transport send:packet task:task submitted:^(BOOL ok,NSString *native,BOOL unsent){if(generation!=self->_generation||![task isEqual:self->_task])return;if(unsent){[self stop:TIOText(@"apps.send.unsent") unknown:NO];return;}if(!ok){[self fail:TIOText(@"提交未确认，结果未知；不自动重试，请先重新查询。缓存文件保留。")];return;}self->_submitted=YES;self->_nativeTask=native;NSArray *early=self->_early;self->_early=nil;for(NSDictionary *e in early)[self observe:e];[self progress];[self finish];}];
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,60*NSEC_PER_SEC),dispatch_get_main_queue(),^{if(self->_pending==request&&self->_generation==generation)[self fail:TIOText(@"60 秒未收齐回执，结果未知。没有自动重发；先核对眼镜并重新查询。")];});
 }
 - (void)query{[self send:1 package:nil target:nil slot:255];}
@@ -60,7 +63,8 @@ static TAPPhoneBridge *Made;   // set once the bridge exists
  if(!NSThread.isMainThread||![e isKindOfClass:NSDictionary.class])return;
  if(_peer&&![_peer isEqual:TIOProtocolDevice()]){if(_pending)[self fail:TIOText(@"连接设备变化，本轮停止；结果未知。请重新查询。")];_ready=NO;return;}
  NSString *type=e[@"eventType"];
- if(_pending&&[@[@"fileShareSuccess",@"fileShareFailed"]containsObject:type]){if(![e[@"device"]isKindOfClass:NSDictionary.class]||![e[@"device"][@"id"]isEqual:_peer]||![e[@"role"]isEqual:@"sender"])return;if(!_nativeTask){if(_early.count<8)[_early addObject:e];return;}if(![e[@"taskId"]isEqual:_nativeTask])return;if([type isEqual:@"fileShareFailed"]){[self fail:TIOText(@"传输失败，结果未知；请先查询，不自动重发。")];return;}if(![e[@"fileName"]isEqual:@"turbo-app.tax"])return;_fileDone=YES;[self progress];[self finish];return;}
+ if(_pending&&[@[@"fileShareSuccess",@"fileShareFailed"]containsObject:type]){if(![e[@"device"]isKindOfClass:NSDictionary.class]||![e[@"device"][@"id"]isEqual:_peer]||![e[@"role"]isEqual:@"sender"])return;if(!_nativeTask){if(_early.count<8)[_early addObject:e];return;}if(![e[@"taskId"]isEqual:_nativeTask])return;if([type isEqual:@"fileShareFailed"]){[_transport cleanup:_task];[self stop:TIOText(@"传输失败，结果未知；请先查询，不自动重发。") unknown:_operation!=1];return;}   // a query changes nothing on the glasses
+  if(![e[@"fileName"]isEqual:@"turbo-app.tax"])return;_fileDone=YES;[self progress];[self finish];return;}
  NSData *data=TAPEventBytes(e);if(!data||![e[@"message"][@"deviceId"]isEqual:_peer])return;NSDictionary *r=TAPPhoneReply(data);
  if(!r)return; // TAE1 is deliberately not forwarded until a backend permission binding exists.
  if(!_pending||[r[@"request"]unsignedIntValue]!=_pending)return;
