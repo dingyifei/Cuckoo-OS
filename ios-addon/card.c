@@ -35,7 +35,7 @@ void *dc_render(const DCAPI *a,void *parent,const DCValues *v){
  const unsigned pct[3]={v->weekly,v->claude5h,v->claudeWeek};
  for(unsigned k=0;k<3;k++){
   TEXT(column[k],108,DC_W-DC_SAFE-column[k],22,16,DC_MID,label[k]);   /* a label may run to the safe edge: the next label starts after it ends */
-  /* "100%" at 32 px is about 81 px wide, 3 px more than the last column has before the safe edge: that one number starts 4 px left (x 168). */
+  /* "100%" at 32 px is about 81 px wide in RayNeo's letters, 3 px more than the last column has before the safe edge: that one number starts 4 px left (x 168). */
   int nx=column[k]-(k==2&&pct[k]>=100?4:0);
   literal(number(b,pct[k]),"%");TEXT(nx,128,column[k]+width[k]-nx,40,32,DC_FULL,b);
   if(!a->bar(r,column[k],172,DC_BAR_W,pct[k]))goto fail;
