@@ -117,7 +117,7 @@ import Translation
         [t("Session", "会话"), t("Resources", "资源")][section]
     }
     public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        section == 0 ? (state.isEmpty ? nil : state) : t("Prepare the source speech and translation packs before starting. Audio is not saved. Sessions stop after 20 minutes.", "请先准备源语言的语音及翻译资源。不保存音频，会话在 20 分钟后停止。")
+        section == 0 ? (state.isEmpty ? nil : state) : t("Prepare the source speech and translation packs before starting. Audio is not saved. Sessions stop after 20 minutes, or when you lock the phone.", "请先准备源语言的语音及翻译资源。不保存音频，会话在 20 分钟后或锁定手机时停止。")
     }
     public override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let unavailable = indexPath.section == 0 && indexPath.row == 2 && !hostAvailable
@@ -204,6 +204,7 @@ import Translation
     }
     private func start() {
         guard !active, !starting, !preparing else { return }; starting = true; resumable = false; generation += 1; let epoch = generation
+        _ = AppleCaptionHost.call("hold")   // the screen stays on; stop() releases it
         state = t("Starting on-device speech…", "正在启动本机语音…"); refresh()
         startTask = Task { [weak self] in guard let self else { return }
             do {
@@ -255,6 +256,7 @@ import Translation
         generation += 1; starting = false; active = false; resumable = false; startTask?.cancel(); startTask = nil; timer?.invalidate(); timer = nil
         mic.stop(); speech.stop(); translator.cancel(); translationTask?.cancel(); translationTask = nil; pending = []
         if !sid.isEmpty { _ = AppleCaptionHost.call("stop", ["sid": sid]); sid = "" }
+        _ = AppleCaptionHost.call("release")
         state = reason; if isViewLoaded { refresh() }
     }
 }

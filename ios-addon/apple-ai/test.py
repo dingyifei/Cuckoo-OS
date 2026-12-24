@@ -19,9 +19,15 @@ def caption_page(folder):
     plist=folder/'Info.plist'
     plist.write_bytes(plistlib.dumps({'CFBundleIdentifier':'io.turboio.caption-page-test','NSMicrophoneUsageDescription':'not used'}))
     exe=folder/'caption-page'
+    host=[]
+    for source in (HERE.parent/'LocalTranslationEntry.m',HERE.parent/'TIOScreenHold.m',HERE/'src/CaptionHostStubs.m'):
+        host.append(folder/(source.stem+'.o'))
+        run(['xcrun','--sdk','macosx','clang','-target','arm64-apple-ios26.0-macabi','-isysroot',sdk,'-iframework',sdk+'/System/iOSSupport/System/Library/Frameworks',
+             '-fobjc-arc','-fmodules','-DTIO_APPLE_AI=1','-I',HERE.parent,'-c',source,'-o',host[-1]])
+    bridge=folder/'bridge.h';bridge.write_text('#import "TIOScreenHold.h"\n#import "LocalTranslationEntry.h"\n')
     run(['xcrun','--sdk','macosx','swiftc','-swift-version','5','-parse-as-library','-target','arm64-apple-ios26.0-macabi','-sdk',sdk,
          '-Fsystem',sdk+'/System/iOSSupport/System/Library/Frameworks','-Xlinker','-sectcreate','-Xlinker','__TEXT','-Xlinker','__info_plist','-Xlinker',plist,
-         page,HERE/'src/AppleAICore.swift',*[shared/(name+'.swift') for name in ('RealtimeText','MicrophoneInput','TIODesign','CaptionChrome')],
+         '-import-objc-header',bridge,'-Xcc','-I'+str(HERE.parent),*host,page,HERE/'src/AppleAICore.swift',*[shared/(name+'.swift') for name in ('RealtimeText','MicrophoneInput','TIODesign','CaptionChrome')],
          '-o',exe])
     home=folder/'home';home.mkdir()
     subprocess.run([str(exe)],check=True,env={**os.environ,'CFFIXED_USER_HOME':str(home)},timeout=300)

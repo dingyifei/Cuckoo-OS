@@ -1,6 +1,7 @@
 // The Live captions page on this Mac. test.py puts this file behind AppleCaptionPanel.swift, so it can reach the page's private
 // parts, and compiles it with the real MicrophoneInput.swift. The types below stand in for Apple's audio session, engine,
 // permission and app state, for the recogniser, the converter and the translator: nothing listens.
+// The page talks to the addon's own caption host (LocalTranslationEntry.m) and screen hold; CaptionHostStubs.m stands in for the rest.
 import AVFAudio
 
 final class FakePort { let uid: String, portName: String, portType: AVFAudio.AVAudioSession.Port
@@ -77,6 +78,9 @@ extension AppleCaptionPanel {
     var bar: String { footer.button.accessibilityLabel ?? footer.button.configuration?.title ?? footer.button.title(for: .normal) ?? "" }
     var idle: Bool { !active && !starting }
 
+    static func checkHold(_ on: Bool, _ when: String) {
+        precondition(TIOScreenHeld("captions") == on && screenStaysOn == on, "the screen hold is " + (on ? "missing" : "left") + " " + when)
+    }
     /// Every way captions end, from the page's side. "starting": while they still start.
     static let ways: [(name: String, starting: Bool, end: @MainActor (AppleCaptionPanel) -> Void)] = [
         ("Stop", false, { $0.toggleSession() }),
@@ -101,9 +105,10 @@ extension AppleCaptionPanel {
         let session = AVAudioSession.one
         for way in ways { for before in [false, true] {
             session.prefersNoInterruptionsFromSystemAlerts = before
-            let panel = AppleCaptionPanel(style: .insetGrouped); panel.loadViewIfNeeded()
+            let panel = AppleCaptionPanel(style: .insetGrouped); panel.loadViewIfNeeded(); panel.glasses = false
             if way.name == "no glasses session" { panel.glasses = true }
-            panel.start(); precondition(!panel.idle, way.name)
+            checkHold(false, "before the start")
+            panel.start(); precondition(!panel.idle, way.name); checkHold(true, "after the start")
             if !way.starting {
                 await wait("start before " + way.name) { panel.active }
                 precondition(session.prefersNoInterruptionsFromSystemAlerts, "a ringing call may interrupt: " + way.name)
@@ -114,13 +119,14 @@ extension AppleCaptionPanel {
             if way.starting { try? await Task.sleep(nanoseconds: 400_000_000) }
             precondition(panel.idle && session.prefersNoInterruptionsFromSystemAlerts == before, "the audio preference is not back after " + way.name)
             precondition(session.category == .playback, way.name)
+            checkHold(false, "after " + way.name)
             AppleLiveSpeech.refuses = false; session.refusesActive = false
         } }
     }
     static func testInterruption() async {
         for language in ["en", "zh"] {
             TAIL10n.language = language; let zh = language == "zh"
-            let panel = AppleCaptionPanel(style: .insetGrouped); panel.loadViewIfNeeded(); panel.start()
+            let panel = AppleCaptionPanel(style: .insetGrouped); panel.loadViewIfNeeded(); panel.glasses = false; panel.start()
             await wait("start") { panel.active }
             // A call that rang out: iOS reports the end of an interruption, and captions go on.
             interruption(.ended); try? await Task.sleep(nanoseconds: 200_000_000); precondition(panel.active, "the end of an interruption stopped captions")
@@ -135,9 +141,12 @@ extension AppleCaptionPanel {
         TAIL10n.language = "en"
     }
 }
+nonisolated(unsafe) private var screenStaysOn = false
 @available(iOS 26.0, *)
 @main struct AppleCaptionPanelTests {
     static func main() async {
+        TIOScreenHoldSetFlag({ screenStaysOn }, { screenStaysOn = $0 })
+        TIOOpenLocalTranslation(nil)   // hands the page its host, as the Live captions tile does
         await AppleCaptionPanel.testInterruption()
         await AppleCaptionPanel.testEnds()
         print("PASS live captions page")
