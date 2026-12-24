@@ -15,11 +15,11 @@ There are no prebuilt or signed apps here. You merge, sign and install the addon
 
 This repository is <https://github.com/dingyifei/Cuckoo-OS>. Cuckoo OS was formerly named Turbo IO. It is a fork of the upstream project [Turbo1123/Turbo-IO](https://github.com/Turbo1123/Turbo-IO).
 
-## Current release
+## Current pair
 
-**C41 + TMG27**: phone build C41 on RayNeo AI 1.0.37 (557), firmware TMG27 on Strix OS 1.0.7.22 ([release record](ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722)).
+**C42 + TMG28**: phone build C42 on RayNeo AI 1.0.37 (557), firmware TMG28 on Strix OS 1.0.7.22 ([release record](ios-addon/RELEASE.md#c42--tmg28-cuckoo-os-on-strix-os-10722)).
 
-The release record has the hashes, the known issues and limits, and the way back. The flash steps are in [OTA.md](ios-addon/OTA.md). Always use the phone build and the firmware as a pair.
+The release record has the hashes, the known issues and limits, and the way back. The steps from TMG27 to TMG28 are in [OTA.md](ios-addon/OTA.md). Always use the phone build and the firmware as a pair.
 
 Each release is an annotated git tag, `app/cN` for the phone and `fw/tmgN` for the firmware. For an older one, read the docs at its tag; the [list of releases](ios-addon/RELEASE.md#earlier-releases) says which phone build, firmware, RayNeo AI and Strix OS go together.
 
@@ -84,7 +84,7 @@ The dashboard on the glasses is a board of six pages. The stock dashboard keeps 
 
 - **Turn by turn from Apple Maps:** the next turn, the distance and a small route sketch. The page says "No GPS" when the position is missing and "Off route" when you leave the route.
 - **It comes back by itself** after a call, an assistant answer, another app or a fold, unless you closed it.
-- **The map without a route doesn't work.** The Navigation tile is meant to show the streets around you; it says "Start nav on phone", then "No position".
+- **The map without a route** is meant to show the streets around you when you open Navigation on the glasses. It is off until you switch on Navigation › Options › Map without a route, and it needs RayNeo AI in front on the phone. Whether it appears on the glasses is untested. Map requests from glasses, in the page's ⋯ menu, says how far each request got.
 
 ### Focus timer, tuner and camera
 
@@ -112,7 +112,7 @@ The rules and the limits are in the [battery design](docs/battery-design.md).
 
 ### Assistant, captions and recordings
 
-- **Your own model.** Settings › Answer with lets your own model or a [Hermes agent](docs/hermes-setup.md) answer ordinary questions. Commands such as adding a to-do stay with the RayNeo app. Each time the RayNeo app starts, the choice goes back to the RayNeo assistant.
+- **Your own model.** Settings › Answer with lets your own model or a [Hermes agent](docs/hermes-setup.md) answer ordinary questions. A question that Hermes can't take now is kept on the phone and sent later. Commands such as adding a to-do stay with the RayNeo app. Each time the RayNeo app starts, the choice goes back to the RayNeo assistant.
 - **Pause music** (Settings › Voice, on by default). A glasses wake pauses your music and resumes it after the answer, so the car doesn't switch to its call-quality voice path. After live captions or a recording the next answer can still make it switch.
 - **Live captions** with translation run on the iPhone. They need iOS 26 and a module you build yourself ([how](ios-addon/local-translation/README.md)).
 - **Recordings** shares the audio files that the RayNeo app prepares, and turns a transcript into Markdown.
@@ -123,7 +123,8 @@ Cuckoo › Glasses › My apps puts small pages built with the [app SDK](docs/DE
 
 ### Menu, text and look
 
-- **Menu.** Cuckoo › Glasses › Menu and wheel sets the layout: one app at a time, or a grid of two or three rows. "Fast turns" makes a fast turn go further in long lists. Known issues: the menu stops at the first and the last app, and its app icons are RayNeo's own.
+- **Menu.** Cuckoo › Glasses › Menu and wheel sets the layout: one app at a time, or a grid of two or three rows. "Fast turns" makes a fast turn go further in long lists. The wheel goes on from the last app to the first; a fast turn stops at the end, and the next turn goes on. RayNeo's nine apps have our icons; Muse and plug-ins keep their own pictures.
+- **Language.** Our pages on the glasses, trip words, street names and Cuckoo's music lines follow the language that RayNeo AI sets for the glasses.
 - **Pixel text.** Labels, menus, lists and titles use pixel fonts for Latin, Greek, Cyrillic and common simplified Chinese. Other characters, such as kana, Hangul and rarer hanzi, draw in RayNeo's fonts. Characters that no font has, such as most emoji, draw as boxes, as on RayNeo's own firmware. The teleprompter's text stays in RayNeo's fonts.
 - **Text size.** Cuckoo › Glasses › Text size sets RayNeo's pages to Small or Medium (the default).
 
@@ -163,7 +164,7 @@ A boot guard watches the board, the notification card's look and paging, music f
 
 ## Build
 
-You need your own decrypted copy of the RayNeo AI version named under [Current release](#current-release), which the build runs in. You also need your own signing setup and a `package.env` file outside the repo. The scripts find that file through `$TURBO_INPUTS`. None of these commands touches a device.
+You need your own decrypted copy of the RayNeo AI version named under [Current pair](#current-pair), which the build runs in. You also need your own signing setup and a `package.env` file outside the repo. The scripts find that file through `$TURBO_INPUTS`. None of these commands touches a device.
 
 1. Run the check for each commit: `bash scripts/turbo-gate.sh`. It skips the firmware or phone checks when a recorded pass had the same inputs.
 2. Before packaging, run every check with no cache: `bash scripts/turbo-gate.sh --candidate`. For a release, `--release` adds the release-only firmware checks and a pass over every preview screen.

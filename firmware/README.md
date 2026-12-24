@@ -1,6 +1,6 @@
 # Cuckoo OS firmware
 
-The current firmware is TMG27, on Strix OS 1.0.7.22 (tag `fw/tmg27`, paired with the phone build `app/c41`). **C41 goes on the phone first:** older phone builds refuse the status bits TMG27 sends ([status-bits.json](status-bits.json)). What it does and its hashes are in the [release record](../ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722). This page covers the tree: its build, the pins and the gate. The tree can be ahead of that release: [`RELEASE`](RELEASE) names the firmware it builds.
+The current firmware is TMG28, on Strix OS 1.0.7.22, paired with the phone build C42. **C42 goes on the phone first:** C40 and older refuse the status bits TMG28 sends ([status-bits.json](status-bits.json)). What it does and its hashes are in the [release record](../ios-addon/RELEASE.md#c42--tmg28-cuckoo-os-on-strix-os-10722). This page covers the tree: its build, the pins and the gate. The tree can be ahead of that release: [`RELEASE`](RELEASE) names the firmware it builds.
 
 The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
 
@@ -10,11 +10,11 @@ Nothing in this folder flashes the glasses. To flash a release, follow [OTA.md](
 
 ## Release notes
 
-What the current firmware does and its known limits are in the [release record](../ios-addon/RELEASE.md#firmware-notes-c41--tmg27). [Earlier releases](../ios-addon/RELEASE.md#earlier-releases) says where the records of the older ones are.
+What the current firmware does and its known limits are in the [release record](../ios-addon/RELEASE.md#firmware-notes). [Earlier releases](../ios-addon/RELEASE.md#earlier-releases) says where the records of the older ones are.
 
 ## The lock
 
-What the lock does is in [docs/lock-design.md](../docs/lock-design.md#13-the-lock-in-the-releases), its record and its Bluetooth patch sites in [section 12](../docs/lock-design.md#12-lock-record-and-patch-sites). Its limits are under [Known limits](../ios-addon/RELEASE.md#known-limits-c41--tmg27) in the release record, with all others.
+What the lock does is in [docs/lock-design.md](../docs/lock-design.md#13-the-lock-in-the-releases), its record and its Bluetooth patch sites in [section 12](../docs/lock-design.md#12-lock-record-and-patch-sites). Its limits are under [Known limits](../ios-addon/RELEASE.md#known-limits) in the release record, with all others.
 
 ## Stock offsets, roles and the build identity
 
