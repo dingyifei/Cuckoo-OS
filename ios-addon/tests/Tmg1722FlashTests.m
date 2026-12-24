@@ -110,6 +110,13 @@ int main(int argc,const char **argv){@autoreleasepool{
         for(NSDictionary *badRange in @[@{@"Name":@"../nuttx_ap.bin",@"Start":@0,@"Size":@1},@{@"Name":@"nuttx_ap.bin",@"Start":@(-1),@"Size":@1},@{@"Name":@"nuttx_ap.bin",@"Start":@0,@"Size":@YES},@{@"Name":@"nuttx_ap.bin",@"Start":@(w->apBytes),@"Size":@2}]){
             g=Ready(dir);assert([g allows:start device:@"TEST_DEVICE" uptime:11]);assert([g allows:version device:@"TEST_DEVICE" uptime:12]);assert([g allows:info device:@"TEST_DEVICE" uptime:13]);assert(![g allows:F(7,badRange,[NSData dataWithBytes:"xx" length:2]) device:@"TEST_DEVICE" uptime:14]);
         }
+        // One rule broken at a time, all else as it must be: more than 51,200 bytes in one piece, the manifest sent as a file, and a start far
+        // behind the file's end. That last one must be refused by its number: comparing its byte would read outside the file.
+        NSData *list=files[@"OtaFileInfo.json"];NSArray *odd=@[@[@"nuttx_ap.bin",@0,[ap subdataWithRange:NSMakeRange(0,51201)]],@[@"OtaFileInfo.json",@0,[list subdataWithRange:NSMakeRange(0,1)]],@[@"nuttx_ap.bin",@(UINT32_MAX),[NSData dataWithBytes:"x" length:1]]];
+        if(!i)for(NSArray *o in odd){
+            g=Ready(dir);assert([g allows:start device:@"TEST_DEVICE" uptime:11]&&[g allows:version device:@"TEST_DEVICE" uptime:12]&&[g allows:info device:@"TEST_DEVICE" uptime:13]&&[g allows:F(7,@{@"Name":@"nuttx_ap.bin",@"Start":@0,@"Size":@51200},[ap subdataWithRange:NSMakeRange(0,51200)]) device:@"TEST_DEVICE" uptime:14]);
+            assert(![g allows:F(7,@{@"Name":o[0],@"Start":o[1],@"Size":@([o[2] length])},o[2]) device:@"TEST_DEVICE" uptime:15]&&[g.status[@"stage"] intValue]==3&&[g.status[@"validatedSlices"] intValue]==1);
+        }
     }
     // Back to the default.
     {NSError *err=nil;assert(TIOOTASelectPackage(0,&err)&&TIOOTASelectedPackageIndex()==0);}

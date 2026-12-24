@@ -12,6 +12,7 @@
 #import "OTAWizardModel.h"
 #import "TIOLanguage.h"
 #import <mach-o/loader.h>
+#import <objc/runtime.h>
 #include <assert.h>
 static NSString *Home;static NSTimeInterval Clock=100;static void (^AtNow)(void);   // runs once, at the gate's next look at the clock: between its checks and its lock
 static NSDictionary *Prefs,*Host;static const struct mach_header *Image;
@@ -23,6 +24,15 @@ BOOL TDPPhonePauseForOTA(void){return YES;}
 const struct mach_header *TMG4MainImage(void){return Image;}
 static NSUInteger FeedLooks;static void (^AtStops)(void);   // runs once, at the second look at the feed: Authorize has noted the version and the connection by then
 NSDictionary *TIOExperimentalOTAFeedStatus(void){if(AtStops&&++FeedLooks==2){void (^b)(void)=AtStops;AtStops=nil;b();}return @{@"bootstrapEligible":@YES,@"running":@YES,@"healthPassed":@YES,@"foreignRequests":@0};}
+// Runs once, when the gate has just authorized and TIOOTAFlashAuthorize hasn't yet looked again at what that rests on: no seam is there, so the
+// gate's own method is wrapped.
+static void (^AfterFiles)(void);
+static void WrapPrepare(void){
+    SEL prepare=@selector(prepareDirectory:package:device:uptime:error:);Method m=class_getInstanceMethod(TIOOTAFlashGate.class,prepare);assert(m);
+    typedef BOOL (*Prepare)(id,SEL,NSURL *,NSUInteger,NSString *,NSTimeInterval,NSError **);Prepare real=(Prepare)method_getImplementation(m);
+    method_setImplementation(m,imp_implementationWithBlock(^BOOL(id gate,NSURL *dir,NSUInteger index,NSString *device,NSTimeInterval now,NSError **error){
+        BOOL ok=real(gate,prepare,dir,index,device,now,error);void (^b)(void)=AfterFiles;AfterFiles=nil;if(b){assert(ok);b();}return ok;}));
+}
 static NSString *const Old=@"Strix OS 1.0.6.11",*const New=@"Strix OS 1.0.7.22",*const Peer=@"fixture-peer";
 NSArray *TMG4TestPackages(NSArray *real){
     assert(real.count==1&&[real[0][@"kind"] isEqual:@"STOCK"]&&[real[0][@"otaVersion"] isEqual:New]);
@@ -43,6 +53,15 @@ static BOOL Start(void){return !TIOOTAFlashBlockCall(@{@"method":@"rayneonet_sen
 static NSInteger Stage(void){return [TIOOTAFlashStatus()[@"stage"] integerValue];}
 static BOOL Read(void){return [TIOOTAFlashStatus()[@"recentTargetVersionRead"] boolValue];}
 static NSDictionary *Page(void){return TIOOTAWizardSnapshot(@{@"installer":@{@"stand":@(TIOInstallerStandNotRead)},@"flash":TIOOTAFlashStatus(),@"feed":TIOExperimentalOTAFeedStatus(),@"guard":TIOOTAGuardStatus(),@"prefs":Prefs,@"packageOK":@YES,@"directoryOK":@YES});}
+// "Turn off Auto Update" on the wizard's page, on this process's own preferences: with one account's switch it is off afterwards, in the form it
+// had. With two accounts, or a value it doesn't know, nothing is guessed and nothing changes.
+static void AutoUpdateOff(void){
+    NSUserDefaults *d=NSUserDefaults.standardUserDefaults;NSString *one=@"one_ota_firmware_auto_update",*two=@"two_ota_firmware_auto_update";
+    void (^clear)(void)=^{[d removeObjectForKey:one];[d removeObjectForKey:two];};clear();assert(!TIOOTAFlashDisableAutoUpdate());
+    for(id on in @[@YES,@"true"]){[d setObject:on forKey:one];assert(TIOOTAFlashDisableAutoUpdate()&&[[d objectForKey:one] isEqual:[on isEqual:@YES]?@NO:@"false"]&&TIOOTAAutoUpdateDisabled(d.dictionaryRepresentation));}
+    [d setObject:@1.5 forKey:one];assert(!TIOOTAFlashDisableAutoUpdate()&&[[d objectForKey:one] isEqual:@1.5]);
+    [d setObject:@YES forKey:one];[d setObject:@YES forKey:two];assert(!TIOOTAFlashDisableAutoUpdate()&&[[d objectForKey:one] isEqual:@YES]&&[[d objectForKey:two] isEqual:@YES]);clear();
+}
 static NSUInteger Asked,Dropped;   // installer questions so far; authorizations ended by the connection so far
 static BOOL Authorize(NSString **why){NSError *e=nil;BOOL ok=TIOOTAFlashAuthorize(&e);assert(ok==!e);if(why)*why=e.localizedDescription;return ok;}
 // Nothing is authorized, the reason is this one, on the page too, and no start goes out.
@@ -57,7 +76,7 @@ int main(int argc,char **argv){@autoreleasepool{
     assert(argc==3);TIOSetUILanguageOverride(@"en");NSFileManager *fm=NSFileManager.defaultManager;
     Home=[@(argv[2]) stringByAppendingPathComponent:NSUUID.UUID.UUIDString];NSString *dir=[Home stringByAppendingPathComponent:[@"Library/Application Support/ota/" stringByAppendingString:TIO_FW_OTA_FOLDER]];
     assert([fm createDirectoryAtPath:dir.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil]&&[fm copyItemAtPath:@(argv[1]) toPath:dir error:nil]);
-    Host=TFHFullInfo();Image=FakeImage(TFH_UUID);Prefs=@{@"fixture_ota_firmware_auto_update":@NO};TIOOTARecordTransportHookReady();assert(TIOOTAFullHost()&&TIOOTAFlashProtected()&&TIOOTAPackageCount()==2);
+    Host=TFHFullInfo();Image=FakeImage(TFH_UUID);Prefs=@{@"fixture_ota_firmware_auto_update":@NO};WrapPrepare();TIOOTARecordTransportHookReady();assert(TIOOTAFullHost()&&TIOOTAFlashProtected()&&TIOOTAPackageCount()==2);AutoUpdateOff();
     TIOOTAFlashSetInstallerCheck(^NSString *(NSString *d){assert([d isEqual:Peer]);Asked++;return nil;});   // copy A, whenever it is asked
     for(NSUInteger i=0;i<2;i++){
         NSDictionary *package=TIOOTAPackageAt(i);BOOL tmg=[package[@"kind"] isEqual:@"TMG"];NSString *recheck=[NSString stringWithFormat:TIOText(@"ota.version.recheck"),package[@"acceptVersionsText"]],*why=nil;
@@ -77,10 +96,17 @@ int main(int argc,char **argv){@autoreleasepool{
             Version(New);AtNow=other;assert(!Authorize(&why)&&!AtNow&&[why isEqual:TIOText(@"ota.version.changed")]);Ended(@"ota.version.changed");
             Version(New);FeedLooks=0;AtStops=other;assert(!Authorize(&why)&&!AtStops&&[why isEqual:TIOText(@"ota.version.changed")]);Ended(@"ota.version.changed");   // a moment earlier
         }
-        // Not covered: a start in the moment between the files and Authorize's second look (StartOnOtherGround); nothing here runs in between.
+        // A start in the moment between the files and Authorize's second look: the drop or the other reply came before the authorization stood, so
+        // only the start's own look at it can refuse. It does, and ends the authorization with the reason.
+        if(!i)for(dispatch_block_t other in @[others[0],^{Drop();}]){
+            __block BOOL went=NO;Version(New);AtNow=other;AfterFiles=^{assert(Stage()==1);went=Start();};
+            assert(!Authorize(&why)&&!AtNow&&!AfterFiles&&!went&&Stage()==0);if(other==others[0])Ended(@"ota.version.changed");else EndedByDrop();
+        }
         // 5. A start that was checked before the authorization, or under an earlier one, doesn't go out under this one.
         Version(New);assert(Stage()==0);AtNow=^{assert(Authorize(NULL)&&Stage()==1);};assert(!Start()&&!AtNow&&Stage()==1);
-        AtNow=^{assert(TIOOTAFlashCancel()&&Authorize(NULL)&&Stage()==1);};assert(!Start()&&!AtNow&&Stage()==1);assert(TIOOTAFlashCancel()&&Asked==asked);
+        AtNow=^{assert(TIOOTAFlashCancel()&&Authorize(NULL)&&Stage()==1);};assert(!Start()&&!AtNow&&Stage()==1);
+        // The same when the authorization is replaced while that start's own checks run.
+        if(!i){FeedLooks=1;AtStops=^{assert(TIOOTAFlashCancel()&&Authorize(NULL)&&Stage()==1);};assert(!Start()&&!AtStops&&Stage()==1);}assert(TIOOTAFlashCancel()&&Asked==asked);
         // 6. Glasses on 1.0.6.11: stock asks the installer question, a TMG build on 1.0.7.22 is refused without it, also with copy A.
         Version(Old);assert([TIOOTAFlashStatus()[@"installerCheck"] boolValue]==!tmg&&Read()==!tmg&&Authorize(&why)==!tmg&&Asked==asked+!tmg);
         if(tmg)assert([why isEqual:recheck]&&Stage()==0&&!Start());else assert(Stage()==1&&TIOOTAFlashCancel());
@@ -100,6 +126,11 @@ int main(int argc,char **argv){@autoreleasepool{
     Word(@"connected");Reply(New,YES,Peer);assert(Authorize(NULL));Word(@"authSuccess");assert(Stage()==1);Drop();EndedByDrop();
     Word(@"connecting");Reply(New,YES,Peer);assert(Authorize(NULL)&&Stage()==1);
     TIOOTAFlashObserveLink(@{@"eventType":@"mfiStateChanged",@"newState":@"disconnected",@"device":@{@"id":Peer,@"isConnected":@NO,@"bleState":@"connecting"}});EndedByDrop();
+    // Bluetooth LE comes up while Authorize still checks: the authorization isn't an early one any more, so the next drop counts.
+    Word(@"connecting");Reply(New,YES,Peer);FeedLooks=0;AtStops=^{Word(@"authSuccess");};assert(Authorize(NULL)&&!AtStops&&Stage()==1);Drop();EndedByDrop();
+    // An event about Bluetooth LE without a word is not "up": the word from before it doesn't stand.
+    Version(New);assert(TIOOTAFlashCancel()&&[Page()[@"installText"] isEqual:@""]);
+    TIOOTAFlashObserveLink(@{@"eventType":@"bleStateChanged",@"device":@{@"id":Peer,@"isConnected":@YES}});Reply(New,YES,Peer);assert([Page()[@"installText"] isEqual:waits]);
     // 8. Once the transfer runs, neither the connection nor a reply breaks it off.
     Version(New);assert(Authorize(NULL)&&Start()&&Stage()==2);Drop();Version(Old);Clock+=2000;assert(Stage()==2&&[TIOOTAFlashStatus()[@"revoked"] isEqual:@""]);
     [fm removeItemAtPath:Home error:nil];printf("PASS flash gate 1.0.7.22: stock and a TMG build on the version read on this connection; drops, other replies and early starts refused; deviceIO=false\n");
