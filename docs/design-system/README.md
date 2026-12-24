@@ -75,7 +75,7 @@ The glasses are not a small phone. The field of view is about 23.5°, so the cen
 - **Band T** (`lens-band-t`, y 12–56) holds ambient information: time and battery, the road being passed, the page title, and the transient hint.
 - **The top `lens-reserve-top`** (12px) and the bottom `lens-reserve-bottom` (8px) stay empty, which leaves room for the display-height and depth shift. The app's display-height setting only moves this window inside a fixed optical field.
 - **Within a band, primary text stays inside `lens-core-x`** (x 40–500), where both eyes overlap. Glyphs such as the turn arrow and album art may use the side insets.
-- **A spatial element may span bands.** The map (192×144) sits in the right column and is anchored to the bottom of band B.
+- **A spatial element may span bands.** The map (148×144) sits in the right column and is anchored to the bottom of band B.
 
 **3. Black is the container.** The waveguide adds light, so `lens-black` is see-through.
 - Never draw filled boxes, cards, backgrounds or button shapes. Group items by position and intensity.
@@ -119,7 +119,7 @@ On stock 1.0.7.22 the app list is stock's: it moves at stock's own rate, and `le
 - **Glasses:**
   - Menu icons are 16 outline glyphs on a 48×48 grid with a 2.6-unit round stroke and no fills: nine for RayNeo's own apps and seven for ours. The SVG sources are the single source of truth, encoded to 4 bpp in `focus_menu_icons.h` (48px) and `tile_art.h` (68px). On Strix OS 1.0.7.22 RayNeo's apps get theirs by full package name; Muse, plug-ins and apps the firmware doesn't know keep their own pictures. The Carousel layout is stock's one-app list there and shows every icon at 68px, drawn from the SVG at that size. The grid draws ours at 32px (2 rows) or 28px (3 rows), and shrinks RayNeo's from the 68px picture to 30px or 26px, focused or not. On older bases our own carousel draws them at 80px (centre), 48 and 36px (neighbours), 64, 40 and 32px while a route runs. No focused icon passes `lens-peak-max`: the brightest is Translation at 68px, with 0.448, so a heavier line in that drawing or a larger size needs a new measurement (`firmware/tests/tmg8_icons_test.py`).
   - App and card icons are 1-bit (`mono1-msb`).
-  - Turn arrows are drawn as 64×64 strokes 8px wide.
+  - Turn arrows are drawn in a 64×56 box, which fits band B, with strokes 7px wide.
   - All of them are single-ink `lens-full`, or `lens-mid` when unfocused.
   - No emoji, and no pictograms smaller than 24px (about 1°).
 

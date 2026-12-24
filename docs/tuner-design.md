@@ -1,6 +1,6 @@
 # Tuner on the glasses: design
 
-In the firmware since TMG27, released on 2026-12-19.
+Part of the Cuckoo OS firmware from TMG27 on.
 
 Base: stock 1.0.7.22. Everything runs on the glasses; the phone can be off.
 

@@ -2,7 +2,7 @@
 
 The current firmware is TMG27, on Strix OS 1.0.7.22 (tag `fw/tmg27`, paired with the phone build `app/c41`). **C41 goes on the phone first:** older phone builds refuse the status bits TMG27 sends ([status-bits.json](status-bits.json)). What it does and its hashes are in the [release record](../ios-addon/RELEASE.md#c41--tmg27-cuckoo-os-on-strix-os-10722). This page covers the tree: its build, the pins and the gate. The tree can be ahead of that release: [`RELEASE`](RELEASE) names the firmware it builds.
 
-The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module, links it into stock `nuttx_ap.bin` at the patch sites pinned in `build-inputs.json` (`editCount`) and packs the result with the other stock payloads, unchanged, into an OTA ZIP.
+The source for the patched Strix OS firmware of the RayNeo iO glasses. The build compiles a module and links it into stock `nuttx_ap.bin`, the main firmware, at the patch sites pinned in `build-inputs.json` (`editCount`). It does the same with a small head-motion module and stock `nuttx_bth.bin`, the Bluetooth core's image (the `bth` block). It packs both with the other stock payloads, unchanged, into an OTA ZIP.
 
 There is one tree. The release label is the single line in [`RELEASE`](RELEASE), and `build.py` names the ZIP from it. A phone package under a released label is checked against that label's own tag `fw/<label>` (its ZIP, and its Bluetooth image when the tag pins one), so a new label in `RELEASE` never breaks the pins of a release already on the phone. A phone package under the tree's own label, while that has no tag, is a build of this tree ([Open a label, then record the release](#open-a-label-then-record-the-release)). Each released firmware is an annotated git tag `fw/<label>`, the label in lower case. Run `git show fw/<label>` to see its ZIP hash and paired phone build. Release history lives in those tags and in the [release record](../ios-addon/RELEASE.md#earlier-releases).
 
@@ -49,6 +49,7 @@ A send is also refused when:
 
 - A layout that is set aside stays in its file, and the phone can still read it. A send, of the same layout or another one, ends the state. So does a reset, after which the built-in layout stays.
 - On a start with the board off, a reset gives the board one try at the next start, with the built-in layout.
+- Without a reset, the board gets such a try by itself after three starts with the board off that each last 15 minutes and have the phone connected for 3 minutes in all, at most twice for each build.
 - The guard's record belongs to one build. Another build starts with a new one, so it uses a stored layout again if its own rules accept it, also one that was set aside.
 - The guard doesn't know why a start ended. Three short starts for another reason set a good layout aside too.
 
@@ -56,9 +57,9 @@ A send is also refused when:
 
 Every stock offset the tree uses is named in [`src/stock_layout.h`](src/stock_layout.h) and proven by `tests/stock_layout_test.py`: each value has at least one witness in the stock image, and two take their second witness from an emulator read of unmodified stock (run-time records).
 
-An edit's `role` in `build-inputs.json` is a key as well as a label: the baseline rebase tables, `baseline/tmg3-build-inputs.json`, `tools/rebase_derive.py` and several tests look edits up by it. So a role keeps its words even when they turn out wrong. One does: the raw edit at 0x106a44b0, role "Carousel item count 7 to 13", changes `movs r1,#8` (`0821`) to `movs r1,#14` (`0e21`), so the carousel's item count goes from 8 to 14.
+An edit's `role` in `build-inputs.json` is a key as well as a label: the baseline rebase tables, `baseline/tmg3-build-inputs.json`, `tools/rebase_derive.py` and several tests look edits up by it. So a role keeps its words, also when they turn out wrong.
 
-The build identity is 32 bytes in the AP. It hashes `build.py`, `link.ld`, `trampolines.S`, `ImageWireFormat.h`, every `.c`, `.h`, `.inc` and `.S` file under `src/` and `include/` (test files excepted) and every unit listed under `sources` and `extras` (so `src/font-v1/font_test.c`, which is compiled into the module, is in it). It also hashes the compile flags, and with them the label in [`RELEASE`](RELEASE), which the module holds for the glasses shell's `version` command (`stock=1.0.7.22 label=1.0.7.22.1`). So the same sources under another label are another build. The Bluetooth module is in it as well: the `.c`, `.h`, `.inc` and `.S` files under `bth-v1/`, the link script of the tree's stock base, and the module address, units and edits of the `bth` block. So two builds that differ only in the Bluetooth module have different build codes. The output pins in `build-inputs.json` are not in it, so recording a release does not change its ZIP.
+The build identity is 32 bytes in the AP. It hashes `build.py`, `link.ld`, `trampolines.S`, `ImageWireFormat.h`, every `.c`, `.h`, `.inc` and `.S` file under `src/` and `include/` (test files excepted) and every unit listed under `sources` and `extras` (so `src/font-v1/font_test.c`, which is compiled into the module, is in it). It also hashes the stock base with its ZIP and AP hashes, the module address, the patch sites, the compiler's version lines, the built-in animation and the compile flags, and with the flags the label in [`RELEASE`](RELEASE), which the module holds for the glasses shell's `version` command (`stock=1.0.7.22 label=1.0.7.22.1`). So the same sources under another label are another build. The Bluetooth module is in it as well: the `.c`, `.h`, `.inc` and `.S` files under `bth-v1/`, the link script of the tree's stock base, and the module address, units and edits of the `bth` block. So two builds that differ only in the Bluetooth module have different build codes. The output pins in `build-inputs.json` are not in it, so recording a release does not change its ZIP.
 
 ## Build
 
@@ -231,7 +232,9 @@ This builds the tag's own files with the tag's `build.py`, pins and stock ZIP, i
 | `bth-v1/` | The head-motion module for the Bluetooth core's image |
 | `link.ld`, `trampolines.S` | The link script with the stock symbol addresses, and the patch-site trampolines |
 | `ImageWireFormat.h` | The image wire format shared with the phone |
-| `include/`, `assets/` | Build includes and the menu icon art |
+| `status-bits.json` | Every bit of the status word that tells the phone what the firmware can do, one list for both sides |
+| `include/` | Build includes |
+| `assets/` | The sources of the menu icons ([README](assets/menu-icons/README.md)), the Do Not Disturb art ([README](assets/dnd/README.md)) and the drawn pixel glyphs (`fonts/`) |
 | `baseline/` | Fixed inputs from the first releases, and the rebase tables ([README](baseline/README.md)) |
-| `tools/` | `release_pins.py` and `phone_pins.py` ([Open a label, then record the release](#open-a-label-then-record-the-release)), `rebase_apply.py`, `rebase_derive.py`, `lock_glyphs.py`, `stock_zip.py`, `check_layout.py`, `check_kept.py`, `check_cjk.py`, `encode_icons.py`, `toolchain_check.py` |
+| `tools/` | Releases: `release_pins.py` and `phone_pins.py` ([Open a label, then record the release](#open-a-label-then-record-the-release)). Stock base: `rebase_apply.py`, `rebase_derive.py`, `new_only_block.py`, `stock_zip.py`. Checks: `check_layout.py`, `check_kept.py`, `check_cjk.py`, `toolchain_check.py`. Generated sources: `font_tables.py`, `font16_tables.py`, `lock_glyphs.py`, `encode_icons.py`, `dnd_lottie.py`; each has `--check`, which compares the committed files with a new run. Test records of a dashboard layout for the emulator: `board_record.py` |
 | `tests/` | Host tests and stock proofs |
