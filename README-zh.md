@@ -32,14 +32,14 @@ RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两
 | **菜单。** RayNeo 的磁贴和咕咕OS 的磁贴。你可以选择布局，以及咕咕OS 磁贴的顺序和隐藏哪些。 | <img src="docs/images/readme/glasses-menu.png" width="400" alt="眼镜菜单：“音乐”应用，名称下方一行显示正在播放 Café del Mar"> | <img src="docs/images/readme/phone-menu.png" width="170" alt="手机页面：磁贴顺序和显示设置"> |
 | **仪表盘。** 由多个页面组成，在手机上编排。中间的主页显示时间、下一个日程和最靠前的待办。 | <img src="docs/images/readme/glasses-dashboard.png" width="400" alt="眼镜仪表盘主页：日期、电量、一条待办、下一个日程和大时钟"> | <img src="docs/images/readme/phone-dashboard.png" width="170" alt="手机页面：主页预览和仪表盘页面列表"> |
 | **导航。** Apple 地图逐向导航，显示下一个转弯、距离和一张小路线图。 | <img src="docs/images/readme/glasses-navigation.png" width="400" alt="眼镜导航：1.2 公里后右转进入 Main St，附剩余路程和路线图"> | <img src="docs/images/readme/phone-navigation.png" width="170" alt="手机页面：地图上的步行路线，附“开始”按钮和选项"> |
-| **音乐与歌词。** iPhone 上任意应用正在播放的歌曲和同步歌词；当前句在最下面，也最亮。 | <img src="docs/images/readme/glasses-music.png" width="400" alt="眼镜歌词（示例文字）：顶部是曲名，当前句在底部"> | <img src="docs/images/readme/phone-music.png" width="170" alt="手机页面：正在播放的歌曲和播放控制，以及音乐设置"> |
-| **专注计时。** 在眼镜上运行的番茄钟。 | <img src="docs/images/readme/glasses-focus.png" width="400" alt="眼镜专注计时：正在进行的 25:00 计时"> | <img src="docs/images/readme/phone-focus.png" width="170" alt="手机页面：专注计时，可选 15、25、45 分钟"> |
-| **小应用。** 用应用 SDK 做的小页面；旋钮移动焦点，按下即选择。 | <img src="docs/images/readme/glasses-mini-app.png" width="400" alt="眼镜小应用：示例页面，有多种字号的文字、一个 Details 按钮和进度条"> | |
-| **眼镜锁。** 用旋钮输入 4 位 PIN。眼镜折叠或闲置后会上锁。 | <img src="docs/images/readme/glasses-lock.png" width="400" alt="眼镜 PIN 界面：已输入的两位显示为圆点，第三位 0 位于横条上方"> | <img src="docs/images/readme/phone-lock.png" width="170" alt="手机页面：眼镜锁，包含“立即锁定”和两个锁定时间"> |
+| **音乐与歌词。** iPhone 上任意应用正在播放的歌曲和同步歌词；当前句在最下面，也最亮。 | <img src="docs/images/readme/glasses-music.png" width="400" alt="眼镜歌词：顶部是封面和曲名，中间是下一句，底部是当前句"> | <img src="docs/images/readme/phone-music.png" width="170" alt="手机页面：正在播放的歌曲和播放控制，以及音乐设置"> |
+| **专注计时。** 在眼镜上运行的番茄钟。 | <img src="docs/images/readme/glasses-focus.png" width="400" alt="眼镜专注计时：剩余 18:03，接下来是短休息"> | <img src="docs/images/readme/phone-focus.png" width="170" alt="手机页面：专注计时，可选 15、25、45 分钟"> |
+| **小应用。** 用应用 SDK 做的小页面；旋钮移动焦点，按下即选择。 | <img src="docs/images/readme/glasses-mini-app.png" width="400" alt="眼镜小应用：通勤页面，显示下一班火车、进度条和两个选项"> | |
+| **眼镜锁。** 用旋钮输入 4 位 PIN。眼镜折叠或闲置后会上锁。 | <img src="docs/images/readme/glasses-lock.png" width="400" alt="眼镜 PIN 界面：已输入的两位显示为圆点，第三位 7 位于横条上方"> | <img src="docs/images/readme/phone-lock.png" width="170" alt="手机页面：眼镜锁，处于关闭状态，带 PIN 锁开关"> |
 | **眼镜截图。** 在手机上截取眼镜正在显示的画面（“咕咕 › 设置 › 开发者”）。 | | <img src="docs/images/readme/phone-screenshot.png" width="170" alt="手机页面：从左眼截取的示例图片，可存储到照片、分享或删除"> |
 | **助手与字幕。** 用你自己的 AI 模型驱动眼镜助手，以及带翻译的实时字幕。 | | <img src="docs/images/readme/phone-captions.png" width="170" alt="手机页面：中英文实时字幕"> |
 
-眼镜图片是固件 1.0.7.22.2 在模拟器中运行时的画面，使用示例数据，裁到有内容的部分并着成绿色。手机图片是 C44 各页面的模拟器截图（界面语言为英文），使用示例数据。眼镜锁页面所用的示例眼镜没有头部动作功能；固件 1.0.7.22.2 支持它。它们都不是透过镜片拍摄的照片。
+眼镜图片来自在模拟器中运行的固件 1.0.7.22.2，使用示例数据，并着成绿色。手机图片来自模拟器中的 C44 页面（界面语言为英文），使用示例数据。
 
 **导航属于实验功能，不适用于驾驶。** 眼镜可能断开连接、延迟、停在旧的转弯提示上或黑屏，请始终以实际道路为准。
 
