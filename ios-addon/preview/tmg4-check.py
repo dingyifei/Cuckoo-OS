@@ -1110,7 +1110,7 @@ def check_focus(screen,report,lang,stem):
 # Tile order (MenuLayoutUI.m TIOTileEditorPreviewController): tiles-unread's first read is not sent and Save is tapped after it; tiles-leave
 # edits and taps Back; tiles-restore taps Restore: these two show their question. tiles-kept edits, then the page reads by itself.
 TILE_SCREENS=('tiles-unread','tiles-kept','tiles-leave','tiles-restore')
-TILE_WORDS={'en':{'kept':'The glasses were read. Your unsaved order is still shown: Save to glasses sends it, Read from glasses replaces it.','uncertain':'No verified acknowledgment. Open the glasses menu and read again; no automatic retry.','tiles-leave':'Discard tile changes?','tiles-restore':'Restore the built-in order?'},
+TILE_WORDS={'en':{'kept':'The glasses were read. Your unsaved order is still shown: Save to glasses sends it, Read from glasses replaces it.','uncertain':'No verified acknowledgement. Open the menu on the glasses and read again; no automatic retry.','tiles-leave':'Discard tile changes?','tiles-restore':'Restore the built-in order?'},
             'zh-Hans':{'kept':'已读取眼镜上的设置。此处仍显示您未保存的顺序：“保存到眼镜”会发送它，“读取眼镜设置”会替换它。','uncertain':'未收到有效确认。请打开眼镜菜单并重新读取，不会自动重试。','tiles-leave':'放弃入口的更改？','tiles-restore':'恢复内置顺序？'}}
 def check_tiles(screen,report,lang,stem):
     """Save is not offered before the order was read, so a failed read is never followed by a write of the built-in order; leaving

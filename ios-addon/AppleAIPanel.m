@@ -35,9 +35,9 @@ else cell.detailTextLabel.text=[value description];}else {cell.textLabel.text=TI
     if(path.section==2&&path.row==0){
         cell.textLabel.text=TAIText(@"No-network answers",/*i18n:keep*/@"无网络回答");
         if(TIONoNetworkFailedOpen())cell.detailTextLabel.text=TAIText(@"Off: callback queue overflow; relaunch RayNeo",/*i18n:keep*/@"已关闭：回调队列溢出，请重新启动 RayNeo");
-        else cell.detailTextLabel.text=TIONoNetworkModeEligible([prefs integerForKey:@"mode"],[prefs boolForKey:@"appleFallback"])?TAIText(@"On",/*i18n:keep*/@"已开启"):TAIText(@"Off: choose Apple on-device or endpoint with fallback",/*i18n:keep*/@"已关闭：请选择 Apple 本机模型或开启回退的接口");
+        else cell.detailTextLabel.text=TIONoNetworkModeEligible([prefs integerForKey:@"mode"],[prefs boolForKey:@"appleFallback"])?TAIText(@"On",/*i18n:keep*/@"已开启"):TAIText(@"Off: choose Apple on-device, or Custom model or Hermes with the switch above on",/*i18n:keep*/@"已关闭：请选择 Apple 本机模型或开启回退的接口");
     }else if(path.section==2){
-        cell.textLabel.text=TAIText(@"Wait for the official reply",/*i18n:keep*/@"等待官方回复");
+        cell.textLabel.text=TAIText(@"Wait for RayNeo's reply",/*i18n:keep*/@"等待官方回复");
         id value=[prefs objectForKey:@"noNetworkTimeout"];
         double seconds=TIONoNetworkDelay(YES,YES,[value isKindOfClass:NSNumber.class]?value:nil);
         cell.detailTextLabel.text=[NSString stringWithFormat:TAIText(@"%.0f s",/*i18n:keep*/@"%.0f 秒"),seconds];
@@ -48,7 +48,7 @@ else cell.detailTextLabel.text=[value description];}else {cell.textLabel.text=TI
         cell.detailTextLabel.text=TAIText(@"64 metadata events; no question or answer text",/*i18n:keep*/@"最多 64 条元数据事件，不含问题或回答文本");cell.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
     }else{
         BOOL foreground=path.row==1;
-        cell.textLabel.text=foreground?TAIText(@"Keep listening in background (experimental, next launch)",/*i18n:keep*/@"在后台继续监听（实验性，下次启动生效）"):TAIText(@"Stop the official workflow after the answer (experimental)",/*i18n:keep*/@"回答后停止官方工作流（实验性）");
+        cell.textLabel.text=foreground?TAIText(@"Keep listening in background (experimental, next launch)",/*i18n:keep*/@"在后台继续监听（实验性，下次启动生效）"):TAIText(@"Stop RayNeo's own workflow after the answer (experimental)",/*i18n:keep*/@"回答后停止官方工作流（实验性）");
         UISwitch *toggle=[UISwitch new];toggle.tag=path.row;toggle.on=[prefs boolForKey:foreground?@"noNetworkForceForeground":@"noNetworkStopHost"];
         toggle.accessibilityLabel=cell.textLabel.text;[toggle addTarget:self action:@selector(noNetworkExperimentalChanged:) forControlEvents:UIControlEventValueChanged];cell.accessoryView=toggle;
     }
