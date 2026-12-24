@@ -51,6 +51,8 @@ static void Glasses(void){
  // Another command out: no tap. Why a start did not happen stands under the title, once.
  memset(&Says,0,sizeof Says);Says.busy=YES;CHECK(Button(@"开始专注",NO));
  memset(&Says,0,sizeof Says);Says.none=YES;Says.startNote=TIOText(@"focus.start.noAnswer");CHECK(Button(@"开始专注",YES)&&[Page.status.text isEqual:Says.startNote]&&![Page.eyeNote.text containsString:@"note"]&&![Page.eyeNote.text hasPrefix:@"\n"]);
+ // Without such a reason the title says what the glasses' timer does, with the bridge's note below.
+ for(int i=0;i<4;i++){memset(&Says,0,sizeof Says);Says.status=(unsigned[]){TF_RUNNING,TF_PAUSED,TF_DONE,TF_STOPPED}[i];[Page refresh];CHECK([Page.status.text isEqual:TIOText(@[@"专注中",/*i18n:ui*/@"已暂停",@"这一轮完成了",@"准备开始"][i])]&&[Page.eyeNote.text hasPrefix:@"note"]);}
  // A round on the glasses: Pause and Continue with a fresh status; an old one is only asked for again, never a start.
  for(int paused=0;paused<2;paused++){
   memset(&Says,0,sizeof Says);Says.status=paused?TF_PAUSED:TF_RUNNING;CHECK(Button(paused?@"继续":@"暂停",YES));Commands=Queries=0;[Page toggleTimer];CHECK(Commands==1&&Op==(paused?TF_RESUME:TF_PAUSE)&&!Seconds);
