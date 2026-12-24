@@ -88,7 +88,9 @@ extern const double TIOLockTokenUseSeconds; /* a QUERY token is used only this l
 - (void)setPin:(NSString *)digits done:(void(^)(void))done;
 - (void)setFold:(NSUInteger)fold idle:(NSUInteger)idle done:(void(^)(void))done;
 - (void)disable:(void(^)(void))done;
-- (void)acknowledgeFailures:(void(^)(void))done;
+/* Dismiss. shown: the count of wrong tries that the user saw. Always reads the glasses first, and clears the count there only when it is
+ * still shown. Any other count, also a lower one, can have tries that the user did not see: it stays, and model has it. */
+- (void)acknowledgeFailuresShown:(unsigned)shown done:(void(^)(void))done;
 /* Only when the glasses report "motion supported"; otherwise it ends at once with lastResult TLK_R_REFUSED and nothing sent. */
 - (void)motionOn:(void(^)(void))done;
 /* Asks for the head-motion check once. Apart from the commands above: it takes no token, doesn't count as busy and leaves state, note,
@@ -138,9 +140,9 @@ extern const double TIOLockEarlyDropSeconds;
 
 /* Switches head motion on again by itself. Each trigger (the app became active, the
  * link came up, other glasses) reads the state (QUERY) and sends MOTION_ON only if the reply says the lock is on and motion is
- * supported but off while "Stay unlocked while worn" is on: the page's own rule, made automatic. A refused or busy attempt (the link
- * busy, nothing sent, or the glasses answering blocked, unavailable or session) is tried again after TIOLockArmRetrySeconds, at most
- * TIOLockArmRetries times per trigger. open: the glasses are known and connected and have shown the lock; while it says
+ * supported but off while "Stay unlocked while worn" is on: the page's own rule, made automatic. A refused, busy or
+ * unanswered attempt (the link busy, nothing sent, no answer, or the glasses answering blocked, unavailable or session) is tried again
+ * after TIOLockArmRetrySeconds, at most TIOLockArmRetries times per trigger; each try reads the state first. open: the glasses are known and connected and have shown the lock; while it says
  * no nothing is sent. later: dispatch_after on the main queue (a test passes its own). */
 extern const double TIOLockArmRetrySeconds;
 extern const NSUInteger TIOLockArmRetries;

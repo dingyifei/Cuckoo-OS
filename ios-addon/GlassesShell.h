@@ -25,8 +25,10 @@ BOOL TIOGlassesShellIsRequest(NSData *carrier);
 /* The commands in the page's order, and each one's name as the glasses' table has it. */
 FOUNDATION_EXPORT const unsigned TIOGlassesShellCommands[TSH_CMD_LAST];
 NSString *TIOGlassesShellName(unsigned cmd);
-/* The output as the page shows it: the text when it is UTF-8 without control characters but line feed and tab, else a hex dump. */
-NSString *TIOGlassesShellShown(NSData *output);
+/* cmd's output as the page shows it: the text when it is UTF-8 without control characters but line feed and tab, else a hex dump. log is
+ * always text, with U+FFFD for each control character and each sequence that is no UTF-8: its pages are cut out of the glasses' ring at
+ * any byte. */
+NSString *TIOGlassesShellShown(unsigned cmd,NSData *output);
 
 typedef NS_ENUM(NSInteger,TIOGlassesShellState){TIOGlassesShellIdle,TIOGlassesShellOpening,TIOGlassesShellSendingPath,TIOGlassesShellRunning};
 

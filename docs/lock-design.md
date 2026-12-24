@@ -93,7 +93,7 @@ A row "Glasses lock" on the Glasses page (Cuckoo › Glasses), always shown (hid
 
 The page (inset grouped, per the phone rules in `docs/design-system/SPEC.md`):
 
-- **State card** at the top: symbol plus word ("Off", "Unlocked", "Locked", or "Not read yet"), one line under it ("Locks 5 min after folding"), and its one action: **Unlock glasses** (the one filled button) while locked, **Lock now** (secondary) while unlocked, **Read again** before the glasses have answered. When there were wrong tries: `status-warn` "3 wrong tries while locked" with a "Dismiss" button. The count goes on over unlocks until Dismiss. What the card's actions and the reads did ("Waiting for the glasses…", "The glasses did not answer…") shows on the card.
+- **State card** at the top: symbol plus word ("Off", "Unlocked", "Locked", or "Not read yet"), one line under it ("Locks 5 min after folding"), and its one action: **Unlock glasses** (the one filled button) while locked, **Lock now** (secondary) while unlocked, **Read again** before the glasses have answered. When there were wrong tries: `status-warn` "3 wrong tries while locked" with a "Dismiss" button. The count goes on over unlocks until Dismiss. Dismiss reads the glasses first and clears only the count that the card shows: when the glasses have another count, higher or lower, nothing is cleared, and the card shows theirs. What the card's actions and the reads did ("Waiting for the glasses…", "The glasses did not answer…") shows on the card.
 - One group, **Lock**:
   - **Lock with PIN** switch, the feature itself. Turning it on asks for a new 4-digit PIN twice, then sets it. Turning it off asks for confirmation.
   - **After folding** and **When idle**: 1 to 240 minutes each, defaults 5 and 5, chosen on a list page. Glasses without head motion add "Also while worn" under When idle.
@@ -217,7 +217,7 @@ A tree without the module (no `bth` block in `build-inputs.json`) does not offer
 *Off by default, switched on by the phone.* A fault in the hook stops that processor, which drops the phone link. So:
 
 - After every boot the hook is off. Off means the patched site does exactly what stock does: its first instructions test an enable flag that is zero at boot.
-- The phone page has a switch, "Stay unlocked while worn". When it is on, the addon sends a "motion on" command each time it connects to the glasses, and after the lock is turned on from the page if head motion is off then. The module then sets the enable flag. Nothing on the glasses switches the hook on by itself, and the setting is not stored on the glasses.
+- The phone page has a switch, "Stay unlocked while worn". When it is on, the addon sends a "motion on" command each time it connects to the glasses, and after the lock is turned on from the page if head motion is off then. If the glasses don't answer or can't take it at that moment, the addon reads their state again and repeats the command if head motion is still off, at most three times, 15 s apart. The module then sets the enable flag. Nothing on the glasses switches the hook on by itself, and the setting is not stored on the glasses.
 - If the link drops within 60 s of sending "motion on", the addon counts it. After two such drops in a row it turns the switch off and says why. A link lost while a glasses update is started does not count. The user can also turn the switch off at any time, including while disconnected; the next boot of the glasses is then clean.
 - A reboot always returns the hook to off.
 

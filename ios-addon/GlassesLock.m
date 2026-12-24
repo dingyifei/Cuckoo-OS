@@ -183,7 +183,13 @@ static NSString *ResultNote(unsigned op,unsigned result){
 - (void)unlock:(void(^)(void))done{[self perform:(TLKCommand){.op=TLK_OP_UNLOCK} done:done];}
 - (void)lockNow:(void(^)(void))done{[self perform:(TLKCommand){.op=TLK_OP_LOCK_NOW} done:done];}
 - (void)disable:(void(^)(void))done{[self perform:(TLKCommand){.op=TLK_OP_DISABLE} done:done];}
-- (void)acknowledgeFailures:(void(^)(void))done{[self perform:(TLKCommand){.op=TLK_OP_ACK_FAILURES} done:done];}
+- (void)acknowledgeFailuresShown:(unsigned)shown done:(void(^)(void))done{
+ if(self.busy){if(done)done();return;}
+ if(!self.supported&&!self.undecided){[self refuse:self.absent op:TLK_OP_ACK_FAILURES done:done];return;}
+ if(!self.known)shown=0;   /* a count of other glasses */
+ __weak typeof(self) weak=self;
+ [self query:^{typeof(self) s=weak;if([s readyFor:TLK_OP_ACK_FAILURES]&&s->_state.unacked==shown)[s perform:(TLKCommand){.op=TLK_OP_ACK_FAILURES} done:done];else if(done)done();}];
+}
 - (void)setPin:(NSString *)digits done:(void(^)(void))done{
  TLKCommand q={.op=TLK_OP_SET_PIN};if(!TIOLockParsePin(digits,q.pin)){[self refuse:TIOText(@"lock.pin.mismatch") op:TLK_OP_SET_PIN done:done];return;}
  [self perform:q done:done];
@@ -247,7 +253,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
 }
 @end
 
-static BOOL Retryable(unsigned result){return result==TIOLockResultNotSent||result==TLK_R_BLOCKED||result==TLK_R_UNAVAILABLE||result==TLK_R_SESSION;}
+static BOOL Retryable(unsigned result){return result==TIOLockResultNotSent||result==TIOLockResultNoReply||result==TLK_R_BLOCKED||result==TLK_R_UNAVAILABLE||result==TLK_R_SESSION;}
 @implementation TIOLockArming {TIOGlassesLockLink *_link;TIOLockMotion *_motion;NSString *(^_peer)(void);BOOL(^_open)(void);void(^_later)(double,dispatch_block_t);NSUInteger _epoch,_retries;}
 - (instancetype)initWithLink:(TIOGlassesLockLink *)link motion:(TIOLockMotion *)motion peer:(NSString *(^)(void))peer open:(BOOL(^)(void))open later:(void(^)(double,dispatch_block_t))later{
  if((self=[super init])){_link=link;_motion=motion;_peer=[peer copy];_open=[open copy];_later=[later copy];}return self;

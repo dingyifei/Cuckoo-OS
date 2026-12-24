@@ -24,11 +24,22 @@ BOOL TIOGlassesShellIsRequest(NSData *carrier){
  if(![carrier isKindOfClass:NSData.class])return NO;uint8_t raw[TSH_RAW];TSHRequest q;
  return tsq_uncarrier(carrier.bytes,carrier.length,raw)&&tsq_decode(raw,TSH_RAW,&q)&&tsq_rule(&q)==TSH_R_OK;
 }
+/* The bytes as text; a sequence that is no UTF-8 becomes one U+FFFD. */
+static NSString *Lossy(NSData *d){
+ NSMutableString *text=[NSMutableString new];const uint8_t *b=d.bytes;NSUInteger size=d.length;
+ for(NSUInteger at=0,n=0;at<size;at+=n){
+  NSUInteger whole=b[at]<0x80?1:b[at]>=0xc2&&b[at]<0xe0?2:b[at]>=0xe0&&b[at]<0xf0?3:b[at]>=0xf0&&b[at]<0xf5?4:0,most=whole?:3;   /* 0: no start of a character */
+  for(n=1;n<most&&at+n<size&&(b[at+n]&0xc0)==0x80;)n++;
+  [text appendString:(n==whole?[[NSString alloc]initWithBytes:b+at length:n encoding:NSUTF8StringEncoding]:nil)?:@"\uFFFD"];
+ }
+ return text;
+}
 /* Text as it is when it is one; a cap can cut the last character, so up to three bytes at the end may go. */
-NSString *TIOGlassesShellShown(NSData *output){
+NSString *TIOGlassesShellShown(unsigned cmd,NSData *output){
  if(!output.length)return @"";
  static NSCharacterSet *bad;static dispatch_once_t once;
  dispatch_once(&once,^{NSMutableCharacterSet *s=[NSCharacterSet.controlCharacterSet mutableCopy];[s removeCharactersInString:@"\n\t"];[s addCharactersInRange:NSMakeRange(0xfffd,1)];bad=s;});
+ if(cmd==TSH_CMD_LOG)return [[Lossy(output) componentsSeparatedByCharactersInSet:bad] componentsJoinedByString:@"\uFFFD"];
  for(NSUInteger cut=0;cut<4&&cut<output.length;cut++){
   NSString *s=[[NSString alloc]initWithData:[output subdataWithRange:NSMakeRange(0,output.length-cut)] encoding:NSUTF8StringEncoding];
   if(s){if([s rangeOfCharacterFromSet:bad].location==NSNotFound)return s;break;}

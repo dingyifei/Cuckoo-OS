@@ -275,12 +275,25 @@ static void Saving(NSURL *box){
  NSFileManager *fm=NSFileManager.defaultManager;CHECK([fm removeItemAtURL:u error:nil]&&[fm createDirectoryAtURL:u withIntermediateDirectories:NO attributes:nil error:nil]);   // in the way
  CHECK(![Shell saveTo:folder]&&[[fm contentsOfDirectoryAtPath:folder.path error:nil] isEqual:@[@"last-output"]]);[fm removeItemAtURL:u error:nil];
 }
-static void Shown(void){
- CHECK([TIOGlassesShellShown(Text(@"a\tb\nc")) isEqual:@"a\tb\nc"]&&[TIOGlassesShellShown([NSData data]) isEqual:@""]);
- CHECK([TIOGlassesShellShown(Text(@"中文")) isEqual:@"中文"]);
- NSData *cut=[Text(@"ab中") subdataWithRange:NSMakeRange(0,4)];CHECK([TIOGlassesShellShown(cut) isEqual:@"ab"]);   // a character the cap cut
- CHECK([TIOGlassesShellShown([NSData dataWithBytes:"\x00\x01\xff" length:3]) isEqual:@"00000000  00 01 ff\n"]);
- CHECK([TIOGlassesShellShown(Text(@"a\rb")) hasPrefix:@"00000000  61 0d 62"]);
+static void Shown(NSURL *box){
+ CHECK([TIOGlassesShellShown(TSH_CMD_CAT,Text(@"a\tb\nc")) isEqual:@"a\tb\nc"]&&[TIOGlassesShellShown(TSH_CMD_CAT,[NSData data]) isEqual:@""]);
+ CHECK([TIOGlassesShellShown(TSH_CMD_CAT,Text(@"中文")) isEqual:@"中文"]);
+ NSData *cut=[Text(@"ab中") subdataWithRange:NSMakeRange(0,4)];CHECK([TIOGlassesShellShown(TSH_CMD_CAT,cut) isEqual:@"ab"]);   // a character the cap cut
+ CHECK([TIOGlassesShellShown(TSH_CMD_CAT,[NSData dataWithBytes:"\x00\x01\xff" length:3]) isEqual:@"00000000  00 01 ff\n"]);
+ CHECK([TIOGlassesShellShown(TSH_CMD_CAT,Text(@"a\rb")) hasPrefix:@"00000000  61 0d 62"]);
+ // The log is always text: its window can start and end inside a character, and a few bytes of it that are no text don't hide the rest.
+ NSData *ring=Text(@"中┌ ok\n文");const NSUInteger all=ring.length;
+ CHECK([TIOGlassesShellShown(TSH_CMD_LOG,ring) isEqual:@"中┌ ok\n文"]&&[TIOGlassesShellShown(TSH_CMD_LOG,[NSData data]) isEqual:@""]);
+ for(NSUInteger in=1;in<3;in++){
+  CHECK([TIOGlassesShellShown(TSH_CMD_LOG,[ring subdataWithRange:NSMakeRange(in,all-in)]) isEqual:@"\uFFFD┌ ok\n文"]);
+  CHECK([TIOGlassesShellShown(TSH_CMD_LOG,[ring subdataWithRange:NSMakeRange(0,all-in)]) isEqual:@"中┌ ok\n\uFFFD"]);
+ }
+ CHECK([TIOGlassesShellShown(TSH_CMD_LOG,[NSData dataWithBytes:"a\x00\x1b[1m\tb\r\n\x7f\xff" length:12]) isEqual:@"a\uFFFD\uFFFD[1m\tb\uFFFD\n\uFFFD\uFFFD"]);
+ CHECK([TIOGlassesShellShown(TSH_CMD_LOG,[NSData dataWithBytes:"\xe4\xb8" "A\xc0\x80" "B\xed\xa0\x80" "C\xf0\x9f\x98\x80\xf4\x90\x80\x80" "D\xc2" length:20]) isEqual:@"\uFFFDA\uFFFDB\uFFFDC\U0001F600\uFFFDD\uFFFD"]);   // cut, too long, a surrogate, past the last character
+ // Through a log command: the window of 300 starts one byte into a character. Save keeps the bytes as they came.
+ Fresh();NSData *log=Text([@"┌" stringByPaddingToLength:299 withString:@"line\n" startingAtIndex:0]);CHECK(log.length==301);Ring=log;
+ CHECK(Run(TSH_CMD_LOG,nil,300)&&Shell.finished&&Shell.output.length==300&&[TIOGlassesShellShown(Shell.command,Shell.output) hasPrefix:@"\uFFFDline\nline\n"]);
+ NSURL *folder=[box URLByAppendingPathComponent:@"GlassesShellLog"],*u=[Shell saveTo:folder];CHECK(u&&[[NSData dataWithContentsOfURL:u] isEqual:[log subdataWithRange:NSMakeRange(1,300)]]);
  for(unsigned i=0;i<TSH_CMD_LAST;i++)CHECK(TIOGlassesShellCommands[i]==i+1&&tsh_cap(TIOGlassesShellCommands[i])&&TIOGlassesShellName(i+1).length);
  CHECK([TIOGlassesShellName(TSH_CMD_PEEK32) isEqual:@"peek32"]&&[TIOGlassesShellName(99) isEqual:@""]);
  uint8_t raw[TSH_RAW],c[TSH_CARRIER];TSHRequest q={.op=TSH_OP_RUN,.cmd=TSH_CMD_PS,.session=5,.sequence=6};tsq_encode(raw,&q);tsq_carrier(c,raw);
@@ -297,7 +310,7 @@ int main(int argc,char **argv){@autoreleasepool{
  if(argc>1){Switch();for(int a=1;a<argc;a++)for(unsigned i=0;i<sizeof cases/sizeof cases[0];i++)if(!strcmp(argv[a],cases[i].name)){cases[i].run();printf("case %s: PASS\n",argv[a]);}return 0;}
  Switch();Refusals();Commands();Answers();Closing();
  for(unsigned i=0;i<sizeof cases/sizeof cases[0];i++)cases[i].run();
- Fresh();Saving(box);Shown();
+ Fresh();Saving(box);Shown(box);
  for(NSUInteger i=1;i<Out.count;i++)CHECK(Sent(i).sequence>Sent(i-1).sequence);   // across sessions too
  [NSUserDefaults.standardUserDefaults removePersistentDomainForName:Suite];[NSFileManager.defaultManager removeItemAtURL:box error:nil];
  printf("GlassesShellTests: PASS (%u checks, %lu requests)\n",Checks,(unsigned long)Out.count);

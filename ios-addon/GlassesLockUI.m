@@ -156,6 +156,7 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
 @interface TIOLockCardFace:NSObject
 @property(nonatomic,copy) NSString *symbol,*title,*detail,*warning,*note,*actionTitle,*actionId;
 @property(nonatomic) BOOL active,danger,dismiss,busy,primary,enabled;
+@property(nonatomic) unsigned wrong;   /* the count in the warning: what Dismiss may clear */
 @end
 @implementation TIOLockCardFace
 @end
@@ -342,7 +343,7 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
  if(known&&m.phase==TIOLockPhaseUnlocked){NSString *format=TIOText(@"lock.card.folding");f.detail=[NSString stringWithFormat:format,m.foldMin];}
  else if(known&&m.phase==TIOLockPhaseOff)f.detail=TIOText(@"lock.card.off");
  if(m.damaged){f.warning=TIOText(@"lock.damaged");f.danger=YES;}
- else if(m.wrong){NSString *many=TIOText(@"lock.wrong.many");f.warning=m.wrong==1?TIOText(@"lock.wrong.one"):[NSString stringWithFormat:many,m.wrong];f.dismiss=YES;}
+ else if(m.wrong){NSString *many=TIOText(@"lock.wrong.many");f.warning=m.wrong==1?TIOText(@"lock.wrong.one"):[NSString stringWithFormat:many,m.wrong];f.dismiss=YES;f.wrong=m.wrong;}
  if(self.origin==LockFromCard||self.origin==LockFromNone){f.note=self.link.note;f.busy=busy;}
  /* After an update was started nothing can be sent: no button, the note says what to do. */
  if(!known){if(!self.link.updating){f.actionTitle=TIOText(@"lock.action.read");f.actionId=@"lock-read";}}
@@ -462,7 +463,8 @@ static void CardPaint(UIButton *b,NSString *title,TIODesignColorToken ink,TIODes
  else if(self.origin==LockFromWorn)self.origin=LockFromNone;
  [self rebuild];
 }
-- (void)dismissFailures{if(self.link.busy)return;__weak typeof(self) w=self;self.origin=LockFromCard;[self.link acknowledgeFailures:^{[w done];}];[self rebuild];}
+/* The count on the card, not the link's: the link may have read a newer one that the page has not drawn. */
+- (void)dismissFailures{if(self.link.busy)return;__weak typeof(self) w=self;self.origin=LockFromCard;[self.link acknowledgeFailuresShown:self.card.face.wrong done:^{[w done];}];[self rebuild];}
 @end
 UIViewController *TIOGlassesLockController(void){return [[TIOGlassesLockUI alloc]initWithStyle:UITableViewStyleInsetGrouped];}
 

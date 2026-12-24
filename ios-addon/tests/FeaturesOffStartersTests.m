@@ -7,6 +7,7 @@
 // drops: "stay unlocked while worn" counts a link lost soon after it was switched on, also when the same glasses come back, and goes off
 // after two in a row. A link lost while an update is started doesn't count.
 // pin: the user turns the lock on, on its page: glasses whose head motion is off get "stay unlocked" right after the PIN, if it is wanted.
+// Then Dismiss there clears only the wrong tries that the card shows.
 // The waits are real: the starters' delays are 2, 3 and 5 s. The limit's slow tries (30 s) are not waited for.
 #import "FeaturesOffHarness.h"
 #import <UIKit/UIKit.h>
@@ -102,12 +103,12 @@ static NSString *Kind(NSData *d){
 }
 // The glasses answer the lock's question, once each: only then does "stay unlocked" go out. Changes they answer only while Accepts.
 // Everything else stays unanswered.
-static NSUInteger Seen;static BOOL Accepts;static uint8_t LockFlags=TLK_F_ENABLED|TLK_F_MOTION_SUPPORTED;
+static NSUInteger Seen;static BOOL Accepts;static uint8_t Wrong;static uint8_t LockFlags=TLK_F_ENABLED|TLK_F_MOTION_SUPPORTED;
 static void Answer(void){
  for(;Seen<Payloads.count;Seen++){
   TLKCommand q;if(!Lock(Payloads[Seen],&q)||(q.op!=TLK_OP_QUERY&&!Accepts))continue;
-  if(q.op==TLK_OP_SET_PIN)LockFlags|=TLK_F_ENABLED;if(q.op==TLK_OP_MOTION_ON)LockFlags|=TLK_F_MOTION;
-  TLKReply r={.request=q.request,.token=q.op==TLK_OP_QUERY?7:0,.client=q.client,.op=q.op,.result=TLK_R_OK,.flags=LockFlags,.fold_min=1,.idle_min=5};
+  if(q.op==TLK_OP_SET_PIN)LockFlags|=TLK_F_ENABLED;if(q.op==TLK_OP_MOTION_ON)LockFlags|=TLK_F_MOTION;if(q.op==TLK_OP_ACK_FAILURES)Wrong=0;
+  TLKReply r={.request=q.request,.token=q.op==TLK_OP_QUERY?7:0,.client=q.client,.op=q.op,.result=TLK_R_OK,.flags=LockFlags,.fold_min=1,.idle_min=5,.unacked=Wrong};
   uint8_t raw[32],wire[74];tlk_reply_encode(raw,&r);CHECK(tlk_reply_decode(raw,32,&r));tlk_carrier(wire,raw,true);
   CHECK(TIOGlassesLockConsume(@{@"eventType":@"messageReceived",@"message":@{@"deviceId":Peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}));
  }
@@ -150,6 +151,15 @@ static NSArray<NSNumber *> *TurnOn(UIViewController *page){
  for(int i=0;i<20;i++){Spin(0.05);Answer();}
  NSMutableArray *ops=[NSMutableArray new];TLKCommand q;for(NSUInteger i=from;i<Payloads.count;i++)if(Lock(Payloads[i],&q)&&q.op!=TLK_OP_QUERY)[ops addObject:@(q.op)];return ops;
 }
+// Dismiss on the lock's page, and the lock commands that it sent. The card's line of wrong tries is read with it.
+static NSArray<NSNumber *> *Dismiss(UIViewController *page){
+ SEL dismiss=NSSelectorFromString(@"dismissFailures");NSUInteger from=Payloads.count;CHECK([page respondsToSelector:dismiss]);((void(*)(id,SEL))[page methodForSelector:dismiss])(page,dismiss);
+ for(int i=0;i<10;i++){Spin(0.05);Answer();}
+ NSMutableArray *ops=[NSMutableArray new];TLKCommand q;for(NSUInteger i=from;i<Payloads.count;i++)if(Lock(Payloads[i],&q))[ops addObject:@(q.op)];return ops;
+}
+static BOOL Warns(UIViewController *page,unsigned tries){
+ NSString *many=TIOText(@"lock.wrong.many"),*warning=[page valueForKeyPath:@"card.face.warning"];return tries?[warning isEqual:[NSString stringWithFormat:many,tries]]:!warning;
+}
 static void Pin(void){
  const uint8_t off=TLK_F_MOTION_SUPPORTED;CatchAlerts();Accepts=YES;LockFlags=off;
  CHECK(![Sent(5.6) containsObject:@"stay unlocked"]);   // connected with the lock off: nothing to switch on
@@ -159,6 +169,15 @@ static void Pin(void){
   LockFlags=k?off:off|TLK_F_MOTION;[LockSettings() setBool:!k forKey:@"stayUnlockedWorn"];[page viewWillAppear:NO];for(int i=0;i<10;i++){Spin(0.05);Answer();}
   CHECK([TurnOn(page) isEqual:(@[@(TLK_OP_SET_PIN)])]);
  }
+ // Dismiss clears only the count on the card. A wrong try since is shown instead, also when the link has read it and the page has not drawn it.
+ Wrong=3;[page viewWillAppear:NO];for(int i=0;i<10;i++){Spin(0.05);Answer();}
+ CHECK(Warns(page,3));
+ Wrong=4;CHECK([Dismiss(page) isEqual:(@[@(TLK_OP_QUERY)])]&&Wrong==4&&Warns(page,4));
+ Wrong=5;[(TIOGlassesLockLink *)[page valueForKey:@"link"] query:nil];Spin(0.05);Answer();CHECK(Warns(page,4));
+ CHECK([Dismiss(page) isEqual:(@[@(TLK_OP_QUERY)])]&&Wrong==5&&Warns(page,5));
+ // A lower count is made of other tries: those on the card were cleared without the page knowing it, and two are new.
+ Wrong=2;CHECK([Dismiss(page) isEqual:(@[@(TLK_OP_QUERY)])]&&Wrong==2&&Warns(page,2));
+ CHECK([Dismiss(page) isEqual:(@[@(TLK_OP_QUERY),@(TLK_OP_ACK_FAILURES)])]&&!Wrong&&Warns(page,0));
 }
 int main(int argc,char **argv){@autoreleasepool{
  CHECK(argc==2&&(!strcmp(argv[1],"gate")||!strcmp(argv[1],"on")||!strcmp(argv[1],"off")||!strcmp(argv[1],"drops")||!strcmp(argv[1],"pin")));Gate=!strcmp(argv[1],"gate");Features=strcmp(argv[1],"off")!=0;
