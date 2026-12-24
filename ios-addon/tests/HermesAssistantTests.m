@@ -196,9 +196,15 @@ static void TooLong(void) {
     }
     // The line belongs to that answer alone.
     Say(@"And now?");Wait(^BOOL{return Asked.count==2;});[Asked[1] head:200 type:@"text/event-stream"];[Asked[1] say:Piece(@"Yes.",YES)];Over();assert([[Controller.history snapshot].lastObject[@"content"] isEqual:@"Yes."]);
-    for(NSString *text in @[@"",@" "]){
-        Fresh(2);Say(q);Wait(^BOOL{return Asked.count==1;});[Asked[0] head:200 type:@"text/event-stream"];[Asked[0] say:limit(text)];Over();
-        SAME(Out.lastObject,@"done");assert([Out[Out.count-2] containsString:TIOWebStatusText(@"lengthEmpty",@"en")]&&![Controller.history snapshot].count);
+    // Without text: turning Deep thinking off is advice only for a request that let the model think.
+    for(int off=0;off<2;off++)for(NSString *text in @[@"",@" "]){
+        Fresh(2);[Prefs setBool:off forKey:@"deepseekDisableThinking"];Say(q);Wait(^BOOL{return Asked.count==1;});[Asked[0] head:200 type:@"text/event-stream"];[Asked[0] say:limit(text)];Over();
+        SAME(Out.lastObject,@"done");NSString *said=Out[Out.count-2];
+        assert([said containsString:@"The model reached its length limit before it wrote an answer."]&&[said containsString:@"Deep thinking"]==!off&&![Controller.history snapshot].count);
+    }
+    for(NSString *language in @[@"en",@"zh"]){
+        NSString *plain=TIOWebStatusText(@"lengthEmpty",language),*advice=TIOWebStatusText(@"lengthEmpty.thinking",language),*name=[language isEqual:@"en"]?@"Deep thinking":@"深度思考";
+        assert(plain.length&&[advice hasPrefix:plain]&&[advice containsString:name]&&![plain containsString:name]);
     }
 }
 

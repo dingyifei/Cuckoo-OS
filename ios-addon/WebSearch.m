@@ -23,7 +23,8 @@ static NSDictionary<NSString*,NSArray<NSString*>*> *StatusTable(void){
         @"searchTooLarge":@[@"The search response exceeded the size limit.",@"搜索响应超过大小限制。" /*i18n:keep*/],
         @"streamInvalid":@[@"The model stream was incomplete or used unsupported tool arguments.",@"模型流式内容不完整或工具参数不受支持。" /*i18n:keep*/],
         @"length":@[@"\n[Cut off at the length limit.]",@"\n[已达到长度上限，回答到此为止。]" /*i18n:keep*/],
-        @"lengthEmpty":@[@"The model reached its length limit before it wrote an answer. Try again with Deep thinking off under Custom model.",@"模型在写出回答前已达到长度上限。请在“自有模型”中关闭“深度思考”后重试。" /*i18n:keep*/],
+        @"lengthEmpty":@[@"The model reached its length limit before it wrote an answer.",@"模型在写出回答前已达到长度上限。" /*i18n:keep*/],
+        @"lengthEmpty.thinking":@[@"The model reached its length limit before it wrote an answer. Turning off Deep thinking under Custom model may help.",@"模型在写出回答前已达到长度上限。在“自有模型”中关闭“深度思考”可能有帮助。" /*i18n:keep*/],
         @"streamEnded":@[@"The model connection ended early without a complete finish marker.",@"模型连接提前结束，未收到完整结束标记。" /*i18n:keep*/],
         @"searchFormat":@[@"The search returned an invalid format.",@"搜索返回格式无效。" /*i18n:keep*/],
         @"net.search":@[@"Search {reason} ({code}); no valid result.",@"搜索{reason}（{code}），未获得有效结果。" /*i18n:keep*/],
@@ -204,7 +205,10 @@ NSDictionary *TIOWebSearchResults(NSData *data){return SearchResults(data,5,1500
     NSArray *calls=_parser.calls;[self publish:[_prefix stringByAppendingString:_parser.answer]];
     if(_parser.cut){
         // What there is of the answer is a normal one, with a line of ours that history does not get.
-        if(![_parser.answer stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length){[self finish:TIOWebStatusText(@"lengthEmpty",_language)];return;}
+        if(![_parser.answer stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length){
+            // Turning Deep thinking off is advice only for a request that did not already ask for that.
+            [self finish:TIOWebStatusText([_payload[@"thinking"][@"type"] isEqual:@"disabled"]?@"lengthEmpty":@"lengthEmpty.thinking",_language)];return;
+        }
         _historyText=_display;[self publish:[_display stringByAppendingString:TIOWebStatusText(@"length",_language)]];
     }
     if(!calls.count){[self finish:nil];return;}
