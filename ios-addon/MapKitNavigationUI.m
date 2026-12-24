@@ -127,6 +127,7 @@ static NSString *LensSymbol(NSInteger icon){
 @property UISearchBar *search;
 @property UITableView *results;
 @property MKLocalSearchCompleter *completer;
+@property MKLocalSearch *finding;   // the destination search whose answer still counts
 @property UISegmentedControl *modeControl;
 // Options: Position, the simulation start (Simulate only, before a trip), nearby roads, the map without a route and the glasses display, as rows
 // that show their state. The table is rebuilt only when what it shows changes.
@@ -456,7 +457,10 @@ static NSString *LensSymbol(NSInteger icon){
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p{[t deselectRowAtIndexPath:p animated:YES];if(t==self.optionsTable){[self optionTapped:p];return;}if(p.row>=(NSInteger)self.completer.results.count)return;[self runSearch:[[MKLocalSearchRequest alloc]initWithCompletion:self.completer.results[p.row]]];}
 - (void)runSearch:(MKLocalSearchRequest *)request{
     [self.search resignFirstResponder];self.results.hidden=YES;if(self.service.navigating){[self alert:TIOText(@"nav.alert.endFirst.title") message:TIOText(@"nav.alert.endFirst.dest")];return;}
-    [[[MKLocalSearch alloc]initWithRequest:request] startWithCompletionHandler:^(MKLocalSearchResponse *response,NSError *error){
+    [self dropSearch];MKLocalSearch *search=[[MKLocalSearch alloc]initWithRequest:request];self.finding=search;
+    [search startWithCompletionHandler:^(MKLocalSearchResponse *response,NSError *error){
+        if(self.finding!=search)return;
+        self.finding=nil;
         // The answer can come after Start or after the page has closed. A trip keeps its destination, and the field shows it again.
         if(self.service.delegate!=self)return;
         if(self.service.navigating){self.search.text=self.service.destinationName;return;}
@@ -464,6 +468,10 @@ static NSString *LensSymbol(NSInteger icon){
         [self setDestination:item name:item.name key:/*i18n:id*/@"nav.dest.default"];
     }];
 }
+// A newer search, another destination or Start: an older search no longer changes the destination, whenever its answer comes.
+- (void)dropSearch{MKLocalSearch *old=self.finding;self.finding=nil;[old cancel];}
+// Start and Apple Maps are for the destination on the page, also while the question before a drive is open. The field names it again.
+- (void)keepDestination{[self dropSearch];self.search.text=self.service.destinationName;}
 - (void)longPress:(UILongPressGestureRecognizer *)g{
     if(g.state!=UIGestureRecognizerStateBegan||self.service.navigating)return;
     CLLocationCoordinate2D c=[self.map convertPoint:[g locationInView:self.map] toCoordinateFromView:self.map];
@@ -474,6 +482,7 @@ static NSString *LensSymbol(NSInteger icon){
 }
 // key: our words for a destination without a name.
 - (void)setDestination:(MKMapItem *)item name:(NSString *)name key:(NSString *)key{
+    [self dropSearch];
     if(name)[self.service setDestination:item name:name];else [self.service setDestination:item nameKey:key];
     name=self.service.destinationName;self.search.text=name;
     if(self.destinationPin)[self.map removeAnnotation:self.destinationPin];self.destinationPin=[MKPointAnnotation new];self.destinationPin.coordinate=item.placemark.coordinate;self.destinationPin.title=name;[self.map addAnnotation:self.destinationPin];
@@ -505,7 +514,7 @@ static NSString *LensSymbol(NSInteger icon){
 }
 
 #pragma mark Navigation
-- (void)start{[self confirmDrive:^(TIOMapKitNavigationPanel *me){[me.service startSimulated:[me simulating] mode:me.modeControl.selectedSegmentIndex];}];}
+- (void)start{[self keepDestination];[self confirmDrive:^(TIOMapKitNavigationPanel *me){[me.service startSimulated:[me simulating] mode:me.modeControl.selectedSegmentIndex];}];}
 - (void)stopTapped{if(self.service.nearby)[self.service endNearby];else [self.service endTrip];}
 - (void)nearbyTapped{[self.service showNearby];}
 // Drive: every trip start first shows the "not for driving" warning, with Start and Cancel. Walk and Cycle start at once.
@@ -520,6 +529,7 @@ static NSString *LensSymbol(NSInteger icon){
     TIONavigationService *s=self.service;
     if(s.navigating){[s openAppleMaps];return;}
     if(!s.guide||s.planning)return;
+    [self keepDestination];
     // Start first: the glasses session can only open while this app is in front. The hand-off is offered only for Live.
     [self confirmDrive:^(TIOMapKitNavigationPanel *me){
         [s startSimulated:NO mode:me.modeControl.selectedSegmentIndex];if(!s.navigating)return;
