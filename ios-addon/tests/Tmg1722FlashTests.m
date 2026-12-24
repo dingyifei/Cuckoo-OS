@@ -110,11 +110,20 @@ int main(int argc,const char **argv){@autoreleasepool{
         for(NSDictionary *badRange in @[@{@"Name":@"../nuttx_ap.bin",@"Start":@0,@"Size":@1},@{@"Name":@"nuttx_ap.bin",@"Start":@(-1),@"Size":@1},@{@"Name":@"nuttx_ap.bin",@"Start":@0,@"Size":@YES},@{@"Name":@"nuttx_ap.bin",@"Start":@(w->apBytes),@"Size":@2}]){
             g=Ready(dir);assert([g allows:start device:@"TEST_DEVICE" uptime:11]);assert([g allows:version device:@"TEST_DEVICE" uptime:12]);assert([g allows:info device:@"TEST_DEVICE" uptime:13]);assert(![g allows:F(7,badRange,[NSData dataWithBytes:"xx" length:2]) device:@"TEST_DEVICE" uptime:14]);
         }
+        // One rule broken at a time, all else as it must be: more than 51,200 bytes in one piece, the manifest sent as a file, and a start far
+        // behind the file's end. That last one must be refused by its number: comparing its byte would read outside the file.
+        NSData *list=files[@"OtaFileInfo.json"];NSArray *odd=@[@[@"nuttx_ap.bin",@0,[ap subdataWithRange:NSMakeRange(0,51201)]],@[@"OtaFileInfo.json",@0,[list subdataWithRange:NSMakeRange(0,1)]],@[@"nuttx_ap.bin",@(UINT32_MAX),[NSData dataWithBytes:"x" length:1]]];
+        if(!i)for(NSArray *o in odd){
+            g=Ready(dir);assert([g allows:start device:@"TEST_DEVICE" uptime:11]&&[g allows:version device:@"TEST_DEVICE" uptime:12]&&[g allows:info device:@"TEST_DEVICE" uptime:13]&&[g allows:F(7,@{@"Name":@"nuttx_ap.bin",@"Start":@0,@"Size":@51200},[ap subdataWithRange:NSMakeRange(0,51200)]) device:@"TEST_DEVICE" uptime:14]);
+            assert(![g allows:F(7,@{@"Name":o[0],@"Start":o[1],@"Size":@([o[2] length])},o[2]) device:@"TEST_DEVICE" uptime:15]&&[g.status[@"stage"] intValue]==3&&[g.status[@"validatedSlices"] intValue]==1);
+        }
     }
     // Back to the default.
     {NSError *err=nil;assert(TIOOTASelectPackage(0,&err)&&TIOOTASelectedPackageIndex()==0);}
     NSData *start=F(4,@{@"Mode":@2},nil);
     NSMutableData *dup=[start mutableCopy];V(dup,16);V(dup,4);assert(!TIOOTAFrame(dup));assert(!TIOOTAFrame([NSData dataWithBytes:"\x08\x81\x00\x10\x04" length:5]));
+    // No number has more than 32 bits, in field 5 either, whose value nothing else looks at.
+    NSMutableData *fits=[start mutableCopy];V(fits,40);NSMutableData *wide=[fits mutableCopy];[fits appendBytes:"\xff\xff\xff\xff\x0f" length:5];[wide appendBytes:"\x80\x80\x80\x80\x10" length:5];assert(TIOOTAFrame(fits)&&!TIOOTAFrame(wide));
     assert(!TIOOTAFlashBuild());assert(!TIOOTAFlashProtected());assert(!TIOOTAFlashAuthorize(nil));
     // The stops on this test binary, which is no host: the host stop always, then a request stop for a feed
     // status that lacks the count or counts one, then a package stop for anything foreign in the folder.

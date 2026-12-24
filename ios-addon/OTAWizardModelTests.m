@@ -253,6 +253,9 @@ static void CheckLastingStops(void) {
     s = TIOOTAWizardSnapshot(Changed(request, @"feed", @"lastForeignRequest", @{@"fieldNames":@[@"sn", @"unknown field"]}));
     fields = [NSString stringWithFormat:TIOText(@"ota.stop.request.fields"), [@"sn, " stringByAppendingString:TIOText(@"ota.stop.request.unknownField")]];
     assert([TIOOTAWizardLastingStopText(s, @"request") hasSuffix:fields] && ![TIOText(@"ota.stop.request.unknownField") isEqual:@"ota.stop.request.unknownField"]);
+    NSMutableArray *many = [NSMutableArray array]; for (int i = 0; i < 40; i++) [many addObject:[NSString stringWithFormat:@"f%d", i]];   // the first 32 are shown
+    s = TIOOTAWizardSnapshot(Changed(request, @"feed", @"lastForeignRequest", @{@"fieldNames":many}));
+    assert([[s[@"lastingStops"] lastObject][@"fieldNames"] isEqual:[many subarrayWithRange:NSMakeRange(0, 32)]]);
     for (id junk in @[@"sn=SECRET-3", @{}, @{@"fieldNames":@"sn=SECRET-3"}, @{@"fieldNames":@[]}]) {
         s = TIOOTAWizardSnapshot(Changed(request, @"feed", @"lastForeignRequest", junk));
         text = TIOOTAWizardLastingStopText(s, @"request");
@@ -557,6 +560,9 @@ static void CheckLook(void) {
     NSDictionary *strange = Answer(chosen, @"perfect", YES);
     assert([strange[@"row"] isEqual:@"stale"] && !TIOOTAWizardLookSettled(strange, @"A") && !TIOOTAWizardLookSettled(Answer(nil, nil, YES), @"A"));
     assert(!Offered(Answer(Answer(nil, @"running", NO), @"perfect", YES)));
+    // Nor does a choice outlive a strange word when the row stays "stale" by it.
+    NSDictionary *old = Do(Do(Answer(nil, @"previous", YES), @"stale"), @"goOn");
+    assert(TIOOTAWizardLookSettled(old, @"A") && !TIOOTAWizardLookSettled(Answer(old, @"perfect", YES), @"A") && !TIOOTAWizardLookSettled(Answer(old, nil, NO), @"A"));
     assert([Do(chosen, @"later") isEqual:chosen] && [TIOOTAWizardLookNext(chosen, @{@"kind":@"silent"}) isEqual:chosen] && [TIOOTAWizardLookNext(nil, nil) isEqual:@{}]);
     NSDictionary *row = @{@"device":@"A", @"row":@"asking", @"choice":@YES, @"goOnGone":@[]};
     assert(!TIOOTAWizardLookSettled(row, @"A") && !Offered(row) && ![TIOOTAWizardLookView(row, NO)[@"text"] count] && !TIOOTAWizardLookSettled(Do(row, @"goOn"), @"A"));
