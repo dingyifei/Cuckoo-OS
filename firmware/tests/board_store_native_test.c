@@ -150,7 +150,8 @@ static size_t chunk;
 static unsigned board_reads /* opens for reading: two for a bank that has no file */, board_writes, board_kills, guard_writes;
 /* The volume. mounted: every file is there, stock's lstat gives the root as a directory of mode 0777 and statfs says littlefs.
  * Not mounted: every path is "no such file", lstat gives the bare mount directory, mode 0444, and statfs another file system.
- * lstat_fail and statfs_fail: that call answers -1. */
+ * lstat_fail and statfs_fail: that call answers -1, statfs with its numbers in the buffer, as stock's when the walk over the
+ * volume fails. */
 static bool mounted = true, lstat_fail, statfs_fail;
 static int mount_finishes;   /* 1: the mount finishes between two calls, and the next look at the volume finds it there; 2: with its banks unreadable */
 static unsigned lstats, statfss;
@@ -171,9 +172,9 @@ int tap_fs_statfs(const char *path, void *out)
   uint32_t w[16] = {0};
   assert(!strcmp(path, "/mnt/nand_data"));
   statfss++;
-  if (statfs_fail) { file_error = 5; return -1; }
   w[0] = mounted ? 0x0a732923u : 0x01021994u; w[2] = 4096; w[4] = 100;
   memcpy(out, w, sizeof w);
+  if (statfs_fail) { file_error = 5; return -1; }
   return 0;
 }
 void *tap_fs_fopen(const char *path, const char *mode)

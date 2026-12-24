@@ -27,7 +27,9 @@ static int failures;
 static char dir[512];
 static int fail_write, fail_read;   /* fail_read: a bank mask (bit b fails reads of bank b) */
 static int heal_read;               /* a bank mask; a write to a bank in it ends that bank's read failures */
-static int unmounted;               /* 1: statfs fails; 2: another file system is there, as before the mount */
+/* 1: statfs fails; 2: another file system is there, as before the mount; 3: statfs fails with its numbers in the buffer, as
+ * stock's when its walk over the volume fails. */
+static int unmounted;
 static int fail_alloc, fail_timer;
 static int bad_read;                /* every read of an open file: 1 an error; 2 nothing, and no reason; 3 the bytes, and an error */
 static int fail_end;                /* a written file whose bytes all went in fails at 1 the flush, 2 the sync, 3 the close */
@@ -65,8 +67,8 @@ int tap_fs_statfs(const char *p, void *w) {
   CHECK(!strcmp(p, "/mnt/nand_data"));
   uint32_t *x = w;
   if (unmounted == 1) return -1;
-  x[0] = unmounted ? 0x01021994u : 0x0a732923u; x[2] = 4096; x[4] = 100;
-  return 0;
+  x[0] = unmounted == 2 ? 0x01021994u : 0x0a732923u; x[2] = 4096; x[4] = 100;
+  return unmounted == 3 ? -1 : 0;
 }
 void *stream_memalign(size_t a, size_t n) { (void)a; return fail_alloc ? NULL : malloc(n); }
 void stream_free(void *p) { free(p); }
@@ -86,7 +88,7 @@ static int link_up, unbonded;
 void *nav_monitors(void) { return (void *)1; }
 void *nav_link(void *m) { return m; }
 bool nav_bonded(void *l) { (void)l; return !unbonded; }
-int nav_connection(unsigned k) { (void)k; return link_up; }
+int nav_connection(unsigned k) { CHECK(k == TIO_STOCK_LINK_CONNECTED); return link_up; }
 
 /* ---- the harness ---- */
 static void run_for(uint32_t ms) {
@@ -189,6 +191,13 @@ static void time_cases(void) {
     run_for(8000u);
     CHECK(stored().clean_off == 1);
   }
+  seed(TBG_K, TBG_OFF_CRASH, 0, 0, TBG_LAY_NONE);   /* the phone there all along: 15 minutes, not 3 */
+  new_boot(28000); link_up = 1;
+  CHECK(!tb_guard_allow());
+  run_for(15u * minute - 2000u);
+  CHECK(stored().clean_off == 0);
+  run_for(4000u);
+  CHECK(stored().clean_off == 1);
 }
 static void layout_cases(void) {
   /* Before the decision; then a boot without a layout, on which the phone stores one: one write, and none for a second one.
@@ -337,7 +346,7 @@ int main(int argc, char **argv) {
     char p[600];
     for (int b = 0; b < 2; b++) { snprintf(p, sizeof p, "%s/turbo_board_guard_v1_%d.cfg", dir, b); unlink(p); }
   }
-  for (unmounted = 1; unmounted <= 2; unmounted++) {
+  for (unmounted = 1; unmounted <= 3; unmounted++) {
     new_boot(28000); w = writes;
     CHECK(!tb_guard_allow() && writes == w && !tb_guard_on() && tb_guard_off());
   }
