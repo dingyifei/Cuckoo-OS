@@ -85,10 +85,12 @@ bool tio_board_block_clock_set(TIOBoardPage *page,int i,unsigned style){
 
 unsigned tio_board_regrid(const TIOBoardPage *page,unsigned grid,TIOBoardPage *to){
  TIOBoardPage work={0};int order[TB_REC_BLOCKS_MAX],at[TB_REC_BLOCKS_MAX];unsigned gone=0;
- TBGridDef g;
+ TBGridDef g,was;
  if(!tb_grid_def(grid,&g)||page->n>TB_REC_BLOCKS_MAX){*to=*page;return 0;}
  if(grid==page->grid){*to=*page;return 0;}
  work.grid=(uint8_t)grid;work.title=page->title;work.status=page->status;
+ /* The page had no row for the time and names none: it gets the time with the row, as a page added here has it. No page of the app sets it. */
+ if(tb_grid_def(page->grid,&was)&&was.frame==TB_FRAME_FULL&&g.frame!=TB_FRAME_FULL&&TB_STATUS_LABEL(work.status)==TB_STATUS_NONE)work.status|=TB_STATUS_TIME;
  for(int i=0;i<page->n;i++){   /* in reading order; at: the block's index in work, -1 while it has no place */
   int k=i;at[i]=-1;
   for(;k>0;k--){

@@ -96,11 +96,16 @@ static void AskWhileClosed(NSDictionary *e){
  TNReply q={.sid=1};if(!TIOFeatureOn(TIOFeature_navigation)||!TNVDecodeReply(e,&q)||q.sid||q.sequence)return;
  [NSNotificationCenter.defaultCenter postNotificationName:TIONavigationAskDroppedName object:TIOProtocolWhyAbsent(e[@"message"][@"deviceId"]?:@"")];
 }
+// The glasses name the song once per link, and that can come before RayNeo's first message, which opens the gate for glasses that are known.
+// With glasses there that aren't known nothing is noted.
+static void HeardBeforeRayNeo(NSDictionary *e){
+ if(TIOFeatureOn(TIOFeature_music)&&[TIOProtocolWhyAbsent(nil) isEqual:@"no-glasses"])TIOMediaHeardEarly(e);
+}
 BOOL TDPPhoneConsumeEvent(NSDictionary *e){
  NSCAssert(NSThread.isMainThread,@"main only");
  // Glasses that aren't known: only the status answer is read, and the installer reading's own answers while it runs. The end of a file goes on to its owner below, or it would count as
  // under way until RayNeo is closed and keep the wizard shut.
- if(!TIOGlassesOpen()&&[e[@"eventType"] isEqual:@"messageReceived"]){AskWhileClosed(e);return TDDiagnosticsConsume(e)||TIOInstallerCheckConsume(e)||OwnMessage(e);}
+ if(!TIOGlassesOpen()&&[e[@"eventType"] isEqual:@"messageReceived"]){AskWhileClosed(e);HeardBeforeRayNeo(e);return TDDiagnosticsConsume(e)||TIOInstallerCheckConsume(e)||OwnMessage(e);}
  // Each reader under its feature's name; Glasses runtime reads on every host. A message of a feature that is off still ends here, so
  // the stock app never sees one, but nothing of ours reacts to it: the music reader, for one, would answer it.
  BOOL display=TIOFeatureOn(TIOFeature_display),music=TIOFeatureOn(TIOFeature_music);

@@ -54,9 +54,10 @@ static BOOL Answered;   // a switch reply from the current glasses arrived on th
 /* What the Music page's why-line knows of these glasses on this link (TIOMediaUnsupportedReason): a status of theirs said no
  * (kept after the status ages out: age alone never brings back "checking"), and when the first status ask went out. */
 static BOOL StatusSaidNo;static double FirstAskAt;
+static unsigned AskedTimes;   // AskForSet, for one song on this link
 static void Unlatch(void){
  Latched=NO;LatchedPeer=nil;ClearedAt=Now();Counts.latchBy=LatchByNone;StopAsking();Answered=NO;StopQuerying();
- StatusSaidNo=NO;FirstAskAt=0;
+ StatusSaidNo=NO;FirstAskAt=0;AskedTimes=0;
  [Remote() reset];   // support is learned again on the next link
 #if TIO_WIRE_LOG
  StopCounterRead();   // a counter read in progress ends with the latch
@@ -66,14 +67,13 @@ static uint32_t StatusCaps(void){return CapsSource?CapsSource(ClearedAt):0;}   /
 static void Post(void){dispatch_async(dispatch_get_main_queue(),^{[NSNotificationCenter.defaultCenter postNotificationName:TIOMediaDidChangeNotification object:nil];});}
 static TIOMediaFeed *Feed(void);
 static BOOL LastOn;
+static BOOL Foreground(void){return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState);}
+static BOOL OutsideUpdate(void){id stage=TIOOTAFlashStatus()[@"stage"];return [stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;}
 static TIOMediaSwitchLink *Link(void){
  static TIOMediaSwitchLink *link;static dispatch_once_t once;
  dispatch_once(&once,^{
   LastOn=YES;
-  link=[[TIOMediaSwitchLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
-   id stage=TIOOTAFlashStatus()[@"stage"];
-   return TIOAppPresenceAllows(UIApplication.sharedApplication.applicationState)&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
-  } clock:^{return Now();} send:^BOOL(NSData *data){
+  link=[[TIOMediaSwitchLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{return Foreground()&&OutsideUpdate();} clock:^{return Now();} send:^BOOL(NSData *data){
    BOOL sent=TIOProtocolSendBusiness(TIOFeature_music,15,data);Counts.requests++;if(!sent)Counts.requestsFailed++;
 #if TIO_WIRE_LOG
    // The addon sends TMS: itself, past the channel the wire log records: note the request's numbers so it pairs with its reply.
@@ -95,13 +95,25 @@ static TIOMediaSwitchLink *Link(void){
  });
  return link;
 }
+/* The feed's own question, for a song whose set the phone missed. The glasses send a set once per song and link, and iOS often starts the app
+ * in the background, where its first records come before RayNeo's first message names the glasses. So this one request, the switch query as
+ * always, may also go out in the background: only to latched glasses on a live link, never during a firmware stage, and there no more than
+ * three times for one song. Every other query on this link stays in the foreground. */
+static const unsigned BackgroundAsks=3;
+static uint32_t AskedSong;
+static BOOL LinkReady(void);
+static BOOL AskForSet(void){
+ uint32_t song=Feed().wanted;if(song!=AskedSong){AskedSong=song;AskedTimes=0;}
+ if(!Foreground()&&AskedTimes>=BackgroundAsks)return NO;
+ if(![Link() queryWhen:^BOOL{return LinkReady();}])return NO;
+ AskedTimes++;return YES;
+}
 static void(^MakePlayer)(void);
 void TIOMediaSetPlayer(void(^make)(void)){MakePlayer=[make copy];}
 static TIOMediaFeed *Feed(void){
  static TIOMediaFeed *feed;static dispatch_once_t once;
  dispatch_once(&once,^{
-  // The feed asks the glasses to send a missing set again only while latched: an unlatched phone sends no TMS:.
-  feed=[[TIOMediaFeed alloc]initWithClock:^{return NSProcessInfo.processInfo.systemUptime;} query:^{if(TIOMediaSupported())(void)[Link() query];}];
+  feed=[[TIOMediaFeed alloc]initWithClock:^{return NSProcessInfo.processInfo.systemUptime;} query:^{(void)AskForSet();}];
   feed.changed=^{if(MakePlayer&&TIOMediaNowPlaying())MakePlayer();Post();};   // a player made here still gets the notice
  });
  return feed;
@@ -124,6 +136,8 @@ static NSUInteger AskEpoch;static BOOL Asking;static double AskGap,NextAsk;
 static const double AskFirstGap=5;
 static void StopAsking(void){AskEpoch++;Asking=NO;}
 static BOOL LinkLive(void){return TIOProtocolDevice().length&&TIOProtocolLinkState()!=TIOProtocolLinkDown;}
+// What may go out in the background too: an unlatched phone sends no TMS:.
+static BOOL LinkReady(void){return LinkLive()&&!AwaitLinkUp&&TIOMediaSupported()&&OutsideUpdate();}
 static void AskTick(NSUInteger epoch){
  if(epoch!=AskEpoch)return;
  if(!LinkLive()){Asking=NO;return;}
@@ -169,10 +183,7 @@ static const double RemoteReprobeAge=30;
 static TIOMediaRemoteLink *Remote(void){
  static TIOMediaRemoteLink *remote;static dispatch_once_t once;
  dispatch_once(&once,^{
-  remote=[[TIOMediaRemoteLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{
-   id stage=TIOOTAFlashStatus()[@"stage"];
-   return LinkLive()&&!AwaitLinkUp&&TIOMediaSupported()&&[stage isKindOfClass:NSNumber.class]&&[stage doubleValue]==0;
-  } clock:^{return Now();} after:^(double seconds,dispatch_block_t block){After(seconds,block);} send:^BOOL(NSData *data){
+  remote=[[TIOMediaRemoteLink alloc]initWithPeer:^{return TIOProtocolDevice();} allowed:^BOOL{return LinkReady();} clock:^{return Now();} after:^(double seconds,dispatch_block_t block){After(seconds,block);} send:^BOOL(NSData *data){
    BOOL sent=TIOProtocolSendBusiness(TIOFeature_music,15,data);Counts.remoteRequests++;if(!sent)Counts.remoteFailed++;
 #if TIO_WIRE_LOG
    // As the switch query: the addon sends past the channel the wire log records, so the request's numbers are noted.
@@ -267,6 +278,27 @@ BOOL TIOMediaIsMessage(NSDictionary *e){
 #endif
  return TIOMediaSwitchIsReply(e)||TIOMediaFeedMessage(e,NULL,NULL);
 }
+// A well-formed record of these glasses on a live link: only TMG24 and later send one.
+static void LatchByOwnRecord(NSString *peer){
+ if(LatchedPeer&&![LatchedPeer isEqual:peer])Unlatch();
+ if(!Latched){Latched=YES;LatchedPeer=[peer copy];Counts.latchBy=LatchByRecord;Post();RemoteProbe();}
+}
+static NSString *EarlyPeer;static uint32_t EarlySong;   // TIOMediaHeardEarly: the last such record's pair and song
+void TIOMediaHeardEarly(NSDictionary *e){
+ NSCAssert(NSThread.isMainThread,@"main only");
+ TMNRecord r;BOOL decoded=NO;if(!TIOMediaFeedMessage(e,&r,&decoded)||!decoded||AwaitLinkUp||TIOProtocolLinkState()==TIOProtocolLinkDown)return;
+ id pair=e[@"message"][@"deviceId"];if(![pair isKindOfClass:NSString.class]||![pair length])return;
+ EarlyPeer=[pair copy];EarlySong=r.generation;
+}
+static void TakeEarly(NSString *peer){
+ if(!peer.length||!EarlyPeer)return;
+ BOOL same=[EarlyPeer isEqual:peer];EarlyPeer=nil;if(!same)return;
+ LatchByOwnRecord(peer);[Feed() expect:EarlySong];
+}
+void TIOMediaAskForSong(void){
+ NSCAssert(NSThread.isMainThread,@"main only");
+ if(!Feed().track||Feed().wanted)(void)AskForSet();
+}
 BOOL TIOMediaConsume(NSDictionary *e){
  NSCAssert(NSThread.isMainThread,@"main only");
 #if TIO_WIRE_LOG
@@ -286,10 +318,10 @@ BOOL TIOMediaConsume(NSDictionary *e){
  else Counts.good++;
  // A well-formed record from the current peer on a live link (after a drop: once it is reported up again) latches first,
  // so the feed and the player take it at once.
- if(decoded&&peer.length&&[e[@"message"][@"deviceId"]isEqual:peer]&&!AwaitLinkUp&&TIOProtocolLinkState()!=TIOProtocolLinkDown){
-  if(LatchedPeer&&![LatchedPeer isEqual:peer])Unlatch();
-  if(!Latched){Latched=YES;LatchedPeer=[peer copy];Counts.latchBy=LatchByRecord;Post();RemoteProbe();}
- }
+ if(decoded&&peer.length&&[e[@"message"][@"deviceId"]isEqual:peer]&&!AwaitLinkUp&&TIOProtocolLinkState()!=TIOProtocolLinkDown)LatchByOwnRecord(peer);
+ // The feed holds one pair's songs: another pair's first record can come before the notice of the change.
+ static NSString *feedPeer;
+ if(decoded&&peer.length&&[e[@"message"][@"deviceId"]isEqual:peer]&&![feedPeer isEqual:peer]){if(feedPeer)[Feed() clear];feedPeer=[peer copy];}
  return [Feed() consume:e peer:peer];
 }
 void TIOMediaStart(void){
@@ -302,18 +334,24 @@ void TIOMediaStart(void){
   // a status (first ask 5 s later). Records latch again only after the link is back up.
   [center addObserverForName:TIOProtocolLinkDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
    TIOProtocolLink state=TIOProtocolLinkState();
-   if(state==TIOProtocolLinkDown){Unlatch();AwaitLinkUp=YES;[Feed() clear];[Link() cancel];return;}
+   if(state==TIOProtocolLinkDown){Unlatch();AwaitLinkUp=YES;EarlyPeer=nil;[Feed() clear];[Link() cancel];return;}
    if(state==TIOProtocolLinkUp){AwaitLinkUp=NO;StartAsking(AskFirstGap);}
   }];
   [center addObserverForName:TIOProtocolDeviceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
-   NSString *peer=[TIOProtocolDevice() copy];if([peer isEqual:last]||(!peer.length&&!last.length))return;
-   last=peer;Unlatch();[Feed() clear];Post();
-   if(peer.length)StartAsking(AskFirstGap);
+   NSString *peer=[TIOProtocolDevice() copy];
+   if(![peer isEqual:last]&&(peer.length||last.length)){
+    last=peer;
+    // This notice can come after the first records of the very glasses it is about: what they said stays.
+    if(!(peer.length&&Counts.latchBy==LatchByRecord&&[LatchedPeer isEqual:peer])){Unlatch();[Feed() clear];}
+    Post();if(peer.length)StartAsking(AskFirstGap);
+   }
+   TakeEarly(peer);
   }];
   // Back in the foreground: asks made in the background were refused, so start again from the first gap. Latched glasses
-  // that have not answered the switch query on this link are asked it now, and on the back-off again until they do.
+  // that have not answered the switch query on this link are asked it now, and on the back-off again until they do; the others only for
+  // a song that is still missing.
   [center addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
-   if(StatusCaps()||Latched){if(!Answered&&TIOMediaSupported())QueryUntilAnswered();return;}
+   if(StatusCaps()||Latched){if(!TIOMediaSupported())return;if(!Answered)QueryUntilAnswered();else if(Feed().wanted)(void)AskForSet();return;}
    StopAsking();StartAsking(0);
   }];
   /* Control Center or a call only interrupts (AppPresence.h): a request under way finishes; a real background drops it. */

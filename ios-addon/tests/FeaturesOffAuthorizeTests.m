@@ -93,7 +93,7 @@ bool tap_command_decode(const uint8_t *,size_t,TAPCommand *){return 0;}   // no 
 uint32_t TDGlassesCaps(void){return 0;} BOOL TNVFileInFlight(void){return NO;}
 CGImageRef TMCoverThumbnail(NSData *encoded,CGFloat maxPixel){return NULL;} NSData *TMGrayCover(CGImageRef image){return nil;}
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange",TIOMediaRemoteDidAnswerNotification=@"TIOMediaRemoteDidAnswer";
-BOOL TIOMediaSupported(void){return NO;} BOOL TIOMediaSourceAvailable(void){return NO;} NSDictionary *TIOMediaSwitchStatus(void){return @{};} NSDictionary *TIOMediaNowPlaying(void){return nil;}
+BOOL TIOMediaSupported(void){return NO;} void TIOMediaAskForSong(void){} BOOL TIOMediaSourceAvailable(void){return NO;} NSDictionary *TIOMediaSwitchStatus(void){return @{};} NSDictionary *TIOMediaNowPlaying(void){return nil;}
 BOOL TIOMediaRemoteSend(uint8_t c,uint8_t o){return NO;} BOOL TIOMediaRemoteAllows(uint8_t c){return NO;} NSDictionary *TIOMediaRemoteState(void){return @{};}
 @implementation TMCoverLookup
 + (instancetype)shared{return nil;}

@@ -37,7 +37,8 @@ bool tio_board_block_clock_set(TIOBoardPage *page, int i, unsigned style);
 #pragma mark Pages
 
 /* The page with another grid, in *to (not the same page). A block keeps its top left cell where it can; the others take the first free
- * place, in reading order. Returns how many found none and are gone. Name, label and selection stay. */
+ * place, in reading order. Returns how many found none and are gone. Name, label and selection stay,
+ * but a page without a label shows the time once it goes from a grid without a row for it to one that has the row. */
 unsigned tio_board_regrid(const TIOBoardPage *page, unsigned grid, TIOBoardPage *to);
 /* Takes a page to another place, also across Main; `to` is its index afterwards. Refused when the other side is full. */
 bool tio_board_page_place(TIOBoardLayout *l, int side, int from, int toSide, int to);

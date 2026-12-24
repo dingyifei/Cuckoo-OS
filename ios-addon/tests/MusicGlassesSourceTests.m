@@ -48,6 +48,7 @@ static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSDictionary *Now;
 static BOOL Stopped,NoSong,Available=YES;   // the feed's stopped flag; the glasses said that nothing plays; glasses with the media caps and the switch on
+void TIOMediaAskForSong(void){}
 BOOL TIOMediaSourceAvailable(void){return Available;}
 NSDictionary *TIOMediaSwitchStatus(void){return @{@"notUpdating":@(Stopped),@"noSong":@(NoSong)};}
 static BOOL Supported;   // the media caps latch (glasses with bit 15 on this link)
@@ -216,7 +217,14 @@ int main(int argc,char **argv){@autoreleasepool{
  Publish(@"Unseen",180000,0,YES);Publish(@"Unseen too",181000,0,YES);for(int i=0;i<3;i++)Spin(.2);
  assert(player.glassesSource&&player.playing&&!Asks.count&&!coverSearches&&!player.lyrics.count);
  player.panelVisible=YES;Spin(.2);assert(Asks.count==1&&Asks[0].unsignedIntValue==181000&&coverSearches==1&&Synced(player));
- player.panelVisible=NO;Publish(@"Unseen again",182000,0,YES);Spin(.2);assert(Asks.count==1&&coverSearches==1);
+ // The Music page stays open behind a locked phone or another app: nobody sees it, so two songs ask nothing. Back in front the song that plays then
+ // is asked for once. Control Center alone changes nothing.
+ {void (^app)(NSString *)=^(NSString *name){[NSNotificationCenter.defaultCenter postNotificationName:name object:nil];Spin(.05);};
+  app(@"UIApplicationDidEnterBackgroundNotification");Publish(@"Locked one",184000,0,YES);Publish(@"Locked two",185000,0,YES);Spin(.2);assert(Asks.count==1&&coverSearches==1);
+  app(UIApplicationWillEnterForegroundNotification);assert(Asks.count==1&&coverSearches==1);
+  app(@"UIApplicationDidBecomeActiveNotification");Spin(.2);assert(Asks.count==2&&Asks[1].unsignedIntValue==185000&&coverSearches==2&&Synced(player));
+  app(@"UIApplicationWillResignActiveNotification");Publish(@"Under Control Center",186000,0,YES);Spin(.2);assert(Asks.count==3&&coverSearches==3);app(@"UIApplicationDidBecomeActiveNotification");}
+ player.panelVisible=NO;Publish(@"Unseen again",182000,0,YES);Spin(.2);assert(Asks.count==3&&coverSearches==3);
  Now=nil;[player refreshNow];[Asks removeAllObjects];[LookupIDs removeAllObjects];player.panelVisible=YES;
 
  // The app publishes the title first: the glasses' first set has duration 0 (unknown), and lrclib finds nothing for it.

@@ -52,6 +52,7 @@ void TDPDiagConfigure(NSURL *url){(void)url;}
 static uint32_t Caps;
 NSNotificationName const TIOMediaDidChangeNotification=@"TIOMediaDidChange";
 static NSDictionary *FeedTrack;static BOOL FeedEmpty;   // the song; the glasses say that nothing plays
+void TIOMediaAskForSong(void){}
 BOOL TIOMediaSourceAvailable(void){return FeedTrack||FeedEmpty;}
 NSDictionary *TIOMediaSwitchStatus(void){return @{@"noSong":@(FeedEmpty)};}
 BOOL TIOMediaSupported(void){return NO;}

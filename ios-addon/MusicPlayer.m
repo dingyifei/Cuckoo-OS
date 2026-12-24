@@ -12,6 +12,7 @@
 #import "MediaSwitch.h"
 #import "MediaRemote.h"
 #import "TDPhoneBridge.h"
+#import "AppPresence.h"
 #import "music.h"
 #import <ImageIO/ImageIO.h>
 #import <Security/Security.h>
@@ -33,6 +34,7 @@ static NSArray *OwnLine(NSString *key){return @[@{@"ms":@0,@"text":TIOGlassesTex
  TMMusicBridge *_bridge;NSTimer *_timer;NSDictionary *_state;NSTimeInterval _fetchedAt;TMClockSample _sample;
  NSString *_trackID;NSUInteger _ticket,_sentTicket;UIImage *_cover;NSData *_gray;NSArray *_lyrics;NSString *_status;
  NSInteger _mode;BOOL _glasses,_panelVisible;uint32_t _request;
+ TIOAppPresence *_presence;   // the Music page stays "visible" behind a locked phone and under another app
  BOOL _trip;   // a navigation trip runs (NavigationNotice.h)
  // Track/asset generations (_ticket) and request revisions (_revision) have different lifetimes.
  NSUInteger _revision,_viewRevision,_resumeRevision,_resumeViewRevision;
@@ -86,6 +88,7 @@ static TMPlayer *Live;   // set once the player exists; the navigation pump asks
   _glasses=[defaults boolForKey:@"TurboMusicGlassesV1"];_closedByWearer=[defaults boolForKey:ClosedKey];
   _lyricsEnabled=[defaults boolForKey:@"TurboSpotifyLyricsV1"];_coversEnabled=[defaults boolForKey:TMMusicCoversKey];
   __weak typeof(self) weak=self;
+  _presence=[[TIOAppPresence alloc]initWithCenter:NSNotificationCenter.defaultCenter left:nil back:^{[weak refreshNow];}];
   _bridge.snapshot=^NSDictionary *{
    TMPlayer *s=weak;if(!s)return @{};
    if(s->_held)return [s heldPage];
@@ -260,6 +263,7 @@ static BOOL Standing(NSDictionary *song){return [song[@"playing"] boolValue]&&![
  [self syncGlassesSource];[self finishResume];
 }
 - (void)resumeFromGlasses{
+ TIOMediaAskForSong();   // the page opens now, and the song comes to it
  [self syncLyricsPreference];_resumePending=YES;_resumeRevision=_revision;_resumeViewRevision=++_viewRevision;
  [self refreshNow];
 }
@@ -325,9 +329,10 @@ static NSString *Trim(id v){return [TMPlayerString(v) stringByTrimmingCharacters
  _lyricsRetryTicket=_ticket;_lyricsRetryAt=[self ownerTime]+20;return YES;
 }
 - (BOOL)lyricsRetryPending{return _lyricsRetryAt&&_lyricsRetryTicket==_ticket;}
-/* Whether anybody can see the song's lyrics and cover: "Show on glasses" is on, the page on the glasses is up, or the Music page is open here.
- * Without that no other service is asked about the song. What makes it true asks then (setGlasses:, finishResume, setPanelVisible:). */
-- (BOOL)shown{return _glasses||_panelVisible||_bridge.active;}
+/* Whether anybody can see the song's lyrics and cover: "Show on glasses" is on, the page on the glasses is up, or the Music page is on
+ * this phone's screen, so not while the app is in the background. Without that no other service is asked about the song. What makes it true asks
+ * then (setGlasses:, finishResume, setPanelVisible:, _presence). */
+- (BOOL)shown{return _glasses||(_panelVisible&&!_presence.away)||_bridge.active;}
 - (void)fetchAssets{
  if(_fromGlasses){[self fetchGlassesLyrics];[self fetchGlassesCover:NO];}
 }

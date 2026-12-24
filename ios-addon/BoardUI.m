@@ -267,7 +267,7 @@ static TIOBoardPage *PageIn(TIOBoardLayout *l,int side,int i){
  __weak typeof(self) weak=self;unsigned row=_row,col=_col;int i=tio_board_block_at(p,row,col);NSMutableArray *all=[NSMutableArray new];
  if(i>=0&&tio_board_is_info(p->block[i].type)){
   const TBBlock *b=&p->block[i];NSMutableArray *rows=[NSMutableArray arrayWithObject:ValueRow(@"size",TIOText(@"board.clock.size"),TIOBoardSizeName(b->rows,b->cols),nil,^{[weak chooseSize];})];
-  if(b->type==TB_BLK_CLOCK)[rows addObject:ValueRow(@"clockStyle",TIOText(@"board.block.clockStyle"),TIOBoardStyleName(b->arg),tio_board_block_clock_ok(p,i,b->arg)?nil:TIOText(@"board.block.larger"),^{[weak chooseStyle];})];
+  if(b->type==TB_BLK_CLOCK)[rows addObject:ValueRow(@"clockStyle",TIOText(@"board.block.clockStyle"),TIOBoardStyleName(b->arg),tio_board_block_clock_ok(p,i,tb_clock_block_style(b->arg,self.desk.layout->clock[0]))?nil:TIOText(@"board.block.larger"),^{[weak chooseStyle];})];
   [all addObject:Group(nil,rows,nil)];
  }
  [all addObject:Group(nil,@[OptionRow(@"block-empty",TIOText(@"board.empty"),nil,i<0,nil,^{
@@ -479,8 +479,9 @@ static NSString *const SceneKeys[]={@"board.example.idle",@"board.example.busy",
   [clock addObject:top?UnavailableRow(@"style",style,fixed):ValueRow(@"style",style,TIOBoardStyleName(l->clock[0]),nil,^{[weak chooseStyle];})];
   [clock addObject:top?UnavailableRow(@"size",size,fixed):ValueRow(@"size",size,TIOBoardClockSizeName(tio_board_clock_size(l)),_resized?TIOText(@"board.clock.resized"):nil,^{[weak chooseSize];})];
   [clock addObject:ValueRow(@"position",TIOText(@"board.clock.position"),TIOBoardPositionName(l->clock[2]),nil,^{[weak choosePosition];})];
-  [clock addObject:SwitchRow(@"24h",TIOText(@"board.clock.24h"),TIOText(@"board.clock.24h.detail"),tio_board_clock_24h(l),^(BOOL on){[weak edit:^BOOL(TIOBoardLayout *to){tio_board_set_clock_24h(to,on);return YES;}];})];
  }
+ /* Also without a clock on Main: the clocks on the side pages follow it. */
+ [clock addObject:SwitchRow(@"24h",TIOText(@"board.clock.24h"),TIOText(@"board.clock.24h.detail"),tio_board_clock_24h(l),^(BOOL on){[weak edit:^BOOL(TIOBoardLayout *to){tio_board_set_clock_24h(to,on);return YES;}];})];
  static const unsigned items[]={TB_ITEM_DATE,TB_ITEM_BATTERY,TB_ITEM_EVENT,TB_ITEM_TODO,TB_ITEM_TURN,TB_ITEM_TIMER,TB_ITEM_PLAY,TB_ITEM_REC,TB_ITEM_WEATHER};
  BOOL noSong=self.desk.song&&self.desk.song()==TIOBoardSongNo;
  NSMutableArray *rows=[NSMutableArray new];NSString *noRoom=TIOText(@"board.example.noRoom");
@@ -618,7 +619,7 @@ static BOOL Refused(const TIOBoardBarState *s,BOOL main,int side,int i){
   TIOBoardLayout trial=*l;int s=side,k=i;if(!tio_board_page_step(&trial,&s,&k,by))continue;
   [actions addObject:[[UIAccessibilityCustomAction alloc]initWithName:TIOText(by<0?@"board.move.left":@"board.move.right") actionHandler:^BOOL(UIAccessibilityCustomAction *a){(void)a;return [weak move:side index:i by:by];}]];
  }
- [actions addObject:[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"board.delete") actionHandler:^BOOL(UIAccessibilityCustomAction *a){(void)a;[weak delete:side index:i];return YES;}]];
+ [actions addObject:[[UIAccessibilityCustomAction alloc]initWithName:TIOText(@"board.delete") actionHandler:^BOOL(UIAccessibilityCustomAction *a){(void)a;TIOBoardTable *s=weak;if(!s||s.locked)return NO;[s delete:side index:i];return YES;}]];
  r.actions=actions;r.shown=[r.shown arrayByAddingObject:[actions valueForKey:@"name"]];return r;
 }
 - (NSString *)note{
@@ -835,10 +836,10 @@ static const double Recheck=5;
 /* The app is in front again. A work that the background ended is looked into. */
 - (void)back{if(_desk.drafts.pending||(_link.work==TIOBoardWorkRead&&_link.outcome==TIOBoardOutcomeAppLeft))_wants=YES;[self heard];}
 - (void)edited{
- _edited=!_link.busy;__weak typeof(self) weak=self;
- /* The draft is the last known layout again, but the glasses may hold another one: which of two layouts to keep was not answered, or nobody said what
-  * became of a send. They are read again; not within this call, which may come from a row on the move, and not under an open page. */
- if(!_desk.drafts.differs&&(_link.question==TIOBoardQuestionTwoLayouts||(_desk.drafts.pending&&!_link.busy))){_wants=YES;if(_here)dispatch_async(dispatch_get_main_queue(),^{[weak heard];});}
+ _edited=!_link.busy;__weak typeof(self) weak=self;TIOBoardOutcome last=_link.outcome;
+ /* The draft is the last known layout again, but the glasses may hold another one: which of two layouts to keep was not answered, nobody said what
+  * became of a send, or the last work, such as a reading, ended without their layout. They are read again; not within this call, which may come from a row on the move, and not under an open page. */
+ if(!_desk.drafts.differs&&(_link.question==TIOBoardQuestionTwoLayouts||(_desk.drafts.pending&&!_link.busy)||(last!=TIOBoardOutcomeNone&&last!=TIOBoardOutcomeSaved&&last!=TIOBoardOutcomeResetDone))){_wants=YES;if(_here)dispatch_async(dispatch_get_main_queue(),^{[weak heard];});}
  BOOL failed=_desk.drafts.writeFailed;   /* it is written a moment later, and nobody says when that fails */
  dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(Settle*NSEC_PER_SEC)),dispatch_get_main_queue(),^{TIOBoardHome *s=weak;if(s&&s.desk.drafts.writeFailed!=failed)[s.table refresh];});
 }

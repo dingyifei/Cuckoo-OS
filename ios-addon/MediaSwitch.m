@@ -12,18 +12,18 @@ BOOL TIOMediaSwitchDecodeReply(NSDictionary *e,TMRReply *reply){return Reply(e,r
 @implementation TIOMediaSwitchLink {
  NSString *(^_peerNow)(void);BOOL(^_allowed)(void);double(^_clock)(void);BOOL(^_send)(NSData *);
  NSString *_peer,*_state;uint32_t _sequence,_request;NSUInteger _epoch;
- uint8_t _op,_live;int _result;BOOL _known,_on;double _sentAt;NSUInteger _answers;
+ uint8_t _op,_live;int _result;BOOL _known,_on;double _sentAt;NSUInteger _answers;BOOL(^_requestAllowed)(void);   // the permission of the request in flight
 }
 - (instancetype)initWithPeer:(NSString *(^)(void))peer allowed:(BOOL(^)(void))allowed clock:(double(^)(void))clock send:(BOOL(^)(NSData *))send{
  if((self=[super init])){_peerNow=[peer copy];_allowed=[allowed copy];_clock=[clock copy];_send=[send copy];_state=@"idle";_sequence=arc4random();_result=-1;}return self;
 }
 - (void)setState:(NSString *)state{if([_state isEqual:state])return;_state=state;if(_changed)_changed();}
-- (void)finish:(NSString *)state{_request=0;_epoch++;[self setState:state];}
+- (void)finish:(NSString *)state{_request=0;_requestAllowed=nil;_epoch++;[self setState:state];}
 - (void)refresh{
  NSAssert(NSThread.isMainThread,@"main only");
  NSString *peer=_peerNow();if(!peer.length)peer=nil;
  if(!(_peer==peer||[_peer isEqual:peer])){_peer=[peer copy];_known=NO;_on=NO;_live=TMR_LIVE_OFF;_result=-1;[self finish:@"idle"];if(_changed)_changed();}
- if(_request&&!_allowed()){[self finish:@"idle"];return;}
+ if(_request&&!_requestAllowed()){[self finish:@"idle"];return;}
  if(_request&&_clock()-_sentAt>=3)[self finish:@"timeout"];
 }
 - (BOOL)busy{[self refresh];return _request!=0;}
@@ -37,11 +37,12 @@ BOOL TIOMediaSwitchDecodeReply(NSDictionary *e,TMRReply *reply){return Reply(e,r
 }
 - (void)cancel{[self refresh];if(_request)[self finish:@"idle"];}
 // The only request this link makes: a QUERY (op 0, on 0). There is no SET path.
-- (BOOL)query{
- [self refresh];if(_request||!_allowed()||!_peer.length)return NO;
+- (BOOL)query{return [self queryWhen:_allowed];}
+- (BOOL)queryWhen:(BOOL(^)(void))allowed{
+ [self refresh];if(_request||!allowed()||!_peer.length)return NO;
  if(++_sequence==0)++_sequence;
  TMQCommand q={.request=_sequence,.op=TMQ_QUERY,.on=0};uint8_t raw[32],wire[74];tmq_encode(raw,&q);tms_carrier(wire,raw,false);
- _request=q.request;_op=TMQ_QUERY;_sentAt=_clock();[self setState:@"sending"];NSUInteger epoch=++_epoch;
+ _request=q.request;_requestAllowed=[allowed copy];_op=TMQ_QUERY;_sentAt=_clock();[self setState:@"sending"];NSUInteger epoch=++_epoch;
  // Arm the transaction before calling the transport: a test or host can reply synchronously.
  BOOL sent=_send([NSData dataWithBytes:wire length:sizeof wire]);
  if(_epoch!=epoch||!_request)return YES;
