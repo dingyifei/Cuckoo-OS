@@ -611,6 +611,31 @@ static void TestFlashCopySkipped(void) {
     NSArray *recs = Records(dir); assert(recs.count == 1 && [recs[0][@"eventType"] isEqual:@"fileShareProgress"] && [recs[0][@"value"][@"chunkData"][@"len"] isEqual:@(secret.length)]);
 }
 
+// A screenshot of the glasses (GlassesShot.h) while a recording runs: none of the picture gets into the log in any form, and the log has the
+// one line that says that it was taken, with its time and result.
+static void TestScreenshot(void) {
+    NSURL *dir = TempDir(); Fresh(dir, 0, 0); TIOWireLogStart();
+    NSMutableData *picture = [NSMutableData dataWithLength:59464]; arc4random_buf(picture.mutableBytes, picture.length);
+    NSString *channel = @"com.rayneo/sdk/rayneonet_event", *name = @"tio-dump1.0000abcd.9f8e7d6c.99.0.e848.c0.u0.bin";
+    for (NSString *task in @[@"74696f64756d70310000abcd9f8e7d6c", @"74696F64-756D-7031-0000-ABCD9F8E7D6C"]) {
+        NSMutableDictionary *(^event)(NSString *) = ^(NSString *type) { return [@{@"eventType": type, @"role": @"receiver", @"taskId": task, @"fileName": name, @"device": @{@"id": @"glasses-1"}} mutableCopy]; };
+        TIOWireLogNativeToDart(channel, Envelope(event(@"fileShareStart")));
+        for (NSUInteger at = 0; at < picture.length; at += 40960) { NSMutableDictionary *e = event(@"fileShareProgress"); e[@"chunkData"] = [picture subdataWithRange:NSMakeRange(at, MIN(40960u, picture.length - at))]; TIOWireLogNativeToDart(channel, Envelope(e)); }
+        NSMutableDictionary *done = event(@"fileShareSuccess"); done[@"filePath"] = @"/tmp/ShareFileRecevier/0123456789abcdef0123456789abcdef"; TIOWireLogNativeToDart(channel, Envelope(done));
+    }
+    TIOWireLogNativeNote(@"screenshot taken", @{@"result": @"ok", @"eye": @0, @"seconds": @1.8, @"tries": @2}); TIOWireLogNativeNote(@"screenshot failed", @{@"result": @"screenOff", @"eye": @1, @"seconds": @0.2, @"glassesResult": @19});
+    TIOWireLogStop(); TIOWireLogDrainForTest();
+    NSArray *recs = Records(dir); assert(recs.count == 2);
+    NSDictionary *ok = recs[0], *no = recs[1];
+    assert([ok[@"dir"] isEqual:@"native.note"] && [ok[@"kind"] isEqual:@"screenshot taken"] && [ok[@"wall"] length] > 0 && [ok[@"fields"] isEqual:(@{@"result": @"ok", @"eye": @0, @"seconds": @1.8, @"tries": @2})]);
+    assert([no[@"kind"] isEqual:@"screenshot failed"] && [no[@"fields"][@"result"] isEqual:@"screenOff"] && [no[@"fields"][@"glassesResult"] isEqual:@19]);
+    NSMutableData *all = [NSMutableData new]; for (NSURL *u in TIOWireLogFiles()) [all appendData:[NSData dataWithContentsOfURL:u]]; assert(all.length);
+    for (NSUInteger at = 0; at + 12 <= picture.length; at += 1021) {   // 12 bytes of it: as they are, in hex, in base64 (a multiple of 3 from a multiple of 3)
+        NSData *piece = [picture subdataWithRange:NSMakeRange(at / 3 * 3, 12)]; NSMutableString *hex = [NSMutableString new]; for (NSUInteger i = 0; i < 12; i++) [hex appendFormat:@"%02x", ((const uint8_t *)piece.bytes)[i]];
+        for (NSData *form in @[piece, [hex dataUsingEncoding:NSUTF8StringEncoding], [hex.uppercaseString dataUsingEncoding:NSUTF8StringEncoding], [piece base64EncodedDataWithOptions:0]]) assert([all rangeOfData:form options:0 range:NSMakeRange(0, all.length)].location == NSNotFound);
+    }
+}
+
 // Stands in for the real test (DownloadOnlySafety.m; its own group covers it): here the origin follows the block's identity.
 static id StockBlock;
 NSString *TIOChannelCallOrigin(id reply) { return !reply ? @"unknown" : reply == StockBlock ? @"rayneo" : @"cuckoo"; }
@@ -2839,7 +2864,7 @@ int main(void) {
         TestChannelPolicy(); TestHealthBySize(); TestEvidenceBySize();
         TestWriter();
         TestPassivity();
-        TestOrigin(); TestFlashCopySkipped();
+        TestOrigin(); TestFlashCopySkipped(); TestScreenshot();
         TestSizeOnly();
         TestTextNames(); TestTextTraffic(); TestUpdateStopWords(); TestHeadingFrames(); TestTextOtherWays(); TestTextFrames(); TestFramesOtherFields(); TestPrivateCards(); TestLauncherFrames(); TestBoardFrames(); TestShellCanary(); TestUnreadableFrames(); TestLinkMessages(); TestOtherBusinesses(); TestPlaces(); TestPrivateNames(); TestOtherTrafficUnchanged();
         TestNaming();
