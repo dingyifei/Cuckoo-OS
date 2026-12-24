@@ -172,6 +172,8 @@ static void wrong_tries(void){
  // SET_PIN resets the knob counter and delay (forgotten-PIN path).
  boot_locked(&t);t.rec.wrong=6;t.rec.delay_until=T0+900;assert(tlk_phone_set_pin(&t,PIN,SALT,T0)&&t.rec.wrong==0&&t.rec.delay_until==0);
  assert(tlk_input(&t,TLK_IN_PRESS,0,T0,ms+=100)&&t.state==TLK_ENTRY);
+ // Every one of the eight stored hash bytes counts: with any of them wrong the right PIN is refused.
+ for(unsigned i=0;i<TLK_HASH_LEN;i++){boot_locked(&t);t.rec.hash[i]^=1;enter(&t,PIN,T0);assert(t.state==TLK_WRONG&&t.rec.wrong==1);}
  // Counters saturate.
  boot_locked(&t);t.rec.wrong=255;t.rec.unacked=255;t.rec.delay_until=T0;enter(&t,bad,T0);assert(t.rec.wrong==255&&t.rec.unacked==255);
 }
@@ -261,6 +263,7 @@ static void fold_and_idle(void){
  assert(tlk_screen_on_request(&t,now+800));
  tlk_screen_off(&t);tlk_motion(&t,now+580+300);assert(t.state==TLK_DARK);
  tlk_motion(&t,now+900);assert(t.state==TLK_DARK);                         // motion never unlocks
+ fresh(&t,now);t.screen_on=true;tlk_motion(&t,now+400);assert(t.state==TLK_UNLOCKED&&t.last_use_s==now+400);   // while reading it never locks
  // A display wake not caused by use (notification, phone) does not count as use: screen-on requests stamp nothing.
  fresh(&t,now);tlk_screen_off(&t);assert(tlk_screen_on_request(&t,now+100));tlk_screen_off(&t);
  assert(!tlk_screen_on_request(&t,now+300)&&t.state==TLK_DARK);

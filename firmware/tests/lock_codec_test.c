@@ -29,7 +29,8 @@ static void diag(void){
  TLKCommand q={.op=TLK_OP_DIAG,.request=7,.client=9};assert(decodes(&q,5,TLK_OP_DIAG));
  for(unsigned i=12;i<16;i++)assert(!decodes(&q,i,1));   // a token
  for(unsigned i=20;i<28;i++)assert(!decodes(&q,i,1));   // an argument byte
- assert(!decodes(&q,6,1)&&!decodes(&q,5,10));
+ assert(!decodes(&q,6,1)&&!decodes(&q,7,1)&&!decodes(&q,5,10));
+ assert(!decodes(&q,8,0)&&!decodes(&q,16,0));   // no request, no client
  // Where each value stands in the reply, and what the reader refuses.
  TLKReply r={.op=TLK_OP_DIAG,.request=7,.client=9,.flags=TLK_F_MOTION|TLK_F_MOTION_SUPPORTED},back;TLKDiag in={.age=0x01020304,.lock_age=0x0506,.motion=TLK_R_REFUSED+1,.lock=1},d;
  tlk_diag_put(&r,&in);uint8_t raw[32];tlk_reply_encode(raw,&r);
@@ -108,6 +109,7 @@ int main(void){
  tok=query(&s,&io,77,7000,&r);assert(cmd(&s,&io,TLK_OP_LOCK_NOW,tok+1,77,7001,&r,NULL,true)==TLK_R_SESSION);
  assert(cmd(&s,&io,TLK_OP_LOCK_NOW,tok,77,7002,&r,NULL,true)==TLK_R_SESSION);   // a refused try also spends the token
  tok=query(&s,&io,77,8000,&r);assert(cmd(&s,&io,TLK_OP_LOCK_NOW,tok,77,8000+TLK_TOKEN_MS,&r,NULL,true)==TLK_R_OK&&(r.flags&TLK_F_LOCKED));
+ tok=query(&s,&io,77,8000,&r);assert(cmd(&s,&io,TLK_OP_LOCK_NOW,tok,77,8000+120001,&r,NULL,true)==TLK_R_SESSION);   // 120 s, in figures
  // Gate closed (OTA running, not bonded or not connected): BLOCKED, and an issued token dies.
  tok=query(&s,&io,77,9000,&r);assert(cmd(&s,&io,TLK_OP_QUERY,0,77,9100,&r,NULL,false)==TLK_R_BLOCKED);assert(cmd(&s,&io,TLK_OP_UNLOCK,tok,77,9200,&r,NULL,true)==TLK_R_SESSION);
  // Unlock, wrong tries reported, ACK clears the phone count.
