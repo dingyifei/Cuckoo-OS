@@ -1,5 +1,7 @@
 # Tuner on the glasses: design
 
+Part of the Cuckoo OS firmware from TMG27 on.
+
 Base: stock 1.0.7.22. Everything runs on the glasses; the phone can be off.
 
 ## What it does

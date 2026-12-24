@@ -117,7 +117,7 @@ Run the quick check from the repo root:
 bash scripts/turbo-gate.sh --only-build
 ```
 
-It builds the addon, checks its symbols and the phone pins, and runs the firmware layout checks. The report goes to `build/gate/report.json` in this folder.
+It builds the addon, checks its symbols and the phone pins, checks the firmware tree's stock addresses against the stock ZIP, and runs the firmware layout checks. The report goes to `build/gate/report.json` in this folder.
 
 To build only the addon, run this in this folder:
 
