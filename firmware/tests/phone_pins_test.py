@@ -315,6 +315,13 @@ def main():
     assert len(members)==20 and 'OtaFileInfo.json' in members and 'nuttx_ota.bin' in members and 'com.rayneo.gold_miner.rnp' in members and 'rives.bin' not in members
     with zipfile.ZipFile(c41_zip) as z:assert len(json.loads(z.read('OtaFileInfo.json')))==19 and len(z.namelist())==20
     assert members['nuttx_ap.bin']==[pins['apBytes'],pins['apSHA256']]==[tree_inputs['APBytes'],tree_inputs['APSHA256']]
+    # A payload is sent in slices of 51200 bytes: one that ends on a slice's edge has no empty slice after it.
+    own=pp.read_archive
+    try:
+        for size,slices in ((1,1),(51199,1),(51200,1),(51201,2),(102400,2),(102401,3)):
+            pp.read_archive=lambda raw,base:(b'[]',{'nuttx_ap.bin':bytes(size),'x':b'x'});edge=pp.pins_for(ED/'releases.json','TMG98','1.0.7.22')
+            assert (edge['payloadBytes'],edge['payloadSlices'])==(size+1,slices+1),(size,edge['payloadSlices'])
+    finally:pp.read_archive=own
     # The ZIP must be the pinned one: another file, a wrong size or a wrong SHA-256 is refused, in release_pins and in resolve.
     refused_with(lambda:pp.release_pins('c41',c41,stock10722,build,*T),'c41 with the stock 1.0.7.22 ZIP','ZIP does not match releases.json')
     for key,value in (('bytes',c41['zip']['bytes']+1),('sha256','0'*64)):

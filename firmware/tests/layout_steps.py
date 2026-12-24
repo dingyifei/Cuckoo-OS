@@ -63,6 +63,9 @@ STEPS = [
     # calls, and no stock branch into a patched range. The windows are kept per base in the test.
     ('stock_runtime', None, py(T / 'stock_runtime_test.py', '--stock', STOCK)),
     ('stock_base', 'tmg10-stock-base', py(T / 'stock_base_test.py')),   # labels from stockBase, mixed cores refused, tree on one base
+    # What build.py's build() and audit() refuse, on a made-up stock release, and what the fw-rebase stage's own command refuses.
+    ('build_audit', None, py(T / 'build_audit_test.py')),
+    ('rebase_check', None, py(T / 'rebase_check_test.py', '--stock', STOCK)),
     ('check_kept', 'tmg4-kept', py(TOOLS / 'check_kept.py', FW / 'baseline/kept', FW)),
     ('check_cjk', 'tmg4-cjk', py(TOOLS / 'check_cjk.py', FW)),
     ('remote_app_name', None, py(T / 'remote_app_name_test.py', '--stock', STOCK)),
