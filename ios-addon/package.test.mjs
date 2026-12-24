@@ -761,6 +761,12 @@ test('the list of senders against itself: one sender left out never goes unnotic
  }
  assert.equal(copies,29);   // InstallerCheck.m names it in a comment; GlassesShellUI.m is one
 });
+// Developer's (i) lists what the custom model gets. No feature gives it create_todo (Addon.m sets createTodo only with todoCreate).
+test('the help on model tools names no to-do tool while no build has one',()=>{
+ assert.match(fs.readFileSync(new URL('./FeatureList.h',import.meta.url),'utf8'),/\n    X\(todoCreate, +NO\)/);
+ const help=fs.readFileSync(new URL('./i18n/strings.jsonl',import.meta.url),'utf8').split('\n').filter(Boolean).map(l=>JSON.parse(l)).find(e=>e.key==='hub.info.topic.tools');
+ for(const t of [help.en,help.zh]){assert.match(t,/knowledge_query[\s\S]*web_search/);assert.doesNotMatch(t,/create_todo|to-do|待办/i);assert.equal(t.split('%@').length,2);}
+});
 // Reminders on the glasses: the RayNeo app's to-do messages are held after the guard and the observers that learn the
 // plugin and the device, before the to-do snapshot and the prior method; ticks and answers are taken before the RayNeo app sees them.
 test('Reminders takeover: one hold in MethodHook, one consumer in Send, started with the hook in',()=>{
