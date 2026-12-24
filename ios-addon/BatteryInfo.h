@@ -106,6 +106,7 @@ unsigned TIOBatteryShownLevel(uint16_t raw);
 @end
 
 enum {TIOBatteryResultNotSent=0xff,TIOBatteryResultNoReply=0xfe};
+extern const double TIOBatteryOldSeconds;     /* 5 min: levels or a limit's state older than this are not shown as now */
 extern const double TIOBatteryReplySeconds;   /* a page without a reply after this ends the readout; never resent */
 
 @interface TIOBatteryLink:NSObject
@@ -135,10 +136,13 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 - (void)sample:(void(^)(void))done minimumPages:(unsigned)pages;
 /* The level read made when glasses connect, for the Home card: page 0 of each chip (L0 R0, the same READ_PAGE
  * frames a readout or a sample starts with) and nothing else; staged like a sample, then shown only when both page 0
- * replies came back (cut short, it leaves the readout as it was). Sends
- * nothing while the link is busy, when a readout of these glasses is known, when not allowed, or unless the capability bits are known to carry the readout
+ * replies came back (cut short, it leaves the readout as it was). With a readout of these glasses known it replaces
+ * their page 0 alone: the other pages and readAt stay. Sends
+ * nothing while the link is busy, when the known levels are not old (levelsDue), when not allowed, or unless the capability bits are known to carry the readout
  * (stricter than readAll, which also tries with no sample). A readout or sample asked for while it runs takes over. */
 - (void)readLevels:(void(^)(void))done;
+/* No readout of these glasses is known, or a side's page 0 came back more than TIOBatteryOldSeconds ago. */
+@property(nonatomic,readonly) BOOL levelsDue;
 /* Busy with readLevels: a readout, a sample, a hold, a release or a LIMIT asked for now ends it and goes out at once. */
 @property(nonatomic,readonly) BOOL levelsReading;
 /* The link went down or came back: the readout of the last connection is no longer shown as theirs (known NO), and a
@@ -171,6 +175,9 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 - (uint16_t)limitWord:(unsigned)index;
 /* When the last OK LIMIT reply came back (clock), 0 before the first. */
 @property(nonatomic,readonly) double limitAt;
+/* A LIMIT reply is known that sets a level and came back at most TIOBatteryOldSeconds ago: the Home card, which shows no
+ * time, says what the glasses do with the limit only from such a one. */
+@property(nonatomic,readonly) BOOL limitStateCurrent;
 /* The phone clock, seconds since 1970 (default the system clock): when a page's reply and a LIMIT reply came back. */
 @property(nonatomic,copy) double(^clock)(void);
 /* OK LIMIT replies so far (any peer): a caller tells "answered now" from "nothing sent" by comparing it before and after. */
@@ -200,6 +207,11 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 @property(nonatomic,copy) void(^limitAnswered)(const uint16_t *words);
 @end
 BOOL TIOBatteryIsReply(NSDictionary *event);
+/* The last LIMIT reply says that neither side is on a charger. */
+BOOL TIOBatteryLimitOffCharger(TIOBatteryLink *link);
+/* "Charge to full this time" is in force on a charger. Off the charger the flag says nothing certain: firmware up to
+ * 1.0.7.22.1 keeps it after a finished full charge until the next insertion, which then ends that request. */
+BOOL TIOBatteryFullInForce(TIOBatteryLink *link);
 /* Each side's level as the glasses show it (TIOBatteryShownLevel), for the gauges and the Home card; -1 for none. Each
  * side takes the newer of the last readout's page 0 (RepSOC) and the last LIMIT reply's LEVEL word, where only a word
  * just read (below) competes with a readout (others never beat one). Words are not used
@@ -224,7 +236,8 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *link);
  * apart. A start replaces the one
  * before. A try sends nothing and stops when the link is down (observe's linkState 0), the connected peer is no longer
  * the one at the start, the log records
- * (its samples read both sides), the glasses lack the readout, or a readout of these glasses is known. `after` runs a
+ * (its samples read both sides), the glasses lack the readout, or a readout of these glasses is known. Only after a
+ * return to the app (active, below) are known levels read again, once they are old (levelsDue). `after` runs a
  * block later on the main queue (dispatch_after in the app); `done` runs after a levels read ends. */
 @interface TIOBatteryLevelsScheduler:NSObject
 - (instancetype)initWithLink:(TIOBatteryLink *)link recording:(BOOL(^)(void))recording after:(void(^)(NSTimeInterval seconds,dispatch_block_t block))after done:(void(^)(void))done;

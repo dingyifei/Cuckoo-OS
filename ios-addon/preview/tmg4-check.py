@@ -533,7 +533,7 @@ BATTERY_WORDS={'en':{'holdRow':'Hold','hold':'Measurement only','on':'On','off':
                      'both':'Both sides','holdGroup':'Measurement: hold charging','logGroup':'Battery log','rawGroup':'Raw values',
                      'leftPct':'Left %d%%','rightPct':'Right %d%%','leftName':'Left','rightName':'Right','noValue':'No value','leftValue':'Left %s','rightValue':'Right %s',
                      'held':'Held at 80%','target':'Stop charging at','saved':'Saved on the glasses','full':'Charge to full this time','needs':'Needs newer firmware',
-                     'heldLine':'Held while this phone is connected to the glasses.','readAt':'Read at 12:00:00. Pull down to read again.','readAtShort':'Read at 12:00:00',
+                     'heldLine':'The glasses keep this limit until they restart; the phone sends it again on each connect.','readAt':'Read at 12:00:00. Pull down to read again.','readAtShort':'Read at 12:00:00',
                      'readings':'All readings','capacity':'Capacity','cycles':'Cycles','temperature':'Temperature','voltage':'Voltage','choiceOff':'100% (off)',
                      'choiceFooter':'Each side stops charging at this level and charges again once it is 5 below it.',
                      'offLine':'Off: charges to full','unreadable':'This side did not give any value.','footerMain':'The cycle count is the most reliable figure.'},
@@ -542,7 +542,7 @@ BATTERY_WORDS={'en':{'holdRow':'Hold','hold':'Measurement only','on':'On','off':
                'both':'两侧','holdGroup':'测量：暂停充电','logGroup':'电池记录','rawGroup':'原始数值',
                'leftPct':'左侧 %d%%','rightPct':'右侧 %d%%','leftName':'左侧','rightName':'右侧','noValue':'无数值','leftValue':'左侧 %s','rightValue':'右侧 %s',
                'held':'保持在 80%','target':'充到此电量停止','saved':'已保存到眼镜','full':'本次充满','needs':'需要更新的固件',
-               'heldLine':'仅在这部手机连接眼镜时保持。','readAt':'读取时间 12:00:00。下拉可重新读取。','readAtShort':'读取时间 12:00:00',
+               'heldLine':'眼镜重启前会一直保持这个上限；手机在每次连接时重新发送。','readAt':'读取时间 12:00:00。下拉可重新读取。','readAtShort':'读取时间 12:00:00',
                'readings':'全部读数','capacity':'容量','cycles':'循环次数','temperature':'温度','voltage':'电压','choiceOff':'100%（关闭）',
                'choiceFooter':'每侧充到此电量即停止充电，降到比它低 5 个百分点后再继续充电。',
                'offLine':'关闭：充满为止','unreadable':'这一侧没有返回任何数值。','footerMain':'循环次数是最可靠的数字。'}}

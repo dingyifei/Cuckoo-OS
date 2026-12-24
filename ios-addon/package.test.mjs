@@ -943,6 +943,8 @@ test('battery: the Home card reads its levels without a lineTaken switch',()=>{
  const ui=fs.readFileSync(new URL('./BatteryInfoUI.m',import.meta.url),'utf8'),addon=fs.readFileSync(new URL('./Addon.m',import.meta.url),'utf8');
  assert.match(ui,/\nvoid TIOBatteryCachedState\(NSInteger \*left,NSInteger \*right,NSString \*\*line\)\{\n TIOBatteryLink \*l=Link\(\);TIOBatteryLevels v=TIOBatteryCardLevels\(l\);/);
  assert.match(addon,/TIOBatteryCachedState\(&left,&right,&line\);/);
+ // Nor does its state line outlive the glasses' answer: the card shows no time.
+ assert.match(ui,/\*line=TIOBatteryLevelsLine\(l\.limitStateCurrent\?LimitStatusNow\(l\):nil,v\);/);
  for(const f of ['BatteryInfo.h','BatteryInfo.m','BatteryInfoUI.h','BatteryInfoUI.m','Addon.m'])assert.doesNotMatch(fs.readFileSync(new URL('./'+f,import.meta.url),'utf8'),/lineTaken|CardLevelsForLine/,f);
 });
 // The glasses write 咕咕显示 and 咕咕导航 without a space since TMG27; the phone's own texts match. The release

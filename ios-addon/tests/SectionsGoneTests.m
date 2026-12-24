@@ -4,6 +4,8 @@
 // Flash copy has the same check in its own test. Glasses lock also: a page that opens sends one QUERY, and nothing without glasses.
 #import <UIKit/UIKit.h>
 #import "BatteryInfoUI.h"
+#import "TIODesign.h"
+#include "diagnostics.h"
 #import "GlassesLockUI.h"
 #import "GlassesTestBenchUI.h"
 #import "GlassesVersion.h"
@@ -75,8 +77,35 @@ static UITableViewController *Opened(UIViewController *c,NSInteger sections){
  if(page.tableView.numberOfSections!=sections)fprintf(stderr,"%s has %ld sections\n",NSStringFromClass(page.class).UTF8String,(long)page.tableView.numberOfSections);
  CHECK(page.tableView.numberOfSections==sections);return page;
 }
+
+static UIView *Named(UIView *view,NSString *name){if([view.accessibilityIdentifier isEqual:name])return view;for(UIView *v in view.subviews){UIView *found=Named(v,name);if(found)return found;}return nil;}
+static BOOL Says(UIView *view,NSString *key){if([view isKindOfClass:UILabel.class]&&[((UILabel *)view).text isEqual:TIOText(key)])return YES;for(UIView *v in view.subviews)if(Says(v,key))return YES;return NO;}
+/* A pill's tone, by its symbol's color. */
+static UIColor *Tone(UIView *view){if([view isKindOfClass:UIImageView.class])return [view.tintColor resolvedColorWithTraitCollection:UITraitCollection.currentTraitCollection];for(UIView *v in view.subviews){UIColor *c=Tone(v);if(c)return c;}return nil;}
+/* The Battery page after a finished "Charge to full this time", off the charger: glasses up to 1.0.7.22.1 still report it (flag 2) next to WHY
+   "no charger" on both sides. The page says they are not on a charger and offers a new full charge; one asked for there can be canceled. */
+static void FinishedFullCharge(void){
+ __block TBQCommand last={0};__block uint16_t flags=2,why=TBL_WHY_NO_SOURCE;__block __weak TIOBatteryLink *weak=nil;NSString *peer=@"glasses-full";
+ TIOBatteryLink *link=[[TIOBatteryLink alloc]initWithPeer:^{return peer;} allowed:^BOOL{return YES;} caps:^uint32_t{return TD_CAPS_TMG20;} send:^BOOL(NSData *data){
+  uint8_t raw[32],wire[74];TBQCommand q;CHECK(tba_uncarrier(data.bytes,data.length,raw,false)&&tbq_decode(raw,32,&q));last=q;
+  TBAReply r={.request=(uint16_t)q.request,.result=TBA_R_OK,.chip=q.chip,.page=q.page};
+  if(q.op==TBQ_OP_LIMIT){r.op=q.op;r.valid=TBL_VALID;r.words[TBL_W_TARGET]=80;r.words[TBL_W_FLAGS]=flags;r.words[TBL_W_WHY_LEFT]=r.words[TBL_W_WHY_RIGHT]=why;}
+  else for(unsigned i=0;i<TBA_WORDS;i++)if(tba_regs[q.page][i]!=TBA_NONE){r.valid|=(uint8_t)(1u<<i);r.words[i]=0x4000;}
+  tba_encode(raw,&r);tba_carrier(wire,raw,true);
+  [weak consume:@{@"eventType":@"messageReceived",@"message":@{@"deviceId":peer,@"businessId":@15,@"payload":[NSData dataWithBytes:wire length:74]}}];return YES;}];weak=link;
+ UITableViewController *page=(UITableViewController *)TIOBatteryPreviewController(@"limit");[page loadViewIfNeeded];page.view.frame=CGRectMake(0,0,390,800);[page setValue:link forKey:@"link"];
+ UIView *(^pill)(void)=^{return Named(page.tableView.tableHeaderView,@"battery-status");};NSIndexPath *full=[NSIndexPath indexPathForRow:1 inSection:0];
+ UITableViewCell *(^row)(void)=^{UITableViewCell *c=[page tableView:page.tableView cellForRowAtIndexPath:full];CHECK([c.accessibilityIdentifier isEqual:@"battery-limit-full"]);return c;};
+ [page viewWillAppear:YES];CHECK(link.limitKnown&&Says(pill(),@"battery.limit.status.idle")&&Says(row(),@"battery.row.limitFull"));
+ CHECK([Tone(pill()) isEqual:Tone(TIODesignStatusPill(TIODesignStatusNeutral,@"x"))]&&![Tone(pill()) isEqual:Tone(TIODesignStatusPill(TIODesignStatusOk,@"x"))]);
+ [page tableView:page.tableView didSelectRowAtIndexPath:full];CHECK(last.op==TBQ_OP_LIMIT&&last.flags==TBL_F_FULL_SET&&Says(pill(),@"battery.limit.status.idle")&&Says(row(),@"battery.row.limitFullCancel"));
+ [page tableView:page.tableView didSelectRowAtIndexPath:full];CHECK(last.flags==TBL_F_FULL_CLEAR&&Says(row(),@"battery.row.limitFull"));
+ /* On the charger the full charge is in force. */
+ why=TBL_WHY_FULL_ONCE;[page viewWillAppear:YES];CHECK(Says(pill(),@"battery.limit.status.full")&&Says(row(),@"battery.row.limitFullCancel"));
+}
 int main(void){@autoreleasepool{
  TIOSetUILanguageOverride(@"en");
+ FinishedFullCharge();
  /* The glasses are gone when the page appears: it asks them again and shows that none are connected. */
  for(NSArray *kind in @[@[@"ok",@3],@[@"readings-tmg18",@3],@[@"lab",@6]]){
   UITableViewController *page=Opened(TIOBatteryPreviewController(kind[0]),[kind[1] integerValue]);[page setValue:[TIOBatteryPreviewController(@"none") valueForKey:@"link"] forKey:@"link"];

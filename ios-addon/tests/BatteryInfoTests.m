@@ -92,9 +92,9 @@ static void Caps(void){
  assert(TIOBatteryHoldPeriods[0]==20&&TIOBatteryHoldPeriods[1]==120&&TIOBatteryHoldPeriods[2]==TBH_CAP_PERIODS);
 }
 
-typedef struct {BOOL leftDead,rightDead,blocked,unsafe,mute,wrongRequest,wrongChip,wrongOp,otherDevice;unsigned muteAfter,blockAfter;BOOL failSend;unsigned commands,reads;TBQCommand last;TBHold hold;uint64_t ticks;} Glasses;
+typedef struct {BOOL leftDead,rightDead,blocked,unsafe,mute,wrongRequest,wrongChip,wrongOp,otherDevice;unsigned muteAfter,blockAfter;BOOL failSend;unsigned commands,reads;uint16_t used;TBQCommand last;TBHold hold;uint64_t ticks;} Glasses;
 static int ChipRead(void *ctx,unsigned chip,uint16_t reg,uint16_t *out){
- Glasses *g=ctx;g->reads++;if((chip==0&&g->leftDead)||(chip==1&&g->rightDead))return -5;*out=(uint16_t)((chip?0x7000:0x3000)|reg);return 0;
+ Glasses *g=ctx;g->reads++;if((chip==0&&g->leftDead)||(chip==1&&g->rightDead))return -5;*out=(uint16_t)(((chip?0x7000:0x3000)|reg)-(reg==0x06?g->used:0));return 0;
 }
 static NSDictionary *Event(TBAReply r,NSString *peer){
  uint8_t raw[32],wire[74];tba_encode(raw,&r);tba_carrier(wire,raw,true);
@@ -350,6 +350,8 @@ static void Strings(void){
   NSString *t=[NSString stringWithFormat:TIOText(key),@"80%"];assert([t containsString:@"80%"]&&![t containsString:@"%@"]);}
  for(NSString *key in @[@"battery.limit.left",@"battery.limit.right"]){NSString *t=[NSString stringWithFormat:TIOText(key),@"held",@"80%"];assert([t containsString:@"held"]&&[t containsString:@"80%"]);}
  assert([TIOText(@"battery.limit.choiceOff") containsString:@"100"]);
+ /* The line under the limit: the glasses hold it without the phone, until a restart (battery_limit.c keeps it in RAM and asks for no link). */
+ assert([TIOTextForLanguage(@"battery.limit.held",@"en") containsString:@"until they restart"]&&[TIOTextForLanguage(@"battery.limit.held",@"zh") containsString:@"眼镜重启前"]);
  {NSString *t=[NSString stringWithFormat:TIOText(@"battery.limit.charger.asked"),@"USB",@"12",@"80%"];assert([t containsString:@"USB"]&&[t containsString:@"12"]&&[t containsString:@"80%"]&&![t containsString:@"%@"]);
   t=[NSString stringWithFormat:TIOText(@"battery.limit.charger.never"),@"USB"];assert([t containsString:@"USB"]&&![t containsString:@"%@"]);}
 }
@@ -599,6 +601,13 @@ static void Card(void){@autoreleasepool{
  /* Busy with anything else (a page's readout, a hold, a LIMIT): nothing sent, done at once. */
  {Fixture *f=[Fixture new];f->g.mute=YES;[f.link readAll:nil];assert(f.link.busy);NSUInteger n=f.wires.count;[f.link readLevels:f.cb];assert(f.done==1&&f.wires.count==n&&f.link.busy);[f.link cancel];}
 }}
+/* A full charge that ran, then glasses off the charger for ten hours: its flag, if they still send it, is not one in force. */
+static void FinishedFull(void){@autoreleasepool{
+ Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:80 flags:TBL_F_FULL_SET done:nil];assert(TIOBatteryLimitOffCharger(f.link)&&!TIOBatteryFullInForce(f.link));
+ for(unsigned c=0;c<2;c++)assert(!tbl_keepalive(&f->g.hold,(int)c,f->g.ticks,TBL_SOURCE_BOX,ChipRead,&f->g,NULL));
+ [f.link limit:0 flags:TBL_F_QUERY done:nil];assert(!TIOBatteryLimitOffCharger(f.link)&&TIOBatteryFullInForce(f.link));
+ f->g.ticks+=360000000;[f.link limit:0 flags:TBL_F_QUERY done:nil];assert(TIOBatteryLimitOffCharger(f.link)&&!TIOBatteryFullInForce(f.link));
+}}
 /* The levels read's scheduler (TIOBatteryLevelsScheduler) on a manual clock: each `after` is queued and run by
    the test. */
 @interface Later:NSObject
@@ -818,6 +827,40 @@ static void Reconnect(void){@autoreleasepool{
  /* A short drop keeping the id: down, up, read again. A return to the app with a readout known: nothing. */
  state=0;[c postNotificationName:LinkName object:nil];state=1;[c postNotificationName:LinkName object:nil];while([later runOne]){}assert(f.wires.count==6&&f.link.known);
  [c postNotificationName:ActiveName object:nil];while([later runOne]){}assert(f.wires.count==6);
+}}
+/* Glasses worn for hours over a link that stays up: a return to the app reads page 0 of each side again once it is older than
+   TIOBatteryOldSeconds, and nothing else does. */
+static void OldLevels(void){@autoreleasepool{
+ for(unsigned k=0;k<8;k++){@autoreleasepool{
+  NSNotificationCenter *c=[NSNotificationCenter new];Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;Later *later=[Later new];__block double now=1000;f.link.clock=^{return now;};__block unsigned refused=0;
+  TIOBatteryLevelsScheduler *sch=[[TIOBatteryLevelsScheduler alloc]initWithLink:f.link recording:^BOOL{return NO;} after:later.after done:nil];
+  [sch observe:c linkChanged:LinkName deviceChanged:DeviceName active:ActiveName linkState:^NSInteger{return 1;}];f.link.refused=^(uint8_t op,uint8_t flags,BOOL lost){(void)flags;assert(op==TBQ_OP_READ_PAGE&&!lost);refused++;};
+  [f.link readAll:nil];[f.link limit:80 flags:0 done:nil];assert(f.wires.count==15&&f.link.limitStateCurrent);
+  TIOBatterySide was[2]={[f.link side:0],[f.link side:1]};NSDate *readAt=f.link.readAt;NSInteger before=TIOBatteryCardLevels(f.link).level[0];f->g.used=0x1000;NSUInteger n=15;
+  /* Still fresh: a return sends nothing. */
+  now+=TIOBatteryOldSeconds-1;[c postNotificationName:ActiveName object:nil];while([later runOne]){}assert(f.wires.count==n&&f.link.limitStateCurrent&&!f.link.levelsDue);
+  /* An hour on, without a return to the app: nothing, also when the device id is set again. The limit's state is not shown any more. */
+  now+=3600;[c postNotificationName:DeviceName object:nil];while([later runOne]){}assert(f.wires.count==n&&f.link.levelsDue&&!f.link.limitStateCurrent);
+  if(k==1)f.allowed=NO;   /* a firmware stage */
+  if(k==2)f->g.mute=YES;
+  if(k==3)f->g.muteAfter=f->g.commands+1;   /* the left's page 0 back, the right's under way */
+  if(k==4)f->g.blocked=YES;
+  if(k==5)f->g.rightDead=YES;
+  if(k==7){f.peer=@"";[c postNotificationName:ActiveName object:nil];assert(!later.blocks.count);f.peer=@"glasses-19";[c postNotificationName:DeviceName object:nil];while([later runOne]){}assert(f.wires.count==n);}   /* no glasses at the return */
+  [c postNotificationName:ActiveName object:nil];if(k==6)[c postNotificationName:DeviceName object:nil];   /* the id set again before the read: it is still made */
+  if(k==3){[later runOne];assert(f.link.levelsReading&&f.wires.count==n+2);f->g.muteAfter=0;[f.link limit:80 flags:0 done:nil];n+=3;   /* the LIMIT goes out at once; the readout is as it was, and read a little later */
+   TIOBatterySide kept=[f.link side:0];assert(!memcmp(&kept,&was[0],sizeof kept)&&later.blocks.count==1);}
+  unsigned looks=0;while([later runOne]){assert(++looks<9);if(k==2)WaitIdle(f.link);}
+  NSUInteger sent=f.wires.count-n;TIOBatterySide is[2]={[f.link side:0],[f.link side:1]};printf("old levels %u: frames %lu refused %u\n",k,(unsigned long)sent,refused);
+  assert(f.link.known&&!f.link.busy&&[f.link.readAt isEqual:readAt]);
+  if(k==1||k==2||k==4){assert(sent==(k==1?0:4)&&refused==(k==4?4:0)&&!memcmp(is,was,sizeof is)&&f.link.levelsDue);   /* four tries at most, and the readout stays */
+   f.allowed=YES;f->g.mute=f->g.blocked=NO;[c postNotificationName:DeviceName object:nil];while([later runOne]){}assert(f.wires.count==n+sent);continue;}   /* the return is over: only the next one reads */
+  assert(sent==2&&!f.link.levelsDue&&f.link.limitStateCurrent==(k==3));
+  for(unsigned s=0;s<2;s++){TBQCommand q=Wire(f.wires[n+s]);assert(q.op==TBQ_OP_READ_PAGE&&q.chip==s&&!q.page);
+   assert(is[s].have==was[s].have&&is[s].at[0]==now&&!memcmp(is[s].valid+1,was[s].valid+1,TBA_PAGES-1)&&!memcmp(is[s].words+1,was[s].words+1,sizeof is[s].words-sizeof is[s].words[0])&&!memcmp(is[s].at+1,was[s].at+1,sizeof is[s].at-sizeof is[s].at[0]));}
+  TIOBatteryLevels v=TIOBatteryShownLevels(f.link);uint16_t w;assert(v.level[0]>0&&v.level[0]<before&&TIOBatteryWord(&is[1],TIOBatRepSOC,&w)==(k!=5)&&TIOBatteryWord(&is[1],TIOBatNCycles,&w));
+  [c postNotificationName:ActiveName object:nil];while([later runOne]){}assert(f.wires.count==n+2);
+ }}
 }}
 /* A return to the app while the glasses are out of range (the id stays set, the link is down) sends nothing;
    the link coming up then reads. */
@@ -1167,7 +1210,7 @@ static void Unsent(void){@autoreleasepool{
   assert(Limits(f,80)==3&&!a.pending&&[a.armedPeer isEqual:f.peer]);}
 }}
 int main(void){@autoreleasepool{signal(SIGABRT,FailedCheck);Unsent();AfterUnlock();ReviewedArms();NextArms();
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardOldLevels();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();FinishedFull();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();OldLevels();LinkDown();Label();CardOldLevels();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
  RemoveOwnSettings();
 }return 0;}

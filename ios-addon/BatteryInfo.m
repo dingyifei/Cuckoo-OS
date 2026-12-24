@@ -3,7 +3,7 @@
 #include "diagnostics.h"
 #include <math.h>
 
-const double TIOBatteryReplySeconds=3,TIOBatteryLabelMah=120,TIOBatteryLevelFreshSeconds=10;
+const double TIOBatteryReplySeconds=3,TIOBatteryLabelMah=120,TIOBatteryLevelFreshSeconds=10,TIOBatteryOldSeconds=300;
 const uint16_t TIOBatteryHoldPeriods[3]={20,120,1200};
 
 double TIOBatteryMah(uint16_t raw){return raw*0.25;}
@@ -128,6 +128,9 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
 - (NSUInteger)limitReplies{return _limitReplies;}
 - (double)limitAt{return _limitAt;}
 - (double)now{return _clock?_clock():Now();}
+- (BOOL)old:(double)at{double age=[self now]-at;return age<0||age>TIOBatteryOldSeconds;}
+- (BOOL)levelsDue{return !self.known||[self old:_sides[0].at[0]]||[self old:_sides[1].at[0]];}
+- (BOOL)limitStateCurrent{return self.limitKnown&&[self limitWord:TBL_W_TARGET]&&![self old:_limitAt];}
 - (void)finish:(NSString *)note result:(unsigned)result{
  uint8_t op=_holdOp;
  /* A staged read counts only with both page 0 replies (also ones that found a side unreadable). Cut short (a LIMIT, a
@@ -138,7 +141,9 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
     before it, or nothing known (the levels read then fills the card): never one side or none as current. */
  if(!op&&!_staged&&!_drop&&!((_sides[0].have&1)&&(_sides[1].have&1))){keep=NO;memcpy(_sides,_prevSides,sizeof _sides);_known=_prevKnown;}
  _drop=NO;
- if(!op&&keep){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
+ if(!op&&keep&&_levelsRead&&_known)for(unsigned c=0;c<TBA_CHIPS;c++){   /* newer levels for a readout already shown: page 0 alone, and readAt stays */
+  TIOBatterySide *s=&_sides[c],*n=&_stage[c];s->have|=1;s->valid[0]=n->valid[0];memcpy(s->words[0],n->words[0],sizeof s->words[0]);s->sentAt[0]=n->sentAt[0];s->at[0]=n->at[0];
+ }else if(!op&&keep){_readAt=[NSDate date];if(_staged){memcpy(_sides,_stage,sizeof _sides);_known=YES;}}
  _staged=NO;_levelsRead=NO;_note=note;_lastResult=result;_request=0;_holdOp=0;_epoch++;void(^done)(void)=_done;_done=nil;
  if(op==TBQ_OP_LIMIT){if(_holdEnded)_holdEnded(op,(uint16_t)(_limitTarget<<8|_limitFlags),result,result==TBA_R_OK?_limit:NULL);}
  else if(op&&_holdEnded)_holdEnded(op,_holdPeriods,result,result==TBA_R_OK?_hold:NULL);
@@ -165,8 +170,8 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  NSAssert(NSThread.isMainThread,@"main only");
  /* Unprompted, so stricter than readAll: only glasses whose capability bits are known to carry the readout. Silent:
     the note of the last readout stays as it was when nothing is sent. A readout of these glasses already known is left
-    as it is: two pages must not replace its seven. */
- if(self.busy||self.known||!_allowed()||!self.supported){if(done)done();return;}
+    as it is until its levels are old, and then gets a new page 0 alone (finish): two pages must not replace its seven. */
+ if(self.busy||!self.levelsDue||!_allowed()||!self.supported){if(done)done();return;}
  [self read:YES minimum:0 levels:YES done:done];
 }
 /* The link went down or came back: a read under way ends now (its epoch with it, so neither its timeout nor a late
@@ -295,6 +300,8 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  _step++;[self sendStep];return YES;
 }
 @end
+BOOL TIOBatteryLimitOffCharger(TIOBatteryLink *l){return l.limitKnown&&[l limitWord:TBL_W_WHY_LEFT]==TBL_WHY_NO_SOURCE&&[l limitWord:TBL_W_WHY_RIGHT]==TBL_WHY_NO_SOURCE;}
+BOOL TIOBatteryFullInForce(TIOBatteryLink *l){return l.limitKnown&&([l limitWord:TBL_W_FLAGS]&2)&&!TIOBatteryLimitOffCharger(l);}
 /* A LEVEL word was read just now only when that side's WHY comes from a level read within TBL_STALE_PERIODS (charging,
    held or under the VCell floor) and the reply itself is no older than that. Any other WHY (no charger, a full charge,
    a failed or unsafe read) leaves the word as it was when the glasses last read it. */
@@ -336,7 +343,8 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *l){
  return v;
 }
 @implementation TIOBatteryLevelsScheduler{TIOBatteryLink *_link;BOOL(^_recording)(void);void(^_after)(NSTimeInterval,dispatch_block_t);void(^_done)(void);NSUInteger _epoch;
- NSInteger(^_linkState)(void);NSInteger _linkWas;NSMutableArray *_observers;NSUInteger _ageEpoch;}
+ NSInteger(^_linkState)(void);NSInteger _linkWas;NSMutableArray *_observers;NSUInteger _ageEpoch;
+ BOOL _returned;}   /* since a return to the app, until its tries end: only then are known levels that are old read again */
 - (void)limitAnswered{
  NSUInteger mine=++_ageEpoch;TIOBatteryLink *l=_link;BOOL any=NO;
  for(unsigned c=0;c<2;c++)any|=l.limitKnown&&[l limitWord:TBL_W_TARGET]&&[l limitWord:TBL_W_LEVEL_LEFT+c]!=TBL_LEVEL_NONE&&LevelJustRead(l,c);
@@ -353,22 +361,23 @@ TIOBatteryLevels TIOBatteryCardLevels(TIOBatteryLink *l){
   /* Every time an id is set, also the same one again: after the stock app's disconnect call clears it (no notification)
      the link can come up before the id returns, and that start found no peer. The start skips a known readout. */
   if(s->_link.currentPeer.length)[s start:3 tries:3];}]];
- [_observers addObject:[center addObserverForName:active object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;typeof(self) s=weak;if(s&&s->_link.currentPeer.length)[s start:1 tries:3];}]];
+ [_observers addObject:[center addObserverForName:active object:nil queue:nil usingBlock:^(NSNotification *n){(void)n;typeof(self) s=weak;if(s&&s->_link.currentPeer.length){s->_returned=YES;[s start:1 tries:3];}}]];
 }
+- (BOOL)due{return _returned?_link.levelsDue:!_link.known;}
 - (instancetype)initWithLink:(TIOBatteryLink *)link recording:(BOOL(^)(void))recording after:(void(^)(NSTimeInterval,dispatch_block_t))after done:(void(^)(void))done{
  if((self=[super init])){_link=link;_recording=[recording copy];_after=[after copy];_done=[done copy];}return self;
 }
 - (void)start:(NSTimeInterval)delay tries:(unsigned)tries{
- NSString *peer=_link.currentPeer;NSUInteger mine=++_epoch;if(!peer.length)return;
+ NSString *peer=_link.currentPeer;NSUInteger mine=++_epoch;if(!peer.length){_returned=NO;return;}
  __weak typeof(self) weak=self;
  _after(delay,^{
   typeof(self) s=weak;if(!s||mine!=s->_epoch)return;TIOBatteryLink *l=s->_link;
   /* The id stays set while the glasses are out of range: with the link down nothing is sent, and the link coming up
      starts it again. Unknown (no link event yet) is tried, as the stock app only sends over a live link. */
-  if(![l.currentPeer isEqual:peer]||(s->_recording&&s->_recording())||l.unsupported||l.known||(s->_linkState&&s->_linkState()==0))return;
-  if(!l.supported||l.busy){if(tries)[s start:4 tries:tries-1];return;}
-  /* A levels read cut short leaves nothing known: the next look comes 4 s later, within the same tries. */
-  [l readLevels:^{typeof(self) t=weak;if(!t)return;if(t->_done)t->_done();if(mine==t->_epoch&&!t->_link.known&&tries)[t start:4 tries:tries-1];}];
+  if(![l.currentPeer isEqual:peer]||(s->_recording&&s->_recording())||l.unsupported||!s.due||(s->_linkState&&s->_linkState()==0)){s->_returned=NO;return;}
+  if(!l.supported||l.busy){if(tries)[s start:4 tries:tries-1];else s->_returned=NO;return;}
+  /* A levels read cut short leaves them due: the next look comes 4 s later, within the same tries. */
+  [l readLevels:^{typeof(self) t=weak;if(!t)return;if(t->_done)t->_done();if(mine!=t->_epoch)return;if(t.due&&tries)[t start:4 tries:tries-1];else t->_returned=NO;}];
  });
 }
 @end
