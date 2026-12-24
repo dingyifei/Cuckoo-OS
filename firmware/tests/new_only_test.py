@@ -70,7 +70,11 @@ REFUSED = {'ldr literal': '014b00bf', 'adr': '02a000bf', 'add rd, pc': '784400bf
            'bx lr': '704700bf', 'b': '00e000bf', 'b<c>': '00d000bf', 'cbz': '00b100bf', 'it': '08bf00bf',
            'pop {pc}': '10bd00bf', 'bl': 'fff7feff', 'b.w': 'fff7febf', 'b<c>.w': '00f00080', 'ldr.w literal': 'dff80800',
            'ldrd literal': 'dfe90201', 'vldr literal': '9fed020a', 'adr.w (addw)': '0ff20800', 'adr.w (subw)': 'aff20800',
-           'tbb': 'd0e801f0', 'ldr.w pc': 'd0f800f0', 'pop.w {pc}': 'bde81080', 'split 32-bit': 'b0b52de9', 'odd': 'b0b500'}
+           'tbb': 'd0e801f0', 'ldr.w pc': 'd0f800f0', 'pop.w {pc}': 'bde81080', 'split 32-bit': 'b0b52de9', 'odd': 'b0b500',
+           # The other forms of the same classes: each opcode bit that a class leaves open, and the second halfword of the four bytes.
+           'cbz +64': '00b300bf', 'cbnz': '00b900bf', 'cbnz +64': '00bb00bf', 'cbnz second': '00bf00b9', 'b<c> last condition': '00dd00bf',
+           'blx r0': '804700bf', 'cmp r0, pc': '784500bf', 'add pc, r0': '874400bf', 'mov pc, r0': '874600bf', 'tbh': 'd0e811f0',
+           'ldrb.w literal': '9ff80810', 'ldrh.w literal, back': '3ff80810', 'ldm {pc}': 'b0e80180', 'ldmdb {pc}': '30e90180'}
 ALLOWED = {'push; mov': '10b50446', 'push.w': '2de93040', 'mov.w #imm': '4ff00100', 'mrs': 'eff31080',
            'ldr imm5': '486800bf', 'nop; nop': '00bf00bf', 'sub sp': '82b000bf', 'pld': '90f800f0'}
 

@@ -1646,3 +1646,19 @@ test('the firmware page looks at the download folder when it opens and after the
  const src=f=>fs.readFileSync(new URL('./'+f,import.meta.url),'utf8');
  assert.equal(src('ExperimentalOTAFlash.m').split('if(!TIOOTACheckStops(YES,error))return NO;').length,2);assert.equal(src('ExperimentalOTAFeed.m').split('if(!TIOOTACheckStops(NO,error)){').length,2);
 });
+// The two checks of turbo-package.sh on the addon itself, cut out of the script and run on made-up files: it is the build of the release
+// asked for, with that release's stock package and the wire log, and what is signed is the very file that was checked.
+test('turbo-package.sh: an addon of another release, or one that changed after its check, stops the run',()=>{
+ const wrapper=fs.readFileSync(new URL('../scripts/turbo-package.sh',import.meta.url),'utf8'),part=(from,to)=>{const i=wrapper.indexOf('\n'+from),n=wrapper.indexOf(to,i);assert.ok(i>0&&n>i,from);return wrapper.slice(i,n+to.length);};
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'addon-check-')),good=(release='c41',stock='STOCK-1.0.7.22')=>`x\0ota release=${release}; firmware=TMG27; target Strix OS 1.0.7.22; package=${stock}; zip=x\0`;
+ const script='release=c41 stock_label=STOCK-1.0.7.22\nnm(){ printf "%s\\n" "$SYMBOLS"; }\n'+part('addon_check() {','\n}\n')+part('addon_unchanged() {','; }\n')+'"$@"\n';
+ const run=(call,text,env={})=>{const file=path.join(dir,'addon');fs.writeFileSync(file,text);return spawnSync('bash',['-uo','pipefail','-c',script,'x',call],{encoding:'utf8',env:{...process.env,ADDON:file,SYMBOLS:'0 T _TIOWireLogStart',...env}});};
+ const stops=(want,...a)=>{const r=run(...a);assert.notEqual(r.status,0,String(want));assert.match(r.stderr,want);};
+ try{
+  const r=run('addon_check',good());assert.equal(r.status,0,r.stderr);assert.equal(r.stdout,sha256(Buffer.from(good()))+'\n');
+  for(const text of [good('c410'),good()+good('c42')])stops(/addon is not release c41\n/,'addon_check',text);
+  stops(/addon does not carry package STOCK-1\.0\.7\.22\n/,'addon_check',good('c41','STOCK-1.0.6.11'));
+  stops(/the wire log is missing/,'addon_check',good(),{SYMBOLS:'0 T _TIOWireLogStartLater'});
+  assert.equal(run('addon_unchanged',good(),{addon_sha:sha256(Buffer.from(good()))}).status,0);stops(/addon changed after its check/,'addon_unchanged',good()+'!',{addon_sha:sha256(Buffer.from(good()))});
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
