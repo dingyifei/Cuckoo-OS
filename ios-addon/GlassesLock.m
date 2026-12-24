@@ -188,7 +188,7 @@ static NSString *ResultNote(unsigned op,unsigned result){
  if(!self.supported&&!self.undecided){[self refuse:self.absent op:TLK_OP_ACK_FAILURES done:done];return;}
  if(!self.known)shown=0;   /* a count of other glasses */
  __weak typeof(self) weak=self;
- [self query:^{typeof(self) s=weak;if([s readyFor:TLK_OP_ACK_FAILURES]&&s->_state.unacked<=shown)[s perform:(TLKCommand){.op=TLK_OP_ACK_FAILURES} done:done];else if(done)done();}];
+ [self query:^{typeof(self) s=weak;if([s readyFor:TLK_OP_ACK_FAILURES]&&s->_state.unacked==shown)[s perform:(TLKCommand){.op=TLK_OP_ACK_FAILURES} done:done];else if(done)done();}];
 }
 - (void)setPin:(NSString *)digits done:(void(^)(void))done{
  TLKCommand q={.op=TLK_OP_SET_PIN};if(!TIOLockParsePin(digits,q.pin)){[self refuse:TIOText(@"lock.pin.mismatch") op:TLK_OP_SET_PIN done:done];return;}

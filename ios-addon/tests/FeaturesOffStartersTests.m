@@ -175,6 +175,8 @@ static void Pin(void){
  Wrong=4;CHECK([Dismiss(page) isEqual:(@[@(TLK_OP_QUERY)])]&&Wrong==4&&Warns(page,4));
  Wrong=5;[(TIOGlassesLockLink *)[page valueForKey:@"link"] query:nil];Spin(0.05);Answer();CHECK(Warns(page,4));
  CHECK([Dismiss(page) isEqual:(@[@(TLK_OP_QUERY)])]&&Wrong==5&&Warns(page,5));
+ // A lower count is made of other tries: those on the card were cleared without the page knowing it, and two are new.
+ Wrong=2;CHECK([Dismiss(page) isEqual:(@[@(TLK_OP_QUERY)])]&&Wrong==2&&Warns(page,2));
  CHECK([Dismiss(page) isEqual:(@[@(TLK_OP_QUERY),@(TLK_OP_ACK_FAILURES)])]&&!Wrong&&Warns(page,0));
 }
 int main(int argc,char **argv){@autoreleasepool{

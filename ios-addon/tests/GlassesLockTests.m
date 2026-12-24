@@ -541,12 +541,16 @@ static void Dismiss(void){@autoreleasepool{
  assert(f.done==1&&!f.link.busy&&f.wires.count==2&&!Ops(f,TLK_OP_ACK_FAILURES)&&f->g.unacked==4&&f.link.model.wrong==4&&!f.link.note);
  /* That count seen: one read, then one ACK_FAILURES. */
  [f.link acknowledgeFailuresShown:4 done:f.cb];assert(f.done==2&&f.wires.count==4&&Ops(f,TLK_OP_ACK_FAILURES)==1&&!f->g.unacked&&!f.link.model.wrong&&f.link.lastOp==TLK_OP_ACK_FAILURES&&f.link.lastResult==TLK_R_OK);
+ /* A count below the one seen is made of other tries: 3 seen, cleared without the phone knowing (the answer to Dismiss lost, or another
+  * phone), then 2 new ones. They stay, and the phone has their count. */
+ f->g.unacked=3;[f.link query:nil];f->g.unacked=2;[f.link acknowledgeFailuresShown:3 done:f.cb];
+ assert(f.done==3&&Ops(f,TLK_OP_ACK_FAILURES)==1&&f->g.unacked==2&&f.link.model.wrong==2&&!f.link.note);
  /* The read refused or unanswered: nothing is cleared. */
  f->g.unacked=3;[f.link query:nil];unsigned acks=Ops(f,TLK_OP_ACK_FAILURES);
- f->g.blocked=YES;[f.link acknowledgeFailuresShown:3 done:f.cb];f->g.blocked=NO;assert(f.done==3&&f.link.lastResult==TLK_R_BLOCKED);
- f->g.mute=YES;[f.link acknowledgeFailuresShown:3 done:f.cb];Pass(TIOLockReplySeconds);f->g.mute=NO;assert(f.done==4&&!f.link.busy&&f.link.lastResult==TIOLockResultNoReply);
+ f->g.blocked=YES;[f.link acknowledgeFailuresShown:3 done:f.cb];f->g.blocked=NO;assert(f.done==4&&f.link.lastResult==TLK_R_BLOCKED);
+ f->g.mute=YES;[f.link acknowledgeFailuresShown:3 done:f.cb];Pass(TIOLockReplySeconds);f->g.mute=NO;assert(f.done==5&&!f.link.busy&&f.link.lastResult==TIOLockResultNoReply);
  /* Other glasses since the count was shown: theirs is not cleared. */
- [f.link query:nil];f.peer=@"glasses-other";[f.link acknowledgeFailuresShown:3 done:f.cb];assert(f.done==5&&f.link.known&&f.link.model.wrong==3);
+ [f.link query:nil];f.peer=@"glasses-other";[f.link acknowledgeFailuresShown:3 done:f.cb];assert(f.done==6&&f.link.known&&f.link.model.wrong==3);
  assert(Ops(f,TLK_OP_ACK_FAILURES)==acks&&f->g.unacked==3);
 }}
 int main(void){@autoreleasepool{
