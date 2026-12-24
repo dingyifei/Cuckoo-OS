@@ -24,7 +24,7 @@ Against C43 + 1.0.7.22.1.
 
 | Feature | What it does |
 |---|---|
-| Glasses screenshot | Cuckoo › Settings › Developer › Glasses screenshot ("眼镜截图") takes a picture of what the glasses draw for one eye, at once or after 5 seconds. The last picture is deleted from the phone after 24 hours; until then you can save or share it ([how it works](../docs/screenshot-design.md)) |
+| Glasses screenshot | Cuckoo › Settings › Developer › Glasses screenshot ("眼镜截图") takes a picture of what the glasses draw for one eye, at once or after 5 seconds. The last picture is deleted from the phone after 24 hours, or when the app next runs after that; until then you can save or share it ([how it works](../docs/screenshot-design.md)) |
 | Your song on Main | Main can show the title of the song that plays on the iPhone, in any app. Turn on "Now playing" ("正在播放") for Main under Cuckoo › Glasses › Dashboard, then tap Send to glasses ([guide](../docs/dashboard.md#main)) |
 | A line in the menu | With one app at a time, a line under Music, Pomodoro and Cuckoo Nav says what runs: the song, the time left or the way left, or that the phone is not connected |
 | Large text in pixel letters | All seven large labels: the distance to the next turn, the messages of the PIN page, the percentages of the Mac card, Pomodoro's time, the tuner's note, the camera's zoom and a mini-app's 28 px text. At the text size Medium, the 16 px text of RayNeo's pages too ([details](#text-size-and-pixel-text)) |
@@ -142,8 +142,8 @@ The limits of the Dashboard page and of the layouts are in the [guide](../docs/d
 
 **Music from any app**
 
-- If the iPhone or the connection refuses a step while music from any app starts, it stays off until the next connection.
-- There is no off switch in any build. Only the boot guard turns it off. It starts about 30 s after each start.
+- If the iPhone or the connection refuses a step while music from any app starts, it stays off until the next connection. In a rare case, an answer from the iPhone that no step of ours waits for, it stays off until the glasses restart.
+- There is no off switch in any build. The boot guard can turn it off too. Music from any app starts about 30 s after each start.
 - A Bluetooth "services changed" message from the iPhone during the first search on a connection keeps music from any app off until the next connection. Later on a connection it pauses and resumes by itself, but not after three failed tries on that connection, or 32 since the glasses started.
 - The controls need a moment after a connect: about 8 s. Until then the phone shows no buttons, and a key on the glasses shows its symbol but does nothing. (older)
 - A command can arrive late when the iPhone's link is busy, by several seconds. The glasses then report no answer, and the command may still take effect. Until the late answer comes, or for 10 s, the phone sends no other command. (older)
