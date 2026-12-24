@@ -599,6 +599,7 @@ if selected('tile-layout'):
 # All four phone models against the matching in-memory glasses.
 test('tile-model',['tests/TileModelTests.m','MenuLayout.m','menu_config.c','tile_models.c','tile_model_v1.c','tile_model_v2.c','tile_model_v3.c','tile_model_v4.c'],extra=['-DTIO_TILE_GLASSES=1'])
 test('apple-ai-core',['AppleAICoreTests.m','AppleAICore.m'])
+catalyst_test('recording-transcribe',['tests/RecordingTranscribeTests.m','AppleAICore.m'],extra=['-DTIO_APPLE_AI=1','-Wno-incompatible-pointer-types','-framework','Speech','-framework','AVFoundation'])   # Transcribe on device with Apple's recogniser stubbed: silent pieces are empty text, a later failure keeps the finished pieces, Auto looks past silence for the language, a recording without speech says so
 test('no-network-turn',['tests/NoNetworkTurnTests.m','NoNetworkTurn.m','NoNetworkTurnHost.m','Core.m'],extra=['-framework','Network','-DTIO_NO_NETWORK_TESTING=1'])
 test('catalog',['ResearchCatalogTests.m','ResearchCatalog.m','FeatureList.m'],[],['-framework','AppKit','-DTIO_MAPKIT_ENABLED=1','-DTIO_IMAGE_RX_LAB=1','-DTIO_DISPLAY_PHONE=1','-DTIO_DISPLAY_FLASH=1'])
 test('research-catalog-apple',['ResearchCatalogTests.m','ResearchCatalog.m','FeatureList.m','AppleAICore.m'],[],['-framework','AppKit','-DTIO_MAPKIT_ENABLED=1','-DTIO_IMAGE_RX_LAB=1','-DTIO_DISPLAY_PHONE=1','-DTIO_DISPLAY_FLASH=1','-DTIO_APPLE_AI=1'])

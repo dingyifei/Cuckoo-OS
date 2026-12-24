@@ -12,6 +12,7 @@ import Foundation
     private var generation = 0
     private var observers: [NSObjectProtocol] = []
     private var previous: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions, String?)?
+    private var previousNoAlerts: Bool?
     private var prepared = false
     private var preparing = false
     private var pipeline: CaptionAudioPipeline?
@@ -33,6 +34,9 @@ import Foundation
         do {
             // HFP prioritizes latency. A2DP is not a microphone selection mechanism.
             try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothHFP])
+            // A call shown as a banner rings without taking the microphone; answering it still does.
+            previousNoAlerts = session.prefersNoInterruptionsFromSystemAlerts
+            try? session.setPrefersNoInterruptionsFromSystemAlerts(true)
             try session.setActive(true)
             prepared = true
             return (session.availableInputs ?? []).map { Port(uid: $0.uid, name: $0.portName, type: $0.portType.rawValue) }
@@ -69,7 +73,9 @@ import Foundation
                 self.fail("input_route_changed", epoch: epoch)
             }
         })
-        observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] _ in
+        observers.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            // The end of an interruption is reported too; only its beginning takes the microphone.
+            guard note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue else { return }
             Task { @MainActor [weak self] in self?.fail("audio_interrupted", epoch: epoch) }
         })
         do { try engine.start() } catch { stop(); throw error }
@@ -88,6 +94,9 @@ import Foundation
             try? session.setCategory(previous.0, mode: previous.1, options: previous.2)
             try? session.setPreferredInput(session.availableInputs?.first { $0.uid == previous.3 })
         }
+        // Ours alone, so it goes back whoever owns the category now.
+        if let previousNoAlerts { try? session.setPrefersNoInterruptionsFromSystemAlerts(previousNoAlerts) }
+        previousNoAlerts = nil
         prepared = false; previous = nil; selectedUID = ""
     }
     private func fail(_ code: String, epoch: Int) { guard generation == epoch else { return }; stop(); onFailure?(code) }

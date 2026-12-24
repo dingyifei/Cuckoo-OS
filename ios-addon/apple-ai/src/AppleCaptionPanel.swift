@@ -27,7 +27,7 @@ import Translation
     private var direction = "en-zh", glasses = false, hostAvailable = false
     private var ports: [CaptionMicrophoneInput.Port] = [], portUID = "", portName = ""
     private var active = false, starting = false, preparing = false, generation = 0
-    /// Captions stopped because the app went to the background: one tap on the bar starts them again. The idle confirmation
+    /// Captions stopped because the app went to the background or a call took the microphone: one tap on the bar starts them again. The idle confirmation
     /// is skipped only for phone-only captions; with glasses sync the host needs a fresh one (the glasses may have moved on).
     private var resumable = false
     private var sid = "", state = "", original = "", translated = "", sent = ""
@@ -52,10 +52,12 @@ import Translation
         footer.button.addTarget(self, action: #selector(toggleSession), for: .touchUpInside)
         refresh(); refreshResources()
         mic.onBuffer = { [weak self] buffer in self?.speech.offer(buffer) }
-        mic.onFailure = { [weak self] _ in guard let self else { return }; self.stop(self.t("Microphone route changed; capture stopped.", "麦克风输入已改变，已停止收音。")) }
+        mic.onFailure = { [weak self] code in guard let self else { return }
+            if code == "audio_interrupted" { self.pause(self.t("A call or another app took the microphone, so captions stopped. Tap Resume captions to continue.", "来电或其他 App 占用了麦克风，字幕已停止。轻点“继续字幕”即可继续。")); return }
+            self.stop(self.t("Microphone route changed; capture stopped.", "麦克风输入已改变，已停止收音。")) }
         speech.onText = { [weak self] text, final in self?.receive(text, final: final) }
         speech.onFailure = { [weak self] _ in guard let self else { return }; self.stop(self.t("Speech capture stopped. Check resources and the microphone route.", "收音已停止，请检查语音资源和麦克风输入。")) }
-        // Control Center, a banner or a call only make the app inactive: captions keep going. They stop when the app really
+        // Control Center, a banner or a ringing call only make the app inactive: captions keep going. They stop when the app really
         // enters the background (nothing listens or reaches the glasses from there), and one tap resumes them.
         NotificationCenter.default.addObserver(self, selector: #selector(enteredBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
     }
@@ -106,16 +108,16 @@ import Translation
     public override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); stop(t("Stopped", "已停止")) }
     @objc private func enteredBackground() {
         guard active || starting else { return }
-        stop(t("Captions stopped when the app went to the background. Tap Resume captions to continue.", "App 进入后台时字幕已停止。轻点“继续字幕”即可继续。"))
-        resumable = true; if isViewLoaded { refresh() }
+        pause(t("Captions stopped when the app went to the background. Tap Resume captions to continue.", "App 进入后台时字幕已停止。轻点“继续字幕”即可继续。"))
     }
+    private func pause(_ reason: String) { stop(reason); resumable = true; if isViewLoaded { refresh() } }
     public override func numberOfSections(in tableView: UITableView) -> Int { 2 }
     public override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { section == 0 ? 3 : 2 }
     public override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         [t("Session", "会话"), t("Resources", "资源")][section]
     }
     public override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        section == 0 ? (state.isEmpty ? nil : state) : t("Prepare the source speech and translation packs before starting. Audio is not saved. Sessions stop after 20 minutes.", "请先准备源语言的语音及翻译资源。不保存音频，会话在 20 分钟后停止。")
+        section == 0 ? (state.isEmpty ? nil : state) : t("Prepare the source speech and translation packs before starting. Audio is not saved. Sessions stop after 20 minutes, or when you lock the phone.", "请先准备源语言的语音及翻译资源。不保存音频，会话在 20 分钟后或锁定手机时停止。")
     }
     public override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let unavailable = indexPath.section == 0 && indexPath.row == 2 && !hostAvailable
@@ -202,6 +204,7 @@ import Translation
     }
     private func start() {
         guard !active, !starting, !preparing else { return }; starting = true; resumable = false; generation += 1; let epoch = generation
+        _ = AppleCaptionHost.call("hold")   // the screen stays on; stop() releases it
         state = t("Starting on-device speech…", "正在启动本机语音…"); refresh()
         startTask = Task { [weak self] in guard let self else { return }
             do {
@@ -253,6 +256,7 @@ import Translation
         generation += 1; starting = false; active = false; resumable = false; startTask?.cancel(); startTask = nil; timer?.invalidate(); timer = nil
         mic.stop(); speech.stop(); translator.cancel(); translationTask?.cancel(); translationTask = nil; pending = []
         if !sid.isEmpty { _ = AppleCaptionHost.call("stop", ["sid": sid]); sid = "" }
+        _ = AppleCaptionHost.call("release")
         state = reason; if isViewLoaded { refresh() }
     }
 }

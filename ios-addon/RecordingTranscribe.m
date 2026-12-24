@@ -12,6 +12,8 @@
 @property(atomic) dispatch_semaphore_t waiter;
 @property(nonatomic) dispatch_queue_t queue;
 @end
+// The recogniser's word for a stretch without speech (SFSpeechRecognitionTask.h): an empty answer, not a failure.
+static BOOL NoSpeech(NSError *error){return error.code==1110&&[error.domain isEqual:@"kAFAssistantErrorDomain"];}
 @implementation TIORecordingTranscriber
 - (instancetype)init{if((self=[super init]))_queue=dispatch_queue_create("io.turboio.apple.transcribe",DISPATCH_QUEUE_SERIAL);return self;}
 - (void)cancel{self.cancelled=YES;id task=self.activeTask;SEL cancel=NSSelectorFromString(@"cancel");if([task respondsToSelector:cancel])((void(*)(id,SEL))objc_msgSend)(task,cancel);dispatch_semaphore_t waiter=self.waiter;if(waiter)dispatch_semaphore_signal(waiter);}
@@ -23,12 +25,12 @@
     SFSpeechAudioBufferRecognitionRequest *request=[SFSpeechAudioBufferRecognitionRequest new];request.requiresOnDeviceRecognition=YES;request.shouldReportPartialResults=NO;request.addsPunctuation=YES;
     dispatch_semaphore_t semaphore=dispatch_semaphore_create(0);self.waiter=semaphore;NSObject *lock=[NSObject new];__block BOOL finished=NO;__block NSString *text=nil,*failure=nil;
     SFSpeechRecognitionTask *task=[recognizer recognitionTaskWithRequest:request resultHandler:^(SFSpeechRecognitionResult *result,NSError *error){
-        @synchronized(lock){if(finished)return;if(error||result.isFinal){finished=YES;text=result.bestTranscription.formattedString;failure=error?@"other":nil;dispatch_semaphore_signal(semaphore);}}
+        @synchronized(lock){if(finished)return;if(error||result.isFinal){finished=YES;text=result.bestTranscription.formattedString;failure=error&&!NoSpeech(error)?@"other":nil;dispatch_semaphore_signal(semaphore);}}
     }];self.activeTask=task;
     AVAudioFramePosition left=MIN(frames,file.length-file.framePosition);NSError *readError=nil;
     while(left>0&&!self.cancelled){@autoreleasepool{
         AVAudioFrameCount count=(AVAudioFrameCount)MIN(left,4096);AVAudioPCMBuffer *buffer=[[AVAudioPCMBuffer alloc]initWithPCMFormat:file.processingFormat frameCapacity:count];
-        if(!buffer||![file readIntoBuffer:buffer frameCount:count error:&readError]||!buffer.frameLength)break;
+        if(!buffer||![file readIntoBuffer:buffer frameCount:count error:&readError]||!buffer.frameLength){if(readError.code==-39)readError=nil;break;}   // eofErr: a file may end before its stated length
         [request appendAudioPCMBuffer:buffer];left-=buffer.frameLength;
     }}
     [request endAudio];long timeout=dispatch_semaphore_wait(semaphore,dispatch_time(DISPATCH_TIME_NOW,120*NSEC_PER_SEC));
@@ -59,7 +61,10 @@
             if(!audio||rate<=0||audio.length<=0){code=@"decodeFailed";break;}
             AVAudioFramePosition cap=MIN(audio.length,(AVAudioFramePosition)(rate*14400));
             NSString *locale=[language isEqual:@"zh"]?@"zh-CN":@"en-US";
-            if([language isEqual:@"auto"]){NSString *probeCode=nil;NSString *probe=[self recognize:audio locale:@"zh-CN" frames:(AVAudioFramePosition)(rate*30) code:&probeCode];if([probeCode isEqual:@"cancelled"]){code=probeCode;break;}locale=probe.length?TIOTranscriptLocaleFromProbe(probe):@"en-US";audio.framePosition=0;}
+            if([language isEqual:@"auto"]){NSString *probeCode=nil,*probe=nil;
+                // Silence says nothing about the language: ask the next 30 s, for at most 5 minutes.
+                for(int i=0;i<10&&!probe.length&&!probeCode&&audio.framePosition<cap;i++)probe=[self recognize:audio locale:@"zh-CN" frames:(AVAudioFramePosition)(rate*30) code:&probeCode];
+                if([probeCode isEqual:@"cancelled"]){code=probeCode;break;}locale=probe.length?TIOTranscriptLocaleFromProbe(probe):@"en-US";audio.framePosition=0;}
             // Prefer installed SpeechTranscriber assets, then retain the on-device SFSpeech path.
             if(TIOAppleAILoaded()&&audio.length<=cap){
                 dispatch_semaphore_t ready=dispatch_semaphore_create(0);self.waiter=ready;NSObject *lock=[NSObject new];__block BOOL installed=NO,closed=NO;
@@ -76,11 +81,16 @@
                 self.waiter=nil;if(self.cancelled){code=@"cancelled";break;}
             }
             NSMutableArray *segments=[NSMutableArray new];
-            while(audio.framePosition<cap&&!self.cancelled){AVAudioFramePosition start=audio.framePosition;NSString *text=[self recognize:audio locale:locale frames:MIN((AVAudioFramePosition)(rate*50),cap-start) code:&code];if(!text)break;[segments addObject:@{@"t":@((double)start/rate),@"text":text}];stage(@"transcribing",MIN(1,(double)audio.framePosition/cap));}
+            while(audio.framePosition<cap&&!self.cancelled){AVAudioFramePosition start=audio.framePosition;NSString *text=[self recognize:audio locale:locale frames:MIN((AVAudioFramePosition)(rate*50),cap-start) code:&code];
+                // A failure after some text keeps that text and says where it ends.
+                if(!text){if(!self.cancelled&&TIOTranscriptMarkdown(segments).length){[segments addObject:@{@"t":@((double)start/rate),@"text":TAIText(@"Transcription stopped here. The rest of the recording is missing.",/*i18n:keep*/@"转写在此处停止，后面的内容缺失。")}];code=nil;}break;}
+                if(audio.framePosition<=start)break;   // the file ended
+                [segments addObject:@{@"t":@((double)start/rate),@"text":text}];stage(@"transcribing",MIN(1,(double)audio.framePosition/cap));}
             if(self.cancelled)code=@"cancelled";if(!code)markdown=TIOTranscriptMarkdown(segments);
         }while(NO);
+        if(!code&&!markdown.length)code=@"noSpeech";
         if(directory)[NSFileManager.defaultManager removeItemAtURL:directory error:NULL];
-        dispatch_async(dispatch_get_main_queue(),^{completion(markdown,code?TIOAppleErrorMessage(code):nil);});
+        dispatch_async(dispatch_get_main_queue(),^{completion(code?nil:markdown,code?TIOAppleErrorMessage(code):nil);});
     }});
 }
 @end

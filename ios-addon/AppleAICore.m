@@ -33,6 +33,7 @@ if([code isEqual:@"cancelled"])return TAIText(@"Canceled.",/*i18n:keep*/@"已取
 if([code isEqual:@"assetsMissing"])return TAIText(@"Prepare the speech or translation packs first.",/*i18n:keep*/@"请先准备语音或翻译资源。");
 if([code isEqual:@"localeUnsupported"])return TAIText(@"On-device speech is unavailable for this language.",/*i18n:keep*/@"此语言的本机语音识别不可用。");
 if([code isEqual:@"decodeFailed"])return TAIText(@"Audio decoding failed; FFmpegKit may be unavailable.",/*i18n:keep*/@"音频解码失败，FFmpegKit 可能不可用。");
+if([code isEqual:@"noSpeech"])return TAIText(@"No speech was found in this recording.",/*i18n:keep*/@"这段录音中没有识别到语音。");
 if([code isEqual:@"notAuthorized"])return TAIText(@"Allow speech recognition and microphone access in Settings.",/*i18n:keep*/@"请在设置中允许语音识别和麦克风访问。");
 if([code isEqual:@"other"])return TAIText(@"Apple AI could not complete this request.",/*i18n:keep*/@"Apple 智能无法完成此请求。");
 return TIOAppleErrorMessage(@"other");}

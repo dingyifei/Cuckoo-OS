@@ -9,6 +9,7 @@
 #import "NavigationSubtitleHUD.h"
 #import "SubtitleHUDCore.h"
 #import "DisplayPhoneUI.h"
+#import "TIOScreenHold.h"
 static NSDictionary *(^TIOCaptionHostCallback(void))(NSString *,NSDictionary *) {
     return [^NSDictionary *(NSString *operation,NSDictionary *args){
                     if(!NSThread.isMainThread)return @{@"available":@NO};
@@ -23,6 +24,8 @@ static NSDictionary *(^TIOCaptionHostCallback(void))(NSString *,NSDictionary *) 
                         if(!TIOSubtitleConfirmIdle())return @{};
                         return @{@"sid":TIOSubtitleLiveCaptionStart()?:@""};
                     }
+                    // While captions run: a phone that locks by itself would end them.
+                    if([operation isEqual:@"hold"]||[operation isEqual:@"release"]){TIOScreenHold(@"captions",[operation isEqual:@"hold"]);return @{};}
                     NSString *sid=[args[@"sid"] isKindOfClass:NSString.class]?args[@"sid"]:@"";
                     if([operation isEqual:@"text"]&&[args[@"text"] isKindOfClass:NSString.class])return @{@"ok":@(TIOSubtitleNavigationText(sid,args[@"text"]))};
                     if([operation isEqual:@"stop"])TIOSubtitleNavigationStop(sid,TIOText(@"用户结束本机字幕"));
