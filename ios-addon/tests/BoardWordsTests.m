@@ -93,7 +93,7 @@ static void Rows(void) {
     // Glasses that were never asked are "not connected" for the link, and still have their own line and button. From here each state wins over the ones after it.
     s = Ended(TIOBoardWorkSend, TIOBoardOutcomeStorage);
     s.guard = (TIOBoardGuard){.state = TIOBoardGuardOff, .off = 1}; s.phase = TIOBoardPhaseSending; s.canCancel = YES; s.updating = TDInstallConfirmed; s.unasked = YES; s.refused = YES; s.ability = TIOBoardAbilityNotConnected;
-    BAR(s, @"Cuckoo OS hasn't asked these glasses yet", @"咕咕OS 尚未询问过这副眼镜", @"Ask these glasses", @"询问这副眼镜", TIOBoardDoFirstAsk, YES, TIOBoardToneQuiet);
+    BAR(s, @"Cuckoo OS hasn't asked these glasses yet", @"咕咕OS 尚未检测过这副眼镜", @"Ask these glasses", @"检测这副眼镜", TIOBoardDoFirstAsk, YES, TIOBoardToneQuiet);
     // The authorization of an install forgets the glasses, so a started or stopped one comes with unasked glasses, and they are gone while they restart. No question goes out then.
     s.updating = TDInstallStarted;
     BAR(s, @"An install was started. Leave RayNeo open until the glasses have restarted and reconnected. Then close it completely and open it again.", @"安装已开始。请保持 RayNeo 打开，直到眼镜重启并重新连接，然后完全关闭并重新打开它。", SEND, NO, TIOBoardToneQuiet);
@@ -102,7 +102,7 @@ static void Rows(void) {
     BAR(s, @"The install stopped. Close RayNeo completely and open it again.", @"安装已停止。请完全关闭并重新打开 RayNeo。", SEND, NO, TIOBoardToneWarn);
     SAYS(TIOBoardResetReason(&s), @"Install stopped", @"安装已停止");
     s.updating = TDInstallConfirmed;   // the question's answer says how to go on
-    SAYS(TIOBoardResetReason(&s), @"Not asked yet", @"尚未询问");
+    SAYS(TIOBoardResetReason(&s), @"Not asked yet", @"尚未检测");
     s.unasked = NO;
     BAR(s, @"Glasses not connected", @"眼镜未连接", SEND, NO, TIOBoardToneQuiet);
     s.ability = TIOBoardAbilityAsking;
@@ -118,9 +118,9 @@ static void Rows(void) {
     s.work = TIOBoardWorkReset;
     BAR(s, @"Going back to the built-in layout…", @"正在恢复内置布局…", SEND, NO, TIOBoardToneQuiet);
     s.work = TIOBoardWorkRead; s.phase = TIOBoardPhaseReading;
-    BAR(s, @"Asking the glasses…", @"正在询问眼镜…", SEND, NO, TIOBoardToneQuiet);
+    BAR(s, @"Asking the glasses…", @"正在检测眼镜…", SEND, NO, TIOBoardToneQuiet);
     s.ability = TIOBoardAbilityNotKnown;   // they answered, and refused
-    BAR(s, @"Unfold and unlock the glasses, go to their home page, and keep this app open. If that doesn't help, restart the glasses.", @"请展开并解锁眼镜，回到眼镜首页，并保持本应用打开。如仍无效，请重启眼镜。", RETRY, TIOBoardDoAskStatus, YES, TIOBoardToneWarn);
+    BAR(s, @"Unfold and unlock the glasses, go to their home page, and keep this app open. If that doesn't help, restart the glasses.", @"请展开并解锁眼镜，回到眼镜首页，并保持本 App 打开。如仍无效，请重启眼镜。", RETRY, TIOBoardDoAskStatus, YES, TIOBoardToneWarn);
     s.refused = NO;
     BAR(s, @"The glasses didn't answer", @"眼镜没有回应", RETRY, TIOBoardDoAskStatus, YES, TIOBoardToneWarn);
     s.ability = TIOBoardAbilityNeedsFirmware;
@@ -132,11 +132,11 @@ static void Rows(void) {
     s.phase = TIOBoardPhaseIdle; s.outcome = TIOBoardOutcomeNoAnswer;
     BAR(s, @"Couldn't read the layout. The glasses didn't answer.", @"无法读取布局。眼镜没有回应。", RETRY, TIOBoardDoRead, YES, TIOBoardToneWarn);
     s.work = TIOBoardWorkSend;
-    BAR(s, @"The glasses kept restarting, so they switched this dashboard off and show RayNeo's instead", @"眼镜反复重启，因此关闭了此仪表盘，改为显示 RayNeo 的仪表盘", RESET, YES, TIOBoardToneWarn);
+    BAR(s, @"The glasses kept restarting, so they switched this dashboard off and show RayNeo's instead", @"眼镜反复重启，因此关闭了此仪表盘，改为显示 RayNeo 的看板", RESET, YES, TIOBoardToneWarn);
     s.work = TIOBoardWorkReset;   // the only way out failed: that has to be said
     BAR(s, @"Not reset. The glasses didn't answer.", @"未恢复。眼镜没有回应。", RESET, YES, TIOBoardToneBad);
     s.outcome = TIOBoardOutcomeNone; s.guard.off = 2;
-    BAR(s, @"The glasses switched this dashboard off and show RayNeo's instead", @"眼镜已关闭此仪表盘，改为显示 RayNeo 的仪表盘", RESET, YES, TIOBoardToneWarn);
+    BAR(s, @"The glasses switched this dashboard off and show RayNeo's instead", @"眼镜已关闭此仪表盘，改为显示 RayNeo 的看板", RESET, YES, TIOBoardToneWarn);
     s.guard = (TIOBoardGuard){.state = TIOBoardGuardBackNextStart}; s.outcome = TIOBoardOutcomeResetDone;
     BAR(s, @"This dashboard comes back when the glasses next start", @"眼镜下次启动后会恢复此仪表盘", SEND, NO, TIOBoardToneGood);
     s.guard.state = TIOBoardGuardNotKnown; s.outcome = TIOBoardOutcomeNotReady;
@@ -144,7 +144,7 @@ static void Rows(void) {
     s = Ended(TIOBoardWorkSend, TIOBoardOutcomeNoAnswer); s.guard.state = TIOBoardGuardSetAside; s.foreign = YES;
     BAR(s, @"Not saved. The glasses didn't answer.", @"未保存。眼镜没有回应。", AGAIN, YES, TIOBoardToneBad);
     s.edited = YES;
-    BAR(s, @"The layout on the glasses comes from a newer version of this app. Sending replaces it.", @"眼镜上的布局由本应用的更新版本创建。发送会替换它。", SEND, YES, TIOBoardToneWarn);
+    BAR(s, @"The layout on the glasses comes from a newer version of this app. Sending replaces it.", @"眼镜上的布局由本 App 的更新版本创建。发送会替换它。", SEND, YES, TIOBoardToneWarn);
     s.foreign = NO;
     BAR(s, @"The glasses kept restarting, so they went back to the built-in layout", @"眼镜反复重启，因此改用了内置布局", SEND, YES, TIOBoardToneWarn);
     s.guard.state = TIOBoardGuardNormal;
@@ -198,7 +198,7 @@ static void Stops(void) {
         assert([reset.line hasPrefix:Zh ? @"未恢复。" : @"Not reset. "] && reset.action == TIOBoardDoReset && reset.enabled);
     }
     TIOBoardBarState s = Ended(TIOBoardWorkSend, TIOBoardOutcomeBlocked);
-    BAR(s, @"Not saved. Unfold and unlock the glasses, go to their home page, and keep this app open. If that doesn't help, restart the glasses.", @"未保存。请展开并解锁眼镜，回到眼镜首页，并保持本应用打开。如仍无效，请重启眼镜。", AGAIN, YES, TIOBoardToneBad);
+    BAR(s, @"Not saved. Unfold and unlock the glasses, go to their home page, and keep this app open. If that doesn't help, restart the glasses.", @"未保存。请展开并解锁眼镜，回到眼镜首页，并保持本 App 打开。如仍无效，请重启眼镜。", AGAIN, YES, TIOBoardToneBad);
     static const TIOBoardOutcome quiet[] = {TIOBoardOutcomeCancelled, TIOBoardOutcomeAppLeft, TIOBoardOutcomeLinkLost};
     for (unsigned i = 0; i < 3; i++) { s = Ended(TIOBoardWorkSend, quiet[i]); BAR(s, @"Not sent. The glasses keep their layout.", @"未发送。眼镜保留原有布局。", SEND, YES, TIOBoardToneQuiet); }
     s = Ended(TIOBoardWorkSend, TIOBoardOutcomeUnknown);
@@ -264,7 +264,7 @@ static void Names(void) {
     // The words on the tiles are the glasses' own (tio_text.c).
     static const char *const app[2][TB_APPS] = {{"", "Recorder", "Captions", "Assist", "Prompter", "Focus", "Navigate", "Music", "Camera", "To-do", "Lifelog", "Maps", "My apps", "Apps"},
                                                 {"", "录音", "字幕", "助手", "提词", "专注", "导航", "音乐", "相机", "待办", "全天智记", "地图", "我的应用", "应用"}};
-    static const char *const title[2][TB_TITLES] = {{"None", "Tools", "Today", "Quick", "Apps", "Media", "Work", "Home", "More"}, {"无", "工具", "今天", "常用", "应用", "媒体", "工作", "首页", "更多"}};
+    static const char *const title[2][TB_TITLES] = {{"None", "Tools", "Today", "Quick", "Apps", "Media", "Work", "Home", "More"}, {"无", "工具", "今天", "常用", "应用", "媒体", "工作", "家庭", "更多"}};
     for (unsigned a = 1; a < TB_APPS; a++) Same(TIOBoardBlockName(TB_BLK_SHORTCUT, a), @(app[Zh][a]), __LINE__);
     for (unsigned t = 0; t < TB_TITLES; t++) Same(TIOBoardTitleName(t), @(title[Zh][t]), __LINE__);
     SAYS(TIOBoardBlockName(TB_BLK_ACTION, TB_ACTION_DOWN), @"Dimmer", @"调暗");
@@ -350,7 +350,7 @@ static void Spoken(void) {
     tio_board_set_clock_shown(&l, false); tio_board_set_item(&l, TB_ITEM_DATE, false);
     SAYS(TIOBoardSpoken(&l, 0, 0), @"Main, No clock", @"主页面, 无时钟");
     l.main_mode = 1; l.main_page = p; l.main_page.title = TB_TITLE_HOME;
-    SAYS(TIOBoardSpoken(&l, 0, 0), @"Main, Home, 2 rows, 4 columns, To-do list, Weather", @"主页面, 首页, 2 行 4 列, 待办列表, 天气");
+    SAYS(TIOBoardSpoken(&l, 0, 0), @"Main, Home, 2 rows, 4 columns, To-do list, Weather", @"主页面, 家庭, 2 行 4 列, 待办列表, 天气");
     SAYS(TIOBoardCaption(0, NO), @"Main · example data", @"主页面 · 示例数据");
     SAYS(TIOBoardCaption(-2, YES), @"Left 2 · example data · clock approximate", @"左 2 · 示例数据 · 时钟为近似效果");
     // A very large clock leaves one line on a busy Main: the switches of the others say that there was no room.

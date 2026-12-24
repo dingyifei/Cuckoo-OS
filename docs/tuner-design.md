@@ -23,10 +23,10 @@ Board: `docs/design-system/screens/LensTuner.dc.html`. Every number is in `tuner
 | Listening, nothing heard | Play a string | 弹一根弦 |
 | Below the note | Too low | 偏低 |
 | Above the note | Too high | 偏高 |
-| Within 2.5 cents for 90 ms, until it is 4 cents off | In tune | 音准 |
+| Within 2.5 cents for 90 ms, until it is 4 cents off | In tune | 已调准 |
 | The string has stopped (2 s) | the last words, darker | |
 | More than one string sounds for 0.3 s, also one that still rings | Mute the other strings | 闷住其他弦 |
-| The assistant, a recording, captions or a translation has the microphone | The microphone is in use | 麦克风正在使用 |
+| The assistant, a recording, captions or a translation has the microphone | The microphone is in use | 麦克风正被占用 |
 | Its switch in the RayNeo app is off | The microphone is switched off | 麦克风已关闭 |
 | It did not start, or stopped by itself | The microphone did not start | 麦克风没有启动 |
 | The knob was turned (3 s) | A4 = 442 Hz | A4 = 442 Hz |

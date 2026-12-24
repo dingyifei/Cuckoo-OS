@@ -109,7 +109,7 @@ int main(void){
  {Event e=key(TIO_STOCK_KEY_CONFIRM);assert(tu_service_event(&e));}over();
  fresh();listening();k.mic=false;run(60);focus();run(60);assert(!strcmp(label(0),"The microphone is switched off")&&!k.active);tu_service_hidden(menu);over();
  fresh();k.busy=true;assert(tu_service_open(menu));focus();run(60);assert(!strcmp(label(0),"The microphone is in use"));tu_service_hidden(menu);over();
- fresh();lang=1;assert(tu_service_open(menu));focus();last(TU_EV_TAKEN);run(60);assert(!strcmp(label(0),"麦克风正在使用"));tu_service_hidden(menu);over();lang=0;
+ fresh();lang=1;assert(tu_service_open(menu));focus();last(TU_EV_TAKEN);run(60);assert(!strcmp(label(0),"麦克风正被占用"));tu_service_hidden(menu);over();lang=0;
  /* the panel: held while a string sounds and 30 s after, then stock's own timeout runs; a new note holds it again */
  fresh();listening();run(29000);assert(hold);run(1500);assert(!hold&&tu_service_visible(menu));hertz=110;run(300);assert(hold);
  hertz=0;run(181000);focus();run(60);assert(!timer.cb&&!block&&!hold);   /* three minutes without a note: it ends by itself */

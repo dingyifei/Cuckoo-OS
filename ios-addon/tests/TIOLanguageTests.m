@@ -80,7 +80,7 @@ static void Text(void) {
 // download-only host has, forbids that tap. So no text forbids Start install without saying when it holds: for an export, or
 // while the guard is not installed (fwexport.guard.off.detail).
 static void StartInstallWording(void) {
-    NSRegularExpression *forbid=[NSRegularExpression regularExpressionWithPattern:/*i18n:keep*/@"(never|do not|don't) tap .?Start install|(不要|绝不要|请勿|别)点.?开始安装" options:NSRegularExpressionCaseInsensitive error:NULL];
+    NSRegularExpression *forbid=[NSRegularExpression regularExpressionWithPattern:/*i18n:keep*/@"(never|do not|don't) tap .?Start install|(不要|绝不要|请勿|别)(轻点|点按|点).?开始安装" options:NSRegularExpressionCaseInsensitive error:NULL];
     NSUInteger forbidding=0;
     for (NSString *key in TIOStringTable()) for (NSString *lang in @[@"en",@"zh"]) {
         NSString *text=TIOTextForLanguage(key,lang);
