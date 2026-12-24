@@ -599,6 +599,13 @@ static void Card(void){@autoreleasepool{
  /* Busy with anything else (a page's readout, a hold, a LIMIT): nothing sent, done at once. */
  {Fixture *f=[Fixture new];f->g.mute=YES;[f.link readAll:nil];assert(f.link.busy);NSUInteger n=f.wires.count;[f.link readLevels:f.cb];assert(f.done==1&&f.wires.count==n&&f.link.busy);[f.link cancel];}
 }}
+/* A full charge that ran, then glasses off the charger for ten hours: its flag, if they still send it, is not one in force. */
+static void FinishedFull(void){@autoreleasepool{
+ Fixture *f=[Fixture new];f.caps=TD_CAPS_TMG20;[f.link limit:80 flags:TBL_F_FULL_SET done:nil];assert(TIOBatteryLimitOffCharger(f.link)&&!TIOBatteryFullInForce(f.link));
+ for(unsigned c=0;c<2;c++)assert(!tbl_keepalive(&f->g.hold,(int)c,f->g.ticks,TBL_SOURCE_BOX,ChipRead,&f->g,NULL));
+ [f.link limit:0 flags:TBL_F_QUERY done:nil];assert(!TIOBatteryLimitOffCharger(f.link)&&TIOBatteryFullInForce(f.link));
+ f->g.ticks+=360000000;[f.link limit:0 flags:TBL_F_QUERY done:nil];assert(TIOBatteryLimitOffCharger(f.link)&&!TIOBatteryFullInForce(f.link));
+}}
 /* The levels read's scheduler (TIOBatteryLevelsScheduler) on a manual clock: each `after` is queued and run by
    the test. */
 @interface Later:NSObject
@@ -1167,7 +1174,7 @@ static void Unsent(void){@autoreleasepool{
   assert(Limits(f,80)==3&&!a.pending&&[a.armedPeer isEqual:f.peer]);}
 }}
 int main(void){@autoreleasepool{signal(SIGABRT,FailedCheck);Unsent();AfterUnlock();ReviewedArms();NextArms();
- Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardOldLevels();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();
+ Scaling();Caps();ReadAll();Refusals();Hold();Limit();Strings();Sample();Log();Presence();Levels();ReadOrder();Card();FinishedFull();Scheduler();Ages();Preempt();OldWords();AfterReadout();ShortLevels();Bounce();Blocked();Reconnect();LinkDown();Label();CardOldLevels();AgeRedraw();Rearm();BounceSample();SampleBound();SameIdBack();CutReadout();OffBlocked();
  puts("BatteryInfo phone PASS: scaling of every field (datasheet units, nDesignCap 130 mAh, MaxMin bytes and their no-value patterns, charge targets, bits), caps bits 12 to 14, twelve pages in order (eight from TMG18), a dead side asked only page 0, refusals, mismatched replies, timeout, partial read, cancel; HOLD/RELEASE, total cap, gate, unsupported glasses, bad durations, mismatched replies; caps bit 14, 7 pages and LIMIT through the firmware's service (setting chosen or not, the report switch, QUERY, the charger's last request, choices, refusals and their own texts, busy, log line); what is sent (QUERY until chosen) and when a reply calls for sending again; the request queue (in order, none dropped, a refresh waited for); remembered caps and the log's start-line page count (C29's 4-page samples), partial samples marked; the limit status in TMG20 sample lines; an interruption does not end a readout, a real background does, and the page reads again after it");
  RemoveOwnSettings();
 }return 0;}

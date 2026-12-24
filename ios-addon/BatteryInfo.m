@@ -295,6 +295,8 @@ static double Now(void){return NSDate.date.timeIntervalSince1970;}
  _step++;[self sendStep];return YES;
 }
 @end
+BOOL TIOBatteryLimitOffCharger(TIOBatteryLink *l){return l.limitKnown&&[l limitWord:TBL_W_WHY_LEFT]==TBL_WHY_NO_SOURCE&&[l limitWord:TBL_W_WHY_RIGHT]==TBL_WHY_NO_SOURCE;}
+BOOL TIOBatteryFullInForce(TIOBatteryLink *l){return l.limitKnown&&([l limitWord:TBL_W_FLAGS]&2)&&!TIOBatteryLimitOffCharger(l);}
 /* A LEVEL word was read just now only when that side's WHY comes from a level read within TBL_STALE_PERIODS (charging,
    held or under the VCell floor) and the reply itself is no older than that. Any other WHY (no charger, a full charge,
    a failed or unsafe read) leaves the word as it was when the glasses last read it. */

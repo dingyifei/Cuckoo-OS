@@ -200,6 +200,11 @@ extern const double TIOBatteryReplySeconds;   /* a page without a reply after th
 @property(nonatomic,copy) void(^limitAnswered)(const uint16_t *words);
 @end
 BOOL TIOBatteryIsReply(NSDictionary *event);
+/* The last LIMIT reply says that neither side is on a charger. */
+BOOL TIOBatteryLimitOffCharger(TIOBatteryLink *link);
+/* "Charge to full this time" is in force on a charger. Off the charger the flag says nothing certain: firmware up to
+ * 1.0.7.22.1 keeps it after a finished full charge until the next insertion, which then ends that request. */
+BOOL TIOBatteryFullInForce(TIOBatteryLink *link);
 /* Each side's level as the glasses show it (TIOBatteryShownLevel), for the gauges and the Home card; -1 for none. Each
  * side takes the newer of the last readout's page 0 (RepSOC) and the last LIMIT reply's LEVEL word, where only a word
  * just read (below) competes with a readout (others never beat one). Words are not used

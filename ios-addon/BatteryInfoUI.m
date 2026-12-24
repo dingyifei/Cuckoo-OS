@@ -229,11 +229,12 @@ static NSString *LimitStatusNow(TIOBatteryLink *l){
  unsigned target=[l limitWord:TBL_W_TARGET],flags=[l limitWord:TBL_W_FLAGS],held=[l limitWord:TBL_W_HELD];
  unsigned wl=[l limitWord:TBL_W_WHY_LEFT],wr=[l limitWord:TBL_W_WHY_RIGHT];
  if(!target)return TIOText(@"battery.limit.status.off");
+ /* Before the full charge: off the charger its flag may be a finished one's (TIOBatteryFullInForce). */
+ if(TIOBatteryLimitOffCharger(l))return TIOText(@"battery.limit.status.idle");
  if(flags&2)return TIOText(@"battery.limit.status.full");
  NSString *t=Fmt(@"battery.value.percent",Num(target,0));
  /* Told: the charger's last request was answered 100. Would be: held, the switch on, but no request answered 100 yet. */
  if((held&3)==3)return Fmt(!(held&4)?@"battery.limit.status.held":TIOBatteryLimitAnswer([l limitWord:TBL_W_SOURCE])==100?@"battery.limit.status.heldReport":@"battery.limit.status.heldWouldReport",t);
- if(wl==TBL_WHY_NO_SOURCE&&wr==TBL_WHY_NO_SOURCE)return TIOText(@"battery.limit.status.idle");
  if(wl==TBL_WHY_CHARGING||wr==TBL_WHY_CHARGING||held)return Fmt(@"battery.limit.status.charging",t);
  return TIOText(@"battery.limit.status.released");
 }
@@ -242,8 +243,8 @@ static NSString *LimitStatusNow(TIOBatteryLink *l){
 static TIODesignStatus LimitTone(TIOBatteryLink *l){
  if(![l limitWord:TBL_W_TARGET])return TIODesignStatusNeutral;   /* off: they charge to full, as stock does */
  unsigned flags=[l limitWord:TBL_W_FLAGS],held=[l limitWord:TBL_W_HELD],wl=[l limitWord:TBL_W_WHY_LEFT],wr=[l limitWord:TBL_W_WHY_RIGHT];
+ if(TIOBatteryLimitOffCharger(l))return TIODesignStatusNeutral;
  if(flags&2||(held&3)==3)return TIODesignStatusOk;
- if(wl==TBL_WHY_NO_SOURCE&&wr==TBL_WHY_NO_SOURCE)return TIODesignStatusNeutral;
  return wl==TBL_WHY_CHARGING||wr==TBL_WHY_CHARGING||held?TIODesignStatusOk:TIODesignStatusWarn;
 }
 /* Each side: why, and the level the glasses would show for that side alone. */
@@ -354,6 +355,7 @@ static void LeaveScreen(TIOBatteryPage kind,TIOBatteryLink *link,TIOBatteryRecor
 @property(nonatomic) BOOL covered;                /* under that page: the link is kept as it is, and nothing is read on return */
 @property(nonatomic) BOOL readOnReturn;           /* a real background ended the readout while covered: read again on return */
 @property(nonatomic) BOOL fullSending;            /* Charge to full this time (or its cancel) is on its way */
+@property(nonatomic) BOOL fullAsked;              /* a full charge asked for on this page since its last readout, answered OK */
 @property(nonatomic,copy) NSString *fullNote,*holdNote;   /* why the last full charge or hold request did not work, shown by its control */
 @end
 @implementation TIOBatteryUI
@@ -391,13 +393,17 @@ static void LeaveScreen(TIOBatteryPage kind,TIOBatteryLink *link,TIOBatteryRecor
 - (void)refresh{
  if(self.recorder.recording){[self rebuild];return;}__weak typeof(self) w=self;
  /* After the readout, glasses with the limit get the setting again, which also brings back their limit status. */
- Reading=YES;ReadNote=nil;
+ Reading=YES;ReadNote=nil;self.fullAsked=NO;
  [self.link readAll:^{typeof(self) s=w;Reading=NO;if(!s)return;ReadNote=s.link.note;if(s.link.limitSupported)[s sendLimit:0];
   [NSNotificationCenter.defaultCenter postNotificationName:TIOBatteryReadChanged object:nil];[s rebuild];}];[self rebuild];
 }
 /* A change made on the page that did not reach the glasses is tried again (ArmLater), and its row says Not saved. */
 - (void)sendLimit:(int)full{__weak typeof(self) w=self;if(full)self.fullSending=YES;
- LimitChange(self.link,self.recorder,self.setting,full,^(NSString *note){typeof(self) s=w;if(full){s.fullSending=NO;s.fullNote=note;}[s rebuild];});}
+ NSUInteger replies=self.link.limitReplies;
+ LimitChange(self.link,self.recorder,self.setting,full,^(NSString *note){typeof(self) s=w;if(full){s.fullSending=NO;s.fullNote=note;s.fullAsked=full>0&&s.link.limitReplies>replies;}[s rebuild];});}
+/* Whether the row offers to cancel: a full charge in force, or one just asked for here off the charger (fullAsked, until
+   the next readout), whose flag is this request's. */
+- (BOOL)fullInForce{return TIOBatteryFullInForce(self.link)||(self.fullAsked&&TIOBatteryLimitOffCharger(self.link)&&([self.link limitWord:TBL_W_FLAGS]&2));}
 - (void)fitHeader{
  UIView *header=self.tableView.tableHeaderView;CGFloat width=self.tableView.bounds.size.width;if(!header||width<=0)return;
  CGSize size=[header systemLayoutSizeFittingSize:CGSizeMake(width,UILayoutFittingCompressedSize.height) withHorizontalFittingPriority:UILayoutPriorityRequired verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
@@ -430,7 +436,7 @@ static void LeaveScreen(TIOBatteryPage kind,TIOBatteryLink *link,TIOBatteryRecor
  [self showTop:[self gaugesView]];
  NSMutableArray *limit=[NSMutableArray arrayWithObject:@(RowLimitTarget)];
  /* A full charge means something only once a level is chosen and set (or while one is in force on the glasses). */
- if(l.limitSupported&&self.setting.chosen&&(self.setting.shown!=TIOBatteryLimitOff||(l.limitKnown&&([l limitWord:TBL_W_FLAGS]&2))))[limit addObject:@(RowLimitFull)];
+ if(l.limitSupported&&self.setting.chosen&&(self.setting.shown!=TIOBatteryLimitOff||[self fullInForce]))[limit addObject:@(RowLimitFull)];
  NSArray *health=@[@(RowHealthCapacity),@(RowHealthCycles),@(RowHealthTemp),@(RowHealthVoltage)];
  if(!self.ax)health=[@[@(RowHealthSides)] arrayByAddingObjectsFromArray:health];
  self.layout=@[@{@"side":@6,@"rows":limit,@"header":TIOText(@"battery.header.limit"),@"footer":l.limitSupported?TIOText(@"battery.limit.held"):@""},
@@ -501,8 +507,7 @@ static void LeaveScreen(TIOBatteryPage kind,TIOBatteryLink *link,TIOBatteryRecor
    TIOKitRowSetDetail(c,state==TIOKitSaveFailed?Armer().note:nil);
    TIOKitRowSetSaveState(c,state,state==TIOKitSaveFailed?^{typeof(self) s=w;if(!s)return;Armer().armedPeer=nil;[s sendLimit:0];}:nil);}
  }else{
-  BOOL inForce=l.limitKnown&&([l limitWord:TBL_W_FLAGS]&2);
-  TIOKitActionRow(c,TIOText(inForce?@"battery.row.limitFullCancel":RowText[row]));TIOKitRowSetDetail(c,self.fullSending?TIOText(@"kit.sending"):self.fullNote);
+  TIOKitActionRow(c,TIOText([self fullInForce]?@"battery.row.limitFullCancel":RowText[row]));TIOKitRowSetDetail(c,self.fullSending?TIOText(@"kit.sending"):self.fullNote);
  }
  c.accessibilityIdentifier=[@"battery-limit-" stringByAppendingString:RowNames[row]];return c;
 }
@@ -646,7 +651,7 @@ static void LeaveScreen(TIOBatteryPage kind,TIOBatteryLink *link,TIOBatteryRecor
  __weak typeof(self) w=self;
  if(row==RowLogShare){[self shareLog];return;}
  if(row==RowLimitTarget){if(self.link.limitSupported)[self push:LimitChoicePage(TIOText(@"battery.row.limitTarget"),self.link,self.recorder,self.setting)];return;}
- if(row==RowLimitFull){BOOL inForce=self.link.limitKnown&&([self.link limitWord:TBL_W_FLAGS]&2);[self sendLimit:inForce?-1:1];[self rebuild];return;}
+ if(row==RowLimitFull){[self sendLimit:[self fullInForce]?-1:1];[self rebuild];return;}
  if(row==RowReadings){TIOBatteryUI *page=[[TIOBatteryUI alloc]initWithStyle:UITableViewStyleInsetGrouped];page.kind=TIOBatteryPageReadings;
   page.link=self.link;page.recorder=self.recorder;page.setting=self.setting;page.fixedTime=self.fixedTime;[self push:page];return;}
  /* Hold requests wait for a log sample under way, so the two never collide on the one request slot. Their result shows
