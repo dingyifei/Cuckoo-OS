@@ -161,6 +161,8 @@ The known case is RayNeo's own old downloads, `thirdapk_<md5>.zip`. The folder i
 
 Stock 1.0.7.22 in C41 is the way back from TMG27. This flash is untested outside the emulator. Take it while TMG27's backup is "Backup complete": then a failed stock start returns to TMG27. With any other backup state, a failure could fall back to TMG26.
 
+Before you send stock, switch Reminders off (Cuckoo › Glasses › Reminders) and wait until "Removing reminders" is gone.
+
 Right before you send stock, on the same connection:
 
 1. **Cuckoo › Glasses runtime › Refresh status:** the Recovery backup row says **"Backup complete"** and shows the code that starts with `d05c7eca`.
