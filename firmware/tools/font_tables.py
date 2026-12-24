@@ -23,6 +23,8 @@ and in the tree, pinned by SHA-256 below (ICONS_SHA256):
                                                           zero-plain, 5x8
   assets/fonts/clock-tables.txt                          the segment and dot-matrix clock digits (CLOCK_TABLES_SHA256;
                                                           original drawings, a verbatim copy of the board design's file)
+  assets/fonts/pixel-signs.txt                           characters that neither BDF file draws (PIXEL_SIGNS_SHA256;
+                                                          original drawings, each a whole cell of 6x12 or 12x12)
 
 Tables:
   lat12  from the latin file: ASCII 0x20..0x7E, Latin-1 0xA0..0xFF (the font has no U+00AD) and the eight General
@@ -65,8 +67,8 @@ Tables:
   ext12  the scripts beyond Latin-1 that the latin file draws: every code point of Latin Extended-A U+0100..017F,
          Latin Extended-B U+0180..024F, Greek and Coptic U+0370..03FF and Cyrillic U+0400..04FF that the file has
          (EXT_BLOCKS; 126 + 115 + 99 + 151 = 491 glyphs, all 6 px cells, as lat12's). The file has no IPA letter. Then 12
-         hanzi and 29 signs by name (EXT_HANZI, EXT_SIGNS, EXT_SAME) from the zh_hans file, in its 6 and 12 px cells. Third in
-         the default chains, after cjk12. Appended last, so the tables before it stay byte for byte.
+         hanzi and 43 signs by name (EXT_HANZI, EXT_SIGNS, EXT_SAME) from the zh_hans file, in its 6 and 12 px cells, and
+         the 15 signs of pixel-signs.txt, which that file lacks (EXT_DRAWN). Third in the default chains, after cjk12. Appended last, so the tables before it stay byte for byte.
   ext24  no table, only the 24 px font's template over ext12, as lat24 and cjk24; --stored24 writes its stored form too.
 The general expand is expanded(t, n): each pixel an n x n block; box, offsets and advance x n; line height 12n and
 base 2n. n = 2 gives the earlier doubling byte for byte (tests/font_tables_test.py keeps digests of the lat24 and
@@ -120,6 +122,8 @@ CLOCK_SCALES = (2, 4, 8)                 # the pixel clock's S, M and XL tables 
 PLAIN_ZERO_SCALES = (2, 4, 6, 8)         # the pixel clock tables that take the plain zero when CLOCK_PLAIN_ZERO is on
 CLOCK_TABLES_PATH = os.path.join(ROOT, 'assets', 'fonts', 'clock-tables.txt')
 CLOCK_TABLES_SHA256 = '62b087e9a6cb4012c26736389f1b90ad8a37450b94a75bfe418cae76293a7611'
+PIXEL_SIGNS_PATH = os.path.join(ROOT, 'assets', 'fonts', 'pixel-signs.txt')
+PIXEL_SIGNS_SHA256 = 'f4fcfc6a57e82bfb429cecc059a94247bdfdbe765a40c4b9022c279c50a08cc2'
 CLOCK_STYLES = (('segment', 'seg'), ('dots', 'dot'))   # clock-tables.txt style -> table name prefix
 CLOCK_SIZES = ('M', 'L', 'XL')
 FONT_DIR = os.path.join('fonts', 'fusion-pixel-12px-v2026.11.10')
@@ -142,14 +146,16 @@ EXT_BLOCKS = ((0x0100, 0x017F), (0x0180, 0x024F), (0x0370, 0x03FF), (0x0400, 0x0
 EXT_COUNT = 491
 # ext12 too, drawn from the zh_hans file: single characters outside the sets above that our and RayNeo's texts use (a ramp, "listening", "noisy",
 # names of languages, the pet's words) and the signs that phone texts bring. U+2014, the dash of Chinese texts, is here because the gb2312 codec
-# gives U+2015 for that sign of row 1. The file has none of U+20AC, 20A9, 20B9, 2039, 203A,
-# 2206, 2211, 221A, 221E, 2248, 2260, 2264, 2265 and 2713: at 24 px (and at Small) those come from stock's font.
+# gives U+2015 for that sign of row 1. What the file lacks is drawn in pixel-signs.txt (EXT_DRAWN).
 EXT_HANZI = (0x3007, 0x5179, 0x531D, 0x549A, 0x54BB, 0x54E6, 0x5608, 0x5662, 0x631D, 0x8046,
              0x8654, 0x9640)
 EXT_SIGNS = (0x1E9E, 0x2010, 0x2011, 0x2013, 0x2014, 0x201A, 0x201E, 0x2022, 0x2109, 0x2122,
-             0x2153, 0x2154, 0x2194, 0x2196, 0x2197, 0x2198, 0x2199, 0x21D2, 0x25AA, 0x25AB,
-             0x25B6, 0x25BC, 0x25C0, 0x25E6, 0x2665, 0x266A, 0x266B, 0xFFE5)
-EXT_SAME = {0x2212: 0x2013}   # the minus sign: the file has none, and its en dash is the bar of its plus sign, at the same height and width
+             0x2153, 0x2154, 0x2194, 0x2196, 0x2197, 0x2198, 0x2199, 0x21D2) + tuple(range(0x2460, 0x246A)) + (
+             0x25AA, 0x25AB, 0x25B6, 0x25BA, 0x25BC, 0x25C0, 0x25E6, 0x2661, 0x2665, 0x266A, 0x266B, 0xFFE5)
+# Characters the file has only under another code point: the minus sign (its en dash is the bar of its plus sign, at the same height and
+# width), the increment (its capital delta) and the summation sign (its capital sigma).
+EXT_SAME = {0x2212: 0x2013, 0x2206: 0x0394, 0x2211: 0x03A3}
+EXT_DRAWN = (0x2039, 0x203A, 0x20A9, 0x20AC, 0x20B9, 0x2121, 0x221A, 0x221E, 0x2248, 0x2260, 0x2264, 0x2265, 0x26A0, 0x2713, 0x2717)
 RUN_MIN = 8            # consecutive code points that make a FORMAT0_TINY cmap
 CMAP_FORMAT0_TINY = 2  # stock cmap type values (TFT_ABI_CMAP_* in font_abi.h; these are the generator's copies)
 CMAP_SPARSE_TINY = 3
@@ -159,8 +165,8 @@ NOTICE_FMT = ('Fusion Pixel Font 12px Mono 2026.11.10, Copyright (c) 2022, TakWo
           'licensed under the SIL Open Font License, Version 1.1; with glyphs from Ark Pixel Font '
           '(Copyright (c) 2021, TakWolf), Cubic 11 and Galmuri (Copyright (c) 2019-2025 Lee Minseo). '
           'Modified Version: subset, 1 bpp tables, doubled for 24 px, and digits and colon two, four, six and eight '
-              'times for clocks%s, with 46 added TurboIO pixel icons at U+E000..U+E02D and 6 marks at U+E02E..U+E033 in '
-              'board-only 24 px and 48 px tables. Licence texts ship with the source (firmware/src/font-v1/LICENSES). Font name in '
+              'times for clocks%s, with 15 added TurboIO signs (U+20AC and others that the font lacks), and 46 TurboIO pixel '
+              'icons at U+E000..U+E02D and 6 marks at U+E02E..U+E033 in board-only 24 px and 48 px tables. Licence texts ship with the source (firmware/src/font-v1/LICENSES). Font name in '
               'this firmware: turbo-px12.')
 
 
@@ -233,6 +239,17 @@ def load_marks(path=ICONS_PATH):
         w, h, bits = grids[name]
         assert any(bits), 'inkless mark ' + name
         out.append((name, (w, (w, h, 0, 10 - h), bits)))
+    return out
+
+
+def load_signs(path=PIXEL_SIGNS_PATH):
+    """{code point: glyph in parse_bdf's form} of pixel-signs.txt: each grid is the whole cell, 6 or 12 px wide (its advance), rows from
+    9 above the baseline to 2 below, as load_icons places its icons."""
+    out = {}
+    for name, (w, h, bits) in read_grids(path, PIXEL_SIGNS_SHA256).items():
+        assert name[0] == 'u' and w in (6, 12) and h == 12 and any(bits), 'bad sign ' + name
+        out[int(name[1:], 16)] = (w, (w, h, 0, -2), bits)
+    assert sorted(out) == list(EXT_DRAWN), 'pixel-signs.txt does not hold exactly EXT_DRAWN'
     return out
 
 
@@ -484,7 +501,10 @@ def tables(chain_scales=(1,)):
     ext = dict(lat)
     ext.update((c, zh[c]) for c in EXT_HANZI + EXT_SIGNS)
     ext.update((c, zh[same]) for c, same in EXT_SAME.items())
-    ext_codes = sorted(ext_codes + list(EXT_HANZI + EXT_SIGNS) + list(EXT_SAME))
+    signs = load_signs()
+    assert not any(c in font for c in list(EXT_SAME) + list(EXT_DRAWN) for font in (lat, zh)), 'the font draws a sign that is replaced here'
+    ext.update(signs)
+    ext_codes = sorted(ext_codes + list(EXT_HANZI + EXT_SIGNS) + list(EXT_SAME) + list(signs))
     assert len(set(ext_codes)) == len(ext_codes) and not set(ext_codes) & (set(lat_codes) | set(cjk_codes)), 'ext12 holds a code point twice'
     for scale in chain_scales:
         out.append(dict(name='ext%d' % (12 * scale), codes=ext_codes, line=line * scale, base=base * scale,
@@ -557,8 +577,8 @@ def render(ts):
              ' with a redrawn plain zero' if CLOCK_PLAIN_ZERO else ''),
          ' * at U+E000..U+E02D twice and four times in board-only icon tables, and 6 marks at U+E02E..U+E033 in the 24 px\n',
          ' * one). It is named turbo-px12 here and is not the original font. The segment and dot-matrix clock tables\n',
-         ' * (seg*, dot*) are not font glyphs: they are TurboIO drawings (assets/fonts/clock-tables.txt), and the plain\n',
-         ' * zero is one too (clock-digits.txt). */\n',
+         ' * (seg*, dot*) are not font glyphs: they are TurboIO drawings (assets/fonts/clock-tables.txt), and so are the plain\n',
+         ' * zero (clock-digits.txt) and 15 signs in ext12 that the font lacks (pixel-signs.txt). */\n',
          '#ifndef TFT_FONT_TABLES_INC\n#define TFT_FONT_TABLES_INC\n',
          'TFT_NOTICE("%s");\n' % notice()]
     for d in ts:

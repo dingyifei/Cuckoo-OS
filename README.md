@@ -126,7 +126,7 @@ Cuckoo › Glasses › My apps puts small pages built with the [app SDK](docs/DE
 ### Menu, text and look
 
 - **Menu.** Cuckoo › Glasses › Menu and wheel sets the layout: one app at a time, or a grid of two or three rows. "Fast turns" makes a fast turn go further in long lists. Known issues: the menu stops at the first and the last app, and its app icons are RayNeo's own.
-- **Pixel text.** Labels, menus, lists and titles use pixel fonts for Latin, Greek, Cyrillic and common simplified Chinese. Other characters, such as kana, Hangul and rarer hanzi, draw in RayNeo's fonts. Characters that no font has, such as most emoji, draw as boxes, as on RayNeo's own firmware. The teleprompter's text stays in RayNeo's fonts.
+- **Pixel text.** Labels, menus, lists and titles use pixel fonts for Latin, Greek, Cyrillic, common simplified Chinese and common signs, such as € ≈ ≤ ✓ ①. Other characters, such as kana, Hangul and rarer hanzi, draw in RayNeo's fonts. Characters that no font has, such as most emoji, draw as boxes, as on RayNeo's own firmware. The teleprompter's text stays in RayNeo's fonts.
 - **Text size.** Cuckoo › Glasses › Text size sets RayNeo's pages to Small or Medium (the default).
 
 <a id="do-not-disturb"></a>
