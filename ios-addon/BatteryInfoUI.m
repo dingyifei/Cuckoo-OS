@@ -76,7 +76,7 @@ static void ArmLater(void){[Armer() armLater];}
 /* The Home card's levels after a connection (TIOBatteryLevelsScheduler, TIOBatteryLink readLevels: page 0 of each
    chip, two READ_PAGE frames, nothing else). Started when glasses connect (a new id, or the link coming up again for
    the same one, whose last readout is then forgotten) and on each return to the app; it sends only while no readout of
-   these glasses is known. */
+   these glasses is known, or on a return to the app when the known levels are old. */
 static TIOBatteryLevelsScheduler *Levels(void){
  static TIOBatteryLevelsScheduler *levels;static dispatch_once_t once;
  dispatch_once(&once,^{levels=[[TIOBatteryLevelsScheduler alloc]initWithLink:Link() recording:^BOOL{return Recorder().recording;}
@@ -276,8 +276,9 @@ static NSString *LimitCharger(TIOBatteryLink *l){
 void TIOBatteryCachedState(NSInteger *left,NSInteger *right,NSString **line){
  TIOBatteryLink *l=Link();TIOBatteryLevels v=TIOBatteryCardLevels(l);
  if(left)*left=v.level[0];if(right)*right=v.level[1];
- /* Off on the glasses: they charge as stock does and report no charger, so there is no state worth a line. */
- if(line)*line=TIOBatteryLevelsLine(l.limitKnown&&[l limitWord:TBL_W_TARGET]?LimitStatusNow(l):nil,v);
+ /* Off on the glasses: they charge as stock does and report no charger, so there is no state worth a line. An old answer
+    gives none either: the card shows no time, and the glasses may have come off the charger since. */
+ if(line)*line=TIOBatteryLevelsLine(l.limitStateCurrent?LimitStatusNow(l):nil,v);
 }
 
 /* Where the chosen limit is: Sending… while a change is on its way, Not saved while it has not reached the glasses
