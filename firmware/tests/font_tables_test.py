@@ -26,7 +26,7 @@ segment and dot-matrix tables equal clock-tables.txt glyph by glyph, with advanc
 lat24, cjk12 and cjk24 equal digests taken of the tables made before the general N x N expand replaced the fixed
 doubling (glyph_dsc words, bitmap bytes and cmaps up to the last font glyph).
 
-ext12 (Latin Extended-A and -B, Greek and Cyrillic from the latin file, 55 single characters by name from the zh_hans one, and 15 signs of
+ext12 (Latin Extended-A and -B, Greek and Cyrillic from the latin file, from the zh_hans one 77 single characters by name and 375 hanzi of GB2312 level 1, and 15 signs of
 pixel-signs.txt, read here by the icons' parser) decodes like lat12. The shim puts it third
 in the default chains, so tft_stock_value has pinned text too. Its 24 px form was never in an image: ext24 is only a reference.
 
@@ -407,10 +407,14 @@ def main():
     ext_set = {c for lo, hi in ((0x0100, 0x024F), (0x0370, 0x04FF)) for c in range(lo, hi + 1) if c in lat}
     check(len(ext_set) == 491, 'ext12 set: %d code points' % len(ext_set))
     # and of the single characters named for it: from the zh_hans file, the minus sign drawn as that file's en dash
-    named = set(map(ord, '兹咚咻哦噢嘈匝挝聆虔陀〇' '‐‑–—‚„•℉™⅓⅔↔↖↗↘↙⇒①②③④⑤⑥⑦⑧⑨⑩▪▫▶►▼◀◦♡♥♪♫ẞ￥'))
+    named = set(map(ord, '兹咚咻哦噢嘈匝挝聆虔陀〇' '呃呗呦咔咦哒唔啧啾喔喵喽嗒嗖嗨嗯嗷嘍嘞噗欸诶' '‐‑–—‚„•℉™⅓⅔↔↖↗↘↙⇒①②③④⑤⑥⑦⑧⑨⑩▪▫▶►▼◀◦♡♥♪♫ẞ￥'))
+    # and the hanzi of GB2312 level 1 that neither the 3,500 list nor these names have: rows 16 to 55, of which row 55 ends five places early
+    level1 = [ord(bytes([a, b]).decode('gb2312')) for a in range(0xB0, 0xD8) for b in range(0xA1, 0xFA if a == 0xD7 else 0xFF)]
+    rest = set(level1) - cjk_set - named
+    check(len(level1) == 3755 and len(rest) == 375 and set(map(ord, '哇俞娟倪娥嘻')) <= rest, 'GB2312 level 1 in ext12: %d hanzi' % len(rest))
     same = {'−': '–', '∆': 'Δ', '∑': 'Σ'}   # drawn as another character of that file
     drawn_signs = '‹›₩€₹℡√∞≈≠≤≥⚠✓✗'        # in neither file: pixel-signs.txt
-    ext = {**lat, **{c: zh[c] for c in named}, **{ord(c): zh[ord(o)] for c, o in same.items()}}
+    ext = {**lat, **{c: zh[c] for c in named | rest}, **{ord(c): zh[ord(o)] for c, o in same.items()}}
     check(hashlib.sha256(open(SIGNS_TXT, 'rb').read()).hexdigest() == G.PIXEL_SIGNS_SHA256, 'pixel-signs.txt is not the pinned file')
     signs = {}
     for c in drawn_signs:
@@ -430,8 +434,8 @@ def main():
     ends = {c: {x for x, v in ink(signs[c]) if v == y} for c, y in (('≤', 6), ('≥', 6), ('‹', 5), ('›', 5))}
     check(all(tip[c] and ends[c] and max(tip[c]) < min(ends[c]) for c in '≤‹') and all(tip[c] and ends[c] and min(tip[c]) > max(ends[c]) for c in '≥›'),
           'U+2264, U+2265, U+2039 or U+203A points the wrong way')
-    ext_set |= named | set(map(ord, same)) | set(map(ord, drawn_signs))
-    check(len(named) == 52 and len(ext_set) == 561 and not ext_set & (lat_set | cjk_set), 'ext12 with its named characters: %d code points' % len(ext_set))
+    ext_set |= named | rest | set(map(ord, same)) | set(map(ord, drawn_signs))
+    check(len(named) == 74 and len(ext_set) == 958 and not ext_set & (lat_set | cjk_set), 'ext12 with its named characters: %d code points' % len(ext_set))
     check(G.tight(ext[0x2212])[1:5] == (5, 1, 0, 3) and G.tight(zh[0x2B])[1:5] == (5, 5, 0, 1), 'the minus sign is not the bar of the plus sign')
     mark_set = set(range(0xE000 + len(icons), 0xE000 + len(icons) + len(MARKS)))
     for i, name in enumerate(MARKS):

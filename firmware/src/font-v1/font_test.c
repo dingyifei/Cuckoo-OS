@@ -47,7 +47,7 @@
 
    A third 12 px table, ext12, stands between the CJK table and the stock font wherever the pair does: at 20 and
    24 px (doubled there), and at 16 and 18 px, where Small puts the same 12 px tables. It holds Latin Extended-A and -B,
-   Greek and Cyrillic from the same font file; IPA stays stock's. "The pair" in this file means all three fonts. */
+   Greek and Cyrillic, more signs and the hanzi of GB2312 level 1 that the CJK table lacks, from the same font files; IPA stays stock's. "The pair" in this file means all three fonts. */
 #include <stdint.h>
 #include <string.h>
 #include "font_abi.h"

@@ -76,7 +76,7 @@ void *stream_event_user(void *e){return ((HostEvent *)e)->user;}
 /* Widgets through the real nav_lvgl.c: each object records its delete callback; deleting a root fires it at once, as
  * the stock delete event would (nav_runtime.c sets hidden before leave for that reason). */
 typedef struct {void (*on_delete)(void *);void *user;void *font;int w;bool root,deleted;} Obj;
-static Obj objects[512];static unsigned object_count,roots_created,roots_deleted;
+static Obj objects[640];static unsigned object_count,roots_created,roots_deleted;
 static Obj *new_object(void *parent,bool root){assert(parent);assert(object_count<sizeof objects/sizeof *objects);Obj *o=&objects[object_count++];*o=(Obj){0};o->root=root;roots_created+=root;return o;}
 static void *create_root(void *parent){return new_object(parent,true);}
 static void delete_root(void *p){Obj *o=p;assert(o&&o->root&&!o->deleted);o->deleted=true;roots_deleted++;if(o->on_delete){HostEvent e={o->user};o->on_delete(&e);}}

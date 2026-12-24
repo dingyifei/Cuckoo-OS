@@ -5,8 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 static unsigned lang=1;unsigned tio_lang(void){return lang;} /* Chinese: the strings below are the ZH table */
-/* Mock widgets in allocation order: root, icon, map, distance, turn x3, road, trip x2, passing x2, scale, whole width x2 (never shown for a route). */
-enum {Root,Icon,Map,Dist,Turn0,Turn1,Turn2,Road,Trip0,Trip1,Pass0,Pass1,Scale,Wide0,Wide1,Objects};
+/* Mock widgets in allocation order: root, icon, map, distance, turn x3, turn in two rows, road, trip x2, passing x2, scale, whole width x2 (never shown for a route). */
+enum {Root,Icon,Map,Dist,Turn0,Turn1,Turn2,Two,Road,Trip0,Trip1,Pass0,Pass1,Scale,Wide0,Wide1,Objects};
 typedef struct {bool busy;unsigned alloc,fail_at,destroyed,buffers,texts,fonts[Objects];uintptr_t objects[Objects];bool shown[Objects];uint32_t color[Objects];int box[Objects][4];const uint8_t *pixels[2];const char *strings[Objects];} Mock;
 static bool idle(void *p){return !((Mock *)p)->busy;}
 static unsigned index_of(Mock *m,void *obj){return (unsigned)((uintptr_t *)obj-m->objects);}
@@ -40,7 +40,7 @@ int main(void){
  Mock m={0};TNWidgets a=api(&m);TNView v={0};assert(tn_view_open(&v,&a,&m,&s));assert(m.alloc==Objects&&m.buffers==2);
  /* Layout: band T passing (hidden until the map names it), band M trip line, band B glyph, distance, turn, road. */
  assert(!strcmp(m.strings[Dist],"80 m")&&m.fonts[Dist]==TIO_FONT_PRIMARY&&m.shown[Dist]&&m.color[Dist]==TIO_LENS_FULL);
- assert(shown_of(&m,Turn0,3)==1&&!strcmp(m.strings[Turn0],"前方右转")&&m.color[Turn0]==TIO_LENS_FULL);
+ assert(shown_of(&m,Turn0,4)==1&&!strcmp(m.strings[Turn0],"前方右转")&&m.color[Turn0]==TIO_LENS_FULL);
  assert(m.shown[Road]&&!strcmp(m.strings[Road],"测试道路")&&m.color[Road]==TIO_LENS_HIGH&&m.box[Road][1]==TIO_PAGE_B1-TIO_LINE(TIO_FONT_MIN));
  assert(shown_of(&m,Trip0,2)==1&&m.color[Trip0]==TIO_LENS_HIGH&&m.color[Trip1]==TIO_LENS_HIGH&&!strcmp(m.strings[Trip0],"1.2 km \xc2\xb7 8分钟 \xc2\xb7 到达时间待更新"));
  assert(m.box[Trip0][1]>=TIO_PAGE_T1&&m.box[Trip0][1]+m.box[Trip0][3]<=TIO_PAGE_M1);                    /* band M */
@@ -58,7 +58,7 @@ int main(void){
  m.busy=false;assert(tn_view_update(&v,&s,false));assert(m.alloc==Objects&&m.pixels[0]!=first);assert(!strcmp(m.strings[Dist],"60 m"));
  assert(map_px_checked>=2);
  for(unsigned i=0;i<1000;i++){s.icon=(uint8_t)(i%TN_ICON_COUNT);s.heading=(uint16_t)(i%360);s.distance_m=i;assert(tn_view_update(&v,&s,i%2));
-  assert(shown_of(&m,Turn0,3)==1&&shown_of(&m,Trip0,2)==1&&!shown_of(&m,Wide0,2));}
+  assert(shown_of(&m,Turn0,4)==1&&shown_of(&m,Trip0,2)==1&&!shown_of(&m,Wide0,2));}
  /* Fixed slots (TurnCard): sweeping the distance through every digit count never moves or resizes the distance or the
   * instruction, and an instruction keeps its font step. */
  {Mock fm={0};TNWidgets fa=api(&fm);TNView fv={0};TNScene fs=s;strcpy(fs.turn,"Slight right");strcpy(fs.road,"onto Market St");
@@ -107,25 +107,43 @@ int main(void){
    assert(tn_view_map_tick(&rv,800));for(unsigned i=0;i<192*144;i++)lit_after+=last_map[i]>=250;assert(lit_after>0);
    assert(tn_view_close(&rv));}
  }
- /* The turn text steps down through 24, 20, 16 px and the instruction never reaches the map. */
- strcpy(s.turn,"Continue straight and keep right at the fork");s.distance_m=100;assert(tn_view_update(&v,&s,false));
- assert(m.shown[Turn2]&&shown_of(&m,Turn0,3)==1&&m.fonts[Turn2]==TIO_FONT_MIN);
+ /* The turn text steps down through 24, 20, 16 px and the instruction never reaches the map. One too wide for its slot at 16 px stands in two rows
+  * in the pixel letters, beside the distance, from the top of band B to the road's line. */
+ strcpy(s.turn,"Continue straight 1");s.distance_m=100;assert(tn_view_update(&v,&s,false));
+ assert(m.shown[Turn2]&&shown_of(&m,Turn0,4)==1&&m.fonts[Turn2]==TIO_FONT_MIN);
+ assert(m.fonts[Two]==TIO_FONT_MIN&&m.color[Two]==TIO_LENS_FULL&&m.box[Two][0]==m.box[Turn0][0]&&m.box[Two][2]==152&&m.box[Two][1]==TIO_PAGE_M1&&m.box[Two][1]+m.box[Two][3]==m.box[Road][1]);
+ {static const char *const rows[][2]={{"Turn right onto Main St","Turn right onto\nMain St"},{"Continue straight and keep right at the fork","Continue straight\nand keep right at\xe2\x80\xa6"},
+   {"Turn right onto Little Lilli Hill St","Turn right onto\nLittle Lilli Hill\xe2\x80\xa6"},{"Slight right in 20 m","Slight right\nin 20 m"},{"Turn right onto A St","Turn right\nonto A St"},
+   {"进入匝道右转上人民路","进入匝道右转上\n人民路"},{"从432B出口驶出,然后靠右行驶","从432B出口驶出,然后\n靠右行驶"},{"沿着人民南路一直走到底。然后右转","沿着人民南路一直走\n到底。然后右转"},{"沿着人民南路一直走。然后右转","沿着人民南路一直\n走。然后右转"},
+   {"Donaudampfschifffahrtsweg","Donaudampfschifffah\nrtsweg"},{"Turn onto Donaudampfschifffahrtsweg","Turn onto\nDonaudampfschifffa\xe2\x80\xa6"}};
+  for(unsigned i=0;i<sizeof rows/sizeof *rows;i++){strcpy(s.turn,rows[i][0]);assert(strlen(rows[i][0])<=TN_TURN_MAX&&tn_view_update(&v,&s,false));
+   if(!m.shown[Two]||shown_of(&m,Turn0,4)!=1||strcmp(m.strings[Two],rows[i][1])){printf("FAIL two rows of \"%s\": \"%s\", want \"%s\"\n",rows[i][0],m.strings[Two],rows[i][1]);return 1;}}}
+ /* The longest texts the phone can send, in one-, two- and three-byte characters, stay inside their buffers and end in an ellipsis. */
+ {static const char *const unit[]={"W","ж","路","🚲"};char road[TN_ROAD_MAX+1];strcpy(road,s.road);
+  for(unsigned i=0;i<4;i++){s.turn[0]=s.road[0]=0;while(strlen(s.turn)+strlen(unit[i])<=TN_TURN_MAX)strcat(s.turn,unit[i]);while(strlen(s.road)+strlen(unit[i])<=TN_ROAD_MAX)strcat(s.road,unit[i]);
+   assert(tn_view_update(&v,&s,false)&&m.shown[Two]&&strchr(m.strings[Two],'\n'));
+   assert(strlen(m.strings[Two])<sizeof v.frames[0].turn_two&&strlen(m.strings[Road])<sizeof v.frames[0].road);
+   const char *end=m.strings[Road]+strlen(m.strings[Road])-3;assert(strcmp(m.strings[Road],s.road)==0||!strcmp(end,"\xe2\x80\xa6"));}
+  strcpy(s.road,road);}
+ /* The road to take has 264 px, 33 letters: a longer name ends in an ellipsis. */
+ {char road[TN_ROAD_MAX+1];strcpy(road,s.road);strcpy(s.road,"Martin Luther King Jr Boulevard N");assert(tn_view_update(&v,&s,false)&&!strcmp(m.strings[Road],s.road));
+  strcpy(s.road,"Martin Luther King Jr Boulevard North");assert(tn_view_update(&v,&s,false)&&!strcmp(m.strings[Road],"Martin Luther King Jr Boulevard\xe2\x80\xa6"));strcpy(s.road,road);}
  strcpy(s.turn,"前方右转");assert(tn_view_update(&v,&s,false));assert(m.shown[Turn0]);
  /* The pixel fonts give every letter 12 px at 24 px and 8 px at 20 px, however narrow it is; Chinese, a fraction and other wide characters take two
   * letters' width. The turn has 152 px: at 24 px 13 letters may be 4 px over, which costs the last one 2 px, and a fourteenth would be lost.
-  * 16 px has the letters of 20 px, so the twentieth letter is lost there too: the row asks for stock's font (row_static), or without a route goes under the number. */
+  * 16 px has the letters of 20 px, so the twentieth letter is lost there too: the text takes two rows, or without a route goes under the number. */
  {static const struct {const char *turn;unsigned size;} step[]={{"Take the exit",Turn0},{"Take exit 1-2",Turn0},{"Take exit 12",Turn0},{"Slight right",Turn0},{"前方右转",Turn0},
    {"Rue de l'Îlet",Turn0},{"Little Hills…",Turn0},{"Little Hill St",Turn1},{"Little Hill 路",Turn1},{"Little Hill ½",Turn1},
-   {"Little Hill Trail 1",Turn1},{"Little Lilli Hill St",Turn2}};   /* 19 letters fill the box at 20 px, the twentieth would be lost */
+   {"Little Hill Trail 1",Turn1},{"Little Lilli Hill St",Two}};   /* 19 letters fill the box at 20 px, the twentieth would be lost */
   for(unsigned nearby=0;nearby<2;nearby++){Mock fm={0};TNWidgets fa=api(&fm);TNView fv={0};TNScene fs=s;fs.distance_m=80;fs.nearby=(uint8_t)nearby;fs.remaining_s=nearby?0x1010:480;
    assert(tn_view_open(&fv,&fa,&fm,&fs));
    for(unsigned i=0;i<sizeof step/sizeof *step;i++){strcpy(fs.turn,step[i].turn);assert(tn_view_update(&fv,&fs,false));
-    if(nearby&&step[i].size==Turn2){assert(fm.shown[Road]&&!strcmp(fm.strings[Road],step[i].turn)&&!shown_of(&fm,Turn0,3));continue;}   /* the line under the number is free */
-    if(!fm.shown[step[i].size]||shown_of(&fm,Turn0,3)!=1){printf("FAIL \"%s\" is not shown at %u px\n",step[i].turn,fm.fonts[step[i].size]);return 1;}}
+    if(nearby&&step[i].size==Two){assert(fm.shown[Road]&&!strcmp(fm.strings[Road],step[i].turn)&&!shown_of(&fm,Turn0,4));continue;}   /* the line under the number is free */
+    if(!fm.shown[step[i].size]||shown_of(&fm,Turn0,4)!=1){printf("FAIL \"%s\" is not shown at %u px\n",step[i].turn,fm.fonts[step[i].size]);return 1;}}
    assert(tn_view_close(&fv));}
   /* The line of the whole width (308 px), on the page without a route: 25 letters stay at 24 px, 27 go to 20 px. */
   Mock wm={0};TNWidgets wa=api(&wm);TNView wv={0};TNScene ws=s;ws.nearby=1;ws.distance_m=0;ws.remaining_s=TN_NEARBY_LOST;strcpy(ws.turn,"Little Hill Trail East Rd");
-  assert(tn_view_open(&wv,&wa,&wm,&ws));assert(wm.shown[Wide0]&&!wm.shown[Wide1]&&!shown_of(&wm,Turn0,3));
+  assert(tn_view_open(&wv,&wa,&wm,&ws));assert(wm.shown[Wide0]&&!wm.shown[Wide1]&&!shown_of(&wm,Turn0,4));
   strcpy(ws.turn,"Little Hill Trail East Rd N");assert(tn_view_update(&wv,&ws,false));assert(wm.shown[Wide1]&&!wm.shown[Wide0]);
   assert(tn_view_close(&wv));}
  /* No position: the phone's fixed words are shown in the glasses' language, the last distance is not shown, and the next instruction brings it back. */
@@ -133,7 +151,7 @@ int main(void){
  lang=0;assert(tn_view_update(&v,&s,false));assert(!m.shown[Dist]&&m.shown[Turn0]&&!strcmp(m.strings[Turn0],"No GPS"));lang=1;
  assert(tn_view_update(&v,&s,false));assert(!m.shown[Dist]&&!strcmp(m.strings[Turn0],"没有位置"));
  strcpy(s.turn,"Off route");assert(tn_view_update(&v,&s,false));assert(m.shown[Dist]);
- s.turn[0]=0;assert(tn_view_update(&v,&s,false));assert(shown_of(&m,Turn0,3)==0);
+ s.turn[0]=0;assert(tn_view_update(&v,&s,false));assert(shown_of(&m,Turn0,4)==0);
  assert(m.alloc==Objects);m.busy=true;assert(!tn_view_close(&v));assert(v.retiring&&m.destroyed==0);assert(!tn_view_update(&v,&s,false));
  m.busy=false;assert(tn_view_close(&v)&&m.destroyed==1);assert(tn_view_close(&v)&&m.destroyed==1);
  /* Trip line: summary, middle dot, arrival time. The clock only changes the arrival time; semantic updates keep the pointer. */

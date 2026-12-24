@@ -66,8 +66,10 @@ Tables:
          lat12 or lat24, which every boot installs in the 20 px and 24 px default chains. Appended last, so the tables before it stay byte for byte.
   ext12  the scripts beyond Latin-1 that the latin file draws: every code point of Latin Extended-A U+0100..017F,
          Latin Extended-B U+0180..024F, Greek and Coptic U+0370..03FF and Cyrillic U+0400..04FF that the file has
-         (EXT_BLOCKS; 126 + 115 + 99 + 151 = 491 glyphs, all 6 px cells, as lat12's). The file has no IPA letter. Then 12
-         hanzi and 43 signs by name (EXT_HANZI, EXT_SIGNS, EXT_SAME) from the zh_hans file, in its 6 and 12 px cells, and
+         (EXT_BLOCKS; 126 + 115 + 99 + 151 = 491 glyphs, all 6 px cells, as lat12's). The file has no IPA letter. Then
+         from the zh_hans file, in its 6 and 12 px cells, 34 hanzi and 43 signs by name (EXT_HANZI, EXT_SIGNS, EXT_SAME)
+         and the 375 hanzi of GB2312 level 1 (rows 16-55, 3,755 hanzi) that neither the 3,500 list nor EXT_HANZI has, such as the
+         surnames U+4FDE and U+502A: with them the 12 px tables hold every hanzi that turbo-px16 holds. Then
          the 15 signs of pixel-signs.txt, which that file lacks (EXT_DRAWN). Third in the default chains, after cjk12. Appended last, so the tables before it stay byte for byte.
   ext24  no table, only the 24 px font's template over ext12, as lat24 and cjk24; --stored24 writes its stored form too.
 The general expand is expanded(t, n): each pixel an n x n block; box, offsets and advance x n; line height 12n and
@@ -145,10 +147,13 @@ LAT_PUNCT = (0x2018, 0x2019, 0x201C, 0x201D, 0x2024, 0x2025, 0x2026, 0x2027)
 EXT_BLOCKS = ((0x0100, 0x017F), (0x0180, 0x024F), (0x0370, 0x03FF), (0x0400, 0x04FF))   # ext12
 EXT_COUNT = 491
 # ext12 too, drawn from the zh_hans file: single characters outside the sets above that our and RayNeo's texts use (a ramp, "listening", "noisy",
-# names of languages, the pet's words) and the signs that phone texts bring. U+2014, the dash of Chinese texts, is here because the gb2312 codec
+# names of languages, the pet's words), the chat interjections of font16_additions.txt (the last 22) and the signs that phone texts bring. U+2014, the dash of Chinese texts, is here because the gb2312 codec
 # gives U+2015 for that sign of row 1. What the file lacks is drawn in pixel-signs.txt (EXT_DRAWN).
 EXT_HANZI = (0x3007, 0x5179, 0x531D, 0x549A, 0x54BB, 0x54E6, 0x5608, 0x5662, 0x631D, 0x8046,
-             0x8654, 0x9640)
+             0x8654, 0x9640,
+             0x5443, 0x5457, 0x5466, 0x5494, 0x54A6, 0x54D2, 0x5514, 0x5567, 0x557E, 0x5594, 0x55B5,
+             0x55BD, 0x55D2, 0x55D6, 0x55E8, 0x55EF, 0x55F7, 0x560D, 0x561E, 0x5657, 0x6B38, 0x8BF6)
+EXT_LEVEL1_COUNT = 375   # the hanzi of GB2312 level 1 that ext12 adds beyond the 3,500 list and EXT_HANZI
 EXT_SIGNS = (0x1E9E, 0x2010, 0x2011, 0x2013, 0x2014, 0x201A, 0x201E, 0x2022, 0x2109, 0x2122,
              0x2153, 0x2154, 0x2194, 0x2196, 0x2197, 0x2198, 0x2199, 0x21D2) + tuple(range(0x2460, 0x246A)) + (
              0x25AA, 0x25AB, 0x25B6, 0x25BA, 0x25BC, 0x25C0, 0x25E6, 0x2661, 0x2665, 0x266A, 0x266B, 0xFFE5)
@@ -454,6 +459,10 @@ def tables(chain_scales=(1,)):
     assert len(target) == 3781, len(target)
     cjk_codes = sorted(c for c in target if c in zh)
     assert len(cjk_codes) == 3750, len(cjk_codes)
+    # GB2312 level 1: rows 16 to 55 (the codec has no character for the last five places of row 55)
+    level1 = {ord(c) for a in range(0xB0, 0xD8) for b in range(0xA1, 0xFF) for c in bytes([a, b]).decode('gb2312', 'ignore')}
+    level1 = tuple(sorted(level1 - set(cjk_codes) - set(EXT_HANZI)))
+    assert len(level1) == EXT_LEVEL1_COUNT, len(level1)
     icons = load_icons()
     marks = load_marks()
     icon_codes = [ICON_BASE + i for i in range(len(icons))]
@@ -499,12 +508,12 @@ def tables(chain_scales=(1,)):
     ext_codes = sorted(c for lo, hi in EXT_BLOCKS for c in range(lo, hi + 1) if c in lat)
     assert len(ext_codes) == EXT_COUNT, len(ext_codes)
     ext = dict(lat)
-    ext.update((c, zh[c]) for c in EXT_HANZI + EXT_SIGNS)
+    ext.update((c, zh[c]) for c in EXT_HANZI + level1 + EXT_SIGNS)
     ext.update((c, zh[same]) for c, same in EXT_SAME.items())
     signs = load_signs()
     assert not any(c in font for c in list(EXT_SAME) + list(EXT_DRAWN) for font in (lat, zh)), 'the font draws a sign that is replaced here'
     ext.update(signs)
-    ext_codes = sorted(ext_codes + list(EXT_HANZI + EXT_SIGNS) + list(EXT_SAME) + list(signs))
+    ext_codes = sorted(ext_codes + list(EXT_HANZI + level1 + EXT_SIGNS) + list(EXT_SAME) + list(signs))
     assert len(set(ext_codes)) == len(ext_codes) and not set(ext_codes) & (set(lat_codes) | set(cjk_codes)), 'ext12 holds a code point twice'
     for scale in chain_scales:
         out.append(dict(name='ext%d' % (12 * scale), codes=ext_codes, line=line * scale, base=base * scale,

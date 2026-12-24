@@ -28,6 +28,7 @@ typedef struct {
 #define TN_MAP_H 144u
 typedef struct {
  char passing[196],scale[16];
+ char turn_two[TN_TURN_MAX+5],road[TN_ROAD_MAX+4]; /* the instruction in two rows, and the road, as they are drawn: cut with an ellipsis when too long */
  TNVisual visual;
  TNRLabelView names[TNR_MAX_LABELS];
  _Alignas(64) uint8_t icon[TN_ICON_W*TN_ICON_H];
@@ -41,7 +42,7 @@ typedef struct {
 typedef struct {
  TNRState map_state;uint32_t map_now;
  TNWidgets api;
- void *root,*icon,*map,*distance,*turn[TN_TURN_SIZES],*road,*trip[TN_TRIP_SIZES],*pass[TN_PASS_SIZES],*scale,*wide[TN_WIDE_SIZES];
+ void *root,*icon,*map,*distance,*turn[TN_TURN_SIZES],*turn_two,*road,*trip[TN_TRIP_SIZES],*pass[TN_PASS_SIZES],*scale,*wide[TN_WIDE_SIZES];
  TNViewFrame frames[2];
  char trip_text[2][128],eta[64]; /* trip line = summary, middle dot, eta; the label keeps a pointer into trip_text */
  unsigned trip_bank,active;
