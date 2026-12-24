@@ -131,6 +131,8 @@ static void test_banks(void) {
   CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD && r.count == 2 && s.bank == 1 && s.generation == 6);
   put(&f, 0, &a, 0xffffffffu); put(&f, 1, &b, 1);   /* generation wrap: 1 is newer than 0xffffffff */
   CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_GOOD && r.count == 2 && s.bank == 1);
+  s = (TBGStored){0xffffffffu, 0};                   /* and a write after 0xffffffff is number 1: no record has number 0 */
+  CHECK(tbg_store(&io, &s, &b) && s.generation == 1 && s.bank == 1);
   put(&f, 0, &a, 9); put(&f, 1, &b, 9);              /* equal generations, different records */
   CHECK(tbg_load(&io, &r, &s) == TBG_LOAD_DAMAGED);
   put(&f, 0, &a, 1); put(&f, 1, &b, 0x80000001u);    /* half the range apart: no order */
