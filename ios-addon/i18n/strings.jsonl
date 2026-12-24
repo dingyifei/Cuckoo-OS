@@ -1619,7 +1619,7 @@
 {"key":"tmg4.runtime.state.unavailable","en":"No verified reply · read again explicitly","zh":"没有有效回执 · 请手动重新读取"}
 {"key":"tmg4.runtime.status","en":"Glasses status","zh":"眼镜状态"}
 {"key":"tmg4.runtime.sync","en":"Sync language now","zh":"立即同步语言"}
-{"key":"tmg4.runtime.syncHint","en":"Open the menu on the glasses first. The sync is done only when the glasses say that they saved the language.","zh":"请先在眼镜上打开主菜单。眼镜确认已保存后才算完成。"}
+{"key":"tmg4.runtime.syncHint","en":"Open the menu on the glasses first. The sync is done only when the glasses say that they saved the language.","zh":"请先在眼镜上打开主菜单。眼镜确认已保存语言后，同步才算完成。"}
 {"key":"tmg4.runtime.tiles","en":"Tile configuration","zh":"入口设置"}
 {"key":"tmg4.runtime.tiles.format","en":"Generation %@ · %@","zh":"代次 %@ · %@"}
 {"key":"tmg4.tile.0","en":"Recorder","zh":"录音"}

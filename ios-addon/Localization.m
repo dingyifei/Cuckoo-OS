@@ -2349,7 +2349,7 @@ static const TIOStringRow Rows[]={
     {"tmg4.runtime.state.unavailable","No verified reply · read again explicitly","没有有效回执 · 请手动重新读取"},
     {"tmg4.runtime.status","Glasses status","眼镜状态"},
     {"tmg4.runtime.sync","Sync language now","立即同步语言"},
-    {"tmg4.runtime.syncHint","Open the menu on the glasses first. The sync is done only when the glasses say that they saved the language.","请先在眼镜上打开主菜单。眼镜确认已保存后才算完成。"},
+    {"tmg4.runtime.syncHint","Open the menu on the glasses first. The sync is done only when the glasses say that they saved the language.","请先在眼镜上打开主菜单。眼镜确认已保存语言后，同步才算完成。"},
     {"tmg4.runtime.tiles","Tile configuration","入口设置"},
     {"tmg4.runtime.tiles.format","Generation %@ · %@","代次 %@ · %@"},
     {"tmg4.tile.0","Recorder","录音"},
