@@ -3,6 +3,7 @@
  *   - every block kind at every size in all seven grids, and Main with every clock position, style and size, in the three examples, both
  *     languages, three times of the day and both hour formats: drawn, inside the rows the page may use, with no character that the glasses'
  *     tables lack. The sanitizers watch;
+ *   - an empty to-do list and calendar in the narrowest block, with the shorter text that the glasses take there;
  *   - the clocks that the caller has to draw, what is said to have found no room, and what is refused.
  * Argument: the folder with the firmware's pictures (firmware/tests/board_v2_host_test.py --pictures). */
 #undef NDEBUG
@@ -160,6 +161,27 @@ static void blocks(void) {
     }
     CHECK(kinds == (1u << TB_BLK_KINDS) - 1u);
 }
+/* The top to-do and the next event with nothing in them, in the narrowest block and in one with room for the whole text. */
+static void empty(void) {
+    static const struct { int w; const char *todo[2], *event[2]; } want[2] = {
+        {TB_ML_TILE_MIN_W, {"No to-do", "暂无待办"}, {"No event", "暂无日程"}}, {144, {"No to-dos", "暂无待办"}, {"No events", "暂无日程"}}};
+    static const TBData none;
+    for (unsigned i = 0; i < 8; i++) {
+        bool todo = i & 1u, zh = i & 2u;
+        TBRect r = {TB_CORE_X0, 60, (int16_t)want[i / 4].w, 74};
+        TBBlock b = {.type = todo ? TB_BLK_TODO1 : TB_BLK_EVENT, .rows = 1, .cols = 1};
+        TBCtx x = {.lang = zh ? TLG_ZH : TLG_EN, .now = at(4, 13, 47, 5), .level = 80};
+        LensCanvas canvas = {Gray, &Result, 0}, same = {Want, &Result, 0};
+        TBCur c = {&canvas, 0, false, true, NULL}, e = {&same, 0, false, true, NULL};
+        memset(Gray, 0, sizeof Gray);
+        memset(Want, 0, sizeof Want);
+        tb_gmtime(x.now, &x.today);
+        tb_block_draw(&c, &b, &r, &none, &x, TB_ST_REST);
+        (void)tb_label(&e, r.x, r.y + (r.h - TB_TEXT_H) / 2, r.w, TIO_LENS_MID, (todo ? want[i / 4].todo : want[i / 4].event)[zh]);
+        CHECK(c.ok && !canvas.missing && lit(r.x, r.y, r.w, r.h) && !memcmp(Gray, Want, sizeof Gray));
+    }
+}
+
 static void mains(void) {
     unsigned i = 0;
     for (unsigned position = TB_POS_BOTTOM; position <= TB_POS_TOP; position++)
@@ -294,6 +316,7 @@ int main(int argc, char **argv) {
     room();
     refused();
     blocks();
+    empty();
     mains();
     printf("board_lens_test: PASS, %u checks, %u pictures\n", Checks, Pictures);
     return 0;

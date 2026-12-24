@@ -151,6 +151,8 @@ enum TIOTextKey {
  TT_BOARD_SOON,
  TT_BOARD_METRES,
  TT_BOARD_KM,
+ TT_BOARD_NO_TODO,   /* TT_BOARD_NO_TODOS and TT_BOARD_NO_EVENTS where those do not fit: at most 106 px, the narrowest cell */
+ TT_BOARD_NO_EVENT,
  TT_COUNT
 };
 const char *tio_text(unsigned key,unsigned lang);
