@@ -29,7 +29,9 @@ Status column:
 | [Clench tooling](../tools/clench/README.md) | Current | Offline tooth-tap recording and analysis |
 | [Music wire-log decoder](../tools/media-wirelog/README.md) | Current | Offline decoder for the music records in a phone wire log |
 | [Firmware baseline](../firmware/baseline/README.md) | Current | Where the inputs carried over from older firmware trees come from, and which rebase table is active |
-| [TMG27 recovery address ledger](../firmware-research/recovery-10722/LEDGER.md) | Historical | The stock 1.0.7.22 addresses behind TMG27's backup refresh, with a script that checks them |
+| [Flash copy tools](../tools/flash-dump/README.md) | Current | Offline checks of a flash copy against a firmware ZIP: the recovery backup and the Bluetooth controller file |
+| [Firmware research](../firmware-research/README.md) | Current | The two stock ZIPs in the repo and what reads them |
+| [Recovery address ledger](../firmware-research/recovery-10722/LEDGER.md) | Current | The stock 1.0.7.22 addresses behind the recovery backup's refresh, with a script that checks them |
 | [Licensing](LICENSING.md) | Current | Non-commercial terms and third-party boundaries |
 | [Changelog](CHANGELOG.md) | Historical | Where the old changelog and the archived docs are in git history |
 
@@ -39,4 +41,4 @@ Status column:
 
 ## Removed
 
-The V1 client (apps, core-probe, codex-bridge, display-observer and its Swift packages), its docs, the proposals that were never built and the notes on removed features (AMap navigation, WeRead, TVP2 / TAR2 screen casting) are in git history. [CHANGELOG.md](CHANGELOG.md) says how to read them. The pictures in the project README are in [images/readme/](images/readme/).
+The V1 client (apps, core-probe, codex-bridge, display-observer and its Swift packages), its docs, the proposals that were never built and the notes on removed features (AMap navigation, WeRead, TVP2 / TAR2 screen casting) are in git history. [CHANGELOG.md](CHANGELOG.md) says how to read the old docs; the V1 client is in the tree before commit `be9fe521` (`git ls-tree --name-only be9fe521^`). The pictures in the project README are in [images/readme/](images/readme/).
