@@ -14,6 +14,8 @@
 @property(nonatomic) BOOL finalRequested;
 // This answer speaks under the assistant audio session (Playback, released when speech ends; AssistantAudio.h).
 @property(nonatomic) BOOL managedSession;
+// iOS refused that session for this answer: its later pieces don't ask again, only the next answer does.
+@property(nonatomic) BOOL refusedSession;
 @property(nonatomic,strong) NSMutableDictionary *voiceCache;
 @end
 
@@ -37,7 +39,7 @@
     self.generation++;
     self.localSynth.delegate=nil;[self.localSynth stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];self.localSynth=nil;self.localOutstanding=0;
     [self.queue removeAllObjects];self.full=@"";self.pending=@"";
-    self.segments=0;self.totalCharacters=0;self.finalRequested=NO;
+    self.segments=0;self.totalCharacters=0;self.finalRequested=NO;self.refusedSession=NO;
     [self.voiceCache removeAllObjects];self.state=@"idle";
     [self endManagedSession];
 }
@@ -80,12 +82,13 @@
 - (void)speakLocalQueue {
     if(!self.queue.count)return;
     // With "Pause music for the assistant" on: Playback with no options, the route checked before anything is
-    // activated, and the session released when the speech ends. Otherwise (off, a call, or a session that captions
-    // or a recorder holds) the session is activated as before.
-    TIOAssistantSpeech speech=self.managedSession?TIOAssistantSpeechManaged:TIOAssistantAudioSpeechBegin(^BOOL{return TIOVoiceTTS.audioRouteActive;});
+    // activated, and the session released when the speech ends. Otherwise (off, a call, a session that captions
+    // or a recorder holds, or iOS refused) the session is activated as before.
+    TIOAssistantSpeech speech=self.managedSession?TIOAssistantSpeechManaged:self.refusedSession?TIOAssistantSpeechRefused:TIOAssistantAudioSpeechBegin(^BOOL{return TIOVoiceTTS.audioRouteActive;});
     if(speech==TIOAssistantSpeechNoAudio){self.state=@"noAudio";[self.queue removeAllObjects];return;}
     if(speech==TIOAssistantSpeechManaged)self.managedSession=YES;
     else {
+        self.refusedSession=speech==TIOAssistantSpeechRefused;
         NSError *activationError=nil;[AVAudioSession.sharedInstance setActive:YES error:&activationError];
         if(!TIOVoiceTTS.audioRouteActive){self.state=@"noAudio";[self.queue removeAllObjects];return;}
     }

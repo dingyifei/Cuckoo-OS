@@ -317,7 +317,7 @@ TIOAssistantSpeech TIOAssistantAudioSpeechBegin(BOOL (^routeOK)(void)) {
     NSString *category=session.category,*mode=session.mode;AVAudioSessionCategoryOptions options=session.categoryOptions;
     BOOL took=!OursShape(Snapshot(session));
     if(took&&!SetOursOrPutBack(session,@"speech",&categoryError)){
-        Note(@"speech.unmanaged",@{@"categoryError":@(categoryError.code)});return TIOAssistantSpeechUnmanaged;}
+        Note(@"speech.unmanaged",@{@"categoryError":@(categoryError.code)});return TIOAssistantSpeechRefused;}
     // Nothing will play and no release comes: on 1.0.37 the session gets back what it had (our shape stops the volume keys). Not at once:
     // headphones may show up as a route only a moment later, and the next piece of the answer then finds our shape already set and is spoken.
     // Only the newest one acts: after a release in between, an older one would come too early and with an older category.

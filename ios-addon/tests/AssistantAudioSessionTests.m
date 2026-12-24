@@ -6,6 +6,7 @@
 #import <CallKit/CallKit.h>
 #import <objc/runtime.h>
 #import "AssistantAudio.h"
+#import "VoiceTTS.h"
 #import "WireLog.h"
 
 static int Failures;
@@ -15,19 +16,28 @@ static int Failures;
 // ---- the wire log: the notes, as AssistantAudio.m hands them over ----
 static NSMutableArray<NSDictionary *> *Refusals;
 static NSMutableArray<NSString *> *Kinds;
+static BOOL Rewritten;   // from the last note of a player made: its request became ours
 BOOL TIOWireLogActive(void) {return YES;}
-void TIOWireLogNativeNote(NSString *kind,NSDictionary *fields) {[Kinds addObject:kind];if([kind isEqual:@"session.refused"])[Refusals addObject:fields];}
+void TIOWireLogNativeNote(NSString *kind,NSDictionary *fields) {[Kinds addObject:kind];if([kind isEqual:@"session.refused"])[Refusals addObject:fields];if(fields[@"rewritten"])Rewritten=[fields[@"rewritten"] boolValue];}
 
 // ---- the audio session ----
 static NSMutableArray<NSString *> *Calls;     // every call that changes the session, as "category options answer"
 static BOOL RefuseOurs,RefuseOthers;          // iOS says no to our Playback; to anything else
 static NSInteger OptionsLeft;                 // the options a refused Playback leaves behind; -1: what was there
+// The route: the car, which needs none of the options.
+@interface StandInRoute : NSObject
+@property(nonatomic,copy) NSArray *inputs,*outputs;
+@property(nonatomic,copy) NSString *portType;
+@end
+@implementation StandInRoute
+@end
+static StandInRoute *Route;
 @interface StandInSession : NSObject
 @property(nonatomic,copy) NSString *category,*mode;
 @property(nonatomic) AVAudioSessionCategoryOptions categoryOptions;
 @end
 @implementation StandInSession
-- (AVAudioSessionRouteDescription *)currentRoute {return nil;}
+- (id)currentRoute {return Route;}
 - (BOOL)isOtherAudioPlaying {return NO;}
 - (BOOL)secondaryAudioShouldBeSilencedHint {return NO;}
 - (BOOL)take:(NSString *)category mode:(NSString *)mode options:(NSUInteger)options error:(NSError **)error {
@@ -108,21 +118,21 @@ static void Accepted(void) {
     CHECK(Speak()==TIOAssistantSpeechManaged&&Is(Playback,0));CALLS(@"Playback 0x0 yes",@"active");CHECK(!Refusals.count);
     TIOAssistantAudioSpeechEnd();
     Found(Ambient,0,NO,NO,0);   // the stock player's own call, rewritten
-    CHECK(Create()&&PlayerTold&&Is(Playback,0));CALLS(@"Playback 0x0 yes",@"active");CHECK(!Refusals.count);
+    CHECK(Create()&&PlayerTold&&Rewritten&&Is(Playback,0));CALLS(@"Playback 0x0 yes",@"active");CHECK(!Refusals.count);
     Found(PlayAndRecord,0x29,NO,NO,0);   // it makes no call
     CHECK(Create()&&Is(Playback,0));CALLS(@"Playback 0x0 yes",@"active");CHECK(!Refusals.count);
 }
 static void OwnSpeech(void) {
     Found(PlayAndRecord,0x29,YES,NO,0);
-    CHECK(Speak()==TIOAssistantSpeechUnmanaged);CHECK(Is(PlayAndRecord,0x29));
+    CHECK(Speak()==TIOAssistantSpeechRefused);CHECK(Is(PlayAndRecord,0x29));
     CALLS(@"Playback 0x0 no",@"PlayAndRecord 0x29 yes");CHECK(Refusals.count==1&&Noted(0,@"speech",0x29,0,0x29,YES,0));
     // The next answer is not taken for someone else's microphone: refused again, it is put back again; accepted, it is ours.
-    CHECK(Speak()==TIOAssistantSpeechUnmanaged&&Is(PlayAndRecord,0x29));CHECK(Calls.count==4);
+    CHECK(Speak()==TIOAssistantSpeechRefused&&Is(PlayAndRecord,0x29));CHECK(Calls.count==4);
     RefuseOurs=NO;CHECK(Speak()==TIOAssistantSpeechManaged&&Is(Playback,0));TIOAssistantAudioSpeechEnd();
 }
 static void PutBackRefusedToo(void) {
     Found(PlayAndRecord,0x29,YES,YES,0);
-    CHECK(Speak()==TIOAssistantSpeechUnmanaged&&Is(PlayAndRecord,0));   // as the refusal left it
+    CHECK(Speak()==TIOAssistantSpeechRefused&&Is(PlayAndRecord,0));   // as the refusal left it
     CALLS(@"Playback 0x0 no",@"PlayAndRecord 0x29 no");CHECK(Refusals.count==1&&Noted(0,@"speech",0x29,0,0,NO,-50));
     CHECK(Speak()==TIOAssistantSpeechUnmanaged);CHECK(Calls.count==2);   // now it counts as in use: nothing is tried
     Found(PlayAndRecord,0x29,YES,YES,0);
@@ -133,20 +143,41 @@ static void PutBackRefusedToo(void) {
 }
 static void NothingToPutBack(void) {
     Found(PlayAndRecord,0x29,YES,NO,-1);   // the refusal left the options alone
-    CHECK(Speak()==TIOAssistantSpeechUnmanaged&&Is(PlayAndRecord,0x29));CALLS(@"Playback 0x0 no");CHECK(Refusals.count==1&&Noted(0,@"speech",0x29,0x29,0x29,NO,0));
+    CHECK(Speak()==TIOAssistantSpeechRefused&&Is(PlayAndRecord,0x29));CALLS(@"Playback 0x0 no");CHECK(Refusals.count==1&&Noted(0,@"speech",0x29,0x29,0x29,NO,0));
     Found(PlayAndRecord,0x29,YES,NO,0x4);   // our captions took the session at that moment
-    CHECK(Speak()==TIOAssistantSpeechUnmanaged&&Is(PlayAndRecord,0x4));CALLS(@"Playback 0x0 no");
+    CHECK(Speak()==TIOAssistantSpeechRefused&&Is(PlayAndRecord,0x4));CALLS(@"Playback 0x0 no");
     Found(Ambient,0,YES,NO,0);
-    CHECK(Speak()==TIOAssistantSpeechUnmanaged&&Is(Ambient,0));CALLS(@"Playback 0x0 no");
+    CHECK(Speak()==TIOAssistantSpeechRefused&&Is(Ambient,0));CALLS(@"Playback 0x0 no");
 }
 static void StockPlayer(void) {
     Found(PlayAndRecord,0x29,YES,NO,0);   // the player makes no call; ours after it is refused
     CHECK(Create()&&Is(PlayAndRecord,0x29));CALLS(@"Playback 0x0 no",@"PlayAndRecord 0x29 yes");CHECK(Refusals.count==1&&Noted(0,@"player.create",0x29,0,0x29,YES,0));
     Found(Ambient,0,YES,NO,0);   // the player's own request is made after all
-    CHECK(Create()&&PlayerTold&&Is(PlayAndRecord,0x29));
+    CHECK(Create()&&PlayerTold&&!Rewritten&&Is(PlayAndRecord,0x29));
     CALLS(@"Playback 0x0 no",@"PlayAndRecord 0x29 yes",@"Playback 0x0 no",@"PlayAndRecord 0x29 yes");
     CHECK(Refusals.count==2&&Noted(0,@"player.category",0,0,0x29,YES,0)&&Noted(1,@"player.create",0x29,0,0x29,YES,0));
     RefuseOurs=NO;CHECK(Speak()==TIOAssistantSpeechManaged&&Is(Playback,0));TIOAssistantAudioSpeechEnd();
+}
+// An answer that VoiceTTS speaks piece by piece, as its text arrives.
+static NSString *Text;
+static void Piece(TIOVoiceTTS *voice,NSString *sentence,BOOL last) {Text=[Text stringByAppendingString:sentence];[voice appendFullText:Text finished:last];}
+static void Pieces(TIOVoiceTTS *voice) {
+    [voice beginTurn];Text=@"";
+    Piece(voice,@"This is the first sentence. ",NO);Piece(voice,@"This is the second sentence. ",NO);Piece(voice,@"This is the third sentence. ",YES);
+}
+static void StreamedAnswer(void) {
+    TIOVoiceTTS *voice=[TIOVoiceTTS new];
+    Found(PlayAndRecord,0x29,YES,NO,0);   // refused: tried and put back before the first piece, then left alone while the answer is spoken
+    Pieces(voice);CALLS(@"Playback 0x0 no",@"PlayAndRecord 0x29 yes",@"active",@"speak",@"active",@"speak",@"active",@"speak");CHECK(Is(PlayAndRecord,0x29)&&Refusals.count==1);
+    [Calls removeAllObjects];   // the next answer asks again
+    Pieces(voice);CALLS(@"Playback 0x0 no",@"PlayAndRecord 0x29 yes",@"active",@"speak",@"active",@"speak",@"active",@"speak");CHECK(Is(PlayAndRecord,0x29)&&Refusals.count==2);
+    [Calls removeAllObjects];RefuseOurs=NO;
+    Pieces(voice);CALLS(@"Playback 0x0 yes",@"active",@"speak",@"speak",@"speak");CHECK(Is(Playback,0));
+    [voice cancel];
+    Found(PlayAndRecord,0x4,NO,NO,0);   // not refused but held by our captions: the piece after them still gets our setup
+    [voice beginTurn];Text=@"";Piece(voice,@"This is the first sentence. ",NO);CALLS(@"active",@"speak");
+    Session.categoryOptions=0x29;Piece(voice,@"This is the second sentence. ",YES);CALLS(@"active",@"speak",@"Playback 0x0 yes",@"active",@"speak");
+    [voice cancel];
 }
 
 int main(void) {
@@ -156,11 +187,13 @@ int main(void) {
         Method init=class_getInstanceMethod(NSUserDefaults.class,@selector(initWithSuiteName:));StockInit=(SuiteInit)method_getImplementation(init);method_setImplementation(init,(IMP)OwnInit);
         method_setImplementation(class_getClassMethod(AVAudioSession.class,@selector(sharedInstance)),imp_implementationWithBlock(^id(id c){return Session;}));
         class_replaceMethod(object_getClass(CXCallObserver.class),@selector(new),imp_implementationWithBlock(^id __attribute__((ns_returns_retained)) (id c){return [NoCalls new];}),"@@:");
+        Route=[StandInRoute new];Route.portType=AVAudioSessionPortCarAudio;Route.inputs=@[];Route.outputs=@[Route];
+        method_setImplementation(class_getInstanceMethod(AVSpeechSynthesizer.class,@selector(speakUtterance:)),imp_implementationWithBlock(^(id me,AVSpeechUtterance *utterance){[Calls addObject:@"speak"];}));
         MakeVolumeKeys();CHECK(TIOAssistantAudioInstall());CHECK((id)AVAudioSession.sharedInstance==Session&&TIOAssistantAudioPausesMusic());
-        if(!Failures){Accepted();OwnSpeech();StockPlayer();NothingToPutBack();PutBackRefusedToo();}
+        if(!Failures){Accepted();OwnSpeech();StockPlayer();NothingToPutBack();StreamedAnswer();PutBackRefusedToo();}
         [[NSUserDefaults new] removePersistentDomainForName:Suite()];
         if(Failures){fprintf(stderr,"%d checks failed (%s)\n",Failures,TIOAssistantAudioInstallState().UTF8String);return 1;}
-        printf("PASS assistant audio session: a refused setup is put back once, an accepted one makes the same calls\n");
+        printf("PASS assistant audio session: a refused setup is put back once and not asked for again in the same answer, an accepted one makes the same calls\n");
     }
     return 0;
 }
