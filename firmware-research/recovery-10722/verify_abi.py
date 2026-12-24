@@ -1,6 +1,9 @@
 """Checks the stock 1.0.7.22 addresses of abi.json, which the backup refresh depends on, against the stock AP. Offline and
 read-only: no extraction, patch generation or linking.
 
+It also checks the numbers that the refresh's own sources hold (constants()): the boot record, the pending reply, the running
+AP's place in NOR and the member limits, the last two against the installer's module table, for which it needs the ZIP.
+
   python3 -I -B verify_abi.py <the stock ZIP, or its nuttx_ap.bin>
 
 It runs in a release tree and in an emulator tree; the tree's label and its emuOnly field must name the same one of the two."""
@@ -33,11 +36,68 @@ def profile(emu_only, label):
     require(bool(label) and emu_only is emulator_label(label), 'emuOnly and the label name different profiles')
     return 'emulator' if emu_only else 'release'
 
-def read_ap(path):
+def read_stock(path):
+    """The stock AP, and the installer when the ZIP is given (else None)."""
     if not zipfile.is_zipfile(path):
-        return path.read_bytes()
+        return path.read_bytes(), None
     with zipfile.ZipFile(path) as z:
-        return z.read('nuttx_ap.bin')
+        return z.read('nuttx_ap.bin'), z.read('nuttx_ota.bin')
+
+def sources():
+    """The texts constants() reads: the refresh's own numbers are written there, not in link.ld."""
+    names = ('hooks.h', 'target.h', 'backup_refresh.c')
+    texts = {n: (FW/'src/recovery-v1'/n).read_text() for n in names}
+    texts['trampolines.S'] = (FW/'trampolines.S').read_text()
+    return texts
+
+# The installer's module table in nuttx_ota.bin: rows of id, address, size and a zero, up to id 0xffffffff.
+MODULES_AT = 0x32474
+# The core's member limits in their order (backup_refresh.h BR_AUDIO to BR_VAD), by the installer's module ID.
+MEMBER_MODULES = (0x29, 0x27, 0x2a, 0x28, 0x26, 0x22, 0x24)
+
+def constants(ap, ota, texts):
+    """The numbers in the C sources that say where stock keeps the boot record, the pending reply and the running AP."""
+    def define(name, header):
+        found = re.findall(r'^#define %s (0x[\da-f]+)u$' % name, texts[header], re.M)
+        require(len(found)==1, 'one define of '+name)
+        return int(found[0],16)
+    def word(address):
+        return struct.unpack_from('<I',ap,address-BASE)[0]
+    def code(address, text):
+        raw=bytes.fromhex(text)
+        return ap[address-BASE:address-BASE+len(raw)]==raw
+    require(define('BR_REC_MAGIC','hooks.h')==word(0x108691fc) and define('BR_REC_PEND','hooks.h')==word(0x10862220) and
+            define('BR_REC_ADOP','hooks.h')==word(0x1086247c) and define('BR_REC_IDLE','hooks.h')==0xffffffff,'record words')
+    # The confirm reads the magic with movs r0,#0x20 right before its call of re_word, the record check the state with #0x24.
+    require(code(0x10869124,'2020') and define('BR_REC_MAGIC_AT','hooks.h')==0x20 and
+            code(0x108691ca,'2420') and define('BR_REC_STATE_AT','hooks.h')==0x24,'record offsets')
+    # The expected reply: add.w r3,r5,#0x22000; ldr.w r2,[r3,#0x184].
+    require(code(0x10868576,'05f50833d3f88421') and define('BR_OTA_PENDING_REPLY','hooks.h')==0x22184,'pending reply offset')
+    # br_confirm_shim hands over r5, where the caller keeps the state (check() ties that to stock).
+    shim=texts['trampolines.S'].split('\nbr_confirm_shim:\n')
+    require(len(shim)==2 and [x.split('@')[0].strip() for x in shim[1].split('\n\n')[0].splitlines()]==
+            ['mov r0,r5','b.w br_hook_confirm'],'confirm shim')
+    if ota is None:
+        return 'the boot record, the pending reply and the confirm shim (no installer in a bare AP: its module table is not read)'
+    require(sha256(ota).hexdigest()==json.loads((FW/'build-inputs.json').read_text())['stockMembers']['nuttx_ota.bin'],'wrong stock installer')
+    modules={}
+    for at in range(MODULES_AT,MODULES_AT+16*16,16):
+        number,address,size,_=struct.unpack_from('<4I',ota,at)
+        if number==0xffffffff:
+            break
+        modules[number]=(address,size)
+    require(modules[0x27]==(define('BRT_AP_NOR','target.h'),define('BRT_AP_WINDOW','target.h')),'the running AP in NOR')
+    limits=re.findall(r'^static const uint32_t limits\[BR_COUNT\]=\{(.*),BR_MANIFEST_MAX\};$',texts['backup_refresh.c'],re.M)
+    require(len(limits)==1 and [int(x,16) for x in limits[0].split(',')]==[modules[m][1] for m in MEMBER_MODULES],'member limits')
+    return 'the boot record, the pending reply, the confirm shim, the running AP and seven member limits'
+
+# One wrong number for each rule of constants(): every one must be refused.
+WRONG = (('hooks.h','0x4f544156u'),('hooks.h','0x50454e44u'),('hooks.h','0x41444f50u'),('hooks.h','0xffffffffu'),
+         ('hooks.h','BR_REC_MAGIC_AT 0x20u'),('hooks.h','BR_REC_STATE_AT 0x24u'),('hooks.h','0x22184u'),
+         ('target.h','0x30190000u'),('target.h','0x9f0000u'),('backup_refresh.c','0xf3000'),('trampolines.S','mov r0,r5\n b.w br_hook_confirm'))
+def wrong(text, number):
+    require(text.count(number)==1, 'not once in its source: '+number)
+    return text.replace(number,number[:-2]+('7' if number[-2]!='7' else '6')+number[-1])
 
 def check(ap, ledger):
     spec = json.loads((FW/'build-inputs.json').read_text())
@@ -110,7 +170,7 @@ def check(ap, ledger):
     require(bl_target(0x10862024)==0x10868fc0 and ap[0x10862028-BASE:0x1086202a-BASE]==b'\x05\x46','confirm state in r5')
 
 if __name__=='__main__':
-    data=read_ap(Path(sys.argv[1]))
+    data,installer=read_stock(Path(sys.argv[1]))
     abi=json.loads((HERE/'abi.json').read_text())
     for label in REFUSED_LABELS:
         require(not emulator_label(label), 'label accepted as the emulation profile: '+repr(label))
@@ -124,6 +184,17 @@ if __name__=='__main__':
         raise ValueError('a mixed profile is accepted: %s, %r' % (emu_only, label))
     print('PASS profile:', profile(json.loads((FW/'build-inputs.json').read_text())['emuOnly'], (FW/'RELEASE').read_text().strip()))
     check(data,abi)
+    texts=sources()
+    print('PASS constants:',constants(data,installer,texts))
+    for name,number in WRONG:
+        if installer is None and name in ('target.h','backup_refresh.c'):
+            continue
+        planted={**texts,name:wrong(texts[name],number)}
+        try:
+            constants(data,installer,planted)
+        except ValueError:
+            continue
+        raise ValueError('a wrong number is accepted: '+number)
     for group in ['functions','calls','witnesses']:
         print('PASS',group,len(abi[group]))
         for name,row in abi[group].items():
