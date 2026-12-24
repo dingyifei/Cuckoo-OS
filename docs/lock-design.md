@@ -1,6 +1,6 @@
 # Glasses PIN lock — design
 
-The glasses and phone sides of the PIN lock in the current pair, C43 + 1.0.7.22.1, on stock Strix OS 1.0.7.22. Stock addresses on this page are those of 1.0.7.22.
+The glasses and phone sides of the PIN lock in the current pair, C44 + 1.0.7.22.2, on stock Strix OS 1.0.7.22. Stock addresses on this page are those of 1.0.7.22.
 
 ## 1. What it does
 

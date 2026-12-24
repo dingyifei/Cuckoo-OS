@@ -8,103 +8,87 @@ The current pair is described in full. An older release is one line under [Earli
 
 **A release changes only these docs:** this file, [releases.json](releases.json), and the one line in each README (`README.md` and `README-zh.md` together) that names the current pair and links here. The flash guide changes when its steps do. No other doc repeats the hashes.
 
-## C43 + 1.0.7.22.1: a dashboard you arrange on the phone
+## C44 + 1.0.7.22.2: screenshots, and your song on the dashboard
 
-Released on 2026-12-24. The tags `app/c43` and `fw/1.0.7.22.1` are on the record commit; both files were built from commit `eb485d17`.
+Released on 2026-12-24. The tags `app/c44` and `fw/1.0.7.22.2` are on the record commit; both files were built from commit `ffc22ec1`.
 
-C43 is RayNeo AI 1.0.37 (557) with the features of C42, a page that arranges the home page of the glasses, and fixes. 1.0.7.22.1 is TMG28 with a dashboard that takes a layout from the phone, and fixes, on stock Strix OS 1.0.7.22: patched main firmware and a head-motion module in the Bluetooth core. It renews the recovery backup after an update. It is the first firmware named after its stock base; the glasses still report RayNeo's version, 1.0.7.22, and the app calls it "Cuckoo OS 1.0.7.22.1".
+C44 is RayNeo AI 1.0.37 (557) with the features of C43, screenshots of the glasses, and fixes. 1.0.7.22.2 is 1.0.7.22.1 with the song that plays on the iPhone, a line under the app in the menu, more pixel letters, and fixes, on stock Strix OS 1.0.7.22: patched main firmware and a head-motion module in the Bluetooth core. It renews the recovery backup after an update. The glasses report RayNeo's version, 1.0.7.22, and the app calls the firmware "Cuckoo OS 1.0.7.22.2".
 
-C43 carries two packages: 1.0.7.22.1, for glasses on 1.0.7.22, selected at every launch; and RayNeo's unchanged stock 1.0.7.22, for glasses on 1.0.7.22 (the way back to stock) or on 1.0.6.11 with TMG26 (the step to 1.0.7.22). The flash guide from TMG28 to 1.0.7.22.1 and for the ways back is [OTA.md](OTA.md). It doesn't cover the step from 1.0.6.11 ([Known limits](#known-limits)).
+C44 carries two packages: 1.0.7.22.2, for glasses on 1.0.7.22, selected at every launch; and RayNeo's unchanged stock 1.0.7.22, for glasses on 1.0.7.22 (the way back to stock) or on 1.0.6.11 with TMG26 (the step to 1.0.7.22). The flash guide from 1.0.7.22.1 to 1.0.7.22.2 and for the ways back is [OTA.md](OTA.md). It doesn't cover the step from 1.0.6.11 ([Known limits](#known-limits)).
 
-**Install C43 before its firmware.** The status of 1.0.7.22.1 has two new bits, and C42 and older refuse a whole status that has a bit they don't know. C43 also works with TMG28: the Dashboard page then says "Needs newer firmware" and can't send.
+**Install C44 before its firmware.** The status of 1.0.7.22.2 has a new bit, and C43 and older refuse a whole status that has a bit they don't know. C44 also works with 1.0.7.22.1: screenshots and "Now playing" on Main then say "Needs newer firmware".
 
 ### New in this pair
 
-Against C42 + TMG28.
+Against C43 + 1.0.7.22.1.
 
 | Feature | What it does |
 |---|---|
-| Dashboard | Cuckoo › Glasses › Dashboard arranges the home page: Main, up to three pages on each side, the ends and the long press. The glasses store the layout ([guide](../docs/dashboard.md)) |
-| Lifelog tile | The dashboard's tile Memory is called Lifelog (全天智记), because a click on it switches Lifelog on or off. On the dashboard Assist and Lifelog open with a click only, like Recorder and Captions |
-| Notice of wrong PINs | It comes back at every unlock until you dismiss it, and says "while locked" (锁定期间) ([below](#glasses-lock-c43)) |
-| Never on the Music page | With "Screen timeout" on Never the page goes dark after 1 min with nothing playing and lights up when a song plays |
-| Fewer lookups | A song's lyrics and cover are looked up only while a page can show them |
-| Private copies stay out of backups | [Below](#backups-c43) |
-| Font licenses | Cuckoo › Settings › Font licenses |
-
-The editor for the old dashboard cards is still switched off, and its row is not shown.
+| Glasses screenshot | Cuckoo › Settings › Developer › Glasses screenshot ("眼镜截图") takes a picture of what the glasses draw for one eye, at once or after 5 seconds. The last picture is deleted from the phone after 24 hours; until then you can save or share it ([how it works](../docs/screenshot-design.md)) |
+| Your song on Main | Main can show the title of the song that plays on the iPhone, in any app. Turn on "Now playing" ("正在播放") for Main under Cuckoo › Glasses › Dashboard, then tap Send to glasses ([guide](../docs/dashboard.md#main)) |
+| A line in the menu | With one app at a time, a line under Music, Pomodoro and Cuckoo Nav says what runs: the song, the time left or the way left, or that the phone is not connected |
+| Large text in pixel letters | All seven large labels: the distance to the next turn, the messages of the PIN page, the percentages of the Mac card, Pomodoro's time, the tuner's note, the camera's zoom and a mini-app's 28 px text. At the text size Medium, the 16 px text of RayNeo's pages too ([details](#text-size-and-pixel-text)) |
+| More pixel characters | Signs such as € ≈ ≤ ✓ ①, and at every size all 3,755 hanzi of GB2312 level 1 |
+| Focus timer with one tap | One tap on Start focus starts the timer on the glasses, also when their last status is old. If it doesn't start, the page says why |
+| Pages stay open | A Cuckoo page is still open when you come back from another app |
+| Newer battery levels | When you come back to the app, the levels on the phone's cards are read again if they are more than 5 minutes old |
+| No wear check | The glasses no longer look for a wear chip. The check held their display for about two seconds after a start and then ran out of time |
 
 ### Fixes
 
-- **Our pages and Do Not Disturb.** Our pages no longer open or stay under Do Not Disturb's overlay, and the Music page no longer opens or stays behind the PIN lock.
-- **Texts.** Notifications page to their last letters, and lyric rows keep theirs. The 16 and 18 px text of our own pages is in the pixel letters.
-- **Navigation.** On arrival the glasses show the arrival time. The map is no longer redrawn while you stand still. A U-turn on the same street stays the next turn until it is made. Streets load again when the signal is back. With Precise Location off, a trip doesn't start, and the page says what to turn on.
-- **Focus timer.** A finished round that nobody answers is told to the phone for five minutes, no longer without end.
-- **Music.** The first song after a start of the app opens the Music page, also when iOS starts the app in the background. A page closed with the back key stays closed when iOS has ended the app and started it again.
-- **Camera remote.** The shutter works again after a photo that could not be saved.
-- **Charge limit.** A setting that did not reach the glasses is sent again when the link comes back, also when it is off.
-- **Glasses lock.** Turning the lock on also switches head motion on when "Stay unlocked while worn" is on. The page no longer ends the app when the glasses disconnect while it is open.
-- **Hermes.** When you ask a question again that may already have reached Hermes, the app finds the earlier run and stops it ([details](../docs/hermes-setup.md)).
-- **Lifelog texts.** Saving goes on when a file is full.
-- **Firmware page.** A copy of the firmware that was cut off is replaced and no longer blocks the page. A failed self-test of the local download source is repeated once by itself.
-- **Wire log.** It stops and says why when the phone's storage is full.
-
-### Glasses lock (C43)
-
-After wrong PINs the glasses show at the next unlock how many there were. From 1.0.7.22.1 on:
-
-- The notice comes back at every unlock until somebody dismisses it: with a press on the glasses, or with **Dismiss** ("知道了") in Cuckoo › Glasses › Glasses lock. Locking again, folding and an unlock from the phone don't end it, and later wrong tries are added to the count.
-- A restart of the glasses drops a notice from an earlier unlock. Turning the lock off ends it too.
-- The phone has its own count, "3 wrong tries while locked" ("锁定期间输错 3 次"). It goes on until Dismiss there; a press on the glasses leaves it.
-- The waits after wrong PINs have not changed.
-
-### Backups (C43)
-
-These copies no longer go into the phone's backups. A new or restored phone won't have them:
-
-- the copies of Lifelog audio that are made when you share it;
-- exported Lifelog texts, and transcripts saved as Markdown;
-- a full Lifelog text file that was set aside.
-
-This holds for copies from earlier versions too: for audio once C43 has started, for texts once the next one is exported or saved.
-
-Saved Lifelog audio itself lies in RayNeo's own folder and is left as it is. The dashboard layouts on the phone are not in backups either; the glasses keep the one that you sent.
+- **Music.** A connection that drops while music from any app starts turns it off for that connection only, no longer until the glasses restart. A Music page that you close with the back key stays closed when the next song was already on its way.
+- **Notification cards.** While a card is up, the knob no longer also skips the song, zooms the camera or moves the mini-app behind it, and the Music and Navigation pages don't turn the display off under it.
+- **Main.** The countdown to an event also starts while another event runs. The to-do number says "18+" when the glasses' list is full. In a narrow block an empty list says "No to-do" or "No event" in full.
+- **Camera remote.** The glasses' page leaves "Taking photo" after 5 seconds without an answer from the phone.
+- **Navigation.** At a motorway exit the arrow shows the side on which the exit leaves, or points straight ahead when that is not clear. Apple's directions are read in Chinese too. A long turn takes two rows, and a long road name ends in "…". A new destination no longer keeps the old route, nor gives way to the answer of an older search.
+- **Focus timer.** On the glasses, the press after a turn of the knob always starts or pauses the timer, and a break is called a break. A length chosen for the glasses' timer is the phone timer's too.
+- **Battery.** A "Charge to full this time" that has been used is no longer shown as in force.
+- **My apps.** Commands without an answer from an earlier run of the app no longer block new ones, and a query that failed no longer holds a firmware install back. A mini-app that was removed can be installed again at the same version.
+- **Dashboard page.** Its line says why nothing can be sent, for example that the glasses are folded or locked, or that an install was started or stopped. Another grid keeps every block that has room. Changes that a full phone could not save are saved once there is room.
+- **Firmware page.** It names a version that the chosen package doesn't take, and says when the glasses have not confirmed their last update yet.
+- **Answers.** When iOS refuses the audio setup for an answer, the earlier setup comes back at once and the answer is spoken to its end. An answer of your own model that reaches its length limit is kept and says that it is cut off. A new address for that model deletes the key of the old one. The notification of a long Hermes task shows the answer, not what Hermes said on the way.
+- **Live captions.** A ringing call no longer stops them. When a call takes the microphone, the page says so and offers Resume captions. The phone doesn't lock by itself while they run.
+- **Recordings.** Transcribe on device goes on after a stretch without speech. The copy made for sharing a recording or a transcript is deleted after the share; copies of Lifelog audio stay.
+- **Reminders.** Lists that you allowed through RayNeo's own question show up. On glasses that are back on RayNeo's firmware, "Give the list back to RayNeo now" brings RayNeo's to-dos back.
+- **Glasses lock.** Dismiss clears only the wrong tries that the card shows. "Stay unlocked while worn" is tried again when the glasses gave no answer.
+- **Language.** The floating button and the speech follow a change of the app's language at once.
 
 ### Files
 
 | | |
 |---|---|
-| Phone build | C43: RayNeo AI 1.0.37 (557), full host (`--host 1037-full`), with the wire log |
+| Phone build | C44: RayNeo AI 1.0.37 (557), full host (`--host 1037-full`), with the wire log |
 | Source app | RayNeo AI 1.0.37 (557), IPA SHA-256 `20cc18914be5948bc6e617872589bcc420359fda4119b4807250c99f7486faa5`; the hashes of its two checked files are in the [addon README](README.md#which-rayneo-apps-it-runs-in) |
 | `App` with the two update addresses changed | SHA-256 `ddec9f063c621b56cbb36188f74dfe6b36cb763d42aa8ce03be3bcf13904986a`, before signing |
-| C43 IPA | `TurboIO-local-only.ipa`, 478,625,862 bytes, SHA-256 `6c129d3ed169954d1c81bf93d3ea4946acb7b24a5af73445a21d1af5991f97f3` |
-| Addon in the IPA | `TurboIOPrivateAddon.dylib`, SHA-256 `28addced9b39b10aa560b73645683074ad9be8c117ce99c986bce6a55bfb7414` |
-| 1.0.7.22.1 ZIP | `StrixOS-1.0.7.22-CuckooOS-1.0.7.22.1-CANDIDATE-NOT-APPROVED.zip`, 11,119,238 bytes, SHA-256 `555aa03c82c75977539c51b099603572b5b11578d32cb65924b4526cd734bb8c`, MD5 `a35f91d355b92b29908e3f00ed658863`; in the app as `TurboWeReadCandidate.zip` |
-| 1.0.7.22.1 AP (`nuttx_ap.bin`) | 9,994,088 bytes, SHA-256 `a0868c9674467ae84cdb643c0e7032bb82158693816369bff55a6f4384c83bb3` |
-| 1.0.7.22.1 Bluetooth core (`nuttx_bth.bin`) | 1,279,696 bytes, SHA-256 `48760c0ade1abda162d5461622eb1f603a9f0dd8687e996eab21064ea7624df1`, the same file as in TMG28 |
-| 1.0.7.22.1 build identity | `4d20ada7ab2caed143a81ae1ae928247d7820ccf91aa062be013c9193a7b3f5f` (Glasses runtime shows "Cuckoo OS 1.0.7.22.1" and this code) |
+| C44 IPA | `TurboIO-local-only.ipa`, 478,700,266 bytes, SHA-256 `be884cb422daa5abde1a27c5ca19d3e8881dae029e880f67bcec2f07aeb7d7f8` |
+| Addon in the IPA | `TurboIOPrivateAddon.dylib`, SHA-256 `d85b9b8979f274e72c7622d5b02285787fb16ee984a5cf0ca58d54c95967a46d` |
+| 1.0.7.22.2 ZIP | `StrixOS-1.0.7.22-CuckooOS-1.0.7.22.2-CANDIDATE-NOT-APPROVED.zip`, 11,132,367 bytes, SHA-256 `a226e85fb9df24361a3a0e1c85d0863b3435a7506ed2c1ca0da7778004f97257`, MD5 `beb6ba7afc1c60c761383f861dd64033`; in the app as `TurboWeReadCandidate.zip` |
+| 1.0.7.22.2 AP (`nuttx_ap.bin`) | 10,012,008 bytes, SHA-256 `4dbab946bc9d3bf7c25f657bd5296431f194c179ffff44ee765e0910a24b7d25` |
+| 1.0.7.22.2 Bluetooth core (`nuttx_bth.bin`) | 1,279,696 bytes, SHA-256 `48760c0ade1abda162d5461622eb1f603a9f0dd8687e996eab21064ea7624df1`, the same file as in 1.0.7.22.1 |
+| 1.0.7.22.2 build identity | `5cf84cd6dd4e9186383e3a06b2f78e2dcc0ed0234f1c892239b61e311b8c28c5` (Glasses runtime shows "Cuckoo OS 1.0.7.22.2" and this code) |
 | Stock package | `TurboStockFirmware.zip` = Strix OS 1.0.7.22, 10,720,077 bytes, SHA-256 `2f040d67f7d66283fe5495af52b1f2dde40a02529a77025e60d6e1ad5d66b78b` |
-| Glasses it accepts | 1.0.7.22.1: 1.0.7.22 only. Stock 1.0.7.22: 1.0.6.11 (with TMG26 only) and 1.0.7.22 |
-| Pins | the `c43` entry of `releases.json`; made from the ZIP when the app is packaged: 397 slices, 19,742,076 bytes |
-| Build commit | `eb485d1756d38d7bb2d6a5a006a49b6a8dc05920` |
+| Glasses it accepts | 1.0.7.22.2: 1.0.7.22 only. Stock 1.0.7.22: 1.0.6.11 (with TMG26 only) and 1.0.7.22 |
+| Pins | the `c44` entry of `releases.json`; made from the ZIP when the app is packaged: 397 slices, 19,759,996 bytes |
+| Build commit | `ffc22ec19ead4345626423e9fb7b2d016da25964` |
 
-Against stock 1.0.7.22, 1.0.7.22.1 changes only the main firmware, the Bluetooth core and the package list. Against TMG28 it changes only the main firmware and the package list.
+Against stock 1.0.7.22, 1.0.7.22.2 changes only the main firmware, the Bluetooth core and the package list. Against 1.0.7.22.1 it changes only the main firmware and the package list.
 
 ### Known issues
 
-- Whether the map without a route appears on the glasses is untested. With C41 + TMG27 it did not.
+- Whether the map without a route appears on the glasses is untested.
 - The heading that the glasses report in the Heading test can be far off the phone's compass. Navigation doesn't use it.
 
 ### Known limits
 
-The other known limits of the current pair stand here. Those that change a flash step are also in [OTA.md](OTA.md#known-limits). A limit marked "(older)" was found on an earlier firmware on 1.0.6.11, in the emulator or in the code; whether 1.0.7.22.1 still has it is not known.
+The other known limits of the current pair stand here. Those that change a flash step are also in [OTA.md](OTA.md#known-limits). A limit marked "(older)" was found on an earlier firmware on 1.0.6.11, in the emulator or in the code; whether 1.0.7.22.2 still has it is not known.
 
 **Flashing**
 
-- C43 can't tell 1.0.7.22.1, TMG28 and stock 1.0.7.22 apart when it offers a package: all report 1.0.7.22. Glasses runtime and the wizard's "Firmware now" name the firmware that runs, but nothing is allowed or refused by that name. Pick the package by the name, and never send the same package again onto the same firmware.
+- C44 can't tell 1.0.7.22.2, 1.0.7.22.1, TMG28 and stock 1.0.7.22 apart when it offers a package: all report 1.0.7.22. Glasses runtime and the wizard's "Firmware now" name the firmware that runs, but nothing is allowed or refused by that name. Pick the package by the name, and never send the same package again onto the same firmware.
+- RayNeo's update page shows the description of the offer, never its name, and the description is the same for every Cuckoo OS firmware that changes the main firmware and the Bluetooth core. The name of the package is in the wizard, and the name of the offer in the wire log.
 - The stock 1.0.7.22 package has no note in the wizard's picker. It is the way back to stock.
-- After a query on My apps that failed, the wizard refuses to authorize an install ("应用文件仍在传输或结果未知…": app files still in transfer, or their result unknown). Close RayNeo completely, open it again and don't open My apps before the install.
-- Stock glasses don't answer Glasses runtime, so C43 can't show their firmware or their recovery backup. "No answer, although these glasses answered before" can show on them too, as long as C43 remembers answers from before the flash.
+- After an install, start, stop or removal on My apps that failed, or any request there without an answer, the wizard refuses to authorize an install ("应用文件仍在传输或结果未知…": app files still in transfer, or their result unknown). A query on My apps that succeeds ends that. Or close RayNeo completely, open it again and don't open My apps before the install.
+- Stock glasses don't answer Glasses runtime, so C44 can't show their firmware or their recovery backup. "No answer, although these glasses answered before" can show on them too, as long as C44 remembers answers from before the flash.
 - "Verification failed" at a package is not a cut-off copy: the page replaces such a copy by itself with the one in the app. What is left is a full phone or an app whose own copy is damaged ([OTA.md](OTA.md#if-the-wizard-stops-you)). Nothing is sent.
 - The self-test of the local download source is repeated once by itself. If it fails again, the wizard says "Not running · reopen RayNeo".
 - Within the 15 minutes of an open download RayNeo can offer the same package again after a finished install. Starting it sends nothing, but the wizard then says "Stopped: …".
@@ -114,16 +98,18 @@ The other known limits of the current pair stand here. Those that change a flash
 - **1.0.7.22 deletes recordings for room.** When the glasses have too little room for an update, they delete their recordings without asking. Copy those you want to keep to the phone first.
 - **The step from 1.0.6.11 to stock 1.0.7.22 is one-way.** Going back from 1.0.7.22 to 1.0.6.11 is untested.
 - **A power loss during that step.** If the glasses lose power at one of a few short moments of it, they can restart again and again without coming back to Bluetooth (seen in the emulator), and no way out is known. Start with at least 80 %. From the start of the transfer until the phone has reconnected after the restart, leave the glasses unfolded, off the clip and out of the case, and don't touch the knob. The steps for this move were written for C40: `git show app/c41:ios-addon/OTA.md`.
-- On glasses that report 1.0.6.11, C43 sends stock 1.0.7.22 only when they say that installer copy A is in use ([addon README](README.md#flash-copy-and-the-installer-mark)). Of the firmware on 1.0.6.11 only TMG26 can answer this, so C43 installs stock 1.0.7.22 only over TMG26. It refuses stock 1.0.6.11 and older TMG firmware, and also copy B or an unclear answer.
-- **Stock 1.0.7.22 can't start if its list of recordings is damaged.** 1.0.7.22.1 has a guard for this ([Guards and tools](#guards-and-tools)); stock has none. While the glasses run stock 1.0.7.22, make no recording of any kind on them, and don't transfer or delete recordings.
+- On glasses that report 1.0.6.11, C44 sends stock 1.0.7.22 only when they say that installer copy A is in use ([addon README](README.md#flash-copy-and-the-installer-mark)). Of the firmware on 1.0.6.11 only TMG26 can answer this, so C44 installs stock 1.0.7.22 only over TMG26. It refuses stock 1.0.6.11 and older TMG firmware, and also copy B or an unclear answer.
+- **Stock 1.0.7.22 can't start if its list of recordings is damaged.** 1.0.7.22.2 has a guard for this ([Guards and tools](#guards-and-tools)); stock has none. While the glasses run stock 1.0.7.22, make no recording of any kind on them, and don't transfer or delete recordings.
 - The files in the stock 1.0.7.22 ZIP match its own file list. Whether the ZIP is identical to the one RayNeo serves is not known.
-- After the start of a transfer, a message from RayNeo AI in a form that C43 doesn't expect ends the transfer. It can't be resumed in that session ([rule 3](OTA.md#rule-3-a-transfer-that-stops)).
+- After the start of a transfer, a message from RayNeo AI in a form that C44 doesn't expect ends the transfer. It can't be resumed in that session ([rule 3](OTA.md#rule-3-a-transfer-that-stops)).
 - In Chinese, the rows "已读取眼镜版本" (Glasses version read) and "已下载的固件包" (Downloaded package) can end in "…" when the stock package is picked. The check marks are right.
 
 **The phone app**
 
-- **Camera remote.** If the phone doesn't get or answer a press, the glasses' page stays on "Taking photo". Hold the knob to close it and open it again.
-- My apps stops working after 32 commands that got no answer, also after a restart of the app.
+- **Battery levels on the cards.** The status card on Home and on the Glasses page doesn't read the levels again while the app stays in front, so they can be old. After a connection to locked glasses they are missing, also once you have unlocked the glasses. In both cases go to another app and come back, or open Battery details.
+- My apps sends nothing more after 32 commands without an answer, until you close RayNeo completely and open it again.
+- **Screenshots.** The glasses refuse one while they are locked or their display is dark, and a page that never stops moving can make it fail. What a screenshot does to the sound of a call or a voice recording is untested. The rest is in [screenshot-design.md](../docs/screenshot-design.md).
+- **Not in the phone's backups,** so not on a new or restored phone: copies of Lifelog audio made for sharing, exported Lifelog texts, transcripts saved as Markdown, dashboard layouts (the glasses keep the one that you sent) and the last screenshot. Saved Lifelog audio itself lies in RayNeo's own folder and is left as it is.
 - On 1.0.37 the floating Cuckoo button lies over RayNeo's photo picker and share sheet and takes a tap there.
 - Switching Voice Wake-up in Clench lab can end a running assistant session.
 - Push messages, Sign in with Apple and Health are not expected to work in a re-signed app.
@@ -137,7 +123,6 @@ The other known limits of the current pair stand here. Those that change a flash
 The limits of the Dashboard page and of the layouts are in the [guide](../docs/dashboard.md#limits).
 
 - **Letters after a start.** The home page can first appear in RayNeo's smooth letters. About a second after the pixel fonts are ready it is drawn again in pixel letters; nothing else changes.
-- **The countdown on Main** doesn't start while an earlier event still runs, a whole-day one included.
 - **A damaged layout file.** If a layout file on the glasses can never be read again, they take no layout and no reset any more; the built-in layout, or the last one that can be read, stays.
 - **The first 30 seconds are not covered.** The glasses' own rollback covers only a fault before the update confirms, on the first start after a flash. The boot guard counts only from its decision, about 30 s after a start. A fault of our code in between, on every start, would restart the glasses in a loop that the guard never counts. (older)
 - A crash later than 15 minutes after a start is not counted by the guard and comes back with every trigger. What helps: notification forwarding off on the phone, or going back to stock.
@@ -149,6 +134,7 @@ The limits of the Dashboard page and of the layouts are in the [guide](../docs/d
 **Notification card and pixel text**
 
 - Characters that our fonts lack (kana, Hangul, traditional-only and rarer hanzi) draw in RayNeo's fonts, so they are larger than the text around them. Most emoji, and 體, 們, 裡 and others that neither font has, draw as boxes.
+- At the text size Medium, a long Latin line of a RayNeo page's 16 px text wraps or is cut earlier than in RayNeo's own letters, because ours are wider. A page that opened in the first 30 seconds or so after a start keeps RayNeo's letters at 16 px until it opens again.
 - About 17,000 different new characters drawn from RayNeo's fonts in one start use up the memory and restart the glasses. A repeated character costs nothing. (older)
 - Over the first 23 cards after a start the memory in use rises by about 5.3 MB, then stays flat. (older)
 - If RayNeo's light or bold font can't be made, stock falls back into our pixel fonts for that text. (older)
@@ -156,9 +142,7 @@ The limits of the Dashboard page and of the layouts are in the [guide](../docs/d
 
 **Music from any app**
 
-- If the Bluetooth link drops in the few seconds in which music from any app starts, it can stay off until the glasses restart.
-- While a suggestion, a message with reply buttons or a Muse card is up over the Music page, a knob step moves the card's choice and also skips the song.
-- The Music page's own screen timeout can turn the display off under a notification card.
+- If the iPhone or the connection refuses a step while music from any app starts, it stays off until the next connection.
 - There is no off switch in any build. Only the boot guard turns it off. It starts about 30 s after each start.
 - A Bluetooth "services changed" message from the iPhone during the first search on a connection keeps music from any app off until the next connection. Later on a connection it pauses and resumes by itself, but not after three failed tries on that connection, or 32 since the glasses started.
 - The controls need a moment after a connect: about 8 s. Until then the phone shows no buttons, and a key on the glasses shows its symbol but does nothing. (older)
@@ -174,8 +158,8 @@ The limits of the Dashboard page and of the layouts are in the [guide](../docs/d
 
 **Navigation**
 
-- **At a motorway exit whose text names no side, the arrow can point to the wrong side.** Navigation is experimental and not for driving.
-- With the iPhone in a language other than English, exits, roundabouts, U-turns and "keep left" or "keep right" can show as straight on, and the street name is missing.
+- **Navigation is experimental and not for driving.** At a motorway exit whose side is clear neither from Apple's words nor from the route line, the arrow points straight ahead; the exit's number still shows.
+- With RayNeo AI in a language other than English or Chinese, exit numbers, roundabouts and road names don't show, and the page says "Follow the route" where the route line alone doesn't show a clear turn.
 - The map without a route needs its switch on and RayNeo AI in front on the phone when the glasses ask. It ends 30 minutes after its page closed.
 
 **Language**
@@ -198,14 +182,13 @@ The lock is for honest people. It stops someone nearby from picking the glasses 
 - A feature started from the paired phone still starts on locked glasses. The glasses microphone does not open and nothing shows through the lock screen.
 - With "Stay unlocked while worn" on, unfolded glasses that keep moving (in a bag, in a moving car) do not idle-lock.
 - The clock is trusted only after the phone has set it since the last power-off. Until then every unfold and every screen-on locks again, and after three wrong tries the glasses ask for the phone instead of starting a wait.
-- With "Stay unlocked while worn" on, the glasses may still lock while worn. The firmware has a fix for this since TMG28, and C43 switches head motion on with the lock, but it is not known whether the fix covers every case.
+- With "Stay unlocked while worn" on, the glasses may still lock while worn. The firmware has a fix for this since TMG28, and C44 switches head motion on with the lock and at each connection, with up to three more tries, but it is not known whether that covers every case.
 - A phone that has never seen the glasses unlocked asks them once whether they have the lock.
 
 **Battery**
 
-- After a finished "Charge to full this time" the app still shows it as in force until the glasses are next put on the charger, and that charge then stops at the limit. Cancel it and start it again for another full charge.
 - A side whose own gauge fails and stalls for more than about 1 s can restart the other side's charge limit: that side tops up to the level again, and a hold or a started "Charge to full this time" on it ends ([battery-design.md §9](../docs/battery-design.md#9-charge-limit-tmg20--c31)).
-- The charge hold in Battery lab ("Measurement: hold charging") is untested on 1.0.7.22.1.
+- The charge hold in Battery lab ("Measurement: hold charging") is untested on 1.0.7.22.2.
 - Untested with the limit set: a hold of an hour or more, the charging case, plugging in at a low level, and charging again from below the level minus 5.
 
 **Recovery backup**
@@ -217,7 +200,6 @@ The lock is for honest people. It stops someone nearby from picking the glasses 
 
 **Flash copy**
 
-- The page names the wrong ZIP for checking the recovery backup. When Glasses runtime says "Backup complete", compare with the ZIP of the firmware that runs on the glasses.
 - **Make no voice recording, no Lifelog recording and no call while a copy runs.** What happens then is untested, and neither the phone nor the glasses check for it.
 - The copy needs the app in front, the glasses connected and the wire log off. When it stops, the page shows the reason only until the app closes or a new copy starts, so take a screenshot. `manifest.json` in the copy keeps it too, until the next run.
 - With two pairs of glasses on one phone, don't switch pairs while a flash copy or an installer reading runs.
@@ -238,24 +220,24 @@ The tuner's limits are in [tuner-design.md](../docs/tuner-design.md#accuracy), t
 
 ### Way back
 
-- **To TMG28:** C42 + TMG28 (`app/c42` and `fw/tmg28`). C43 can't flash TMG28, so C42 goes on the phone first. This flash is untested. **Glasses runtime must say "Backup complete" in C43 before that,** because C42 can't read the status of these glasses. The steps are in [OTA.md](OTA.md#from-107221-back-to-tmg28).
-- **To stock:** stock 1.0.7.22 from C43, while Glasses runtime shows "Backup complete" for 1.0.7.22.1 ([OTA.md](OTA.md#to-stock-10722)). This flash is untested too.
+- **To 1.0.7.22.1:** C43 + 1.0.7.22.1 (`app/c43` and `fw/1.0.7.22.1`). C44 can't flash 1.0.7.22.1, so C43 goes on the phone first. This flash is untested. **Glasses runtime must say "Backup complete" in C44 before that,** because C43 can't read the status of these glasses. The steps are in [OTA.md](OTA.md#from-107222-back-to-107221).
+- **To stock:** stock 1.0.7.22 from C44, while Glasses runtime shows "Backup complete" for 1.0.7.22.2 ([OTA.md](OTA.md#to-stock-10722)). This flash is untested too.
 
-A layout that you sent stays on the glasses. TMG28 and stock don't read it, and 1.0.7.22.1 uses it again if it goes back on. C42 may show only the newest of the saved Lifelog texts; none is deleted. C40 refuses glasses on 1.0.7.22, and C39 and older don't carry stock 1.0.7.22.
+A layout that you sent stays on the glasses. 1.0.7.22.1 uses it too, but shows "Now playing" only for a song that its Music page has had from the phone in the last 30 seconds. TMG28 and stock don't read it, and 1.0.7.22.2 uses it again if it goes back on. C43 knows nothing of the last screenshot, so it doesn't delete it after 24 hours: tap Delete picture in C44 first. C40 refuses glasses on 1.0.7.22, and C39 and older don't carry stock 1.0.7.22.
 
 What happens when a flash fails:
 
 | The flash | The backup holds | A failed first start brings back |
 |---|---|---|
-| 1.0.7.22.1 onto TMG28 with "Backup complete" | TMG28 | TMG28 |
-| TMG28 or stock 1.0.7.22 onto 1.0.7.22.1 with "Backup complete" | 1.0.7.22.1 | 1.0.7.22.1 |
+| 1.0.7.22.2 onto 1.0.7.22.1 with "Backup complete" | 1.0.7.22.1 | 1.0.7.22.1 |
+| 1.0.7.22.1 or stock 1.0.7.22 onto 1.0.7.22.2 with "Backup complete" | 1.0.7.22.2 | 1.0.7.22.2 |
 | Any flash with another answer about the backup | An older build, an unfinished set or nothing | That older build, or nothing |
 
 The glasses then show "Update Failed", and Glasses runtime names the firmware that came back. The details are in [recovery.md](../docs/recovery.md).
 
 ### Turning our pages off by hand
 
-The boot guard counts starts that end in a restart within 15 minutes. After three in a row it turns these off, about 30 s after the next start: the dashboard board with its knob control, the notification card's 16 px look and its paging, music from any app with the music page's 16 px rows, and our Do Not Disturb look. RayNeo's own pages take their place. The text size stays Medium.
+The boot guard counts starts that end in a restart within 15 minutes. After three in a row it turns these off, about 30 s after the next start: the dashboard board with its knob control, the notification card's 16 px look and its paging, music from any app with the music page's 16 px rows, our Do Not Disturb look, and screenshots. RayNeo's own pages take the place of ours. The text size stays Medium.
 
 With a layout from the phone in use there is one step more: the start after three early restarts only sets the layout aside and draws the built-in one, and all else stays on. If that start ends within 15 minutes too, the next one turns our pages off. If only the dashboard misbehaves, use **Reset layout** on the phone's Dashboard page ([guide](../docs/dashboard.md#after-repeated-restarts)).
 
@@ -275,19 +257,21 @@ If the restarts keep coming with each notification, turn notification forwarding
 
 1. Set `TURBO_APP1037` in `$TURBO_INPUTS/package.env` to the pinned RayNeo AI 1.0.37.
 2. Run the gate with no cache on a clean commit: `bash scripts/turbo-gate.sh --candidate`, or `--release` for a release.
-3. Package: `bash scripts/turbo-package.sh --host 1037-full --wire-log --release c43 <label>`. Without a tag `fw/1.0.7.22.1` it builds the firmware of the commit itself ([Package a candidate](README.md#package-a-candidate)). It writes `TurboIO-local-only.ipa` to `$TURBO_INPUTS/package`, or to the new folder given with `--out`, and installs nothing.
+3. Package: `bash scripts/turbo-package.sh --host 1037-full --wire-log --release c44 <label>`. Without a tag `fw/1.0.7.22.2` it builds the firmware of the commit itself ([Package a candidate](README.md#package-a-candidate)). It writes `TurboIO-local-only.ipa` to `$TURBO_INPUTS/package`, or to the new folder given with `--out`, and installs nothing.
 
 ### Firmware notes
 
 Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 
-#### New in 1.0.7.22.1
+#### New in 1.0.7.22.2
 
-- **The stored layout** (`src/board-emu-v2`). The glasses take a layout from the phone, check it, keep it in two files and draw it, also without the phone. The files, what stops a send and what the boot guard does with a layout are in the [firmware README](../firmware/README.md#the-stored-home-page-layout).
-- **Two status bits** say that the board is there and that it takes a layout ([status-bits.json](../firmware/status-bits.json)).
-- **Pixel letters on our own pages** (`src/font-v1`). Their 16 and 18 px text is in turbo-px16 as well ([below](#text-size-and-pixel-text)), and both pixel fonts hold more characters.
-- **The notice of wrong PINs** (`src/lock-v1`) is kept until it is dismissed. The wait after wrong PINs has a count of its own.
-- **The glasses shell** answers `version` with `stock=1.0.7.22 label=1.0.7.22.1`.
+- **The screenshot** (`src/dump-v1/dump_shot.c`). The glasses copy the buffer that their display controller sends to the panels, between two frames, and send it as a file. They only read that memory. Status bit 25 says that they can ([screenshot-design.md](../docs/screenshot-design.md)).
+- **The song that plays** (`src/media-v1/media_song.h`). Main and the menu ask for the title that the glasses read from the iPhone, also when the Music page was never opened. It shows for as long as the song plays, goes 3 s after a pause and at once when the iPhone's link drops. A line break in a title becomes a space. A bit in the answer to the phone's question for the layout (`TB_CFG_SONG`) says that Main can show it.
+- **The line in the menu** (`src/focus-v1/menu_line.h`). It is one label of ours on RayNeo's own list, between the app's name and the position bar. It shows only while the list rests on an app with something to say, and goes with the first count of the knob.
+- **Large labels, RayNeo's 16 px text and more characters** (`src/font-v1`) are [below](#text-size-and-pixel-text).
+- **The start of music from any app** (`src/media-v1`). A refused or failed step ends it on that connection only, and the next one starts afresh. A counter names the last such step. Only an answer that no step of ours waits for still turns it off until a restart.
+- **Under a notification card** (`src/notif-v1/notif_card_up.h`) our pages get no counts of the knob, and Music and Navigation wait with turning the display off until the card is gone.
+- **The wear check is gone.** Status bit 21 belonged to it and is not used again.
 
 #### The menu, the language and the lock screens
 
@@ -300,10 +284,10 @@ Paths such as `src/…` and `tests/…` in this part are under `firmware/`.
 
 #### Guards and tools
 
-- **Recorder list guard.** Stock 1.0.7.22 can't start when its list of recordings is damaged. 1.0.7.22.1 sets a list that stock refuses aside as `recordings_info.bad` and loads again; the recordings themselves are left alone.
+- **Recorder list guard.** Stock 1.0.7.22 can't start when its list of recordings is damaged. 1.0.7.22.2 sets a list that stock refuses aside as `recordings_info.bad` and loads again; the recordings themselves are left alone.
 - **Live Rewind and the lock.** Live Rewind doesn't start while the glasses are locked, and locking ends one that is running.
 - **Muse and the lock.** Locking ends a running Muse voice turn, and none starts while the glasses are locked. Both rules are in [docs/lock-design.md](../docs/lock-design.md) §6a. Muse isn't offered on a mainland account; the menu then has 15 tiles instead of 16.
-- **Glasses shell** (`src/shell-v1`, caps bit 22). The glasses answer a fixed set of read-only commands from Cuckoo › Settings › Developer › Glasses shell ([addon README](README.md)).
+- **Glasses shell** (`src/shell-v1`, caps bit 22). The glasses answer a fixed set of read-only commands from Cuckoo › Settings › Developer › Glasses shell ([addon README](README.md)). `version` gives `stock=1.0.7.22 label=1.0.7.22.2`.
 - **Head-motion readout.** Glasses runtime shows whether head motion is on, how the last switch-on was answered, when motion was last seen, and the gap before the last automatic lock. It only reads.
 
 #### Notification cards that are gone from the phone
@@ -333,20 +317,20 @@ The phone answers with a scene marked "no route" (byte 3 of the scene, `src/navi
 
 | A page asks for | Small | Medium |
 |---|---|---|
-| 16 px | 12 px font | RayNeo's font; from 1.0.7.22.2 on the 16 px font |
+| 16 px | 12 px font | 16 px font |
 | 18 px | 12 px font | 16 px font |
 | 20 px | 12 px font | 16 px font |
 | 24 px | 16 px font | 12 px font doubled |
 
 - **The start.** Medium goes in at the one place where the pixel fonts already went in, once per boot on the LVGL thread after the first frame. Nothing runs earlier. A stored Small goes in from the 1 s timer of `src/global-remote-v1/remote_native.c` after the boot guard has decided, about 30 s after a start. When repeated failed starts have turned the guard off, the size stays Medium.
-- **16 px at Medium** (from 1.0.7.22.2 on) goes in at that same later moment, because RayNeo's font manager makes its 16 px font only when asked and stops for good when the memory has no room for it. So the module first checks for room. Without room, with the guard off, and on a page opened before that moment, 16 px text is in RayNeo's font. The 16 px font keeps the line height of RayNeo's, but its Latin letters are 8 px wide, about a quarter wider on average, so a long Latin line at 16 px wraps or is cut earlier. Chinese is as wide as before. `TIO_STOCK16_PIXEL 0` in `src/firmware_profile.h` leaves RayNeo's font at 16 px.
+- **16 px at Medium** goes in at that same later moment, because RayNeo's font manager makes its 16 px font only when asked and stops for good when the memory has no room for it. So the module first checks for room. Without room, with the guard off, and on a page opened before that moment, 16 px text is in RayNeo's font. The 16 px font keeps the line height of RayNeo's, but its Latin letters are 8 px wide, about a quarter wider on average, so a long Latin line at 16 px wraps or is cut earlier. Chinese is as wide as before. `TIO_STOCK16_PIXEL 0` in `src/firmware_profile.h` leaves RayNeo's font at 16 px.
 - **A change.** One pointer per size is swapped; a page takes the new size when it is next opened. The fonts are made once per boot and never freed, so an open page keeps a valid font.
 - **Our own pages** (the dashboard, navigation, music, Focus, the tuner, the lock, My apps, our Do Not Disturb look) ask `tft_page_font` and look the same at both sizes: 16, 18 and 20 px text in turbo-px16, the 16 px font, and 24 px text in the doubled 12 px font. A row with a character that these lack, or that is too wide in them, is drawn whole in RayNeo's font. The home page of a start is drawn before the fonts are in, so it is built once more about a second after. The teleprompter's document and the notification card keep their own fonts.
-- **Large text on our own pages** is, from 1.0.7.22.2 on, in the same letters enlarged, label by label (`tft_big_font`): the 16 px font doubled for the distance to the next turn, the messages of the PIN page and the percentages of the Mac card (32 px), the 12 px font four times for Pomodoro's time and the tuner's note (48 px), and the letters of 24 px text for the camera's zoom (26 px) and a mini-app's 28 px text. So 24 and 28 px text looks the same in a mini-app. A text with a character that the letters lack, or one too wide for its place, stays wholly in RayNeo's font.
+- **Large text on our own pages** is in the same letters enlarged, label by label (`tft_big_font`): the 16 px font doubled for the distance to the next turn, the messages of the PIN page and the percentages of the Mac card (32 px), the 12 px font four times for Pomodoro's time and the tuner's note (48 px), and the letters of 24 px text for the camera's zoom (26 px) and a mini-app's 28 px text. So 24 and 28 px text looks the same in a mini-app. A text with a character that the letters lack, or one too wide for its place, stays wholly in RayNeo's font.
 - **Simplified Chinese error pages**, and Do Not Disturb where it keeps RayNeo's look, follow the size through one call in stock's language font getter ('Call site font_zh'). In Traditional Chinese these pages keep RayNeo's font at both sizes, because our tables lack some of the characters.
 - **Storage.** The size is in byte 7 of the menu layout record, next to the fast-turn level of the knob, so it survives a restart. Firmware without the text size ignores a record that carries one and takes the other bank, or the defaults. The status says bit 20 (`TD_CAP_TEXT_SIZE`); the phone that knows it goes on first.
 
-**More scripts at 12 px.** A third 12 px table stands behind the Latin and the CJK one wherever those two are used, and is doubled at 24 px like them. It holds the 491 letters that Fusion Pixel has of Latin Extended-A and -B, Greek and Cyrillic. Polish, Czech, Turkish, Greek or Russian text then matches the text around it; it is smaller than RayNeo's smooth letters. Two gaps stay: Fusion Pixel has no IPA letters, and where the table above says "16 px font", and in our own pages' 16, 18 and 20 px text, turbo-px16 draws these scripts without Latin Extended-B, apart from the Romanian ș and ț.
+**More scripts at 12 px.** A third 12 px table stands behind the Latin and the CJK one wherever those two are used, and is doubled at 24 px like them. It holds the 491 letters that Fusion Pixel has of Latin Extended-A and -B, Greek and Cyrillic, the hanzi of GB2312 level 1 that the CJK table lacks, and signs such as € ≈ ≤ ✓ ①; 15 of the signs are drawn for it (`assets/fonts/pixel-signs.txt`). Polish, Czech, Turkish, Greek or Russian text then matches the text around it; it is smaller than RayNeo's smooth letters. Two gaps stay: Fusion Pixel has no IPA letters, and where the table above says "16 px font", and in our own pages' 16, 18 and 20 px text, turbo-px16 draws these scripts without Latin Extended-B, apart from the Romanian ș and ț.
 
 #### Carried over from earlier firmware
 
@@ -356,13 +340,15 @@ What these do for you is in the [project README](../README.md). This is how they
 - **Commands for the playing app** (`src/media-v1`, TMQ1 op 3). The phone sends play, pause, next or previous, and the glasses write it to the iPhone, one at a time, and report the iPhone's answer. A key on the Music page goes to the phone first, which sends the command back.
 - **The Music page** (`src/music-runtime-v1`). The current lyric fits in 24 px on two lines, then on four, then in 16 px on five. The track line is one line, cut with an ellipsis. A row with a character that turbo-px16 lacks draws whole in stock's 16 px font. A command shows its symbol and word for one second.
 - **The dashboard board and the boot guard** (`src/board-emu-v2`). The board is drawn over stock's dashboard, which keeps running underneath, and reads stock's dashboard data when stock applies an update. It draws the layout that the phone sent, or the built-in one. With the phone's simple mode on, the board stays on top of stock's minimal clock. The guard (`tb_guard.c`) keeps its count in two files on the glasses and starts afresh with every new firmware build.
-- **The notification card** (`src/notif-v1`). It draws in turbo-px16, 5,018 characters made by `tools/font16_tables.py` from two explicit lists. The card is 532 px wide with square corners, the text starts under the bell, five body lines have an 18 px pitch, and the app name and the bell are at lens-mid. Suggestion items, flight cards, centred cards and the empty card keep stock's layout. The font is made at the first card after the guard's decision, never at the start. 32 symbols that are full width in the 12 px font, such as “ ” … → ℃, are 8 px wide here.
+- **The stored layout** (`src/board-emu-v2`). The glasses take a layout from the phone, check it, keep it in two files and draw it, also without the phone. The files, what stops a send and what the boot guard does with a layout are in the [firmware README](../firmware/README.md#the-stored-home-page-layout).
+- **The notice of wrong PINs** (`src/lock-v1`) comes back at every unlock until somebody dismisses it, with a press on the glasses or with **Dismiss** ("知道了") in Cuckoo › Glasses › Glasses lock. Later wrong tries are added to the count. A restart of the glasses drops a notice from an earlier unlock, and turning the lock off ends it. The phone's own count goes on until Dismiss there. The wait after wrong PINs has a count of its own.
+- **The notification card** (`src/notif-v1`). It draws in turbo-px16, 5,022 characters made by `tools/font16_tables.py` from two explicit lists. The card is 532 px wide with square corners, the text starts under the bell, five body lines have an 18 px pitch, and the app name and the bell are at lens-mid. Suggestion items, flight cards, centred cards and the empty card keep stock's layout. The font is made at the first card after the guard's decision, never at the start. 32 symbols that are full width in the 12 px font, such as “ ” … → ℃, are 8 px wide here.
 - **12 px pixel text** (`src/font-v1`). Tables made by `tools/font_tables.py` from Fusion Pixel Font stand in front of stock's 20 px and 24 px default fonts. They have their own bitmap callback, which draws nothing when it gets no buffer: stock asks for glyphs without one to warm a cache when the phone sends teleprompter documents, and drawing then would restart the glasses. The teleprompter's document text stays in stock's fonts.
 - **Do Not Disturb in our art style** (`src/dnd-v1`). Stock's pages, timers and words stay. The moon, the ring and the 24 px pixel font apply in the languages whose every label our tables hold: en-US, zh-CN, es-ES, fr-FR and it-IT (`tests/dnd_coverage_test.py`). The look is decided once per overlay, when it opens. The design board is [LensDnd](../docs/design-system/screens/LensDnd.dc.html).
 - **The lock, the battery pages, the charge limit and the flash copy** have their own pages: [lock-design.md](../docs/lock-design.md), [battery-design.md](../docs/battery-design.md) and [flash-dump-design.md](../docs/flash-dump-design.md).
 - **Notification counts** (Cuckoo › Settings › Developer): how many notifications the glasses passed on, without their text. The phone only counts them.
 - **The backup refresh** (`src/recovery-v1`). After a confirmed update the glasses renew the recovery backup from that update's own files, in a background task; new updates are refused while it runs. It runs again at an ordinary start if the last try did not finish, three times at most. Then it stops until the next confirmed update, and the kept copies of the update's files are deleted at the next start. Before it touches the old backup it stops if the new files would not fit or would probably take longer than 180 s; afterwards the limit is 360 s. "Verified" means that the files were checked by hash when they were written and are still there with the right sizes.
-- **The spare Bluetooth file is not in 1.0.7.22.1.** `src/btc-fallback-v1` belongs to firmware on 1.0.6.11 and is not in `build-inputs.json` for 1.0.7.22. Its status bit 18 stays in [status-bits.json](../firmware/status-bits.json): TMG26 sends it, and the number is never used again.
+- **The spare Bluetooth file is not in 1.0.7.22.2.** `src/btc-fallback-v1` belongs to firmware on 1.0.6.11 and is not in `build-inputs.json` for 1.0.7.22. Its status bit 18 stays in [status-bits.json](../firmware/status-bits.json): TMG26 sends it, and the number is never used again.
 
 #### Fonts and their licenses
 
@@ -374,10 +360,11 @@ The firmware's glyph tables are source in the tree at the release tag. No separa
 
 Each release has annotated tags: `app/cN` for the phone build, `fw/<label>` for the firmware. The tag message gives the build commit, the hashes and the known issues of that release. The newest release is on top.
 
-The full records are in git. C42 is in `git show app/c42:ios-addon/RELEASE.md`, C41 in `git show d5bc7106:ios-addon/RELEASE.md`, C40 down to C29 are in `git show app/c41:ios-addon/RELEASE.md`. The same file at other tags has the older ones: C28 and C27 at `app/c31`, C26 at `app/c28`, C24 at `app/c26`, C21 at `app/c24`. For C20 and older there is the tag message. C42's flash steps are in `git show app/c42:ios-addon/OTA.md`, C41's in `git show d5bc7106:ios-addon/OTA.md`, C40's in `git show app/c41:ios-addon/OTA.md`, those of older releases in the git history of [OTA.md](OTA.md).
+The full records are in git. C43 is in `git show app/c43:ios-addon/RELEASE.md`, C42 in `git show app/c42:ios-addon/RELEASE.md`, C41 in `git show d5bc7106:ios-addon/RELEASE.md`, C40 down to C29 are in `git show app/c41:ios-addon/RELEASE.md`. The same file at other tags has the older ones: C28 and C27 at `app/c31`, C26 at `app/c28`, C24 at `app/c26`, C21 at `app/c24`. For C20 and older there is the tag message. C43's flash steps are in `git show app/c43:ios-addon/OTA.md`, C42's in `git show app/c42:ios-addon/OTA.md`, C41's in `git show d5bc7106:ios-addon/OTA.md`, C40's in `git show app/c41:ios-addon/OTA.md`, those of older releases in the git history of [OTA.md](OTA.md).
 
 | Phone | RayNeo AI | Firmware | Stock base | Date | Tags | ZIP SHA-256 | IPA SHA-256 |
 |---|---|---|---|---|---|---|---|
+| C44 | 1.0.37 (557) | 1.0.7.22.2, stock 1.0.7.22 | 1.0.7.22 | 2026-12-24 | `app/c44`, `fw/1.0.7.22.2` | `a226e85fb9df24361a3a0e1c85d0863b3435a7506ed2c1ca0da7778004f97257` | `be884cb422daa5abde1a27c5ca19d3e8881dae029e880f67bcec2f07aeb7d7f8` |
 | C43 | 1.0.37 (557) | 1.0.7.22.1, stock 1.0.7.22 | 1.0.7.22 | 2026-12-24 | `app/c43`, `fw/1.0.7.22.1` | `555aa03c82c75977539c51b099603572b5b11578d32cb65924b4526cd734bb8c` | `6c129d3ed169954d1c81bf93d3ea4946acb7b24a5af73445a21d1af5991f97f3` |
 | C42 | 1.0.37 (557) | TMG28, stock 1.0.7.22 | 1.0.7.22 | 2026-12-23 | `app/c42`, `fw/tmg28` | `eec2a2a7b127514b9b178fac6b30f1756c9e0e6cb52ba312df315382e46dd8f0` | `10abc814499bb465f7a0e8b210cfa96ac27147c6068437f8af18cb7ceb8da183` |
 | C41 | 1.0.37 (557) | TMG27, stock 1.0.7.22 | 1.0.7.22 | 2026-12-19 | `app/c41`, `fw/tmg27` | `2ab6d60e84c97d4ddc47d7fb12be660fb079a6a0032187cc7b2cfeefba04b602` | `6755c1090fb803ed893daad2044c69048f32b9fa7450e84a7cf5ff46acad6146` |
@@ -411,9 +398,9 @@ The full records are in git. C42 is in `git show app/c42:ios-addon/RELEASE.md`, 
 - The date is the tag's. TMG2 to TMG8 were tagged later than they were built. C14, C15 and C17 have no tag.
 - C40 has no firmware of ours, so it has no `fw/` tag: its ZIP is RayNeo's stock 1.0.7.22, and it flashes that only onto glasses on 1.0.6.11. Apart from the wizard, the wire log and Glasses runtime its Cuckoo OS features are off, so it can't unlock the glasses.
 - The IPA is the build with the wire log, unless the line says otherwise; for C18 and older the tag doesn't say. No IPA is published.
-- C41 to C43 also carry stock Strix OS 1.0.7.22, the same ZIP as C40's.
+- C41 to C44 also carry stock Strix OS 1.0.7.22, the same ZIP as C40's.
 - C21 to C39 also carry stock Strix OS 1.0.6.11: 9,447,267 bytes, SHA-256 `5821506f720a43a9a3aea9c5722a1548463dcf1cbedcb2d97a242e2a64037d6e`.
-- **A phone build flashes only the packages it carries.** To put an older firmware back, install its phone build over the app first, then flash from it. A phone build older than the firmware can refuse its status: C29 and older with TMG20, C36 and older with TMG24, C38 and older with TMG26, C40 and older with TMG27 and TMG28, C42 and older with 1.0.7.22.1.
+- **A phone build flashes only the packages it carries.** To put an older firmware back, install its phone build over the app first, then flash from it. A phone build older than the firmware can refuse its status: C29 and older with TMG20, C36 and older with TMG24, C38 and older with TMG26, C40 and older with TMG27 and TMG28, C42 and older with 1.0.7.22.1, C43 and older with 1.0.7.22.2.
 - All of this is for glasses on the stock base in the table. Going back from 1.0.7.22 to 1.0.6.11 is untested.
 
 ### Never flash these
@@ -441,7 +428,7 @@ Before the release its firmware is a candidate: the entry in `releases.json` lis
 2. Commit the files it changed.
 3. Run `bash scripts/turbo-gate.sh --release` on that commit. It builds the firmware a second time, and the ZIP must be the recorded one, byte for byte.
 4. Package it with `bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>`. Without a tag the script still builds the firmware itself, and the ZIP must again be the recorded one.
-5. Make the annotated tags `fw/<label>`, in lower case like `fw/tmg28` or `fw/1.0.7.22.1`, and `app/cN` on that commit, with the lines from step 1 and the hash of the IPA. From then on the packager takes the recorded ZIP from `$TURBO_INPUTS`, and only that one, and on the commit of `app/cN` it doesn't ask for a gate run.
+5. Make the annotated tags `fw/<label>`, in lower case like `fw/tmg28` or `fw/1.0.7.22.2`, and `app/cN` on that commit, with the lines from step 1 and the hash of the IPA. From then on the packager takes the recorded ZIP from `$TURBO_INPUTS`, and only that one, and on the commit of `app/cN` it doesn't ask for a gate run.
 6. Write the release's record in this file, and the line in both READMEs.
 
 ### Build an old release

@@ -17,11 +17,11 @@ RayNeo（雷鸟）iO 眼镜的非官方 SDK 和一组修改版构建。它分两
 
 ## 当前组合
 
-**C43 + 1.0.7.22.1**：手机构建 C43，基于 RayNeo AI 1.0.37 (557)；固件 1.0.7.22.1，基于 Strix OS 1.0.7.22（[发布记录](ios-addon/RELEASE.md#c43--107221-a-dashboard-you-arrange-on-the-phone)）。
+**C44 + 1.0.7.22.2**：手机构建 C44，基于 RayNeo AI 1.0.37 (557)；固件 1.0.7.22.2，基于 Strix OS 1.0.7.22（[发布记录](ios-addon/RELEASE.md#c44--107222-screenshots-and-your-song-on-the-dashboard)）。
 
-哈希、已知问题、限制和回退路径都在发布记录里，从 TMG28 到 1.0.7.22.1 的刷写步骤见 [OTA.md](ios-addon/OTA.md)。手机构建和固件必须成对使用。
+哈希、已知问题、限制和回退路径都在发布记录里，从 1.0.7.22.1 到 1.0.7.22.2 的刷写步骤见 [OTA.md](ios-addon/OTA.md)。手机构建和固件必须成对使用。
 
-每个版本都是一个附注 git 标签：手机是 `app/cN`，固件是 `fw/<版本名>`，例如 `fw/tmg27` 或 `fw/1.0.7.22.1`。旧版本请看它标签下的文档；哪个手机构建、固件、RayNeo AI 和 Strix OS 版本互相搭配，见[版本列表](ios-addon/RELEASE.md#earlier-releases)。
+每个版本都是一个附注 git 标签：手机是 `app/cN`，固件是 `fw/<版本名>`，例如 `fw/tmg28` 或 `fw/1.0.7.22.2`。旧版本请看它标签下的文档；哪个手机构建、固件、RayNeo AI 和 Strix OS 版本互相搭配，见[版本列表](ios-addon/RELEASE.md#earlier-releases)。
 
 ## 效果
 

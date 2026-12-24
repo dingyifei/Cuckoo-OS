@@ -2,7 +2,7 @@
 
 Cuckoo › Glasses › Dashboard ("仪表盘") arranges the home page of the glasses: Main in the middle, up to three pages on each side of it, what each page shows or opens, what lies past the last page, and what a long press does. You arrange a layout on the phone and send it. The glasses store it and use it without the phone.
 
-It needs phone build C43 and firmware 1.0.7.22.1. With older firmware the page opens and you can arrange a layout, but it says "Needs newer firmware" ("需要更新的固件") and can't send. Without a layout of yours the glasses use the built-in one, which is described in the [project README](../README.md#dashboard-board).
+It needs phone build C43 and firmware 1.0.7.22.1 or newer. "Now playing" on Main needs C44 and firmware 1.0.7.22.2. With older firmware the page opens and you can arrange a layout, but it says "Needs newer firmware" ("需要更新的固件") and can't send. Without a layout of yours the glasses use the built-in one, which is described in the [project README](../README.md#dashboard-board).
 
 Labels are quoted in English, with the Chinese ones in tables or in parentheses. The names of tiles and pages in the app are the words that the glasses draw.
 
@@ -24,8 +24,8 @@ Every change is kept on the phone at once and changes nothing on the glasses unt
 
 - **Add page** ("添加页面") asks for the side and makes an empty 2 × 4 page. Each side holds three pages.
 - **Edit** ("编辑") lets you drag pages to another place, also to the other side of Main, and delete them. Main stays.
-- **Grid** ("网格"), on a page: the number of rows × columns. When some blocks have no place in the new grid, the app says how many would be removed, and asks first.
-- **Name** ("名称"): None, Tools, Today, Quick, Apps, Media, Work, Home or More (无, 工具, 今天, 常用, 应用, 媒体, 工作, 首页, 更多). It stands at the top left, and the time at the top right.
+- **Grid** ("网格"), on a page: the number of rows × columns. Lists take less room when a block would have no place otherwise. When some blocks still have none in the new grid, the app says how many would be removed, and asks first.
+- **Name** ("名称"): None, Tools, Today, Quick, Apps, Media, Work, Home or More (无, 工具, 今天, 常用, 应用, 媒体, 工作, 家庭, 更多). It stands at the top left, and the time at the top right.
 
 | Grid | Name and time | Tiles | A list needs |
 |---|---|---|---|
@@ -60,7 +60,7 @@ Tap a cell to choose what it holds. Tap a block to replace it, to change its siz
 | Date | 日期 | Weekday, day and month; in a narrow cell the day and month only | Can't be picked |
 | Battery | 电量 | The charge of the glasses, and whether they are charging | Can't be picked |
 | Next event | 下一个日程 | Start time and title of the first event that has not ended, a running one included. "tmrw" ("明日") stands before tomorrow's. A whole-day event has no time | The schedule's list |
-| Top to-do | 首个待办 | The first to-do; in a large enough block also how many there are | To-do |
+| Top to-do | 首个待办 | The first to-do; in a large enough block also how many there are ("18+" when the glasses' list is full) | To-do |
 | To-do list | 待办列表 | How many to-dos there are, and the first three | To-do |
 | Schedule | 日程 | How many events there are, and the first three | The schedule's list |
 | Weather | 天气 | An icon and the temperature, in the glasses' own unit; "--" without weather | Can't be picked |
@@ -93,11 +93,12 @@ When a style or position can't take the size, the size changes with it, and the 
 | Top to-do | 首个待办 | While a to-do is open |
 | Next turn | 下一个转弯 | During a trip in Navigation. It then stands alone: the event, the to-do and the timer wait |
 | Focus timer | 专注计时 | While the timer runs or is paused |
+| Now playing | 正在播放 | While a song plays on the iPhone, in any app: its title. It is off in the built-in layout. On glasses with older firmware the row says "Needs newer firmware" |
 | Recording | 录音 | While a recording runs or is paused |
 | Weather | 天气 | While the glasses have weather. It is off in the built-in layout |
-| Event countdown | 日程倒计时 | Off, or from 5, 15 or 30 min before an event. "in 10 min" then takes the place of the event's line |
+| Event countdown | 日程倒计时 | Off, or from 5, 15 or 30 min before an event, also while another event runs. "in 10 min" then takes the place of the event's line |
 
-When there is not room for everything, the next turn comes first, then the timer, the countdown, the event and the to-do. A mark for a lost phone link always shows and has no switch.
+When there is not room for everything, the next turn comes first, then the timer, the countdown, the event, the to-do and the song. A mark for a lost phone link always shows and has no switch.
 
 ### Controls
 
@@ -117,6 +118,8 @@ If sending fails, the glasses keep the layout that they had, and the line says w
 | "Unfold and unlock the glasses, go to their home page, and keep this app open. If that doesn't help, restart the glasses." | Do that and send again |
 | "The glasses are receiving a layout from another phone. Try again in two minutes." | Wait |
 | "Not while a firmware update is under way" | Wait until the update has ended |
+| "An install was started. …" or "The install stopped. …" | Do what the text says |
+| "Couldn't save your changes on this phone. Check its free storage." | Make room on the phone |
 | "The glasses can't use …" with the name of a page or a setting | Change that page or setting. A page that is meant has "The glasses can't use this" on its row |
 | "The glasses didn't say whether the layout was saved." | Tap **Check again** ("再次确认"): the app reads the layout back |
 | "The layout is stored, but the glasses still use the built-in one. Send it again." | Tap **Send again** ("再次发送") |
@@ -156,8 +159,8 @@ After a firmware update the count begins anew, and a stored layout is used again
 
 - **Events and to-dos** reach the glasses only while the schedule and the to-do widget are on in RayNeo's dashboard settings. Cuckoo OS doesn't change those settings. When one is off, the page says so: "Events won't show: …" or "To-dos won't show: …".
 - **Without the phone** the layout works, but events, to-dos and weather come from the phone. After a start without it they can be missing.
-- **The countdown** in 1.0.7.22.1 looks at the first event that has not ended. While an event runs, a whole-day one included, the next one doesn't count down.
-- **The song that plays** has no line on Main in C43. A layout that has one keeps it.
+- **The song that plays** comes over the iPhone's Bluetooth link. After a restart of the glasses it appears once RayNeo AI has connected; sometimes, and after a first pairing, only with the next notification. It goes about 3 seconds after a pause.
+- **With firmware 1.0.7.22.1** the countdown waits until a running event has ended, and "Now playing" can't be turned on.
 - **Lists** show three rows. A smaller list is not offered.
 - **Right after a start** the home page can appear in RayNeo's smooth letters. About a second after the pixel fonts are ready it is drawn again in pixel letters. Only the letters change: the page and a selection stay.
 - **The first 30 seconds** or so after a start the glasses take no layout: "The glasses can't say yet whether they use your layout. Try again in a minute."
