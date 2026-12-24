@@ -177,7 +177,7 @@ static void Alert(NSString *t,NSString *m){TIONotice(nil,t,m);}
 @property(nonatomic,copy) NSDictionary<NSString *,NSString *> *config;
 @property(nonatomic) BOOL voiceTurn;   // a question from the glasses; the tests on the pages are none
 @property(nonatomic) TIOHermesTask *hermesTask;   // while its turn is open; a run that goes on after that is the client's alone
-@property(nonatomic) BOOL hermesTurn;             // asked while Hermes was chosen, also when Apple answers it
+@property(nonatomic) BOOL hermesTurn;             // history keeps it from the Custom model: asked while Hermes was chosen, also when Apple answers it, or answered with such a turn in view
 #if TIO_APPLE_AI
 @property(nonatomic) BOOL configMissing;
 @property(nonatomic) BOOL appleCancelled;
@@ -384,7 +384,8 @@ static id CopyResponse(id source,NSString *answer,BOOL final) {
         TIOTodoSetChatContext(listener,response);
         if(TIOFeatureOn(TIOFeature_todoCreate))_request.createTodo=^(NSString *title,void (^completion)(NSDictionary *result)){TIOTodoCreateFromTool(title,completion);};
         _requestQuestion=[_asr copy];NSInteger mode=[Prefs integerForKey:@"mode"];
-        _request.history=mode==3||mode==4?[_history snapshot]:[_history snapshotWithoutHermes];
+        NSArray *all=[_history snapshot],*others=[_history snapshotWithoutHermes];_request.history=mode==3||mode==4?all:others;
+        _request.hermesTurn=mode==3&&all.count!=others.count;   // Apple's answer may repeat what Hermes said before
         _request.update=^(NSString *text,BOOL done,NSString *error){[weakSelf emitText:text done:done error:error generation:gen];};
         [_request startQuestion:_asr];
     }

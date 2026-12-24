@@ -297,6 +297,11 @@ static void Lines(void) {
     // That pair goes to Apple later on, never to the Custom model.
     [Prefs setInteger:2 forKey:@"mode"];Say(@"And now?");SAME(Said(Next(3)),@[@{@"role":@"user",@"content":@"And now?"}]);[Controller cancel];
     [Prefs setInteger:3 forKey:@"mode"];Say(@"And now?");Over();SAME(AppleAsked[0][@"history"],Rows(q,@"Hermes says hi."));
+    // What Apple answers with that pair in view may repeat it, and so may its next answer: none of it goes there either.
+    Say(@"When was that again?");Over();[Prefs setInteger:2 forKey:@"mode"];NSUInteger asked=Asked.count;Say(@"And now?");SAME(Said(Next(asked+1)),@[@{@"role":@"user",@"content":@"And now?"}]);[Controller cancel];
+    assert([Controller.history snapshot].count==6);
+    // With no answer of Hermes in view Apple's goes along, as before.
+    Fresh(3);Say(q);Over();[Prefs setInteger:2 forKey:@"mode"];Say(@"And now?");SAME(Said(Next(1)),([Rows(q,@"Apple says hi.") arrayByAddingObject:@{@"role":@"user",@"content":@"And now?"}]));[Controller cancel];
     // An answer Apple gave in place of a Hermes that is not set up was meant for Hermes as well.
     Fresh(4);[Prefs setBool:YES forKey:@"appleFallback"];[Prefs removeObjectForKey:@"hermesAddress"];Say(q);Over();Settle();SAME([Controller.history snapshot],Rows(q,@"[On-device] Apple says hi."));assert(![Controller.history snapshotWithoutHermes].count);
     // A failed run: how far it got, then the problem. Not a finished answer, so not in the history.
