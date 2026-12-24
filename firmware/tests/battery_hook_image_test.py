@@ -181,6 +181,9 @@ def check(tree_zip,stock_zip,symbols,runs):
     for off in range(0,end-3,2):
         a=FLASH+off
         for got in ((branch32(image,a),branch16(image,a)) if decodes(a) else ()):
+            # Stock's own bytes, unchanged, can't be a branch into our module: it lies past the end of the stock image. Two halves of
+            # neighbouring stock instructions can still read as one.
+            if got and got[1]>=FLASH+len(stock) and stock[off:off+4]==image[off:off+4]:continue
             if got and got[1] in watched:
                 if got[1]==tbh and decide<=a<decide_end and got[0] in ('bl','b.w'):tbh_callers.add(a)
                 elif got[1]==GETTER and report<=a<report_end and got[0]=='bl':getter_calls.add(a)
