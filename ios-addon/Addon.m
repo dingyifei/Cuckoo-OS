@@ -472,17 +472,18 @@ static void AsrHook(id self,SEL cmd,id text,BOOL final,id sid) {
     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);
 }
 #endif
-// A new recording is a new sentence, also when its words and its session are those of the one before.
+// A new recording is a new sentence, also when its words and its session are those of the one before. Its answer is read in the
+// language that is set now, where the text itself has none.
 #if TIO_APPLE_AI
 static void AudioStartHook(id self,SEL cmd) {
     TIOAssistantAudioWake();
-    void (^work)(void)=^{TIONoNetworkAudioStart();TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
+    void (^work)(void)=^{TIONoNetworkAudioStart();TMMusicPauseForVoice();Controller.voiceExited=NO;VoiceTTS.fallbackLanguage=AddonUILanguage();[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
     TIONoNetworkSubmit(TIONoNetworkAudioEvent,self,NO,work);
 }
 #else
 static void AudioStartHook(id self,SEL cmd) {
     TIOAssistantAudioWake();
-    void (^work)(void)=^{TMMusicPauseForVoice();Controller.voiceExited=NO;[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
+    void (^work)(void)=^{TMMusicPauseForVoice();Controller.voiceExited=NO;VoiceTTS.fallbackLanguage=AddonUILanguage();[Controller.seenFinals removeAllObjects];[Controller.taskGate beginTurn];OriginalAudioStart(self,cmd);};
     if(NSThread.isMainThread)work();else dispatch_async(dispatch_get_main_queue(),work);
 }
 #endif
@@ -1395,7 +1396,9 @@ static BOOL SyncEntry(NSString *reason){
     UIWindow *host=TIOHostWindow();UIViewController *root=host.rootViewController,*top=root;while(top.presentedViewController)top=top.presentedViewController;
     BOOL presented=root.presentedViewController!=nil;
     const char *state=TIOEntryState((TIOEntryInputs){host!=nil,presented,[top isKindOfClass:UIAlertController.class],top!=nil&&TIOInsideTurboHub(top)});
-    if(!Entry){Entry=[UIButton buttonWithType:UIButtonTypeSystem];[Entry setTitle:TIOText(@"hub.entry") forState:UIControlStateNormal];Entry.accessibilityLabel=TIOText(@"hub.title");Entry.backgroundColor=TIODesignColor(TIODesignColorAccentFill);[Entry setTitleColor:TIODesignColor(TIODesignColorOnAccent) forState:UIControlStateNormal];Entry.titleLabel.font=TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold);Entry.layer.cornerRadius=TIOHitMin/2;[Entry addTarget:TIOEntryTarget.class action:@selector(show) forControlEvents:UIControlEventTouchUpInside];}
+    if(!Entry){Entry=[UIButton buttonWithType:UIButtonTypeSystem];Entry.backgroundColor=TIODesignColor(TIODesignColorAccentFill);[Entry setTitleColor:TIODesignColor(TIODesignColorOnAccent) forState:UIControlStateNormal];Entry.titleLabel.font=TIODesignFontWeight(TIODesignTextStyleSubheadline,UIFontWeightSemibold);Entry.layer.cornerRadius=TIOHitMin/2;[Entry addTarget:TIOEntryTarget.class action:@selector(show) forControlEvents:UIControlEventTouchUpInside];}
+    // The language can change under Settings while the button stands there.
+    NSString *title=TIOText(@"hub.entry");if(![[Entry titleForState:UIControlStateNormal] isEqual:title]){[Entry setTitle:title forState:UIControlStateNormal];Entry.accessibilityLabel=TIOText(@"hub.title");}
     if(host&&host.windowScene&&EntryWindow.windowScene!=host.windowScene){
         // Never more than one: the old window (of a scene that went away) is hidden and let go.
         EntryWindow.hidden=YES;EntryWindow=[[TIOOwnWindow alloc]initWithWindowScene:host.windowScene];

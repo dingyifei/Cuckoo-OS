@@ -241,6 +241,13 @@ static void BreaksOff(void) {
     }
 }
 
+// Digits alone are read in the app's language, also when that was changed since the app started.
+static void SpokenLanguage(void) {
+    for(NSInteger mode=0;mode<3;mode+=2)for(NSString *language in @[@"zh-Hans",@"en"]){
+        Aloud(mode);TIOSetUILanguageOverride(language);Say(@"What is new?");SAME(VoiceTTS.fallbackLanguage,language);[Controller cancel];Settle();
+    }
+}
+
 // RayNeo's own answer: it comes in pieces, each only what is new.
 static void Part(NSString *text) {
     RayNeoNlpResultWrapper *r=[RayNeoNlpResultWrapper new];r.domain=r.intent=@"chat";r.sub=@"workflow";r.offline=@NO;r.finished=@NO;r.answer=text;
@@ -489,7 +496,7 @@ int main(void) {@autoreleasepool {
     OwnKey=[@"" stringByPaddingToLength:40 withString:@"made-up_" startingAtIndex:0];Timers=[NSMutableArray new];
     Hermes().clock=^{return Now;};Hermes().after=^(double s,dispatch_block_t work){[Timers addObject:@[@(Now+s),[work copy]]];};
     Posted=[NSMutableArray new];HermesPost=^(NSString *task,NSDictionary *notice){[Posted addObject:@[task,notice]];};
-    AsBefore();TooLong();Twice();BreaksOff();OwnAnswer();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();ModelKeys();
+    AsBefore();TooLong();Twice();BreaksOff();SpokenLanguage();OwnAnswer();NeverCustom();Lines();Stops4();Connection();Waits();File();Notifies();ModelKeys();
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:suite];
     puts("hermes-assistant: the four older choices as before, Hermes' answers, lines and stops, and nothing of them to the Custom model");
 }return 0;}
