@@ -659,6 +659,7 @@ if selected('focus-reply'):
     if len(_lines)!=2:raise SystemExit('focus-reply: the firmware has no single emit() line and business number')
     (out/'focus_emit.inc').write_text('\n'.join(_lines)+'\n')
 test('focus-reply',['tests/FocusBridgeTests.m','FocusBridge.m','TIOGlassesFileTransport.m','focus.c','tests/diagnostic_stub.m'],extra=['-I',out,'-DNSHomeDirectory=TIOTestHome'])
+catalyst_test('hub-over-host',['tests/HubOverHostTests.m','ResearchUI.m','FocusBridge.m','TIOGlassesFileTransport.m','focus.c','TIODesign.m','TIOKit.m','TIOKitModel.m','TIOConfirm.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m','tests/diagnostic_stub.m'],extra=['-framework','NaturalLanguage'])   # our pages leave RayNeo's view in its window, so a return from another app doesn't close them
 catalyst_test('focus-timer-page',['tests/FocusTimerPageTests.m','TIODesign.m','TIOKit.m','TIOKitModel.m','TIOLanguage.m','TIOTextLanguage.m','Localization.m'],extra=['-framework','NaturalLanguage'])   # a length chosen for the glasses' timer is the phone timer's too
 test('media-feed-log',['tests/MediaFeedLogTests.m','MediaRuntime.m','MediaSwitch.m','MediaRemote.m','MediaFeed.m','media_codec.c'],extra=['-I',P/'tests/shims','-Wno-nullability-completeness','-framework','CoreGraphics','-DTIO_WIRE_LOG=1'])   # wire-log builds: the feed counters, the latch reason and the TMS: note, numbers only
 seen.add('flash-dump-tool')

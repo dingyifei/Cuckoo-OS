@@ -14,6 +14,7 @@
     X(status,           YES) /* Glasses runtime: the status question, from a tap */ \
     X(runtimeTools,     YES)  /* Glasses runtime: calibration and collection */ \
     X(pages,            YES)  /* Home, Glasses, Settings and Developer instead of one plain list */ \
+    X(hubOverHost,      YES)  /* our pages lie over RayNeo's page, which stays in its window (TIOCreateTurboHub); NO: they take its place */ \
     X(flashCopy,        YES)  \
     X(glassesShell,     YES)  /* Developer > Glasses shell: read-only commands, sent only from a tap while its switch is on */ \
     X(headingProbe,      YES)  /* Developer > Heading test: stock's heading channel, started only from a tap */ \
