@@ -150,6 +150,13 @@ Run from the repo root, with the newest release in `releases.json` as `cN`:
 bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>
 ```
 
+A package is signed only from a clean commit, with no file that git is told to ignore changes to. That commit must be one of two:
+
+- the one that the tag `app/cN` names, or
+- one that the last full gate run passed on, at the `--candidate` or `--release` level.
+
+At its end the script prints which of the two it was, as `phone code: commit <hash>: …`. The commit is in the package's `report.json` too (`phoneCommit`), and the whole line in `logs/phone-commit.txt`. `--build-only` signs nothing and does not ask for this when the firmware is released.
+
 The script:
 
 1. Builds the addon fresh with the gate's flags. It checks that the dylib names the release given with `--release` and carries the full-host gate symbols and the marker `FULL-HOST-GATE-01`.
@@ -157,7 +164,7 @@ The script:
 3. Patches and signs the stock 1.0.37 app with the addon and both ZIPs (bundle resources `TurboWeReadCandidate.zip` for the TMG build and `TurboStockFirmware.zip` for stock 1.0.7.22).
 4. Checks the signed app and the IPA, then puts the package in `$TURBO_INPUTS/package`: `TurboIO-local-only.ipa`, `report.json`, `signing-entitlements.plist` and the run's logs in `logs/`. The report must read `SIGNED_NOT_DEVICE_ACCEPTED`.
 
-Every package run without `--out` uses that one folder. The new package replaces the old one only after it passed every check; a failed run leaves the old one as it was, keeps its logs in the temporary folder and prints their path. The script refuses to replace a link or a folder that holds no package. A run that is killed outright can leave a `package.unfinished.*` folder next to it. The label only names the run in `logs/harness-report.json` and the timings. The script never installs anything.
+Every package run without `--out` uses that one folder. The new package replaces the old one only after it passed every check; a failed run leaves the old one as it was, keeps its logs in the temporary folder and prints their path. The old package is deleted, so the script first asks for a copy of it: it refuses, before it builds anything, while no `signed-*` folder in `$TURBO_INPUTS` holds the same IPA. Keep the old one with `cp -Rc "$TURBO_INPUTS/package" "$TURBO_INPUTS/signed-<date-time>-<name>"`, or delete it. The script also refuses to replace a link or a folder that holds no package. A run that is killed outright can leave a `package.unfinished.*` folder next to it. The label only names the run in `logs/harness-report.json` and the timings. The script never installs anything.
 
 To get an older package back, check out its `app/cN` tag (`git worktree add <folder> app/cN`) and package again there, with that release's inputs. The script takes each ZIP from the path that the tag's `releases.json` names under `$TURBO_INPUTS`. Put the ZIP there first. The tags before `app/c21` have no `releases.json`; their script takes its inputs from `package.env`. Add `--out <new-directory>` to keep the old package apart from the current one. The tags up to `app/c41` have an older script without `--out`: it writes to a new folder, `$TURBO_INPUTS/signed-<YYYYMMDD-HHMM>-<label>`. The rebuilt IPA is signed anew, so its SHA-256 differs from the recorded one. The ZIPs in it are the pinned ones, and the unsigned addon is the same only with the same Xcode and iPhoneOS SDK (`toolchain.txt` in the package's logs names them).
 
@@ -183,7 +190,7 @@ The label alone decides that the script goes this way; no option does. It then:
 5. builds the addon with these pins and bundles that ZIP;
 6. checks right before signing that the checkout is still the same clean commit.
 
-The run ends with `CANDIDATE <label> built from commit <hash>, not released`. The package's `report.json` has `candidate: true` and the commit (`firmwareCommit`); its `logs/` keep the commit too (`firmware-commit.txt`), the build identity, the firmware audit and the pins. The app shows Cuckoo OS and the label, without the word candidate, because the same package becomes the release. How a candidate becomes a release is in [Make a release](RELEASE.md#make-a-release).
+The run ends with `CANDIDATE <label> built from commit <hash>, not released`. The package's `report.json` has `candidate: true` and the commit (`firmwareCommit`, the same as `phoneCommit`); its `logs/` keep the commit too (`firmware-commit.txt`), the build identity, the firmware audit and the pins. The app shows Cuckoo OS and the label, without the word candidate, because the same package becomes the release. How a candidate becomes a release is in [Make a release](RELEASE.md#make-a-release).
 
 Options:
 

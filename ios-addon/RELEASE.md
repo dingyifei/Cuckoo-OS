@@ -327,7 +327,7 @@ Before the release its firmware is a candidate: the entry in `releases.json` lis
 2. Commit the files it changed.
 3. Run `bash scripts/turbo-gate.sh --release` on that commit. It builds the firmware a second time, and the ZIP must be the recorded one, byte for byte.
 4. Package it with `bash scripts/turbo-package.sh --host 1037-full --release cN --wire-log <label>`. Without a tag the script still builds the firmware itself, and the ZIP must again be the recorded one.
-5. Make the annotated tags `fw/<label>`, in lower case like `fw/tmg28` or `fw/1.0.7.22.1`, and `app/cN` on that commit, with the lines from step 1 and the hash of the IPA. From then on the packager takes the recorded ZIP from `$TURBO_INPUTS`, and only that one.
+5. Make the annotated tags `fw/<label>`, in lower case like `fw/tmg28` or `fw/1.0.7.22.1`, and `app/cN` on that commit, with the lines from step 1 and the hash of the IPA. From then on the packager takes the recorded ZIP from `$TURBO_INPUTS`, and only that one, and on the commit of `app/cN` it doesn't ask for a gate run.
 6. Write the release's record in this file, and the line in both READMEs.
 
 ### Build an old release
