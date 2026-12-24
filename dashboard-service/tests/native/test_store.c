@@ -48,6 +48,17 @@ int main(int argc,char **argv){
   }
   free(reboot);
  }
+ // An app that was uninstalled can be installed again at the same version, into the slot it had. A cut during that write leaves the slot free.
+ *d=*saved;assert(tap_store_remove(s,0,-1)==0&&s->slots[0].tombstone&&s->slots[0].generation==2);
+ FakeDisk *removed=calloc(1,sizeof(*removed));assert(removed);*removed=*d;
+ for(size_t cut=0;cut<TAP_STORE_HEADER+n;cut+=cut<2?1:97){
+  *d=*removed;d->cut=(long)cut;assert(tap_store_install(s,"demo","示例应用",1,wire,n,-1,&slot)==TAP_STORE_UNKNOWN);d->cut=-1;
+  TAPStore *reboot=store(d);assert(tap_store_scan(reboot)==0&&reboot->slots[0].tombstone&&tap_store_load(reboot,0,returned,sizeof(returned),&got)==TAP_STORE_INVALID);
+  assert(tap_store_install(reboot,"demo","示例应用",1,wire,n,-1,&slot)==0&&slot==0);free(reboot);
+ }
+ *d=*removed;slot=99;assert(tap_store_install(s,"demo","示例应用",1,wire,n,-1,&slot)==0&&slot==0&&s->slots[0].generation==3&&s->slots[0].version==1&&!s->slots[0].tombstone);
+ assert(tap_store_load(s,0,returned,sizeof(returned),&got)==0&&got==n&&!memcmp(wire,returned,n)&&tap_store_install(s,"demo","示例应用",1,wire,n,-1,&slot)==TAP_STORE_VERSION);
+ free(removed);
  // Repeated updates and page ownership are separate: no running slot can change.
  *d=*saved;for(unsigned i=2;i<500;i++)assert(tap_store_install(s,"demo","稳定性",(uint16_t)i,wire,n,-1,&slot)==0);
  free(s);free(saved);free(d);puts("store: every truncated write, four slots, readback, corruption and active-owner gates passed");return 0;

@@ -96,7 +96,7 @@ void tf_live(uint32_t now,TSLive *out){TFControl *c=control(false);if(!c||!out)r
 /* After a stop the page is ready, and its press starts a focus round: it shows that round's length, not what was left. After a break that is the usual 25 minutes. */
 static void ready(TFControl *c){TFocus *s=&c->state;if(s->phase)s->duration_s=1500;s->phase=0;s->remaining_ms=s->duration_s*1000;s->dirty=true;}
 bool tf_slot_open(TFSlot *s){return enter(control(true),s,stream_tick());}
-void tf_slot_wheel(TFSlot *s,int delta){TFControl *c=control(false);if(!c||c->slot!=s||!c->view||c->closing)return;int step=wr_input_wheel(&c->input,delta,stream_tick());if(!step)return;tf_view_input(c->view,stream_tick());stream_timer_period(c->timer,50);   /* any wheel step re-lights the control hint (TransientHint) */
+void tf_slot_wheel(TFSlot *s,int delta){TFControl *c=control(false);if(!c||c->slot!=s||!c->view||c->closing)return;int step=wr_input_wheel(&c->input,delta,stream_tick());if(!step)return;tf_peek(&c->state,stream_tick());tf_view_input(c->view,stream_tick());stream_timer_period(c->timer,50);   /* any wheel step re-lights the control hint (TransientHint), so the press after it does what the hint says */
  if(c->state.status==TF_RUNNING||c->state.status==TF_PAUSED)return;
  /* On a finished round the press starts what comes next, whatever length shows. A turn chooses a length, so it leaves the finished round. */
  const bool left=c->state.status==TF_DONE&&tf_local(&c->state,TF_STOP,stream_tick(),0,0);if(left)ready(c);

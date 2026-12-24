@@ -230,13 +230,21 @@ static void navigation(void){
  s=scene(streets[lang][0],"then Little Lilli Hill Illinois Trail \xc2\xb7 12000 m");s.nearby=1;s.distance_m=120;s.remaining_m=0;s.remaining_s=0x1011;assert(tn_view_update(v,&s,false));drawn_with("navigation-near-wide-line",1);
  assert(tn_view_close(v));end();
 }
+/* What the focus page says for each phase: a break is not called focusing, and a finished break does not ask for another break. */
+static void pomodoro_says(const TFView *v,unsigned label,unsigned key){
+ const char *text=((const Obj *)v->labels[label])->text;if(!strcmp(text,tio_text(key,lang)))return;
+ failures++;printf("FAIL %s, %s: \"%s\", expected \"%s\"\n",page,lang?"Chinese":"English",text,tio_text(key,lang));
+}
 static void pomodoro(void){
+ static const unsigned titles[3]={TT_FOCUS_T_FOCUS,TT_FOCUS_T_SHORT,TT_FOCUS_T_LONG};
  static TFView *v;if(!v)assert(!posix_memalign((void **)&v,64,sizeof *v));begin("pomodoro");const TNWidgets w=tn_lvgl_widgets();assert(tf_view_open(v,&w,NULL,&screen));
  for(unsigned phase=0;phase<3;phase++)for(unsigned status=TF_IDLE;status<=TF_DONE;status++)for(unsigned hint=0;hint<2;hint++){
   const TFocus s={.phase=phase,.status=(uint8_t)status,.duration_s=1500,.remaining_ms=1500000,.completed=phase==2?4:phase};
   if(hint)tf_view_enter(v,100000);
   assert(tf_view_draw(v,&s,false,hint?100100:200000));char name[32];snprintf(name,sizeof name,"pomodoro-%u%u%s",phase,status,hint?"-hint":"");drawn(name);
-  assert(tf_view_draw(v,&s,true,200000));drawn("pomodoro-small");}
+  if(!hint)pomodoro_says(v,TF_L_TITLE,titles[phase]);
+  if(status==TF_DONE)pomodoro_says(v,TF_L_STATUS,phase?TT_FOCUS_READY:TT_FOCUS_DONE);
+  assert(tf_view_draw(v,&s,true,200000));drawn("pomodoro-small");pomodoro_says(v,TF_L_TITLE,phase?titles[phase]:TT_FOCUS_RUNNING);}
  assert(tf_view_close(v));end();
 }
 static void tuner(void){
