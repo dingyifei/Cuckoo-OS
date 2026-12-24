@@ -12,7 +12,7 @@ Status column:
 
 | Document | Status | What it covers |
 |---|---|---|
-| [AI setup](AI_SETUP.md) | Current | Pick a platform and have an assistant walk you through setup |
+| [AI setup](AI_SETUP.md) | Current | Have a coding assistant build the phone app with you, and what you do yourself |
 | [Developer ecosystem](DEVELOPER_ECOSYSTEM.md) | Current | Dashboard and mini-app SDKs: your server, your glasses apps |
 | [Porting flow](porting-flow.md) | Current | How Cuckoo OS moves to a new RayNeo firmware or app release |
 | [Glasses PIN lock](lock-design.md) | Current | The lock's design: what it protects against, the PIN screen, the firmware hooks and the phone side |

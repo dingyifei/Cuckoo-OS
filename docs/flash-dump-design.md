@@ -2,7 +2,7 @@
 
 This copies the flash memory of your own glasses to your own phone. The glasses only read. It is for research, and to check that the recovery backup inside the glasses is whole before a risky update.
 
-Phone: Developer > Flash copy (`ios-addon/FlashDump.m`, `FlashDumpUI.m`). Glasses: `firmware/src/dump-v1`. Computer: `tools/flash-dump`. The glasses report the feature with caps bit 16 (`TD_CAP_FLASH_DUMP`). A phone build that does not know the bit refuses the glasses' status record, so the phone build goes first.
+Phone: Cuckoo › Settings › Developer › Flash copy (`ios-addon/FlashDump.m`, `FlashDumpUI.m`). Glasses: `firmware/src/dump-v1`. Computer: `tools/flash-dump`. The glasses report the feature with caps bit 16 (`TD_CAP_FLASH_DUMP`). A phone build that does not know the bit refuses the glasses' status record, so the phone build goes first.
 
 ## What it covers
 
@@ -46,7 +46,7 @@ It needs no confirmation, because the record holds no personal data. For the sam
 | A fixed region table; a range outside it is refused, and checked again before each read | `tdd_range`, `dump_read`, `dump_io_nand_page`, `dump_io_nor` | `dump_core_test.c` (200,000 random steps, no read outside the open segment), `dump_native_test.c` |
 | Nothing starts without a tap, and nothing goes on without a tap | the phone sends only from `startWithPersonal:` (the installer mark's `read` calls it); a drop, the app leaving the screen or an error ends the run | `FlashDumpTests.m` |
 | Two drops in a row switch it off until you switch it on again. This stops a loop of restarts | `FlashDump.m` | `FlashDumpTests.m` |
-| Not in the first 5 minutes after the glasses start, not while locked, unpaired or updating, not below 20% without a charger, not above 40 °C, not with a temperature that cannot be read (its own result, 18) | `dump_io_gate`, again every second while a segment is open; both gauges must answer. A read that fails at once is tried up to three times. An open segment outlives unreadable temperatures for 5 seconds after the last good pair, and ends at once when a gauge reads too warm | `dump_native_test.c`, `dump_core_test.c` |
+| Not in the first 5 minutes after the glasses start, not while locked, unpaired or updating, not while the glasses renew their recovery backup, not below 20% without a charger, not above 40 °C, not with a temperature that cannot be read (its own result, 18) | `dump_io_gate`, again every second while a segment is open; both gauges must answer. A read that fails at once is tried up to three times. An open segment outlives unreadable temperatures for 5 seconds after the last good pair, and ends at once when a gauge reads too warm | `dump_native_test.c`, `dump_core_test.c` |
 | Never beside stock's own file sender | `dump_io_hold` | `dump_native_test.c` (the real hold on two host bytes: refused, taken, given back), `dump_core_test.c` with a fake hold. The tests don't show that the two bytes are stock's |
 | A silent phone ends the segment after 30 s, an idle session ends after 2 minutes, and all memory is given back | `dump_tick`, `dump_job` | `dump_core_test.c` |
 | Personal regions need two confirmations on the phone and a flag in the command. The installer mark sends the flag without asking: its 512 bytes are not personal | `TDD_F_CONFIRM` | `dump_core_test.c`, `FlashDumpTests.m` |

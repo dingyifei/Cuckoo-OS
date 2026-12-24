@@ -1,7 +1,5 @@
 # Tuner on the glasses: design
 
-In the firmware since TMG27, released on 2026-12-19.
-
 Base: stock 1.0.7.22. Everything runs on the glasses; the phone can be off.
 
 ## What it does
@@ -35,7 +33,7 @@ For the messages about the microphone the bar and the note are gone; only the wo
 
 The tile is called Tuner (调音器), is the fifth of our seven module tiles and can be hidden like the others. Sharps are written with # (F#). A note's name stays until the string is 60 cents away, so it doesn't flicker half way between two notes. A different note must be read twice (30 ms more), so going from one string to the next takes up to 123 ms.
 
-Knob: a turn moves A4 by 1 Hz, 430 to 450; it is 440 again at the next start and is not stored. A press or back closes the page. The screen stays on while a string is heard, also while the page asks to mute the other strings, and for 30 s after. In silence the glasses' own screen timeout (15 s) follows, and the page closes with the screen, about 45 s after the last string. Turning the knob only starts that timeout again. While something else keeps the screen on, such as strings without a name, three minutes without a named note close the page.
+Knob: a turn moves A4 by 1 Hz, 430 to 450; it is not stored, and is 440 again each time the page opens. A press or back closes the page. The screen stays on while a string is heard, also while the page asks to mute the other strings, and for 30 s after. In silence the glasses' own screen timeout (15 s) follows, and the page closes with the screen, about 45 s after the last string. Turning the knob only starts that timeout again. While something else keeps the screen on, such as strings without a name, three minutes without a named note close the page.
 
 ## The microphone
 
