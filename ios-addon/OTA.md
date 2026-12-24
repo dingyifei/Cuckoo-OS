@@ -53,6 +53,8 @@ Unfold the glasses. Don't touch the knob for a minute, then hold it down **once*
 
 Leave RayNeo open and the glasses alone until the phone has reconnected after the restart: no restart, no case, no clip. They may connect for a moment before the restart; that doesn't count. Then close RayNeo completely, open it again, and look at the build code.
 
+Authorizing an install makes the phone forget which glasses it knows, because other firmware may run on them afterwards. So after a flash Home says "Ask these glasses once to use Cuckoo OS functions" ("检测这副眼镜一次，即可使用咕咕OS 功能"), and a page for the glasses asks "Ask these glasses?" ("检测这副眼镜？"). Tap **Refresh status** in Glasses runtime, or **Ask these glasses**, once. Until the glasses answer, Cuckoo OS sends them nothing else, so the charge limit and "Stay unlocked while worn" are off too.
+
 ### Rule 3: a transfer that stops
 
 Before the transfer started, nothing was flashed. After it started, for any reason (a call, the app closed, the link lost, "Stopped: …"), the glasses may have all files and install by themselves: rule 2 applies. Don't start a second transfer before you know what runs.
