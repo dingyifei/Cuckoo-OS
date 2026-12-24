@@ -5,8 +5,8 @@ made here. So every check that stands between a wrong image and a release is see
   stock's, a trampoline whose displaced bytes or jump back are wrong, a recovery table that is not this build's, a second function at the
   backup worker's address, and test code that only an emulator image may hold;
 - audit(): a changed ZIP whose sizes and hashes all agree again (as a fault in build() would leave them) is refused for each rule: bytes
-  outside the edits, edits over each other, the header, the trailer, each startup descriptor, the version block, the padding after the module,
-  the name of a fault-injection twin, and the same for the Bluetooth core with its partition limit;
+  outside the edits, edits over each other, the module's own bytes, the header, the trailer, each startup descriptor, the version block, the
+  padding after the module, the name of a fault-injection twin, and the same for the Bluetooth core with its partition limit;
 - safe_zip(): a member that is a symlink, and one with the right size and another MD5;
 - bth_check_stock_symbols(): a stock address in the link script that no pin covers.
 No RayNeo bytes, no container, no device."""
@@ -53,9 +53,10 @@ def bw(site,target):
 bl=lambda site,target:(lambda a,b:struct.pack('<HH',a,b|0x4000))(*struct.unpack('<HH',bw(site,target)))
 CODE=bytes.fromhex('00bf7047')*2+bytes.fromhex('80b500af')+bw(AP_VA+12,FLASH+0x144)+bytes(16)   # hook_one, hook_two, stock_two: the displaced bytes and the jump back
 BTHCODE=bytes.fromhex('00bf7047')
-def toolchain(code=CODE,table=None,more={}):
-    """A stand-in for build.py run(): every module is CODE and the table that build.py gave the assembler (or another one). more: further functions."""
-    where={'hook_one':AP_VA,'hook_two':AP_VA+4,'stock_two':AP_VA+8,'rw_worker_entry':AP_VA+2,**more};marks={'__module_start':AP_VA,'__module_end':AP_VA+MODULE,'br_image_table':AP_VA+TABLE}
+def toolchain(code=CODE,table=None,more={},drift=0):
+    """A stand-in for build.py run(): every module is CODE and the table that build.py gave the assembler (or another one). more: further functions; drift: how far
+    the table's symbol is from the table."""
+    where={'hook_one':AP_VA,'hook_two':AP_VA+4,'stock_two':AP_VA+8,'rw_worker_entry':AP_VA+2,**more};marks={'__module_start':AP_VA,'__module_end':AP_VA+MODULE,'br_image_table':AP_VA+TABLE+drift}
     def run(arguments):
         a=[str(x) for x in arguments];tool=Path(a[0]).name
         if '--version' in a:return tool+' of the test\n'
@@ -99,7 +100,9 @@ def main():
             # The good build, and its image worked out here.
             out=built();assert sorted(asked)==['check_emu_overlay']*2+['check_new_only']*2+['rebase_state','tree_module_start'],asked
             made=json.loads((out/'build-inputs.pinned.json').read_text());archive=out/build.archive_name(base=BASE)
-            with zipfile.ZipFile(archive) as z:files={i:z.read(i) for i in z.namelist()}
+            with zipfile.ZipFile(archive) as z:
+                files={i:z.read(i) for i in z.namelist()}   # the same build gives the same ZIP on any day: sorted names, one fixed date, mode 0600, deflate
+                assert [(i.filename,i.date_time,i.external_attr>>16,i.compress_type) for i in z.infolist()]==[(i,(2026,10,27,0,0,0),0o100600,8) for i in sorted(files)]
             new_rows=json.loads(files.pop('OtaFileInfo.json'));ap,bth=files['nuttx_ap.bin'],files['nuttx_bth.bin'];table=(out/'recovery.bin').read_bytes()
             want=bytearray(AP[:-8]+CODE+table+b'\x01\x02'+bytes(2)+AP[-8:]);assert len(want)%4==0 and struct.unpack('<I',table[:4])[0]==len(want)
             want[0x100:0x102]=bytes(2);want[0x120:0x126]=bl(FLASH+0x120,AP_VA)+bytes.fromhex('00bf');want[0x140:0x144]=bw(FLASH+0x140,AP_VA+4)
@@ -113,9 +116,10 @@ def main():
                 return change
             refused(lambda:built(other('before','000000000000')),'an edit whose site does not hold the bytes it replaces')
             refused(lambda:built(other('before','00000000',0,'bth')),'a Bluetooth edit on other stock bytes','pin mismatch: bth edit Rx before')
-            refused(lambda:built(code=at(CODE,8,bytes.fromhex('00af80b5'))),'a trampoline that runs other bytes than it displaces')
+            for wrong in ('80b400af','80b501af'):refused(lambda:built(code=at(CODE,8,bytes.fromhex(wrong))),'a trampoline that runs %s and not the bytes it displaces'%wrong)
             for back in (0x140,0x146):refused(lambda:built(code=at(CODE,12,bw(AP_VA+12,FLASH+back))),'a trampoline that returns to +%#x and not behind its site'%back)
             refused(lambda:built(table=table[:40]+b'\0'+table[41:]),'a module with another recovery table','recovery: final layout drift or stale table')
+            for drift in (-4,4):refused(lambda:built(drift=drift),'a recovery table %d bytes from its symbol'%-drift,'recovery: final layout drift or stale table')
             refused(lambda:built(more={'folded':AP_VA+2}),"another function at the backup worker's address",'module symbol rw_worker_entry: folded at the same address')
             for what in (dict(more={'re_idle_read':AP_VA+16}),dict(more={'br_fault_step':AP_VA+16}),dict(code=at(CODE,16,b'[BRF] fault'))):refused(lambda:built(**what),'emulator test code in a release image: %s'%what,'emulator-only code in a module that is not emuOnly')
             # audit(): the package with some bytes changed and every size and hash made right again, so that only the rule itself can refuse it.
@@ -136,6 +140,17 @@ def main():
             refused(package({},named(AP,FLASH,0x200,b'\0')),'a listed edit that the AP does not carry');refused(package({},bth_edits=named(BTHCORE,BTH,0x180,b'\0')),'a listed edit that the Bluetooth core does not carry')
             twice=copy.deepcopy(made['edits'][0]);refused(package({},[{**twice,'role':'Raw again'}]),'two edits on one site')
             twice=copy.deepcopy(made['bth']['edits'][1]);refused(package({},bth_edits=[{**twice,'role':'Literal again'}]),'two Bluetooth edits on one site')
+            for where in (0xff,0x101):   # half on the edit at +0x100, from either side
+                refused(package({},[{**named(AP,FLASH,where,b'..')[0],'after':ap[where:where+2].hex()}]),'an edit at %#x that runs into another'%where)
+            for where in (0x13e,0x142):
+                refused(package({},bth_edits=[{**named(BTHCORE,BTH,where,b'....')[0],'after':bth[where:where+4].hex()}]),'a Bluetooth edit at %#x that runs into another'%where)
+            # The module itself, in both cores, and the hash of each whole image.
+            for where in (0,len(CODE)-1,MODULE-1):refused(package({'nuttx_ap.bin':at(ap,len(AP)-8+where,bytes([ap[len(AP)-8+where]^1]))}),'another byte at +%#x of the module'%where)
+            for where in (0,3):refused(package({'nuttx_bth.bin':at(bth,len(BTHCORE)-8+where,bytes([bth[len(BTHCORE)-8+where]^1]))}),'another byte at +%d of the Bluetooth module'%where)
+            assert package({'nuttx_bth.bin':bth[:-8]+bytes(4)+bth[-8:]})()['passed'] is True
+            for where in range(4):refused(package({'nuttx_bth.bin':bth[:-8]+at(bytes(4),where,b'\1')+bth[-8:]}),'a byte %d behind the Bluetooth module'%where)
+            for part,key in ((None,'APSHA256'),('bth','BTHSHA256')):
+                tree=copy.deepcopy(made);(tree if part is None else tree[part])[key]='0'*64;refused(lambda:build.audit(stock_zip,archive,tree),'an image that is not the recorded %s'%key)
             # Not even a listed edit may touch these.
             refused(package({'nuttx_ap.bin':at(ap,8,b'\0')},named(AP,FLASH,8,b'\0')),'an edit in the AP header')
             refused(package({'nuttx_bth.bin':at(bth,8,b'\0')},bth_edits=named(BTHCORE,BTH,8,b'\0')),'an edit in the Bluetooth header')
