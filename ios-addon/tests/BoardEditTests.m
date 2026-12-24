@@ -97,6 +97,15 @@ static void Regrid(void){
  /* What has no room is found from the top left on, not in the order in which the blocks were placed. */
  p=Page(TB_GRID_2X4);for(int i=0;i<4;i++)p.block[p.n++]=(TBBlock){TB_BLK_SHORTCUT,1,(uint8_t)(3-i),1,1,(uint8_t)(TB_APP_NONE+4-i)};
  CHECK(tio_board_regrid(&p,TB_GRID_1X2,&to)==2&&to.n==2&&to.block[0].arg==TB_APP_NONE+2&&Is(to.block[0],0,1,1,1)&&to.block[1].arg==TB_APP_NONE+1&&Is(to.block[1],0,0,1,1));
+ /* The built-in 4 x 2 page has no row for the time and names none. In a grid that has the row it shows the time, like a page added here; its other
+  * bits stay, and so does every label where the old grid had the row or the new one has none. */
+ p=l.right[1];CHECK(p.grid==TB_GRID_4X2&&TB_STATUS_LABEL(p.status)==TB_STATUS_NONE);
+ for(unsigned grid=0;grid<TB_GRID_COUNT;grid++)for(unsigned mode=0;mode<4;mode++){
+  p.status=(uint8_t)(mode<<2);tio_board_regrid(&p,grid,&to);bool row=grid!=TB_GRID_4X2&&grid!=TB_GRID_3X3;
+  CHECK(to.status==(mode<<2|(row?TB_STATUS_TIME:TB_STATUS_NONE)),"grid %u: status %u",grid,to.status);
+ }
+ p.status=TB_STATUS_BATTERY;tio_board_regrid(&p,TB_GRID_2X4,&to);CHECK(to.status==TB_STATUS_BATTERY);
+ p=tools;p.status=TB_STATUS_NONE;tio_board_regrid(&p,TB_GRID_2X2,&to);CHECK(to.status==TB_STATUS_NONE);
  p=l.right[2];CHECK(p.n==15);unsigned gone=tio_board_regrid(&p,TB_GRID_1X2,&to);CHECK(gone==13&&to.n==2);
 }
 
@@ -202,7 +211,8 @@ static void PageEdit(TIOBoardLayout *l,TIOBoardPage *p){
   if(grid!=was.grid)for(int i=0;i<p->n;i++)if(p->block[i].type==TB_BLK_TODO_LIST||p->block[i].type==TB_BLK_SCHED_LIST){   /* all of a list stays inside, or it is counted as gone */
    TBRect r;CHECK(tb_span(grid,p->block[i].row,p->block[i].col,p->block[i].rows,p->block[i].cols,&r)&&r.h>=TIO_BOARD_LIST_H,"grid %u: a list of %d px",grid,r.h);
   }
-  CHECK(p->grid==grid&&p->title==was.title&&p->status==was.status&&p->n+gone==was.n,"%u of %u, %u gone",p->n,was.n,gone);
+  bool time=(was.grid==TB_GRID_4X2||was.grid==TB_GRID_3X3)&&grid!=TB_GRID_4X2&&grid!=TB_GRID_3X3&&TB_STATUS_LABEL(was.status)==TB_STATUS_NONE;   /* the first row for it */
+  CHECK(p->grid==grid&&p->title==was.title&&p->status==(time?was.status|TB_STATUS_TIME:was.status)&&p->n+gone==was.n,"%u of %u, %u gone",p->n,was.n,gone);
   int from=0;for(int i=0;i<p->n;i++,from++){while(from<was.n&&(was.block[from].type!=p->block[i].type||was.block[from].arg!=p->block[i].arg))from++;CHECK(from<was.n);}
   if(gone){TBGridDef to;tb_grid_def(grid,&to);unsigned used=0;for(int i=0;i<p->n;i++)used+=(unsigned)p->block[i].rows*p->block[i].cols;
    bool small=false;for(int i=0;i<was.n;i++)small|=Count(p,was.block[i])<Count(&was,was.block[i])&&!(was.block[i].type==TB_BLK_TODO_LIST||was.block[i].type==TB_BLK_SCHED_LIST);
