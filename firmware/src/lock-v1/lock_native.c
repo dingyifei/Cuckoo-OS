@@ -126,7 +126,7 @@ typedef struct {
                          only, zeroed at boot with the rest, never touched by the lock */
  void *media;         /* music from any app (media-v1/media_native.h): its heap block, allocated at lock_boot next to
                          this state and never freed, so the AMS wrappers on the bt client thread find it through the anchor */
- void *dump;          /* the flash dump (dump-v1/dump_native.c): its heap block, NULL until the first HELLO of this boot, then never
+ void *dump;          /* the flash dump and the screenshot (dump-v1/dump_native.c): one heap block, NULL until the first HELLO or SHOT of this boot, then never
                          freed, so rnlink's threads find it through the anchor; never touched by the lock */
  void *notif_ctl;     /* the paging control block: allocated by the paging callback at the first gated, held KEY of this
                          LockCtl, reused for every later card (a rebuilt card included), never freed */
@@ -139,6 +139,8 @@ typedef struct {
                          never starts a worker. The tick polls it; never touched by the lock */
  void *shell;         /* the glasses shell (shell-v1/shell_native.c): its heap block, NULL until the first OPEN of this boot, then
                          never freed (a job on rnlink's control thread holds it); never touched by the lock */
+ uint32_t cover_frame;bool cover_drawn;   /* the screenshot (dump-v1/dump_shot.c): the last frame that can still show a cover that
+                         went, and whether the display may still hold it; UI thread, never read by the lock */
 #if defined(TIO_EMU_ONLY) && TIO_EMU_ONLY && TD_STOCK_10722
  REObservation *recovery;   /* observation only, valid for the published block’s lifetime */
 #endif
@@ -196,7 +198,7 @@ static void hold_release(LockCtl *c){if(c->hold){nav_release_always_on(HOLD_NAME
 static void cover_drop(LockCtl *c){
  hold_release(c);
  if(c->view_open){tlv_close(&c->view);c->view_open=false;}
- if(c->cover){tio_lv_obj_delete(c->cover);c->cover=NULL;layers_hidden(false);}
+ if(c->cover){uint32_t shown;tio_lv_obj_delete(c->cover);c->cover=NULL;layers_hidden(false);dump_native_frames(&shown,&c->cover_frame);c->cover_drawn=true;}
  c->status_read=false;
 }
 /* The PIN screen's band T labels (hint, time, battery) in our pixel font. They are lens-label (18 px), drawn
@@ -257,6 +259,12 @@ static void **sys_children(uint16_t *n){
 }
 static void *child(void **children,uint16_t i){void *o;memcpy(&o,&children[i],sizeof o);return o;}
 static bool cover_last(const LockCtl *c){uint16_t n;void **ch=sys_children(&n);return ch&&child(ch,n-1u)==c->cover;}
+/* After a cover went: has a frame that was handed over later reached the display's first slot? Frames are drawn on this thread, so
+ * such a frame has no cover, and every one before it has been composed. A slot that stock has cleared (0) says nothing yet. */
+static void cover_settle(LockCtl *c){
+ if(!c->cover_drawn||c->cover)return;
+ uint32_t shown,last;dump_native_frames(&shown,&last);if(shown&&(int32_t)(shown-c->cover_frame)>0)c->cover_drawn=false;
+}
 /* Stock focus mode's overlay root (manager -> overlay -> LVGL root), NULL at any missing step. */
 static void *focus_root(void){
  void *m=tio_focus_manager;if(!m)return NULL;
@@ -479,7 +487,8 @@ static void tick(void *timer){
  tlk_tick(t,s,ms);
  sync(c,ms);persist(c);
  tick_done(c,seen,ms,s);
- dump_native_tick(c->dump);   /* the flash dump: returns at once unless a session is open */
+ cover_settle(c);   /* two compares unless a cover has just gone */
+ dump_native_tick(c->dump);   /* the flash dump and the screenshot: returns at once unless one is open */
  shell_native_tick(c->shell);   /* the glasses shell: returns at once unless a session is open */
  media_tick(c->media,anchored);   /* music from any app: guard-gated install, timeout, uplink (media_native.c) */
 }
@@ -533,6 +542,10 @@ void **lock_shell_slot(void){LockCtl *c=ui();return c?&c->shell:NULL;}
 void **lock_refresh_slot(void){LockCtl *c=any();return c?&c->refresh:NULL;}
 void *lock_refresh_any(void){LockCtl *c=any();return c?__atomic_load_n(&c->refresh,__ATOMIC_ACQUIRE):NULL;}
 bool lock_native_open(void){const LockCtl *c=ui();return c&&!c->pending&&!c->locked&&!tlk_locked(&c->svc.lock);}
+/* The screenshot, UI thread: is a lock screen drawn (the "Unlocked" notice too, for which the lock is already open)? And, once
+ * none is, can the display's memory still hold one? No lock state counts as drawn. */
+bool lock_cover_up(void){const LockCtl *c=ui();return !c||c->cover;}
+bool lock_cover_gone(void){LockCtl *c=ui();if(!c||c->cover)return false;cover_settle(c);return !c->cover_drawn;}
 void *lock_media_ui(void){LockCtl *c=ui();return c?c->media:NULL;}
 /* The early start: the launcher's link-callback registration (stream_register_shim, about 1.3 s before the first content
  * frame) and every launcher message. Both are on the launcher's UI thread, the one that polls the keypad (trace builds

@@ -1,16 +1,16 @@
-"""The flash dump in the linked module: what it can call and which addresses it holds. Host only (macOS: xcrun llvm-objdump).
+"""The flash dump and the screenshot in the linked module: what it can call and which addresses it holds. Host only (macOS: xcrun llvm-objdump).
 
   python3 -I firmware/tests/dump_image_test.py --built <build folder with module.elf and module.bin> [--zip <its ZIP>]
 
-  1. The functions of the six dump-v1 objects (read from the build folder) lie in the module in one piece, each once, with
+  1. The functions of the seven dump-v1 objects (read from the build folder) lie in the module in one piece, each once, with
      nothing else between them. That piece is the range checked below, so no function of the dump goes unchecked.
-  2. Every BL and B.W out of that range goes to a stock address of dump_readonly_test's list, or to the three lock accessors
-     and the library routines. There is no indirect call or jump (no blx rN, bx rN other than lr, or write to pc) but the
+  2. Every BL and B.W out of that range goes to a stock address of dump_readonly_test's list, or to the few functions of ours
+     that dump_readonly_test lists, and the library routines. There is no indirect call or jump (no blx rN, bx rN other than lr, or write to pc) but the
      compiler's own switch tables (tbb, tbh).
   3. Every 32-bit constant in the range (literal words, movw/movt pairs, immediates) that is an address is the NOR read window's
-     base (once), one of the two LDR rows, a callee, or inside the module itself: no peripheral, RAM or other stock address.
-  4. From the rest of the module the dump is entered at dump_native_message, dump_native_tick and the range rule's table
-     only; stock enters it at dump_hook_select. One exception: the backup refresh's three hash adapters (recovery-v1/target_io.c
+     base (once), one of the LDR rows (stock's file sender's two; its display's eight, in dump_io_screen only), a callee, or inside the module itself: no peripheral, RAM or other stock address.
+  4. From the rest of the module the dump is entered at dump_native_message, dump_native_tick, dump_native_frames (from
+     the lock's cover code only) and the range rule's table; stock enters it at dump_hook_select. One exception: the backup refresh's three hash adapters (recovery-v1/target_io.c
      brt_hash_*) use the three MD5 functions, which read no flash.
   5. --zip: the AP in the ZIP ends with this module.bin, and its call site at 0x106a_19a2 goes to dump_hook_select.
 The checks are then repeated on altered copies of the listing, which must all be refused."""
@@ -30,7 +30,7 @@ def listing(elf):
         if m:code.append((int(m[1],16),m[2],re.sub(r'\s*@.*$','',m[3])))
     return code,names
 def functions(built):
-    """Every function the six dump-v1 objects define."""
+    """Every function the seven dump-v1 objects define."""
     objects=sorted(built.glob('*-dump-v1-*.o'));assert len(objects)==len(RO.SOURCES),'the build folder holds %d dump objects'%len(objects)
     out=[]
     for o in objects:
@@ -53,7 +53,7 @@ def extent(names,made):
     return order[i],order[j+1]
 def target(ops):
     m=re.match(r'(?:\w+, )?0x([0-9a-f]+)\b',ops);return int(m[1],16) if m else None
-MD5_ENTRIES={'tdd_md5_start','tdd_md5_add','tdd_md5_end'};MD5_CALLERS={'brt_hash_init','brt_hash_update','brt_hash_final'}
+MD5_ENTRIES={'tdd_md5_start','tdd_md5_add','tdd_md5_end'};MD5_CALLERS={'brt_hash_init','brt_hash_update','brt_hash_final'};COVER_CALLERS={'cover_drop','cover_settle'}
 def check(code,names,link,whole,base,made):
     order=sorted(names);caller=lambda a:names[order[bisect.bisect_right(order,a)-1]]
     by={}
@@ -76,7 +76,7 @@ def check(code,names,link,whole,base,made):
         if re.match(r'(bl?|b(eq|ne|hs|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le)|cbn?z)(\.w|\.n)?$',op):
             t=target(ops);assert t is not None or not mine,'%#x %s %s'%(a,op,ops)
             if mine and not first<=t<end:calls.setdefault(t,[]).append(a)
-            if not mine and t is not None and first<=t<end:assert names.get(t) in ('dump_native_message','dump_native_tick') or names.get(t) in MD5_ENTRIES and caller(a) in MD5_CALLERS,'%#x enters the dump at %#x'%(a,t)
+            if not mine and t is not None and first<=t<end:assert names.get(t) in ('dump_native_message','dump_native_tick') or names.get(t)=='dump_native_frames' and caller(a) in COVER_CALLERS or names.get(t) in MD5_ENTRIES and caller(a) in MD5_CALLERS,'%#x enters the dump at %#x'%(a,t)
         elif mine and op in ('tbb','tbh'):tables+=1
         elif mine:
             assert not (op.startswith('blx') or (op.startswith('bx') and ops!='lr')),'indirect call at %#x: %s %s'%(a,op,ops)
@@ -89,23 +89,25 @@ def check(code,names,link,whole,base,made):
         else:constants+=[(a,int(v,0)) for v in re.findall(r'#(0x[0-9a-f]+|\d+)\b',ops) if int(v,0)>=RO.FAST_RAM_BASE]
     for t,froms in calls.items():assert t in allowed or t in inside or t in lib,'%#x calls %#x, not on the read-only list'%(froms[0],t)
     missing=[n for a,n in allowed.items() if a not in calls];assert not missing,'never called from the module: %s'%missing
-    windows=0;callees={t|1 for t in allowed}|{t|1 for t in inside}|{link[n] for n in RO.READS}
+    screen={link[n] for n in RO.READS if n.startswith('stock_lcd_')};windows=0;callees={t|1 for t in allowed}|{t|1 for t in inside}|{link[n] for n in RO.READS}
     for a,v in constants:
         # Stock code also executes from fast RAM. Reject code and Thumb pointers before any data exemptions.
         assert not RO.FAST_RAM_BASE<=(v&~1)<0x133b00,'%#x holds a fast-RAM code address %#x'%(a,v)
         if v==NOR_WINDOW:windows+=1;continue
+        assert v not in screen or caller(a)=='dump_io_screen','%#x holds a row of stock\'s display'%a
         if not (0x10000000<=v<0x70000000 or 0xe0000000<=v<0xf0000000):continue   # flash, RAM, flash windows, peripherals, the core's own registers
         if v in callees or base<=v&~1<base+whole:continue
         if v in (0x67452301,0xefcdab89,0x98badcfe,0x1032_5476) or any(v==k for k in MD5):continue
         if v in (0x31514454,0x31524454):continue            # "TDQ1", "TDR1"
         if v in TEXT:continue
         if v in (0x18000000,0x1fffffff) and one('dump_io_hold')<=a<one('dump_io_fast'):continue   # dump_literal's range test, compared with, never read
+        if v==0xe8000000 and caller(a)=='screen_literal':continue   # the same test there: minus 0x18000000, added before the compare
         raise AssertionError('%#x holds the address-like constant %#x'%(a,v))
     assert windows==1,'the NOR window appears %d times'%windows
     return dict(start=first,end=end,functions=len(ours),calls={allowed.get(t) or inside.get(t) or lib.get(t):len(f) for t,f in calls.items()},tables=tables,constants=len(constants))
 MD5={int(x,16) for x in re.findall(r'0x([0-9a-f]{8})u',(FW/'src/dump-v1/dump_md5.c').read_text())}
 # The sources' own string and number constants that a compiler may load as words: four bytes of their text.
-SRC=''.join((FW/'src/dump-v1'/n).read_text() for n in ('dump_codec.c','dump_proto.c','dump_list.c','dump_proto.h','dump_md5.c','dump_native.c'))
+SRC=''.join((FW/'src/dump-v1'/n).read_text() for n in ('dump_codec.c','dump_proto.c','dump_list.c','dump_shot.c','dump_proto.h','dump_md5.c','dump_native.c'))
 TEXT={struct.unpack('<I',t[i:i+4].encode())[0] for t in re.findall(r'"([ -~]*?)"',SRC) for i in range(len(t)-3) if t.isascii()}|{0xedb88320,0x10000000}
 def main():
     p=argparse.ArgumentParser();p.add_argument('--built',type=Path,required=True);p.add_argument('--zip',type=Path);a=p.parse_args()
@@ -123,7 +125,7 @@ def main():
     erase=0x104b_7a4a
     for what,new in (('a call to the NAND erase','0x%x'%erase),('a call to open',hex(0x1090_f588)),):
         refuse(what,code[:inside]+[(x,op,new)]+code[inside+1:],names,link,len(module),base,made)
-    for what,ins in (('an indirect call',(x,'blx','r3')),('a jump through a register',(x,'bx','r3')),('a NAND controller address',(x,'.word','0x40198000')),('a RAM address',(x,'.word',hex(0x1975_dd50))),('the erase entry as a constant',(x,'.word',hex(erase|1))),('a second NOR window',(x,'.word','0x30000000'))):
+    for what,ins in (('an indirect call',(x,'blx','r3')),('a jump through a register',(x,'bx','r3')),('a NAND controller address',(x,'.word','0x40198000')),('a RAM address',(x,'.word',hex(0x1975_dd50))),('the erase entry as a constant',(x,'.word',hex(erase|1))),('a second NOR window',(x,'.word','0x30000000')),('a scan buffer',(x,'.word','0x201f1d40')),('a row of stock\'s display outside dump_io_screen',(x,'.word','0x%x'%link['stock_lcd_main_ldr']))):
         refuse(what,code[:inside]+[ins]+code[inside:],names,link,len(module),base,made)
     # A data pointer can escape through a callback without a direct call in the dump.
     for what,ins in (('fast-RAM word',[(x,'.word','0x12dae1')]),
@@ -133,7 +135,7 @@ def main():
     at={n:x for x,n in names.items()}
     def outside(n):
         stop=min(y for y in names if y>at[n]);return next(k for k,(y,op,ops) in enumerate(code) if at[n]<=y<stop and op=='bl')
-    for what,n,to in (('MD5 called from the lock','lock_native_open','tdd_md5_add'),('a NOR read from a hash adapter','brt_hash_update','dump_io_nor'),('the gate from a hash adapter','brt_hash_update','dump_io_gate')):
+    for what,n,to in (('MD5 called from the lock','lock_native_open','tdd_md5_add'),('a NOR read from a hash adapter','brt_hash_update','dump_io_nor'),('the gate from a hash adapter','brt_hash_update','dump_io_gate'),('the display\'s words from a hash adapter','brt_hash_update','dump_native_frames')):
         k=outside(n);refuse(what,code[:k]+[(code[k][0],'bl','0x%x'%at[to])]+code[k+1:],names,link,len(module),base,made)
     # The range itself: a dump function elsewhere, a stranger between them, and a call changed in each single function.
     by={n:x for x,n in names.items() if got['start']<=x<got['end']};far=max(names)

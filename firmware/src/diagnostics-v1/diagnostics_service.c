@@ -91,7 +91,7 @@ static void enrich(TDSample *s,const Control *c){
  /* Drop caps this image does not carry; the detent then follows the caps the way td_decode checks it. */
  s->caps&=TD_CAPS_BUILT;if(!(s->caps&TD_CAP_KNOB_DETENT))s->detent=(s->caps&TD_CAP_MENU_CAROUSEL)?TK_DETENT_RAW:TK_DETENT_LEGACY;
 #if TIO_BOARD
- if(tb_guard_off())s->caps&=~TD_CAP_BOARD;   /* not !tb_guard_on(): before the decision the board counts as there */
+ if(tb_guard_off())s->caps&=~(TD_CAP_BOARD|TD_CAP_SCREENSHOT);   /* not !tb_guard_on(): before the decision both count as there */
 #endif
 #if TD_STOCK_10611
  if(btcfb_in_use())s->caps|=TD_STATE_OWN_BTC;

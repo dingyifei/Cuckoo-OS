@@ -96,7 +96,7 @@ STEPS = [
     ('notif_gone', 'tmg27-notif-gone', ctest([T / 'notif_gone_test.c', FW / 'src/notif-v1/notif_gone.c'], FW / 'src', [BASE])),
     ('media_native', 'tmg24-media-native', ctest([T / 'media_native_test.c', *(FW / 'src/media-v1' / f for f in ('media_ams.c', 'media_codec.c', 'media_store.c', 'media_uplink.c', 'media_parse.c'))], FW / 'src', [BASE])),
     ('media_song', None, ctest([T / 'media_song_test.c', *(FW / 'src/media-v1' / f for f in ('media_ams.c', 'media_parse.c', 'media_codec.c'))], FW / 'src')),   # which song the dashboard shows, on the real AMS core
-    ('dump_native', 'dump-native', ctest([T / 'dump_native_test.c', *(FW / 'src/dump-v1' / ('dump_%s.c' % n) for n in ('codec', 'proto', 'md5', 'core', 'list'))], FW / 'src', ['-I', FW / 'src/dump-v1', BASE])),
+    ('dump_native', 'dump-native', ctest([T / 'dump_native_test.c', *(FW / 'src/dump-v1' / ('dump_%s.c' % n) for n in ('codec', 'proto', 'md5', 'core', 'list', 'shot'))], FW / 'src', ['-I', FW / 'src/dump-v1', BASE])),
     ('shell_native', 'shell-native', ctest([T / 'shell_native_test.c', *(FW / 'src/shell-v1' / ('shell_%s.c' % n) for n in ('core', 'codec'))], FW / 'src', [BASE])),
     # The same with a release label, as build.py compiles it: the version command names it, and stock's version stays the four-part base.
     ('shell_native_label', None, ctest([T / 'shell_native_test.c', *(FW / 'src/shell-v1' / ('shell_%s.c' % n) for n in ('core', 'codec'))], FW / 'src', [BASE, '-DTIO_RELEASE_LABEL="1.0.7.22.1"'])),

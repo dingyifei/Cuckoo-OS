@@ -12,7 +12,12 @@
  *   segment only while `open` is 0, sets it to 1 and posts DUMP_JOB_BEGIN.
  * - rnlink's control thread runs every job (dump_job). It owns the segment (TDDSegment): it reads the flash, sends, frees,
  *   and sets `open` back to 0 as its last step.
- * The thread that receives frames only copies a request into a job (dump_native.c). */
+ * The thread that receives frames only copies a request into a job (dump_native.c).
+ *
+ * The screenshot (TDD_OP_SHOT, dump_shot.c) uses the same slot, `open`, and the same way out. The control thread takes the
+ * memory (DUMP_JOB_SHOT) and sets `ready`; from then until the UI thread posts DUMP_JOB_TAKEN or DUMP_JOB_STOP the buffer
+ * is the UI thread's, which copies the picture into it. Then the control thread answers and serves it like a segment.
+ * It reads the display's memory and no flash, and has its own gate, dump_io_shot_gate. */
 #include "dump_codec.h"
 #include "dump_md5.h"
 #include "dump_proto.h"
@@ -30,33 +35,55 @@
 #define TDD_PIECE_MIN 4096u
 #define TDD_PIECE_MS 1000u        /* what a piece should take, from handing it over to the next request */
 #define TDD_POKE_MS 1000u         /* the clock asks the control thread at most this often */
-enum {DUMP_JOB_BEGIN=1,DUMP_JOB_STEP,DUMP_JOB_CHUNK,DUMP_JOB_STATE,DUMP_JOB_CHECK,DUMP_JOB_CANCEL,DUMP_JOB_STOP};
-/* A job's argument: BEGIN the segment; CHUNK and STATE the request's uuid and range; STOP the reason in `region`. Heap, freed by the queue's thread. */
+#define TDD_SHOT_WAIT_MS 2000u    /* the control thread must have the screenshot's memory by then */
+enum {DUMP_JOB_BEGIN=1,DUMP_JOB_STEP,DUMP_JOB_CHUNK,DUMP_JOB_STATE,DUMP_JOB_CHECK,DUMP_JOB_CANCEL,DUMP_JOB_STOP,DUMP_JOB_SHOT,DUMP_JOB_TAKEN};
+/* A job's argument: BEGIN the segment; CHUNK and STATE the request's uuid and range; STOP the reason in `region`; SHOT the
+ * session, the sequence and the eye in `region`; TAKEN the tries in `id`. Heap, freed by the queue's thread. */
 typedef struct {uint32_t session,sequence,offset,length,id;char uuid[TDP_UUID_BYTES];uint8_t region;} TDDJob;
-enum {TDD_IDLE=0,TDD_LIST,TDD_HASH,TDD_SERVE};
+enum {TDD_IDLE=0,TDD_LIST,TDD_HASH,TDD_SERVE,TDD_PICTURE};   /* PICTURE: the UI thread has the screenshot's buffer */
 typedef struct {
  uint8_t phase;bool held;         /* held: stock's "a file is being sent" byte is ours */
  TDPSegment s;                    /* s.length: for the inventory, the text's length once it is built */
  uint32_t pos,began;              /* HASH: bytes hashed; LIST: the writer's step */
  uint32_t text,cursor;            /* LIST: bytes written; the next line to look at */
- uint8_t *chunk,*page,*list;      /* TDP_CHUNK_HEAD + TDD_CHUNK_MAX; one NAND page; the inventory */
+ uint8_t *chunk,*page,*list;      /* TDP_CHUNK_HEAD + TDD_CHUNK_MAX; one NAND page; the inventory or the screenshot's file */
+ uint8_t eye;bool answered;       /* the screenshot: its eye, and whether its SHOT has had its answer */
  void *nand;
  TDDHash hash;char uuid[TDP_UUID_BYTES];
  uint32_t sent,sent_ms;           /* SERVE: the last piece's bytes, and when it was handed over */
 } TDDSegment;
+enum {TDD_SHOT_NONE=0,TDD_SHOT_TAKING,TDD_SHOT_HANDED};
 typedef struct {
  uint32_t session,sequence,command_ms,poke_ms,temp_ms;   /* UI thread; temp_ms: the gate last passed in full */
  volatile uint32_t open,active_ms;               /* both threads, see above; active_ms: the last step or request served */
+ /* The screenshot, UI thread: what `open` stands for (NONE: a flash segment; TAKING: the tries run; HANDED: the control
+  * thread has it), its eye, the tries so far, its session, when it was asked. ready: both threads, see above. */
+ uint8_t shot,shot_eye,shot_tries;uint32_t shot_session,shot_ms;volatile uint32_t ready;
  TDDSegment x;                                   /* control thread, as the next line */
  uint32_t piece,piece_session;                   /* the largest piece to send, and the session it was measured in */
 } TDDState;
-/* UI thread. The reply is always filled in and always sent by the caller. *made: in, the state or NULL; HELLO makes it. */
-void dump_command(TDDState **state,const TDDCommand *,TDDReply *);
+/* UI thread. True: the reply is filled in and the caller sends it. False: a SHOT was accepted, and its answer comes from the
+ * control thread. *state: in, the state or NULL; HELLO and SHOT make it. */
+bool dump_command(TDDState **state,const TDDCommand *,TDDReply *);
 void dump_tick(TDDState *);
 /* Control thread. */
 void dump_job(TDDState *,uint8_t code,const TDDJob *);
 /* dump_list.c, control thread: one step of the inventory. True while there is more to do. */
 bool dump_list_step(TDDSegment *);
+/* dump_shot.c, UI thread. The command: OK (the tries begin with the next tick) or why not. One try, from dump_tick. */
+unsigned dump_shot_command(TDDState **state,const TDDCommand *);
+void dump_shot_tick(TDDState *);
+/* What stock's display controller sends to the panels, and what says whether it is changing. main, left and right are the
+ * scan buffers; the rest are stock's own words (stock_layout.h TIO_STOCK_LCD_*). */
+typedef struct {
+ const uint8_t *main,*left,*right;
+ uint16_t margin,stride;          /* a row of a buffer, stride bytes: a margin, TDD_SHOT_ROW bytes of picture, a margin */
+ uint32_t waiting,refresh,busy;   /* frames handed over and not yet sent; a whole redraw owed; the controller is sending */
+ uint32_t compose;                /* the fast clock at the start of the last compose */
+ uint32_t frame,last;             /* the number of the frame in the first slot (with nothing waiting: the one composed last), and
+                                     of the one handed over last; 0: none since stock last cleared its slots */
+ uint8_t panel,selector,eyes;int8_t shift_left,shift_right,panel_row;
+} TDDScreen;
 /* ---- what dump_native.c provides ---- */
 uint32_t dump_io_ms(void);
 uint32_t dump_io_random(void);
@@ -65,6 +92,10 @@ void dump_io_free(void *);
 void *dump_io_big(size_t bytes);                          /* rnlink's own pool, as stock's sender takes its buffers */
 void dump_io_big_free(void *);
 unsigned dump_io_gate(void);                              /* UI thread. TDD_R_OK, or why not */
+unsigned dump_io_shot_gate(void);                         /* the same for a screenshot: no uptime, battery or temperature */
+bool dump_io_screen(TDDScreen *);                         /* UI thread. Reads only. False: stock's display was not found */
+bool dump_io_uncovered(void);                             /* UI thread. No lock screen is drawn, and none can still be in the display's memory */
+void dump_io_build(char out[8]);                          /* the first 8 characters of the running build's code */
 bool dump_io_post(uint8_t code,const TDDJob *);           /* any thread; copies the job */
 bool dump_io_hold(bool take);                             /* stock's sender byte: take it (false: busy) or give it back */
 void dump_io_fast(bool on);                               /* the short connection interval stock's sender asks for */

@@ -28,6 +28,7 @@ bool dump_io_nor(uint32_t at,void *o,size_t n){Reads++;if(NorFails)return false;
 bool dump_io_volume(const char *p,uint32_t v[4]){(void)p;v[0]=4096;v[1]=v[2]=v[3]=1;return true;}void *dump_io_dir(const char *p){(void)p;return NULL;}
 const char *dump_io_dir_next(void *d,bool *f){(void)d;(void)f;return NULL;}void dump_io_dir_end(void *d){(void)d;}bool dump_io_file_bytes(const char *p,uint32_t *n){(void)p;(void)n;return false;}
 void dump_io_note(const char *w,const TDDSegment *x,unsigned v){(void)w;(void)x;(void)v;}
+unsigned dump_io_shot_gate(void){return TDD_R_BLOCKED;}bool dump_io_screen(TDDScreen *s){(void)s;return false;}bool dump_io_uncovered(void){return false;}void dump_io_build(char o[8]){memset(o,'0',8);}   // no screenshot in this test
 static NSDictionary *Message(NSData *d){return @{@"eventType":@"messageReceived",@"message":@{@"businessId":@15,@"deviceId":Peer?:@"",@"payload":d}};}
 void dump_io_reply(const TDDReply *r){
  if(Mute)return;TDDReply v=*r;if(OtherTable&&v.op==TDD_OP_REGION&&v.region==6)v.a/=2;uint8_t raw[32],out[74];tdr_encode(raw,&v);tdd_carrier(out,raw,true);NSData *d=[NSData dataWithBytes:out length:74];[Later addObject:^{assert(TIOFlashDumpIsReply(Message(d))&&[Dump consume:Message(d)]);}];}

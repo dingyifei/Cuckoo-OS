@@ -1,4 +1,4 @@
-"""The flash dump never writes the flash (docs/flash-dump-design.md). What the linker script and the compiled objects show;
+"""The flash dump and the screenshot never write the flash (docs/flash-dump-design.md). What the linker script and the compiled objects show;
 tests/dump_image_test.py shows the same on the linked module.
 
   1. link.ld binds none of the listed 1.0.7.22 flash entries, including NOR veneers, their fast-RAM bodies and the
@@ -13,7 +13,7 @@ The stock AP is checked against the tree's existing pin. No ZIP is written and n
 from pathlib import Path
 import argparse,hashlib,importlib.util,json,re,tempfile,zipfile
 FW=Path(__file__).resolve().parents[1]
-SOURCES=tuple('dump-v1/dump_%s.c'%n for n in ('codec','md5','proto','core','list','native'))
+SOURCES=tuple('dump-v1/dump_%s.c'%n for n in ('codec','md5','proto','core','list','shot','native'))
 # Region bound, not a link target. As in new_only_test.py, separate digits in test-only addresses.
 FAST_RAM_BASE=0x10_0000
 # Even addresses, purpose and SHA-256 of the first eight bytes in the stock AP.
@@ -59,12 +59,17 @@ READS={'stock_find_mtd':0x1092_2bfd,'stock_inode_release':0x1092_2a61,'stock_nan
     'stock_nand_map':0x1099_77dd,'stock_nand_read':0x104b_7b2d,'stock_nand_bad':0x104b_7be1,'stock_nand_geometry':0x104b_7c9d,
     'stock_nor_read':0x1050_6611,'stock_opendir':0x1096_cd59,'stock_readdir':0x1096_cde3,'stock_closedir':0x1096_cdad,
     'stock_stat':0x1091_0277,'stock_ft_select':0x106a_26c5,'stock_ft_interval':0x106a_1aff,'stock_ft_asked_ldr':0x106a_1df7,
-    'stock_ft_state_ldr':0x106a_2425,'stock_rnl_alloc':0x106b_5d25,'stock_rnl_free':0x106b_5ead}
+    'stock_ft_state_ldr':0x106a_2425,'stock_rnl_alloc':0x106b_5d25,'stock_rnl_free':0x106b_5ead,
+    # The screenshot: eight LDR instructions whose words are the display's memory; no display routine of stock is bound.
+    'stock_lcd_main_ldr':0x1068_b763,'stock_lcd_left_ldr':0x1068_b703,'stock_lcd_right_ldr':0x1068_d163,'stock_lcd_state_ldr':0x1068_b6fb,
+    'stock_lcd_frames_ldr':0x1068_dd57,'stock_lcd_busy_ldr':0x1068_becb,'stock_lcd_compose_ldr':0x1068_c611,'stock_lcd_panel_ldr':0x1089_057b}
 # Already bound by other parts of the module: status reads, heap, time, random, log, and the link's own send and queue.
 SHARED={'fm_battery_level','fm_battery_monitor','fm_system','gauge_awake','gauge_charger_type','gauge_dev_left','gauge_dev_right','gauge_read_raw',
     'native_log','nav_bonded','nav_connection','nav_link','nav_monitors','stock_ctl_post','stream_free','stream_memalign','stream_tick','tap_fs_statfs',
     'tap_random','tdp_rnlink_send','tgr_ota_status'}
 OURS={'lock_dump_any','lock_dump_slot','lock_native_open',                # lock-v1/lock_native.c
+      'lock_cover_up','lock_cover_gone','lock_shell_slot',                 # the same: is a lock screen drawn, is a shell session open
+      'tb_guard_off',                                                      # board-emu-v2/tb_guard.c: the boot guard's decision
       'br_copy_question'}                                                  # recovery-v1/hooks.c: the gate's task-table question
 LIBRARY={'memcpy','memset','memcmp','strlen'}
 EXTERNAL=set(READS)|SHARED|OURS|LIBRARY
