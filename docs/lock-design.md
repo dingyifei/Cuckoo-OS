@@ -89,7 +89,7 @@ All screens follow the glasses rules in `docs/design-system/README.md`: 540×180
 
 ## 4. On the phone
 
-A row "Glasses lock" on the Glasses page (Cuckoo › Glasses), always shown (hiding it on a stale or refused capability sample would lose Unlock while locked). The phone remembers, per glasses, that they have the lock. Its value is the state: "Off", "Unlocked", "Locked". The status card on Home and on the Glasses page shows the same state ("Lock off" when it is off). With no glasses the page shows only the unavailable page "Glasses not connected" with Try again; with glasses without the lock, "Needs newer firmware" with Update firmware (the EmptyState component's unavailable pages).
+A row "Glasses lock" on the Glasses page (Cuckoo › Glasses), always shown (hiding it on a stale or refused capability sample would lose Unlock while locked). The phone remembers, per glasses, that they have the lock. Its value is the state: "Off", "Unlocked", "Locked". The status card on Home and on the Glasses page shows the same state ("Lock off" when it is off). With no glasses the page shows only the unavailable page "Glasses not connected" with Try again; with glasses that didn't answer, "The glasses didn't answer" with Try again; with glasses without the lock, "Needs newer firmware" with Update firmware (the EmptyState component's unavailable pages).
 
 The page (inset grouped, per the phone rules in `docs/design-system/SPEC.md`):
 
@@ -103,7 +103,7 @@ The page (inset grouped, per the phone rules in `docs/design-system/SPEC.md`):
 - The switch, the timers and Change PIN are stored on the glasses, so their row says Sending…, Saved on the glasses, or Not saved with the glasses' reason and Retry. The worn switch is kept on the phone and shows only why it is off or what the glasses refused.
 - The (i) holds the longer help: who can unlock, how the two timers count, and (with head motion) what the worn switch does.
 
-No secret is kept. Whichever phone is currently paired with the glasses and runs the addon can do everything on this page. Nothing about the lock is stored on the phone except the "Stay unlocked while worn" switch and its early-drop counter (§7): the page reads the state from the glasses each time.
+No secret is kept. Whichever phone is currently paired with the glasses and runs the addon can do everything on this page. The phone stores only which glasses have the lock, the "Stay unlocked while worn" switch, its early-drop counter and whether that turned the switch off (§7). The page reads the state from the glasses each time.
 
 Strings in EN and ZH through `TIOText()`. Preview fixtures for: off, unlocked, locked, locked with wrong tries, a timer saved, a timer not saved, no answer yet, glasses without the lock, and no glasses.
 

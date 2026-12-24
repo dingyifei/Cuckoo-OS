@@ -11,7 +11,7 @@ native, bounded components. MCP does not run on the glasses.**
 
 | | Dashboard SDK | Mini-app SDK |
 | --- | --- | --- |
-| Where it appears | Home-screen card | "My Apps" menu, four slots |
+| Where it appears | Home-screen card (not on Strix OS 1.0.7.22, see below) | "My Apps" menu, four slots |
 | Protocol/runtime | TCE1 | TAP1 / TAX1 |
 | Display area | 256×194, 6px safe margin on all four sides | 540×180 |
 | Components | Text, icon, image, progress bar, bar chart, line chart, line, box | Text, image, button, progress bar, box |
@@ -19,12 +19,17 @@ native, bounded components. MCP does not run on the glasses.**
 | Runtime behaviour | Static card | Up to 4 pages, single instance, page switching / exit |
 | Not provided yet | Automatic subscriptions, automatic queue recovery | Automatic background data refresh, button events flowing back to the server, JS/HTML execution |
 
+**Cards don't reach the glasses today.** Glasses on Strix OS 1.0.7.22 refuse
+them, and the card editor is switched off in the current phone build. With the
+Dashboard SDK you can still build, check and preview cards on the computer.
+Mini-apps are not affected.
+
 **The compatibility prerequisites cannot be skipped:** the phone must include
-the matching editor / App SDK bridge, and the glasses must have a compatible
-TCE1/TAP1 runtime, which the Cuckoo OS firmware has and stock firmware does
-not. The iOS phone module is part of
+the App SDK bridge, and the glasses must have a TAP1 runtime. The current phone
+build and the Cuckoo OS firmware have them; stock firmware does not have TAP1.
+The iOS phone module is part of
 [ios-addon](../ios-addon/README.md), which you build and sign yourself.
-Without the runtime you can still do server, ZIP, SVG and simulator development. Do not flash an unknown package because of this. Once a compatible runtime is installed, importing a compatible card or app ZIP does not need a reflash each time.
+Without the runtime you can still do server, ZIP, SVG and simulator development. Do not flash an unknown package because of this. Once a compatible runtime is installed, importing a compatible app ZIP does not need a reflash each time.
 
 ## 1. Ten-minute offline quick start
 
@@ -218,10 +223,10 @@ updates data only, without changing geometry. A layout change needs a new save.
 On a 409 conflict, read the latest draft first; do not force-overwrite it.
 
 After the user confirms, `client.publish(id, revision, hash, idempotency_key)` returns a job.
-The dashboard editor is off in the current phone build (`cards` in `ios-addon/FeatureList.h`). In a build that has it, on the phone in Cuckoo › Settings › Developer › Dashboard cards › "Data source" (the server rack icon, top right), bind the phone
+From here on you need a phone build with the card editor and glasses that take cards. The editor is off in the current phone build (`cards` in `ios-addon/FeatureList.h`), and glasses on Strix OS 1.0.7.22 refuse cards (`ios-addon/GlassesVersion.h`). In a build that has it, on the phone in Cuckoo › Settings › Developer › Dashboard cards › "Data source" (the server rack icon, top right), bind the phone
 token for the same device, refresh the jobs, view the snapshot and confirm the
 send. Check `client.job(job_id)`: `awaiting_phone_approval → sending →
-device_accepted/failed/outcome_unknown`. A receipt does not mean the pixels
+device_accepted/failed/outcome_unknown`. A job that nobody approves in time (5 minutes by default) ends as `expired`. A receipt does not mean the pixels
 were seen. For an unknown outcome, read back and check first; never retry
 blindly. The server does not approve on the phone's behalf.
 
@@ -257,7 +262,7 @@ the packager generates normalized JSON, the manifest SHA256 and fixed ZIP metada
   byte, bit7 is the leftmost pixel, 1 is lit and 0 is dark, Base64-encoded; an image component's size must equal its resource's size.
 - Image decode budget ≤32KiB per page; no arbitrary drawing beyond boxes, progress bars, text and images.
 - To avoid glare, image and progress-bar fills that do not lie entirely within the bottom main band (y 112–172) are always drawn at lens-mid (green 0x77); fills fully inside the bottom main band stay at full brightness. Text, the cursor and tracks are not affected.
-- Buttons allow only page/exit/emit; no network, microphone, file paths or executable code. Buttons are focusable text items: the selected item is brightest and has a 24×3 underline cursor, the others are dimmer, and no border is drawn. A long press always exits.
+- Buttons allow only page/exit/emit; no network, microphone, file paths or executable code. Buttons are focusable text items: the selected item is brightest and has a 24×3 underline cursor, the others are dimmer, and no border is drawn. A long press goes back to the entry page, and exits when that page is already shown.
 - Rejected: extra files, path traversal, symlinks, encrypted members, duplicates, and mismatched hashes or budgets.
 
 Assets must be original or licensed for distribution. Compress and crop on the

@@ -9,12 +9,12 @@ Cuckoo OS can send your spoken questions to your own Hermes agent (Settings › 
 ## Steps
 
 1. **Make a profile** for the glasses, for example `glasses`.
-2. **Switch on the API server** for it, with a new random key of at least 32 characters: letters, digits, `-` and `_`. Don't reuse the key of another profile.
-   - To reach several profiles at one address (`/p/glasses`), set `gateway.multiplex_profiles`. A profile with a port of its own works without it.
+2. **Switch on the API server** for it, with a new random key of 32 to 256 characters: letters, digits, `-` and `_`. Don't reuse the key of another profile.
+   - To reach several profiles at one address (`/p/glasses`), set `gateway.multiplex_profiles`. A profile with a port of its own works without it; its address on the phone is then `https://<server>:<port>`, without `/p/`.
 3. **Put it on your private network only**, with HTTPS and a certificate the iPhone accepts. The phone reaches it through your VPN app. The app takes no plain HTTP, but it cannot tell whether an address is private: that is up to you.
 4. **Take Hermes' own tools away** except web search and web reading. Leave memory on only if you want this profile to keep notes about you.
 5. **Connect your calendar, mail and notes for reading.** For each tool server, list the reading tools under `tools.include` and nothing else.
-6. **On the phone**, open Settings › Hermes › Connection, enter `https://<server>/p/glasses` and the key, and tap Test connection. To avoid typing the key, put a file `CuckooHermes.json` into the RayNeo app's Documents folder and open the Hermes page; the file is read and deleted:
+6. **On the phone**, open Settings › Hermes › Connection, enter `https://<server>/p/glasses` and the key, tap Test connection, then Save. To avoid typing the key, put a file `CuckooHermes.json` into the RayNeo app's Documents folder and open the Hermes page or start the app. The file is read and deleted, also when the address or the key in it is not accepted:
 
    ```json
    {"address": "https://<server>/p/glasses", "key": "<the key>"}
@@ -45,5 +45,6 @@ The phone answers with "once" or "deny", never with "always". If nobody answers,
 | The question, when it was asked, a short note on how to answer, a random conversation name | Your Hermes. It keeps the conversation and may write memories from it |
 | A question that Hermes can't take now, up to 10 | A file on the phone, readable only after the first unlock and left out of backups, until Hermes takes the question or you delete it. One older than 23 hours is deleted the next time the app runs |
 | The last 25 questions and answers | The phone's memory, until the app quits |
-| The first 100 characters of a long task's answer | A notification, readable on the lock screen if your iPhone shows previews there |
+| The number of a task that still runs, when it was asked and its conversation name | The app's settings on the phone, which are part of its backups, until the task has ended |
+| The first 100 characters of an answer that comes after the glasses' turn is over: a long task's, or a waiting question's | A notification, readable on the lock screen if your iPhone shows previews there |
 | The key | The phone's Keychain, until you tap Remove Hermes |
