@@ -3497,6 +3497,7 @@
 {"key":"textSize.small","en":"Small","zh":"小"}
 {"key":"textSize.medium","en":"Medium","zh":"中"}
 {"key":"textSize.footer","en":"For RayNeo's pages on the glasses. A page takes the new size the next time you open it. Notification cards, the teleprompter's text and Cuckoo OS pages stay as they are. After a restart the glasses show Medium for about 30 seconds, also when Small is chosen.","zh":"用于眼镜上 RayNeo 的页面。页面下次打开时使用新大小。通知卡片、提词器正文和咕咕OS 页面不变。即使选择“小”，眼镜重启后约 30 秒内也显示“中”。"}
+{"key":"hub.row.glassesShot","en":"Glasses screenshot","zh":"眼镜截图"}
 {"key":"hub.row.headingProbe","en":"Heading test","zh":"朝向测试"}
 {"key":"headingProbe.status","en":"Status","zh":"状态"}
 {"key":"headingProbe.state.off","en":"Off","zh":"未运行"}
@@ -3620,3 +3621,51 @@
 {"key":"headingProbe.problem.dropped","en":"Stopped: the glasses went away.","zh":"已停止：眼镜已断开。"}
 {"key":"headingProbe.problem.send","en":"Could not send to the glasses.","zh":"无法发送到眼镜。"}
 {"key":"headingProbe.info","en":"What it is\nThe glasses can work out which way you look, from their compass and motion sensors. This page starts that and shows the result next to the phone's own compass.\n\nHow to use it\nTap Start and hold your head still for about 3 seconds. Then look far left and right, up and down, and pause at each end, until Valid says Yes. This can take a while the first time. The phone keeps its screen on. Do it outdoors, away from cars and metal.\n\nCompare\nHold the phone flat, away from the glasses, with its top edge pointing where you look. Tap Mark to note both directions, then turn and mark again. Difference is the glasses minus the phone. Copy marks puts the marks, a summary, the sensors' readings and the last lines of the glasses' log about the calibration on the clipboard. Start begins a new list.\n\nWhat the values mean\nBoth directions are counted clockwise from magnetic north, which is 0°, and the arrows show north at the top. Confidence goes from 0 to 1. Mode says whether the compass counts now or the gyro alone carries the direction on.\n\nCalibration\nThe glasses give no direction until they accept a calibration of their compass. They calibrate in three stages, each over a wider range: over 30° left and right and over 15° up and down, then 40° and 25°, then 60° and 40°. The first is enough for a direction; only the last is saved. Left and right and Up and down show how far the glasses have counted and what the stage needs. They count only steady readings, so look slowly and pause at each end. Last try says whether they took the last calibration, and why not. Compass readings counts those they used for it and those they didn't. Ready says whether the glasses have a calibration to work with; a saved one says Yes before they have checked it. They sort what they gather into 43 cells; a normal look around fills only some of them. Started over counts how often they threw it away and began again. Reason says why the compass doesn't count, with the glasses' own number.\n\nTurn since start comes from the motion sensors alone. When it follows your head, they work, even without a direction. It drifts slowly.\n\nWhat it changes\nWhile it runs, the glasses' sensors use more battery. When it stops, the glasses may save their compass calibration, as they do for RayNeo's own navigation.\n\nWhen it stops\nWhen you tap Stop, close this page, leave the app or connect other glasses. It doesn't run beside a trip, the map on the glasses, a flash copy or a firmware update.","zh":"这是什么\n眼镜可以用自身的指南针和运动传感器判断你看的方向。本页启动这项功能，并把结果与手机自带的指南针并排显示。\n\n使用方法\n轻点“开始”，头部保持静止约 3 秒。然后尽量向左、向右、向上、向下看，每个方向停一下，直到“有效”显示“是”。第一次可能需要一些时间。测试期间手机屏幕保持常亮。请在室外进行，远离汽车和金属物体。\n\n比较\n将手机平放并远离眼镜，让顶边指向你看的方向。轻点“标记”记下两个方向，然后转身再次标记。“相差”是眼镜的数值减去手机的数值。“复制标记”会把标记、摘要、传感器读数和眼镜日志中有关校准的最后几行放到剪贴板。轻点“开始”会重新开始记录。\n\n数值含义\n两个方向都从磁北（0°）起按顺时针计算，箭头图以北为上。可信度从 0 到 1。“方式”说明当前是否在用指南针，还是只靠陀螺仪延续方向。\n\n校准\n眼镜要先接受自身指南针的校准，才会给出方向。校准分三个阶段，范围逐步扩大：左右超过 30°、上下超过 15°，然后是 40° 和 25°，最后是 60° 和 40°。完成第一阶段即可得到方向，只有最后阶段的校准会保存。“左右范围”和“上下范围”显示眼镜已计入的范围和该阶段所需的范围；眼镜只计入稳定的读数，因此请慢慢看，每个方向停一下。“上次尝试”说明眼镜是否接受了上一次校准以及拒绝的原因。“指南针读数”是用于校准和未使用的读数个数。“就绪”说明眼镜是否有可用的校准；已保存的校准在眼镜检查之前也会显示“是”。眼镜把收集到的数据分入 43 个格子，正常环顾只会填满其中一部分。“重新开始次数”是眼镜丢弃数据并重新收集的次数。“原因”说明指南针为何不计入，并附上眼镜给出的编号。\n\n“开始后转动”只来自运动传感器。如果它随头部变化，说明传感器正常，即使还没有方向。它会缓慢漂移。\n\n会改变什么\n运行时，眼镜的传感器会多耗一些电。停止时，眼镜可能会保存指南针校准，与 RayNeo 自带导航的做法相同。\n\n何时停止\n轻点“停止”、关闭本页、离开 App 或连接另一副眼镜时停止。行程、眼镜上的地图、复制闪存或固件更新期间不能运行。"}
+{"key":"shot.status","en":"Status","zh":"状态"}
+{"key":"shot.state.counting","en":"In %u s","zh":"%u 秒后"}
+{"key":"shot.state.taking","en":"Taking the picture…","zh":"正在截图…"}
+{"key":"shot.state.failed","en":"Not taken","zh":"未截到"}
+{"key":"shot.eye","en":"Eye","zh":"左右眼"}
+{"key":"shot.eye.left","en":"Left eye","zh":"左眼"}
+{"key":"shot.eye.right","en":"Right eye","zh":"右眼"}
+{"key":"shot.eye.footer","en":"Notifications can look a little different to each eye.","zh":"两只眼睛看到的通知可能略有不同。"}
+{"key":"shot.take","en":"Take screenshot","zh":"截图"}
+{"key":"shot.later","en":"In 5 seconds","zh":"5 秒后截图"}
+{"key":"shot.stop","en":"Stop","zh":"停止"}
+{"key":"shot.footer","en":"A picture can show messages and other private text; it stays on this phone and is deleted after 24 hours.","zh":"截图可能包含消息等私人内容；它只保存在这台手机上，24 小时后删除。"}
+{"key":"shot.picture","en":"Picture","zh":"截图"}
+{"key":"shot.earlier","en":"Earlier picture","zh":"之前的截图"}
+{"key":"shot.taken","en":"Taken","zh":"截图时间"}
+{"key":"shot.black","en":"All black: the glasses drew nothing.","zh":"全黑：眼镜没有显示任何内容。"}
+{"key":"shot.save","en":"Save to Photos","zh":"存储到照片"}
+{"key":"shot.save.done","en":"Saved","zh":"已存储"}
+{"key":"shot.save.denied","en":"Not saved. Let RayNeo add photos in iOS Settings.","zh":"未存储。请在 iOS“设置”中允许 RayNeo 添加照片。"}
+{"key":"shot.save.failed","en":"Not saved. Try again.","zh":"未存储，请重试。"}
+{"key":"shot.share","en":"Share picture","zh":"分享截图"}
+{"key":"shot.delete","en":"Delete picture","zh":"删除截图"}
+{"key":"shot.delete.title","en":"Delete the picture?","zh":"删除这张截图？"}
+{"key":"shot.delete.message","en":"It is removed from this page. A copy in Photos stays.","zh":"它会从此页面移除，“照片”中的副本会保留。"}
+{"key":"shot.problem.running","en":"Already running","zh":"正在进行"}
+{"key":"shot.problem.away","en":"Not connected","zh":"未连接"}
+{"key":"shot.problem.installing","en":"Close RayNeo completely and open it again after the flash.","zh":"刷写完成后，请彻底关闭 RayNeo 再重新打开。"}
+{"key":"shot.problem.notNow","en":"Not while the app is in the background.","zh":"App 在后台时不可用。"}
+{"key":"shot.problem.copying","en":"Not while the flash is copied or the installer mark is read.","zh":"复制闪存或读取安装程序标记期间不可用。"}
+{"key":"shot.problem.asking","en":"Checking the glasses' firmware…","zh":"正在检查眼镜固件…"}
+{"key":"shot.problem.firmware","en":"Needs newer firmware","zh":"需要更新的固件"}
+{"key":"shot.problem.off","en":"The glasses switched Cuckoo OS off for this start. Restart them and try again.","zh":"眼镜本次启动关闭了 Cuckoo OS。请重启眼镜后再试。"}
+{"key":"shot.problem.send","en":"The request was not sent.","zh":"请求未发送。"}
+{"key":"shot.problem.blocked","en":"The glasses are not paired, or they are updating or renewing their backup.","zh":"眼镜未配对，或正在更新、刷新备份。"}
+{"key":"shot.problem.locked","en":"Unlock the glasses first and wait until the lock screen is gone.","zh":"请先解锁眼镜，并等锁屏消失。"}
+{"key":"shot.problem.busy","en":"The glasses are still busy with a picture, a flash copy or the glasses shell. Try again in half a minute.","zh":"眼镜仍在处理截图、闪存复制或眼镜命令行。请半分钟后再试。"}
+{"key":"shot.problem.stockBusy","en":"The glasses are sending another file. Try again later.","zh":"眼镜正在发送其他文件，请稍后再试。"}
+{"key":"shot.problem.memory","en":"The glasses have too little free memory. Try again later.","zh":"眼镜可用内存不足，请稍后再试。"}
+{"key":"shot.problem.screenOff","en":"The glasses display is off. Wake it and try again.","zh":"眼镜屏幕已关闭。请先点亮再试。"}
+{"key":"shot.problem.screenBusy","en":"The page on the glasses kept moving. Try again when it stands still.","zh":"眼镜上的画面一直在变化。请等画面静止后再试。"}
+{"key":"shot.problem.refused","en":"The glasses refused the request.","zh":"眼镜拒绝了请求。"}
+{"key":"shot.problem.noAnswer","en":"No answer from the glasses. Try again in half a minute.","zh":"眼镜没有回应。请半分钟后再试。"}
+{"key":"shot.problem.transfer","en":"The picture did not arrive. Try again in half a minute.","zh":"没有收到截图。请半分钟后再试。"}
+{"key":"shot.problem.broken","en":"The picture arrived damaged and was thrown away. Try again.","zh":"收到的截图已损坏，已丢弃。请重试。"}
+{"key":"shot.problem.dropped","en":"The glasses disconnected.","zh":"眼镜已断开。"}
+{"key":"shot.problem.stopped","en":"Stopped","zh":"已停止"}
+{"key":"shot.problem.save","en":"The picture could not be saved on this phone.","zh":"无法在这台手机上保存截图。"}
+{"key":"shot.info","en":"What it is\nA picture of what the glasses draw, 540 x 220 pixels, for one eye. Everything drawn is in it: Cuckoo OS pages, RayNeo's own pages and notifications.\n\nWhat it can't show\nBrightness, the lenses, or a fault of the display itself. If the picture is right and your eye sees something else, the fault lies after the drawing.\n\nHow to take one\nThe display must be on. \"In 5 seconds\" gives you time to open a menu or turn the knob. A page that moves all the time, such as a map, can need several tries.\n\nWhen it does not work\nNot while the glasses are locked, during a firmware update, a flash copy or a command of the glasses shell. Better not during a call or a recording: what it does to the sound is untested.\n\nWhere it goes\nThe last picture stays on this phone, outside of the phone's backup, until the next one, until you delete it or for 24 hours. Nothing is uploaded, and the wire log notes only that a picture was taken.","zh":"这是什么\n眼镜所显示画面的截图，540 x 220 像素，一次截取一只眼睛。画面上的内容都会截到：Cuckoo OS 的页面、RayNeo 自己的页面和通知。\n\n截不到什么\n亮度、镜片效果和屏幕本身的故障。如果截图正确，但眼睛看到的不同，问题就出在绘制之后。\n\n如何截图\n眼镜屏幕必须亮着。“5 秒后截图”让你有时间打开菜单或转动旋钮。一直在变化的画面（例如地图）可能需要多试几次。\n\n什么时候不能用\n眼镜锁定时，以及固件更新、复制闪存或运行眼镜命令行期间不能截图。通话或录音时最好不要截图：对声音的影响未经测试。\n\n保存在哪里\n只保留最近一张，存在这台手机上，不进入手机备份；下次截图、手动删除或满 24 小时后就会移除。不会上传任何内容，通信记录只会记下截过图。"}

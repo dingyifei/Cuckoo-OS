@@ -775,6 +775,10 @@
       "status": "run",
       "group": "heading-probe-page"
     },
+    "tests/GlassesShotTests.m": {
+      "status": "run",
+      "group": "glasses-shot"
+    },
     "tests/SectionsGoneTests.m": {
       "status": "run",
       "group": "sections-gone"

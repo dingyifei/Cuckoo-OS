@@ -32,6 +32,11 @@ BOOL TIOFlashDumpIsReply(NSDictionary *event);
 /* The fields of a dump file's name, nil when it is not one: session, sequence, region, offset, length, corrected, lost, pages. */
 NSDictionary *_Nullable TIOFlashDumpName(NSString *name);
 
+/* A finished file of ours in the stock receiver's folder, as its fileShareSuccess event names it. Drop removes it. Take gives its
+ * bytes, nil unless it has exactly that length and the MD5 that is its name, and removes it in either case. The screenshot uses both. */
+void TIOFlashDumpDropFile(NSDictionary *event,NSURL *sandbox);
+NSData *_Nullable TIOFlashDumpTakeFile(NSDictionary *event,NSURL *sandbox,uint32_t length);
+
 @interface TIOFlashDump:NSObject
 @property(nonatomic,copy) NSString *_Nullable (^peer)(void);          /* the connected glasses' id, nil while they are away */
 @property(nonatomic,copy) BOOL (^allowed)(void);                      /* app in front */
