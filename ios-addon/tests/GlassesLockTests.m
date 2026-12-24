@@ -100,6 +100,14 @@ static void Exchange(void){@autoreleasepool{
  before=(unsigned)f.wires.count;[f.link lockNow:f.cb];assert(f.wires.count==before+2&&f.link.lastResult==TLK_R_REFUSED&&[f.link.note isEqual:TIOText(@"lock.note.refused")]);
  f->g.blocked=YES;before=(unsigned)f.wires.count;[f.link unlock:f.cb];assert(f.wires.count==before+1&&f.link.lastOp==TLK_OP_QUERY&&f.link.lastResult==TLK_R_BLOCKED&&[f.link.note isEqual:TIOText(@"lock.note.blocked")]);
  f->g.blocked=NO;
+ /* The phone stops using a token before the glasses stop taking it. */
+ assert(TIOLockTokenUseSeconds*1000<TLK_TOKEN_MS);
+ /* The glasses could not write, could not make a token, or call the command wrong: said, in words. */
+ const struct {uint8_t result;const char *note;} says[]={{TLK_R_STORAGE,"lock.note.storage"},{TLK_R_UNAVAILABLE,"lock.note.unavailable"},{TLK_R_INVALID,"lock.note.invalid"}};
+ for(unsigned i=0;i<sizeof says/sizeof *says;i++){
+  f->g.mute=YES;[f.link query:nil];TLKReply no=Answer(&f->g,f.wires.lastObject,f.now);no.result=says[i].result;no.token=0;[f.link consume:Event(no,f.peer)];f->g.mute=NO;
+  assert(f.link.lastResult==says[i].result&&[f.link.note isEqual:TIOText(@(says[i].note))]&&![f.link.note isEqual:@(says[i].note)]);
+ }
  /* The glasses spent the token (refused session): SESSION, no retry. */
  [f.link query:f.cb];f->g.session.token^=1;before=(unsigned)f.wires.count;[f.link unlock:f.cb];assert(f.wires.count==before+1&&f.link.lastResult==TLK_R_SESSION&&[f.link.note isEqual:TIOText(@"lock.note.session")]);
  for(NSString *key in @[@"lock.note.refused",@"lock.note.blocked",@"lock.note.session",@"lock.note.motionRefused",@"lock.note.noReply",@"lock.note.unsupported",@"lock.note.connect"])assert(![TIOText(key) isEqual:key]);
@@ -129,11 +137,14 @@ static void Matching(void){@autoreleasepool{
  tlk_carrier(wire,raw,false);msg[@"payload"]=[NSData dataWithBytes:wire length:74];e[@"message"]=msg;assert(!TIOGlassesLockIsReply(e)); /* a TLK: command echoed back */
  /* The peer changes: the old state is not shown for the new glasses. */
  f.peer=@"glasses-other";assert(!f.link.known&&f.link.model.phase==TIOLockPhaseUnknown);
- /* No reply at all: the command ends as unknown after the window, and nothing is resent. */
- f.peer=@"glasses-13";[f.link query:f.cb];unsigned count=(unsigned)f.wires.count;
+ /* No reply at all: the command ends as unknown after the window, and nothing is resent.
+ * The timers of the requests before it, answered .3 s and more ago, don't end it early. */
+ f.peer=@"glasses-13";[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.3]];
+ const NSTimeInterval asked=NSProcessInfo.processInfo.systemUptime;[f.link query:f.cb];unsigned count=(unsigned)f.wires.count;
  NSTimeInterval deadline=NSProcessInfo.processInfo.systemUptime+TIOLockReplySeconds+5;
  while(f.link.busy&&NSProcessInfo.processInfo.systemUptime<deadline)[NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:.02]];
  assert(!f.link.busy&&f.link.lastResult==TIOLockResultNoReply&&f.wires.count==count&&[f.link.note isEqual:TIOText(@"lock.note.noReply")]);
+ assert(NSProcessInfo.processInfo.systemUptime-asked>TIOLockReplySeconds-.1);
  /* Background or an update running: nothing leaves the phone. */
  f->g.mute=NO;f.allowed=NO;[f.link query:f.cb];assert(f.wires.count==count&&f.link.lastResult==TIOLockResultNotSent&&[f.link.note isEqual:TIOText(@"lock.note.connect")]);
  /* Cancel while waiting: a reply that arrives later does nothing. */
