@@ -50,8 +50,8 @@ int main(void){
  b=s;b.wear.word=1u<<5;assert(!encodes(b));                                                /* no hit: the whole word zero */
  b=s;b.extension_valid|=64u;assert(!encodes(b));                                           /* the next extension bit stays unknown */
  b=s;b.values[TD_RESERVED]=1;assert(!encodes(b));                                          /* the reserved metric stays zero */
- b=s;b.caps=TD_BITS_KNOWN|1u<<25;assert(!encodes(b));                                    /* the first bit past the list stays unknown */
- assert(TD_BITS_KNOWN+1u==1u<<25);                                                         /* bits 0..24 are taken, the retired 21 among them */
+ b=s;b.caps=TD_BITS_KNOWN|1u<<26;assert(!encodes(b));                                    /* the first bit past the list stays unknown */
+ assert(TD_BITS_KNOWN+1u==1u<<26);                                                         /* bits 0..25 are taken, the retired 21 among them */
  /* 3. A status without the word. */
  uint8_t wire[TD_WIRE_BYTES];TDSample d;
  b=s;b.extension_valid=0;b.wear=(TDWearWord){0,0};assert(td_encode(&b,wire,sizeof wire));wire[251]=TW_S_BUS0;reseal(wire);assert(!td_decode(wire,sizeof wire,&d));   /* byte 251 without the word */
