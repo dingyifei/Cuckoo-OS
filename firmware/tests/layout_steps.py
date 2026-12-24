@@ -107,7 +107,7 @@ STEPS = [
     # The recorder list guard against stand-ins, and one broken copy of it per rule, each of which must fail.
     ('rec_guard', None, py(T / 'rec_guard_host_test.py', '--out', OUT)),
     # The mini-app runtime under the developer SDK's own native drivers (dashboard-service/tests/native), by the two tests of the SDK's
-    # workflow that build them, so a changed signature of the runtime fails here and not first on a push. test.py's sdk-phone runs those
+    # workflow that build them, so a changed signature of the runtime fails in this local step, sdk_native. test.py's sdk-phone runs those
     # of the phone's sources. No network, no uv: pytest,
     # jsonschema and node of the host.
     ('sdk_native', None, {'kind': 'cmd', 'argv': ['python3', '-I', '-B', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '-c', SDK / 'pyproject.toml', '-o', 'pythonpath=.',
