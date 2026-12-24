@@ -35,9 +35,9 @@ bool tf_view_draw(TFView *v,const TFocus *s,bool compact,uint32_t now){unsigned 
  const char *phase=s->phase==0?tio_text(TT_FOCUS_T_FOCUS,lang):s->phase==1?tio_text(TT_FOCUS_T_SHORT,lang):tio_text(TT_FOCUS_T_LONG,lang);
  const char *hints=s->status==TF_RUNNING?tio_text(TT_FOCUS_H_RUN,lang):s->status==TF_PAUSED?tio_text(TT_FOCUS_H_PAUSED,lang):s->status==TF_DONE?tio_text(TT_FOCUS_H_DONE,lang):tio_text(TT_FOCUS_H_IDLE,lang);
  const char *next=s->phase?tio_text(TT_FOCUS_NEXT_FOCUS,lang):(s->completed+1)%4==0?tio_text(TT_FOCUS_NEXT_LONG,lang):tio_text(TT_FOCUS_NEXT_SHORT,lang);
- copy(v->text[b][TF_L_TITLE],hint?hints:compact?tio_text(TT_FOCUS_RUNNING,lang):phase);
+ copy(v->text[b][TF_L_TITLE],hint?hints:compact&&!s->phase?tio_text(TT_FOCUS_RUNNING,lang):phase);
  count_text(v->text[b][TF_L_COUNT],s);
- copy(v->text[b][TF_L_STATUS],s->status==TF_DONE?tio_text(TT_FOCUS_DONE,lang):s->status==TF_PAUSED?tio_text(TT_FOCUS_PAUSED,lang):s->status==TF_RUNNING?next:tio_text(TT_FOCUS_READY,lang));
+ copy(v->text[b][TF_L_STATUS],s->status==TF_DONE?tio_text(s->phase?TT_FOCUS_READY:TT_FOCUS_DONE,lang):s->status==TF_PAUSED?tio_text(TT_FOCUS_PAUSED,lang):s->status==TF_RUNNING?next:tio_text(TT_FOCUS_READY,lang));
  clock_text(v->text[b][TF_L_TIME],(s->remaining_ms+999)/1000);
  for(unsigned i=0;i<TF_LABELS;i++){v->api.text_static(v->api.ctx,v->labels[i],v->text[b][i]);v->api.visible(v->api.ctx,v->labels[i],i==TF_L_TITLE||!compact);}
  v->api.visible(v->api.ctx,v->labels[TF_L_COUNT],!compact&&!hint);
