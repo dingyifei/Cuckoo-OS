@@ -279,6 +279,7 @@ static void strings(void)
   for (unsigned l = 0; l < 2; l++) {
     CHECK(tb_text_px(tio_text(TT_BOARD_TOOLS, l)) <= 180 && tb_text_px(tio_text(TT_BOARD_TODAY, l)) <= 180);
     CHECK(tb_text_px(tio_text(TT_BOARD_NO_TODOS, l)) <= 224 && tb_text_px(tio_text(TT_BOARD_NO_EVENTS, l)) <= 224);
+    CHECK(tb_text_px(tio_text(TT_BOARD_NO_TODO, l)) <= 106 && tb_text_px(tio_text(TT_BOARD_NO_EVENT, l)) <= 106);
   }
 }
 

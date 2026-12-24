@@ -146,6 +146,8 @@ static const char *const en[TT_COUNT]={
  [TT_BOARD_SOON]="in {n} min",
  [TT_BOARD_METRES]="{n} m",
  [TT_BOARD_KM]="{n} km",
+ [TT_BOARD_NO_TODO]="No to-do",
+ [TT_BOARD_NO_EVENT]="No event",
 };
 static const char *const zh[TT_COUNT]={
  [TT_TILE_DISPLAY]="咕咕显示",
@@ -294,5 +296,7 @@ static const char *const zh[TT_COUNT]={
  [TT_BOARD_SOON]="{n} 分钟后",
  [TT_BOARD_METRES]="{n} 米",
  [TT_BOARD_KM]="{n} 公里",
+ [TT_BOARD_NO_TODO]="暂无待办",
+ [TT_BOARD_NO_EVENT]="暂无日程",
 };
 const char *tio_text(unsigned key,unsigned lang){return key<TT_COUNT?(lang==1?zh[key]:en[key]):"";}

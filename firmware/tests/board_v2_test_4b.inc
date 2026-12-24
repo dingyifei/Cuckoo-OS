@@ -849,6 +849,47 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
         }
     }
     CHECK(places && two);
+    /* No fixed text is cut: every block kind without data and every tile, in every rectangle the checker lets it have on a page and in
+     * every width a slot of Main can have. */
+    {
+      static const TBData none;
+      unsigned drawn = 0, narrow = 0;
+      for (unsigned lang = 0; lang < 2; lang++)
+        for (unsigned at = 0; at < TB_GRID_COUNT * 16u + (TB_CORE_W - TB_ML_TILE_MIN_W + 1); at++) {
+          TBRect r = {TB_CORE_X0, TB_ML_ROW_Y0, 0, TB_TEXT_H};
+          bool slot = at >= TB_GRID_COUNT * 16u;
+          if (slot) r.w = (int16_t)(TB_ML_TILE_MIN_W + (at - TB_GRID_COUNT * 16u));
+          else if (!tb_span(at / 16u, 0, 0, at / 4u % 4u + 1u, at % 4u + 1u, &r)) continue;
+          for (unsigned type = 0; type < TB_BLK_KINDS; type++)
+            for (unsigned arg = 0; arg < TB_TARGETS; arg++) {
+              if (type == TB_BLK_CLOCK || !tb_check_arg(type, arg, 0) || !tb_ml_block_fits(type, r)) continue;
+              TBCtx x;
+              context(t, &x);
+              x.lang = lang;
+              TBBlock b = {(uint8_t)type, 0, 0, 1, 1, (uint8_t)arg};
+              int objs = npool;
+              Obj *scratch = new_obj(NULL, K_BOX);
+              TBCur c = scratch_cur(scratch);
+              tb_block_draw(&c, &b, &r, &none, &x, TB_ST_REST);
+              CHECK(c.ok);
+              for (uint16_t i = 0; i < scratch->n; i++) {
+                const Obj *o = scratch->kids[i];
+                bool cut = o->kind == K_LABEL && strstr(o->text, TB_ELLIPSIS);
+                if (cut) printf("  block %u arg %u lang %u, %d px: \"%s\"\n", type, arg, lang, r.w, o->text);
+                CHECK(!cut);
+              }
+              if (type == TB_BLK_EVENT || type == TB_BLK_TODO1) {
+                bool less = !lang && r.w < 108, todo = type == TB_BLK_TODO1;
+                CHECK(find_text(scratch, lang ? tio_text(todo ? TT_BOARD_NO_TODOS : TT_BOARD_NO_EVENTS, 1) : todo ? less ? "No to-do" : "No to-dos" : less ? "No event" : "No events"));
+                narrow += less;
+              }
+              drawn++;
+              scratch_done(scratch);
+              npool = objs;   /* nothing holds these any more; the model's objects are counted, never reused by itself */
+            }
+        }
+      CHECK(drawn && narrow);
+    }
     lang_code = "en-US"; sample_data(false, false);
     /* Texts: the date's long and short forms, the battery, the event line, the top to-do, weather and count. */
     P4 pm = p4(TB_GRID_2X2, TB_TITLE_NONE, TB_STATUS_TIME);
