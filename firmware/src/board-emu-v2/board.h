@@ -58,6 +58,7 @@
 #define TB_STOCK_SNAPSHOT_SCHEDULE 9u    /* snapshot word: address of the schedule vector (data snapshot +0x18) */
 #endif
 #define TB_STOCK_TODO_STRIDE 0x38u       /* todo element size */
+#define TB_STOCK_TODO_ROWS 18u          /* the dashboard manager asks for no more rows than this, however many are open */
 #define TB_STOCK_SCHEDULE_STRIDE 0x40u   /* schedule element size (SchedulePersistence_Save walks it with lsl #6) */
 #define TB_STOCK_ROW_TITLE 0x8u          /* the title string inside an element (libc++ std::string) */
 /* Read in stock's code: snapshot word 4 points at the current weather (ds+0x48): the
@@ -265,7 +266,7 @@ _Static_assert(TB_STOCK_BOARD_BYTES%4u==0u,"the fill and its check walk 32-bit w
  * TBData: board.c data_free frees it first), NULL while no list shows. */
 typedef struct { char title[TB_SCHED_MAX][TB_TXT]; } TBList;
 struct TBData {
-  uint32_t todoN, schedN;                  /* the counts in the snapshot (at most 64) */
+  uint32_t todoN, schedN;                  /* the counts in the snapshot: stock puts at most 18 to-dos (TB_STOCK_TODO_ROWS) and 15 events there */
   char todo[TB_ROWS][TB_TXT];
   TBEventTime times[TB_SCHED_MAX];         /* schedN of them */
   uint8_t title_of[TB_SCHED_MAX];          /* index into titles, or TB_NO_TITLE */

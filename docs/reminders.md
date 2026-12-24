@@ -12,7 +12,7 @@ Open Cuckoo › Glasses › Reminders, allow access, and switch on "Show on glas
 - The title, whether it is done, whether it has high priority, and two times: when it was made (with "Due-date order" a made-up time that gives the order) and when it was last changed. No notes, no list name, no due date. A title is cut at 200 characters, a long one with many emoji earlier.
 - The whole list goes again when the glasses connect, when something changes in Reminders and on a new day.
 
-The glasses sort the list: important rows first, then the newest. "Due-date order" makes them follow the due date inside each of the two groups. Their dashboard shows the first 18 rows.
+The glasses sort the list: important rows first, then the newest. "Due-date order" makes them follow the due date inside each of the two groups. Their dashboard gets the first 18 rows; from 18 open rows on, its to-do number says "18+".
 
 ## Limits
 

@@ -187,10 +187,12 @@ static TBLevels ink_of(unsigned st){
 }
 static uint32_t cap(uint32_t color,const char *s){return color==TIO_LENS_FULL&&tb_has_hanzi(s)?TIO_LENS_HIGH:color;}
 static void *fit_cap(TBCur *c,int x,int y,int w,uint32_t color,const char *s){return tb_text_fit(c,x,y,w,cap(color,s),s);}
-/* The list title ("To-do 4") at y+4. */
+/* The list title ("To-do 4") at y+4. A full to-do snapshot can stand for more rows than it holds: "To-do 18+". */
 static void list_title(TBCur *c,const TBRect *r,unsigned key,uint32_t n,const TBCtx *x,uint32_t color){
   char s[TB_TXT];
-  (void)tb_count_text(s,sizeof s,tb_str(key,x->lang),n);
+  const bool full=key==TT_BOARD_TODO&&n>=TB_STOCK_TODO_ROWS;
+  size_t k=tb_count_text(s,sizeof s,tb_str(key,x->lang),full?TB_STOCK_TODO_ROWS:n);
+  if(full)(void)tb_put(s,k,sizeof s,"+");
   (void)tb_text_fit(c,r->x,r->y+TB_LIST_TITLE_DY,r->w,color,s);
 }
 /* How many rows a list of this height has: at most three, and none that would stand in the grid row below. */

@@ -903,7 +903,15 @@ static void stage4b(uint8_t *bv, uint8_t *vm, const char *dir)
     CHECK(text_obj("4 Dec") && text_obj("--") && text_obj(TB_ICON_BELL_U8));
     lang_code = "zh-CN"; r4_use(&d); go_page(bv, 2);
     CHECK(text_obj("12/4"));
-    lang_code = "en-US"; r4_use(&d);
+    lang_code = "en-US";
+    {   /* the top to-do's label counts as the list does: 18 rows is all that stock hands over */
+      const char *many[18];
+      for (unsigned i = 0; i < 18; i++) many[i] = todo_en[i % 4];
+      make_todos(1000, 4000, many, 17); r4_use(&d); go_page(bv, 1); CHECK(text_obj("To-do 17"));
+      make_todos(1000, 4000, many, 18); r4_use(&d); go_page(bv, 1); CHECK(text_obj("To-do 18+"));
+      sample_data(false, false);
+    }
+    r4_use(&d);
   }
 
   /* ---- B11.13: the dial (kind 5 at both ends) ---- */

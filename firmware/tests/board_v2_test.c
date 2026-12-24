@@ -2890,6 +2890,15 @@ int main(int argc, char **argv) {
     make_todos(1000, 4000, td, 2);
     CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->root != old_root && label_at("To-do 2", 40, 60, TIO_LENS_MID));
     CHECK(!((Obj *)old_root)->alive && live_timers == 1 && heap_blocks == 1);
+    /* Stock hands the dashboard at most 18 rows, so from there on the number says that there can be more. */
+    {
+      const char *many[19];
+      for (unsigned i = 0; i < 19; i++) many[i] = td[i % 4];
+      for (unsigned rows = 17; rows <= 19; rows++) {
+        make_todos(1000, 4000, many, rows);
+        CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && t->data->todoN == rows && label_at(rows < 18 ? "To-do 17" : "To-do 18+", 40, 60, TIO_LENS_MID));
+      }
+    }
     make_todos(1000, 4000, td, 0);
     CHECK(m8_hook_board_apply(rec, vm, 0, 0, 2) == rec && label_at("To-do 0", 40, 60, TIO_LENS_MID) && label_at("No to-dos", 40, 100, TIO_LENS_MID));
     snap_sched = make_events(1100, 8000, NULL, 0);
